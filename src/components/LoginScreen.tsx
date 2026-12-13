@@ -1,0 +1,905 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  BookOpen,
+  CheckCircle2,
+  Database,
+  DownloadCloud,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  FileDown,
+  HardDrive,
+  KeyRound,
+  Loader2,
+  Moon,
+  RefreshCw,
+  RotateCcw,
+  Settings2,
+  ShieldCheck,
+  Sun,
+  UploadCloud,
+  WifiOff,
+  X,
+} from 'lucide-react';
+import bgImage from '../assets/images/aha_math_bg_1797102624571.jpg';
+import showcaseImg from '../assets/images/aha_math_showcase_1797102625590.jpg';
+import { APP_VERSION } from '../data/versionHistory';
+import {
+  bootstrapServerDatabaseConnection,
+  checkDatabaseConnection,
+  getSavedGasUrl,
+  getSavedRolePermissions,
+  getSavedSpreadsheetUrl,
+  loginAdmin,
+  pullDataFromDatabase,
+  pushDataToDatabase,
+  resetConnectionDefaults,
+  saveGasUrl,
+  saveSpreadsheetUrl,
+  syncDatabaseStructure,
+} from '../services/licenseApi';
+import { exportRoleGuideAndDocsPdf } from '../services/pdfExport';
+import type { UserRole, UserSession } from '../types/license';
+import { PWAInstallButton } from './PWAInstallButton';
+
+interface LoginScreenProps {
+  onLoginSuccess: (session: UserSession) => void;
+  theme: 'light' | 'dark';
+  onToggleTheme: () => void;
+}
+
+export const LoginScreen: React.FC<LoginScreenProps> = ({
+  onLoginSuccess,
+  theme,
+  onToggleTheme,
+}) => {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [showAboutModal, setShowAboutModal] = useState(false);
+
+  // Pengaturan Database & GS tersembunyi di halaman login
+  const [showHiddenSettings, setShowHiddenSettings] = useState(false);
+  const [gasUrlInput, setGasUrlInput] = useState<string>(() => getSavedGasUrl());
+  const [spreadsheetUrlInput, setSpreadsheetUrlInput] = useState<string>(() =>
+    getSavedSpreadsheetUrl()
+  );
+  const [dbStatus, setDbStatus] = useState<'checking' | 'connected' | 'error' | 'demo'>(() =>
+    getSavedGasUrl().trim() ? 'checking' : 'demo'
+  );
+  const [dbMessage, setDbMessage] = useState<string>('');
+  const [serverPreconnected, setServerPreconnected] = useState(false);
+  const [syncingDb, setSyncingDb] = useState(false);
+  const [syncActionBusy, setSyncActionBusy] = useState<'push' | 'pull' | null>(null);
+  const [syncNotice, setSyncNotice] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [settingsFeedback, setSettingsFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  const verifyConnection = useCallback(async (targetGasUrl: string, targetSheetUrl: string) => {
+    setDbStatus('checking');
+    const result = await checkDatabaseConnection(targetGasUrl, targetSheetUrl);
+    setDbStatus(result.status);
+    setDbMessage(result.message);
+    setServerPreconnected(result.status === 'connected');
+    return result;
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    setDbStatus('checking');
+    void bootstrapServerDatabaseConnection().then((boot) => {
+      if (!mounted) return;
+      setGasUrlInput(boot.gasUrl);
+      setSpreadsheetUrlInput(boot.spreadsheetUrl);
+      setDbStatus(boot.status);
+      setDbMessage(boot.message);
+      setServerPreconnected(boot.serverPreconnected);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleSaveAndTestConnection = async () => {
+    setSettingsFeedback(null);
+    const trimmedGas = gasUrlInput.trim();
+    const trimmedSheet = spreadsheetUrlInput.trim();
+
+    saveGasUrl(trimmedGas);
+    saveSpreadsheetUrl(trimmedSheet);
+    setSpreadsheetUrlInput(getSavedSpreadsheetUrl());
+
+    const result = await verifyConnection(trimmedGas, getSavedSpreadsheetUrl());
+    setSettingsFeedback({
+      type: result.status === 'error' ? 'error' : 'success',
+      text: result.message,
+    });
+  };
+
+  const handleResetDefaults = async () => {
+    setSettingsFeedback(null);
+    const defaults = resetConnectionDefaults();
+    setGasUrlInput(defaults.gasUrl);
+    setSpreadsheetUrlInput(defaults.spreadsheetUrl);
+
+    const result = await verifyConnection(defaults.gasUrl, defaults.spreadsheetUrl);
+    setSettingsFeedback({
+      type: result.status === 'error' ? 'error' : 'success',
+      text:
+        result.status === 'connected'
+          ? 'Koneksi dikembalikan ke default AHA MATH LAB dan terhubung otomatis.'
+          : result.message,
+    });
+  };
+
+  const handleSyncDatabase = async () => {
+    const trimmedGas = gasUrlInput.trim();
+    if (!trimmedGas) {
+      setSettingsFeedback({
+        type: 'error',
+        text: 'Isi URL Web App Apps Script terlebih dahulu sebelum sinkronisasi.',
+      });
+      return;
+    }
+
+    setSyncingDb(true);
+    setSettingsFeedback(null);
+    try {
+      saveGasUrl(trimmedGas);
+      saveSpreadsheetUrl(spreadsheetUrlInput);
+      const res = await syncDatabaseStructure(trimmedGas, getSavedSpreadsheetUrl());
+      setSettingsFeedback({
+        type: res.success ? 'success' : 'error',
+        text: res.message || 'Struktur database berhasil diselaraskan.',
+      });
+      await verifyConnection(trimmedGas, getSavedSpreadsheetUrl());
+    } catch (err) {
+      setSettingsFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Gagal menyelaraskan struktur database.',
+      });
+    } finally {
+      setSyncingDb(false);
+    }
+  };
+
+  const isPushingData = syncActionBusy === 'push';
+
+  useEffect(() => {
+    if (!isPushingData) return;
+    const blockKeyboard = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('keydown', blockKeyboard, true);
+    window.addEventListener('keyup', blockKeyboard, true);
+    window.addEventListener('keypress', blockKeyboard, true);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('keydown', blockKeyboard, true);
+      window.removeEventListener('keyup', blockKeyboard, true);
+      window.removeEventListener('keypress', blockKeyboard, true);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, [isPushingData]);
+
+  const handlePushToDatabase = async () => {
+    const targetGas = gasUrlInput.trim() || getSavedGasUrl().trim();
+    if (!targetGas) {
+      setSyncNotice({
+        type: 'error',
+        text: 'URL Web App Apps Script belum tersedia. Buka ikon pengaturan untuk menghubungkan database.',
+      });
+      return;
+    }
+
+    setSyncActionBusy('push');
+    setSyncNotice(null);
+    try {
+      const res = await pushDataToDatabase(targetGas, spreadsheetUrlInput || getSavedSpreadsheetUrl());
+      setDbStatus('connected');
+      setServerPreconnected(true);
+      setSyncNotice({
+        type: 'success',
+        text: `${res.message} (${res.syncedAt})`,
+      });
+    } catch (err) {
+      setSyncNotice({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Gagal mengirim data ke database.',
+      });
+    } finally {
+      setSyncActionBusy(null);
+    }
+  };
+
+  const handlePullFromDatabase = async () => {
+    const targetGas = gasUrlInput.trim() || getSavedGasUrl().trim();
+    if (!targetGas) {
+      setSyncNotice({
+        type: 'error',
+        text: 'URL Web App Apps Script belum tersedia. Buka ikon pengaturan untuk menghubungkan database.',
+      });
+      return;
+    }
+
+    setSyncActionBusy('pull');
+    setSyncNotice(null);
+    try {
+      const res = await pullDataFromDatabase(targetGas, spreadsheetUrlInput || getSavedSpreadsheetUrl());
+      setDbStatus('connected');
+      setServerPreconnected(true);
+      setSyncNotice({
+        type: 'success',
+        text: `${res.message} (${res.syncedAt})`,
+      });
+    } catch (err) {
+      setSyncNotice({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Gagal menarik data dari database.',
+      });
+    } finally {
+      setSyncActionBusy(null);
+    }
+  };
+
+  const handleUseDemoMode = async () => {
+    setSettingsFeedback(null);
+    saveGasUrl('');
+    setGasUrlInput('');
+    setServerPreconnected(false);
+    const result = await verifyConnection('', getSavedSpreadsheetUrl());
+    setSettingsFeedback({
+      type: 'success',
+      text: result.message,
+    });
+  };
+
+  const executeLogin = async (targetMode: 'gas' | 'demo', bypassEmptyCheck = false) => {
+    setError('');
+    const trimmedUser = username.trim();
+    const trimmedPass = password.trim();
+
+    if (!trimmedUser || !trimmedPass) {
+      if (bypassEmptyCheck && targetMode === 'demo') {
+        setError(
+          'Masukkan username dan password lokal untuk Masuk Lokal (misal: superadmin / super123 atau admin / admin123).'
+        );
+        return;
+      }
+      setError('Username dan password wajib diisi.');
+      return;
+    }
+
+    const savedGasUrl = targetMode === 'gas' ? getSavedGasUrl().trim() : '';
+
+    setLoading(true);
+    try {
+      const res = await loginAdmin(targetMode, savedGasUrl, trimmedUser, trimmedPass);
+      if (!res.success) {
+        setError(res.message || 'Username atau password tidak sesuai.');
+        return;
+      }
+      const finalUsername = res.username || trimmedUser;
+      const resolvedRole: UserRole =
+        res.role === 'Super Admin' ||
+        (!res.role && ['superadmin', 'admin'].includes(finalUsername.toLowerCase()))
+          ? 'Super Admin'
+          : 'Admin';
+      onLoginSuccess({
+        username: finalUsername,
+        role: resolvedRole,
+        mode: targetMode,
+        loggedInAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal terhubung ke server.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const savedGasUrl = getSavedGasUrl().trim();
+    const targetMode: 'gas' | 'demo' = savedGasUrl ? 'gas' : 'demo';
+    await executeLogin(targetMode, false);
+  };
+
+  const handleLocalLogin = async () => {
+    await executeLogin('demo', true);
+  };
+
+  const renderConnectionBadge = () => {
+    const base =
+      'inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold backdrop-blur-md transition-colors whitespace-nowrap shrink-0';
+
+    if (dbStatus === 'checking') {
+      return (
+        <button
+          type="button"
+          onClick={() => void verifyConnection(getSavedGasUrl(), getSavedSpreadsheetUrl())}
+          title="Memeriksa keterhubungan dengan database Google Sheets"
+          className={`${base} border-white/20 bg-white/10 text-white hover:bg-white/20`}
+        >
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          <span className="hidden sm:inline">Cek Database...</span>
+        </button>
+      );
+    }
+
+    if (dbStatus === 'connected') {
+      return (
+        <button
+          type="button"
+          onClick={() => void verifyConnection(getSavedGasUrl(), getSavedSpreadsheetUrl())}
+          title={dbMessage || 'Aplikasi terhubung dengan database Google Sheets'}
+          className={`${base} border-emerald-400/40 bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/30`}
+        >
+          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-300" />
+          <span className="hidden sm:inline">Database Terhubung</span>
+          <span className="sm:hidden">Terhubung</span>
+        </button>
+      );
+    }
+
+    if (dbStatus === 'error') {
+      return (
+        <button
+          type="button"
+          onClick={() => setShowHiddenSettings(true)}
+          title={dbMessage || 'Tidak terhubung ke database — klik untuk periksa pengaturan'}
+          className={`${base} border-red-400/45 bg-red-500/25 text-red-100 hover:bg-red-500/35`}
+        >
+          <WifiOff className="h-3.5 w-3.5 text-red-200" />
+          <span className="hidden sm:inline">Database Tidak Terhubung</span>
+          <span className="sm:hidden">Terputus</span>
+        </button>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        onClick={() => setShowHiddenSettings(true)}
+        title={dbMessage || 'Mode Demo Lokal aktif'}
+        className={`${base} border-amber-300/35 bg-amber-500/20 text-amber-100 hover:bg-amber-500/30`}
+      >
+        <HardDrive className="h-3.5 w-3.5 text-amber-200" />
+        <span className="hidden sm:inline">Mode Demo Lokal</span>
+        <span className="sm:hidden">Lokal</span>
+      </button>
+    );
+  };
+
+  return (
+    <div className="relative min-h-screen overflow-hidden bg-slate-950 text-slate-900 dark:text-slate-100">
+      <img
+        src={bgImage}
+        alt=""
+        aria-hidden="true"
+        referrerPolicy="no-referrer"
+        className="pointer-events-none fixed inset-0 h-full w-full object-cover"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 bg-slate-950/70 backdrop-blur-[2px] dark:bg-slate-950/80"
+      />
+
+      <div
+        aria-hidden={isPushingData}
+        className={`relative z-10 flex min-h-screen flex-col ${
+          isPushingData ? 'pointer-events-none select-none' : ''
+        }`}
+      >
+        <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
+          <div className="flex items-center gap-2.5 text-white">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-700 text-white shadow-sm">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            <span className="text-lg font-bold tracking-tight whitespace-nowrap shrink-0">
+              AHA MATH LAB
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {renderConnectionBadge()}
+            <button
+              type="button"
+              disabled={syncActionBusy !== null || dbStatus === 'checking'}
+              onClick={() => void handlePushToDatabase()}
+              title="Kirim Data lokal ke Database Google Sheets"
+              aria-label="Kirim Data ke Database"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/20 bg-white/10 text-white backdrop-blur-md transition-colors hover:bg-white/20 disabled:opacity-50"
+            >
+              <UploadCloud
+                className={`h-4 w-4 ${syncActionBusy === 'push' ? 'animate-pulse text-blue-300' : ''}`}
+              />
+            </button>
+            <button
+              type="button"
+              disabled={syncActionBusy !== null || dbStatus === 'checking'}
+              onClick={() => void handlePullFromDatabase()}
+              title="Tarik Data terbaru dari Database Google Sheets"
+              aria-label="Tarik Data dari Database"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/20 bg-white/10 text-white backdrop-blur-md transition-colors hover:bg-white/20 disabled:opacity-50"
+            >
+              <DownloadCloud
+                className={`h-4 w-4 ${
+                  syncActionBusy === 'pull' ? 'animate-pulse text-emerald-300' : ''
+                }`}
+              />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAboutModal(true)}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md hover:bg-white/20 whitespace-nowrap"
+            >
+              <BookOpen className="h-4 w-4" />
+              <span className="hidden md:inline">Tentang AHA MATH LAB</span>
+              <span className="md:hidden">Tentang</span>
+            </button>
+            <PWAInstallButton />
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label="Ubah tema tampilan"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/20 bg-white/10 text-white backdrop-blur-md hover:bg-white/20"
+            >
+              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+          </div>
+        </header>
+
+        {syncNotice && (
+          <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
+            <div
+              role="status"
+              className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs font-semibold backdrop-blur-md ${
+                syncNotice.type === 'success'
+                  ? 'border-emerald-400/40 bg-emerald-500/20 text-emerald-100'
+                  : 'border-red-400/45 bg-red-500/25 text-red-100'
+              }`}
+            >
+              <span>{syncNotice.text}</span>
+              <button
+                type="button"
+                onClick={() => setSyncNotice(null)}
+                aria-label="Tutup notifikasi sinkronisasi"
+                className="rounded p-1 hover:bg-white/15"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        <main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-8 px-4 py-6 sm:px-6 lg:grid-cols-12 lg:py-10">
+          {/* Panel Showcase Kiri */}
+          <section className="overflow-hidden rounded-2xl border border-white/15 bg-slate-900/75 text-white shadow-2xl backdrop-blur-xl lg:col-span-5">
+            <div className="relative h-48 w-full bg-slate-900">
+              <img
+                src={showcaseImg}
+                alt="Visualisasi geometris AHA MATH LAB"
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/35 to-transparent" />
+            </div>
+
+            <div className="p-6 sm:p-7">
+              <p className="text-xs font-semibold text-blue-300">
+                Manajemen Lisensi &amp; Aktivasi Perangkat · <span className="font-mono">{APP_VERSION}</span>
+              </p>
+              <h1
+                className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl"
+                style={{ textWrap: 'balance' }}
+              >
+                AHA MATH LAB License Control
+              </h1>
+              <p className="mt-3 text-sm leading-relaxed text-slate-300">
+                Pantau kode lisensi, batasi aktivasi maksimal 2 perangkat per lisensi, kelola hak akses Super Admin &amp; Admin, dan cetak sertifikat PDF langsung dari dashboard.
+              </p>
+
+              <dl className="mt-6 space-y-2.5 border-t border-white/15 pt-4 text-xs">
+                <div className="flex items-baseline justify-between gap-4">
+                  <dt className="text-slate-400">Batas Perangkat</dt>
+                  <dd className="font-mono font-semibold text-white tabular-nums">
+                    2 Slot / Lisensi
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-4">
+                  <dt className="text-slate-400">Role Pengguna</dt>
+                  <dd className="font-semibold text-white">Super Admin &amp; Admin</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-4">
+                  <dt className="text-slate-400">Status Database</dt>
+                  <dd
+                    className={`font-semibold ${
+                      dbStatus === 'connected'
+                        ? 'text-emerald-300'
+                        : dbStatus === 'error'
+                        ? 'text-red-300'
+                        : dbStatus === 'demo'
+                        ? 'text-amber-300'
+                        : 'text-slate-200'
+                    }`}
+                  >
+                    {dbStatus === 'checking' && 'Memeriksa koneksi...'}
+                    {dbStatus === 'connected' && 'Terhubung ke Google Sheets'}
+                    {dbStatus === 'error' && 'Tidak terhubung ke Database'}
+                    {dbStatus === 'demo' && 'Mode Demo Lokal'}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </section>
+
+          {/* Panel Form Login Kanan — Default Hanya Username & Password, Setting DB & GS Disembunyikan */}
+          <section className="rounded-2xl border border-slate-200/80 bg-white/95 p-6 shadow-2xl backdrop-blur-xl transition-colors duration-200 sm:p-8 lg:col-span-7 dark:border-slate-700/80 dark:bg-slate-900/95">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <KeyRound className="h-5 w-5 text-blue-700 dark:text-blue-400" />
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                  Masuk Dashboard AHA MATH LAB
+                </h2>
+              </div>
+
+              {/* Tombol tersembunyi/ringkas untuk membuka Setting Database & GS */}
+              <button
+                type="button"
+                onClick={() => setShowHiddenSettings((prev) => !prev)}
+                aria-expanded={showHiddenSettings}
+                aria-label="Pengaturan Database dan Google Apps Script"
+                title="Pengaturan Database & GS"
+                className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors ${
+                  showHiddenSettings
+                    ? 'border-blue-600 bg-blue-50 text-blue-700 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
+                    : 'border-transparent text-slate-400 hover:border-slate-200 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:border-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                <Settings2 className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+              <div>
+                <label
+                  htmlFor="username"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  Username
+                </label>
+                <input
+                  id="username"
+                  type="text"
+                  required
+                  autoComplete="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Masukkan username"
+                  className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="password"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  Password
+                </label>
+                <div className="relative mt-1.5">
+                  <input
+                    id="password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Masukkan password"
+                    className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-3.5 pr-11 text-sm text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+                    className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {error && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-800 dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-200"
+                >
+                  {error}
+                </div>
+              )}
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-60"
+                >
+                  <KeyRound className="h-4 w-4" />
+                  <span>{loading ? 'Memverifikasi...' : 'Masuk'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void handleLocalLogin()}
+                  title="Masuk menggunakan database lokal di browser (tanpa menunggu Google Sheets)"
+                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-5 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:bg-slate-800"
+                >
+                  <HardDrive className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                  <span>Masuk Lokal</span>
+                </button>
+              </div>
+            </form>
+
+            {/* Panel Tersembunyi: Setting Database & GS (hanya tampil saat tombol pengaturan ditekan) */}
+            {showHiddenSettings && (
+              <div className="mt-6 space-y-4 rounded-xl border border-slate-200 bg-slate-50/90 p-4 text-xs transition-all duration-200 dark:border-slate-700 dark:bg-slate-950/80">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+                  <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+                    <Database className="h-4 w-4 text-blue-700 dark:text-blue-400" />
+                    <span>Pengaturan Database &amp; Google Apps Script</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowHiddenSettings(false)}
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    <span>Sembunyikan</span>
+                  </button>
+                </div>
+
+                {/* Status Koneksi Detail */}
+                <div
+                  className={`flex items-start justify-between gap-3 rounded-lg border px-3 py-2.5 ${
+                    dbStatus === 'connected'
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200'
+                      : dbStatus === 'error'
+                      ? 'border-red-200 bg-red-50 text-red-900 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-200'
+                      : dbStatus === 'demo'
+                      ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200'
+                      : 'border-slate-200 bg-white text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+                  }`}
+                >
+                  <div className="space-y-0.5">
+                    <p className="font-semibold">
+                      Status:{' '}
+                      {dbStatus === 'checking' && 'Memeriksa Koneksi...'}
+                      {dbStatus === 'connected' &&
+                        (serverPreconnected
+                          ? 'Server Terhubung Otomatis ke Database'
+                          : 'Terhubung ke Database')}
+                      {dbStatus === 'error' && 'Tidak Terhubung'}
+                      {dbStatus === 'demo' && 'Mode Demo Lokal'}
+                    </p>
+                    {dbMessage && <p className="text-[11px] opacity-90">{dbMessage}</p>}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void verifyConnection(gasUrlInput, spreadsheetUrlInput)}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-current/25 px-2 py-1 text-[11px] font-semibold hover:bg-black/5 dark:hover:bg-white/10"
+                  >
+                    <RefreshCw
+                      className={`h-3 w-3 ${dbStatus === 'checking' ? 'animate-spin' : ''}`}
+                    />
+                    <span>Cek</span>
+                  </button>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="login-sheet-url"
+                      className="block font-semibold text-slate-700 dark:text-slate-200"
+                    >
+                      Link Database Google Spreadsheet
+                    </label>
+                    {spreadsheetUrlInput.trim() && (
+                      <a
+                        href={spreadsheetUrlInput.trim()}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                      >
+                        <span>Buka Sheet</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
+                  <input
+                    id="login-sheet-url"
+                    type="url"
+                    value={spreadsheetUrlInput}
+                    onChange={(e) => setSpreadsheetUrlInput(e.target.value)}
+                    placeholder="https://docs.google.com/spreadsheets/d/.../edit"
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-[11px] text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="login-gas-url"
+                    className="block font-semibold text-slate-700 dark:text-slate-200"
+                  >
+                    URL Web App Google Apps Script (GS /exec)
+                  </label>
+                  <input
+                    id="login-gas-url"
+                    type="url"
+                    value={gasUrlInput}
+                    onChange={(e) => setGasUrlInput(e.target.value)}
+                    placeholder="https://script.google.com/macros/s/.../exec"
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-[11px] text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                </div>
+
+                {settingsFeedback && (
+                  <div
+                    className={`rounded-lg border px-3 py-2 text-[11px] font-medium ${
+                      settingsFeedback.type === 'success'
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/60 dark:text-emerald-200'
+                        : 'border-red-200 bg-red-50 text-red-800 dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-200'
+                    }`}
+                  >
+                    {settingsFeedback.text}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => void handleSaveAndTestConnection()}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 font-semibold text-white hover:bg-blue-800"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>Simpan &amp; Uji Koneksi</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={syncingDb}
+                    onClick={() => void handleSyncDatabase()}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${syncingDb ? 'animate-spin' : ''}`} />
+                    <span>{syncingDb ? 'Menyelaraskan...' : 'Sinkronkan Sheet'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleResetDefaults()}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Default</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleUseDemoMode()}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-950/80"
+                  >
+                    <HardDrive className="h-3.5 w-3.5" />
+                    <span>Mode Demo</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+        </main>
+      </div>
+
+      {showAboutModal && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-sm transition-opacity duration-200 sm:items-center sm:p-4">
+          <div className="w-full max-w-lg rounded-t-2xl border border-slate-200 bg-white p-6 shadow-2xl transition-colors duration-200 sm:rounded-2xl dark:border-slate-700/90 dark:bg-slate-900 dark:text-slate-100">
+            <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-4 dark:border-slate-800">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                Tentang Aplikasi AHA MATH LAB
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowAboutModal(false)}
+                aria-label="Tutup modal"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="mt-4 space-y-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+              <p>
+                <strong>AHA MATH LAB ({APP_VERSION})</strong> adalah aplikasi kontrol aktivasi lisensi berbasis PWA dan Google Sheets untuk 9 suite praktikum matematika berbasis Excel VBA (<strong>GEO_LAB</strong>, <strong>MATRIX_LAB</strong>, <strong>FUNCTION_LAB</strong>, <strong>ALGEBRA_LAB</strong>, <strong>POLYNOM_LAB</strong>, <strong>CALCULUS_LAB</strong>, <strong>TRIGONO_LAB</strong>, <strong>VECTOR_LAB</strong>, dan <strong>STATPROB_LAB</strong>).
+              </p>
+              <p>
+                Setiap lisensi dapat diatur aktif/nonaktif per modul LAB, mendukung maksimal 2 perangkat aktif, Bulk Generator &amp; Import CSV hingga 50 kode, sinkronisasi otomatis setiap 1 menit, serta pengaturan hak akses role <strong>Super Admin</strong> &amp; <strong>Admin</strong>.
+              </p>
+              <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 text-xs dark:border-blue-900/60 dark:bg-blue-950/40">
+                <p className="font-bold text-blue-800 dark:text-blue-300">
+                  Pembuat &amp; Pengembang Aplikasi
+                </p>
+                <ul className="mt-1.5 space-y-1 text-slate-800 dark:text-slate-200">
+                  <li>
+                    &bull; <strong>Dominicus Ponco Wibowo, S.Pd</strong>
+                  </li>
+                  <li>
+                    &bull; <strong>Antonius Seno Pratomo, S.Kom</strong>
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+              <button
+                type="button"
+                onClick={() =>
+                  exportRoleGuideAndDocsPdf(
+                    getSavedRolePermissions(),
+                    spreadsheetUrlInput,
+                    gasUrlInput
+                  )
+                }
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-semibold text-blue-800 hover:bg-blue-100 dark:border-blue-900/60 dark:bg-blue-950/60 dark:text-blue-200 dark:hover:bg-blue-950"
+              >
+                <FileDown className="h-4 w-4" />
+                <span>Download Panduan (PDF)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAboutModal(false)}
+                className="min-h-[44px] flex-1 rounded-lg bg-blue-700 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isPushingData && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-busy="true"
+          aria-labelledby="login-pushing-db-title"
+          className="fixed inset-0 z-[100] flex cursor-wait select-none items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-700 dark:bg-blue-950/80 dark:text-blue-400">
+              <Loader2 className="h-7 w-7 animate-spin" />
+            </div>
+            <h2
+              id="login-pushing-db-title"
+              className="mt-4 text-base font-bold text-slate-900 dark:text-white"
+            >
+              Sedang Mengirim Data ke Database...
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              Seluruh aksi dan formulir dikunci sementara hingga pengiriman data ke Google Sheets selesai agar integritas database tetap terjaga.
+            </p>
+            <div className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50/80 px-3.5 py-2.5 text-[11px] font-semibold text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/50 dark:text-blue-200">
+              <UploadCloud className="h-4 w-4 shrink-0 animate-pulse" />
+              <span>Mohon tunggu dan jangan tutup halaman ini</span>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

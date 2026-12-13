@@ -1,0 +1,6 @@
+{
+  "name": "LisensiGuard",
+  "description": "Dashboard PWA untuk memantau, mengelola, dan membatasi aktivasi lisensi perangkat (maks. 2 perangkat) berbasis Google Sheets & Apps Script.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

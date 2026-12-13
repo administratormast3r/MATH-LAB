@@ -1,0 +1,699 @@
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import { APP_VERSION, VERSION_HISTORY } from '../data/versionHistory';
+import { LAB_CATALOG, type ActivityLog, type LicenseItem, type RolePermissionsMap } from '../types/license';
+import {
+  DEFAULT_GAS_URL,
+  DEFAULT_ROLE_PERMISSIONS,
+  DEFAULT_SPREADSHEET_URL,
+  formatNowTimestamp,
+  formatTodayDate,
+  normalizeAllowedLabs,
+} from './licenseApi';
+
+function formatLabsShortSummary(item: LicenseItem): string {
+  const allowed = normalizeAllowedLabs(item.allowed_labs);
+  if (allowed.length === LAB_CATALOG.length) return `Semua (${LAB_CATALOG.length}/9)`;
+  if (allowed.length === 0) return 'Nonaktif Semua (0/9)';
+  return allowed
+    .map((id) => LAB_CATALOG.find((lab) => lab.id === id)?.shortLabel || id)
+    .join(', ');
+}
+
+function formatLabsFullSummary(item: LicenseItem): string {
+  const allowed = normalizeAllowedLabs(item.allowed_labs);
+  if (allowed.length === LAB_CATALOG.length) return 'Semua 9 Modul LAB Aktif';
+  if (allowed.length === 0) return 'Belum Ada Modul LAB Aktif (0/9)';
+  return allowed.join(', ');
+}
+
+function addDocumentHeader(
+  doc: jsPDF,
+  title: string,
+  subtitle: string
+): number {
+  const pageWidth = doc.internal.pageSize.getWidth();
+  doc.setFillColor(15, 23, 42); // Slate-900
+  doc.rect(0, 0, pageWidth, 26, 'F');
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.text('AHA MATH LAB', 14, 11);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(147, 197, 253); // Blue-300
+  doc.text(title, 14, 18);
+
+  doc.setTextColor(203, 213, 225);
+  doc.setFontSize(8);
+  doc.text(`Dicetak: ${formatNowTimestamp()}`, pageWidth - 14, 11, { align: 'right' });
+  doc.text(subtitle, pageWidth - 14, 18, { align: 'right' });
+
+  doc.setTextColor(15, 23, 42);
+  return 34;
+}
+
+function drawPdfScreenshotCard(
+  doc: jsPDF,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  variant: 'login' | 'dashboard' | 'bulk' | 'users' | 'database' | 'lab',
+  label: string,
+  caption: string
+): void {
+  // Frame luar kartu tangkapan layar
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.roundedRect(x, y, w, h, 2, 2, 'FD');
+
+  // Header window kecil
+  doc.setFillColor(15, 23, 42);
+  doc.rect(x, y, w, 7, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7);
+  doc.setTextColor(255, 255, 255);
+  doc.text(label, x + 3, y + 4.8);
+
+  const bx = x + 3;
+  const by = y + 9.5;
+  const bw = w - 6;
+
+  if (variant === 'login') {
+    doc.setFillColor(30, 41, 59);
+    doc.roundedRect(bx, by, bw * 0.42, 24, 1, 1, 'F');
+    doc.setTextColor(147, 197, 253);
+    doc.setFontSize(6.5);
+    doc.text('AHA MATH LAB', bx + 2, by + 6);
+    doc.setTextColor(226, 232, 240);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(5.5);
+    doc.text('Status: Terhubung Sheets', bx + 2, by + 12);
+    doc.text('Sync Otomatis: 1 Menit', bx + 2, by + 16);
+
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(bx + bw * 0.45, by, bw * 0.55, 24, 1, 1, 'FD');
+    doc.setTextColor(15, 23, 42);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6);
+    doc.text('Masuk Dashboard', bx + bw * 0.45 + 2, by + 5);
+    doc.setFillColor(241, 245, 249);
+    doc.rect(bx + bw * 0.45 + 2, by + 7, bw * 0.55 - 4, 4, 'F');
+    doc.rect(bx + bw * 0.45 + 2, by + 12.5, bw * 0.55 - 4, 4, 'F');
+    doc.setFillColor(29, 78, 216);
+    doc.rect(bx + bw * 0.45 + 2, by + 18, bw * 0.34, 4.5, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(5);
+    doc.text('Login', bx + bw * 0.45 + 6, by + 21);
+  } else if (variant === 'dashboard') {
+    // 4 KPI mini cards
+    const kpiW = (bw - 4.5) / 4;
+    ['Total: 48', 'Aktif: 42', '2/2: 19', 'Sync: 60s'].forEach((t, i) => {
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(226, 232, 240);
+      doc.rect(bx + i * (kpiW + 1.5), by, kpiW, 6.5, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(5.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(t, bx + i * (kpiW + 1.5) + 1.5, by + 4.3);
+    });
+    // Chart bar + Table
+    doc.setFillColor(255, 255, 255);
+    doc.rect(bx, by + 8, bw * 0.4, 16, 'FD');
+    [4, 7, 6, 10, 8, 12].forEach((barH, idx) => {
+      doc.setFillColor(37, 99, 235);
+      doc.rect(bx + 2.5 + idx * 4.5, by + 22 - barH, 3, barH, 'F');
+    });
+    doc.setFillColor(255, 255, 255);
+    doc.rect(bx + bw * 0.43, by + 8, bw * 0.57, 16, 'FD');
+    doc.setFont('courier', 'bold');
+    doc.setFontSize(5.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text('AHA-9F2K-88Q1  [Aktif 2/2]', bx + bw * 0.43 + 2, by + 13);
+    doc.text('AHA-4M7P-21X9  [Aktif 1/2]', bx + bw * 0.43 + 2, by + 18);
+    doc.text('AHA-7C1D-33R4  [Aktif 0/2]', bx + bw * 0.43 + 2, by + 22.5);
+  } else if (variant === 'bulk') {
+    doc.setFillColor(239, 246, 255);
+    doc.rect(bx, by, bw, 5, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6);
+    doc.setTextColor(29, 78, 216);
+    doc.text('Bulk Generator (1-50)  |  Import CSV / Excel (.xlsx)', bx + 2, by + 3.5);
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(203, 213, 225);
+    doc.rect(bx, by + 6.5, bw, 17.5, 'FD');
+    doc.setFont('courier', 'normal');
+    doc.setFontSize(5.5);
+    doc.setTextColor(30, 41, 59);
+    doc.text('01 | AHA-7K2M-90P1 | SMA Negeri 1    | Siap', bx + 2, by + 11);
+    doc.text('02 | AHA-8B4Q-12Z7 | SMK Matematika  | Siap', bx + 2, by + 15.5);
+    doc.text('03 | AHA-3N9W-55T2 | Bimbel Cerdas   | Siap', bx + 2, by + 20);
+  } else if (variant === 'users') {
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(203, 213, 225);
+    doc.rect(bx, by, bw * 0.48, 24, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6);
+    doc.setTextColor(15, 23, 42);
+    doc.text('Akun Pengguna', bx + 2, by + 5);
+    doc.setFont('courier', 'normal');
+    doc.setFontSize(5.5);
+    doc.text('superadmin [Login][Reset]', bx + 2, by + 11);
+    doc.text('admin      [Login][Reset]', bx + 2, by + 17);
+
+    doc.setFillColor(255, 255, 255);
+    doc.rect(bx + bw * 0.51, by, bw * 0.49, 24, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6);
+    doc.text('Matriks Hak Akses Role', bx + bw * 0.51 + 2, by + 5);
+    doc.setFont('courier', 'normal');
+    doc.setFontSize(5.2);
+    doc.text('LAB (9 Modul) : [v] | [v]', bx + bw * 0.51 + 2, by + 11);
+    doc.text('Database & GS : [v] | [ ]', bx + bw * 0.51 + 2, by + 16);
+    doc.text('Bulk Import   : [v] | [v]', bx + bw * 0.51 + 2, by + 21);
+  } else if (variant === 'database') {
+    doc.setFillColor(236, 253, 245);
+    doc.setDrawColor(167, 243, 208);
+    doc.rect(bx, by, bw, 5.5, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(5.5);
+    doc.setTextColor(6, 95, 70);
+    doc.text('Database Terkoneksi Otomatis · Auto-Sync 1 Menit', bx + 2, by + 3.8);
+
+    doc.setFillColor(15, 23, 42);
+    doc.rect(bx, by + 7, bw, 17, 'F');
+    doc.setFont('courier', 'bold');
+    doc.setFontSize(5.5);
+    doc.setTextColor(110, 231, 183);
+    doc.text(`Code.gs (${APP_VERSION}) · AHA MATH LAB`, bx + 2, by + 12);
+    doc.setTextColor(226, 232, 240);
+    doc.setFont('courier', 'normal');
+    doc.text('actions: verify (&lab=...), toggle_license_lab,', bx + 2, by + 16.5);
+    doc.text('         bulk_add_licenses, change_own_password', bx + 2, by + 20.5);
+  } else {
+    const labs = [
+      'GEO_LAB',
+      'MATRIX_LAB',
+      'FUNCTION_LAB',
+      'ALGEBRA_LAB',
+      'POLYNOM_LAB',
+      'CALCULUS_LAB',
+      'TRIGONO_LAB',
+      'VECTOR_LAB',
+      'STATPROB_LAB',
+    ];
+    const cw = (bw - 3) / 3;
+    labs.forEach((name, idx) => {
+      const col = idx % 3;
+      const row = Math.floor(idx / 3);
+      doc.setFillColor(idx === 0 ? 239 : 255, idx === 0 ? 246 : 255, idx === 0 ? 255 : 255);
+      doc.setDrawColor(idx === 0 ? 29 : 203, idx === 0 ? 78 : 213, idx === 0 ? 216 : 225);
+      doc.rect(bx + col * (cw + 1.5), by + row * 6, cw, 5, 'FD');
+      doc.setFont('courier', 'bold');
+      doc.setFontSize(5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(name, bx + col * (cw + 1.5) + 1.5, by + row * 6 + 3.5);
+    });
+    doc.setFillColor(29, 78, 216);
+    doc.rect(bx, by + 19, bw * 0.48, 5, 'F');
+    doc.setFillColor(15, 118, 110);
+    doc.rect(bx + bw * 0.52, by + 19, bw * 0.48, 5, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(5.2);
+    doc.setTextColor(255, 255, 255);
+    doc.text('Excel (.xls) / .XLSM (.vbs)', bx + 2, by + 22.3);
+    doc.text('Mode Edit Admin (.xlsm)', bx + bw * 0.52 + 2, by + 22.3);
+  }
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(6.5);
+  doc.setTextColor(71, 85, 105);
+  const capLines = doc.splitTextToSize(caption, bw);
+  doc.text(capLines, bx, y + 36.5);
+}
+
+export function exportLicensesReportPdf(
+  licenses: LicenseItem[],
+  label = 'Laporan Daftar Lisensi'
+): void {
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const startY = addDocumentHeader(
+    doc,
+    label,
+    `Total Data: ${licenses.length} Lisensi`
+  );
+
+  const aktifCount = licenses.filter((l) => l.status === 'Aktif').length;
+  const fullCount = licenses.filter((l) => Boolean(l.slot_1_id && l.slot_2_id)).length;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.text(
+    `Ringkasan: Total ${licenses.length} Lisensi  |  Aktif: ${aktifCount}  |  Penuh (2/2): ${fullCount}  |  Nonaktif: ${
+      licenses.length - aktifCount
+    }`,
+    14,
+    startY
+  );
+
+  const rows = licenses.map((l, idx) => {
+    const slotCount = (l.slot_1_id ? 1 : 0) + (l.slot_2_id ? 1 : 0);
+    return [
+      String(idx + 1),
+      l.license_key,
+      l.nama_klien,
+      l.status,
+      formatLabsShortSummary(l),
+      l.expired_date || 'Selamanya',
+      `${slotCount}/2`,
+      l.slot_1_id ? `${l.slot_1_id}\n${l.slot_1_info}` : '-',
+      l.slot_2_id ? `${l.slot_2_id}\n${l.slot_2_info}` : '-',
+      l.last_seen || '-',
+    ];
+  });
+
+  autoTable(doc, {
+    startY: startY + 5,
+    head: [
+      [
+        'No',
+        'Kode Lisensi',
+        'Nama Klien',
+        'Status',
+        'Modul LAB Aktif',
+        'Berlaku s/d',
+        'Slot',
+        'Perangkat Slot 1',
+        'Perangkat Slot 2',
+        'Terakhir Aktif',
+      ],
+    ],
+    body: rows,
+    styles: {
+      fontSize: 7.2,
+      cellPadding: 2.2,
+      overflow: 'linebreak',
+      textColor: [30, 41, 59],
+    },
+    headStyles: {
+      fillColor: [29, 78, 216],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+    },
+    alternateRowStyles: {
+      fillColor: [248, 250, 252],
+    },
+    columnStyles: {
+      0: { cellWidth: 9, halign: 'center' },
+      1: { cellWidth: 30, fontStyle: 'bold' },
+      3: { cellWidth: 16 },
+      4: { cellWidth: 34 },
+      5: { cellWidth: 20 },
+      6: { cellWidth: 12, halign: 'center' },
+    },
+  });
+
+  doc.save(`Laporan_Lisensi_AHA_MATH_LAB_${formatTodayDate()}.pdf`);
+}
+
+export function exportActivityLogsReportPdf(logs: ActivityLog[]): void {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const startY = addDocumentHeader(
+    doc,
+    'Laporan Riwayat Log Aktivitas Verifikasi',
+    `Total Log: ${logs.length} Catatan`
+  );
+
+  const validCount = logs.filter((l) => l.hasil === 'VALID').length;
+  const rejectedCount = logs.length - validCount;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.text(
+    `Ringkasan Log: Total ${logs.length}  |  VALID: ${validCount}  |  Ditolak / Lainnya: ${rejectedCount}`,
+    14,
+    startY
+  );
+
+  const rows = logs.map((log, idx) => [
+    String(idx + 1),
+    log.waktu,
+    log.license_key,
+    log.device_id,
+    log.device_name || '-',
+    log.hasil,
+  ]);
+
+  autoTable(doc, {
+    startY: startY + 5,
+    head: [['No', 'Waktu', 'Kode Lisensi', 'Device ID', 'Nama Perangkat', 'Hasil']],
+    body: rows,
+    styles: {
+      fontSize: 8,
+      cellPadding: 2.5,
+      overflow: 'linebreak',
+      textColor: [30, 41, 59],
+    },
+    headStyles: {
+      fillColor: [15, 23, 42],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+    },
+    alternateRowStyles: {
+      fillColor: [248, 250, 252],
+    },
+    columnStyles: {
+      0: { cellWidth: 10, halign: 'center' },
+      1: { cellWidth: 34 },
+      2: { cellWidth: 32, fontStyle: 'bold' },
+      5: { cellWidth: 28, fontStyle: 'bold' },
+    },
+  });
+
+  doc.save(`Laporan_Log_Aktivitas_AHA_MATH_LAB_${formatTodayDate()}.pdf`);
+}
+
+function drawLicenseCardPage(doc: jsPDF, item: LicenseItem): void {
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const margin = 16;
+  const contentWidth = pageWidth - margin * 2;
+
+  const yAfterHeader = addDocumentHeader(
+    doc,
+    'Sertifikat & Kartu Aktivasi Lisensi Perangkat',
+    'Maksimal 2 Perangkat Aktif'
+  );
+
+  let y = yAfterHeader + 4;
+
+  doc.setFillColor(239, 246, 255);
+  doc.setDrawColor(147, 197, 253);
+  doc.roundedRect(margin, y, contentWidth, 30, 3, 3, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(29, 78, 216);
+  doc.text('KODE LISENSI RESMI AHA MATH LAB', pageWidth / 2, y + 9, { align: 'center' });
+
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(22);
+  doc.setTextColor(15, 23, 42);
+  doc.text(item.license_key, pageWidth / 2, y + 21, { align: 'center' });
+
+  y += 38;
+
+  const usedSlots = (item.slot_1_id ? 1 : 0) + (item.slot_2_id ? 1 : 0);
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    head: [['Informasi Lisensi', 'Detail']],
+    body: [
+      ['Nama Klien / Pengguna', item.nama_klien],
+      ['Status Lisensi', item.status],
+      ['Modul LAB Aktif', formatLabsFullSummary(item)],
+      ['Masa Berlaku', item.expired_date ? `Berlaku hingga ${item.expired_date}` : 'Selamanya (Tanpa Batas Waktu)'],
+      ['Kapasitas Perangkat', `${usedSlots} dari 2 Slot Perangkat Terpakai`],
+      ['Perangkat Slot 1', item.slot_1_id ? `${item.slot_1_id} (${item.slot_1_info || '-'})` : 'Belum Terdaftar (Kosong)'],
+      ['Perangkat Slot 2', item.slot_2_id ? `${item.slot_2_id} (${item.slot_2_info || '-'})` : 'Belum Terdaftar (Kosong)'],
+      ['Aktivitas Terakhir', item.last_seen || 'Belum pernah digunakan'],
+    ],
+    styles: {
+      fontSize: 9.5,
+      cellPadding: 3.5,
+      textColor: [30, 41, 59],
+    },
+    headStyles: {
+      fillColor: [15, 23, 42],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+    },
+    columnStyles: {
+      0: { cellWidth: 55, fontStyle: 'bold', fillColor: [248, 250, 252] },
+    },
+  });
+
+  const finalY = (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || y + 80;
+  const noteY = finalY + 12;
+
+  doc.setDrawColor(226, 232, 240);
+  doc.setFillColor(248, 250, 252);
+  doc.roundedRect(margin, noteY, contentWidth, 34, 2, 2, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('Petunjuk Aktivasi Perangkat Klien:', margin + 5, noteY + 8);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(71, 85, 105);
+  doc.text(
+    '1. Buka workbook Excel AHA MATH LAB (GEO_LAB / MATRIX_LAB / CALCULUS_LAB / dll.) di PC Anda.',
+    margin + 5,
+    noteY + 15
+  );
+  doc.text(
+    '2. Masukkan Kode Lisensi di atas saat diminta aktivasi. Hardware ID akan otomatis terikat ke Slot 1 atau Slot 2.',
+    margin + 5,
+    noteY + 21
+  );
+  doc.text(
+    '3. Jika ingin memindahkan lisensi ke perangkat baru saat kuota 2/2 penuh, hubungi Admin untuk Reset Slot.',
+    margin + 5,
+    noteY + 27
+  );
+}
+
+export function printSingleLicensePdf(item: LicenseItem): void {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  drawLicenseCardPage(doc, item);
+  doc.save(`Lisensi_${item.license_key}_AHA_MATH_LAB.pdf`);
+}
+
+export function printBulkLicensesPdf(items: LicenseItem[]): void {
+  if (items.length === 0) return;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  items.forEach((item, index) => {
+    if (index > 0) {
+      doc.addPage();
+    }
+    drawLicenseCardPage(doc, item);
+  });
+  doc.save(`Bulk_Print_${items.length}_Lisensi_AHA_MATH_LAB_${formatTodayDate()}.pdf`);
+}
+
+export function exportRoleGuideAndDocsPdf(
+  rolePermissions: RolePermissionsMap = DEFAULT_ROLE_PERMISSIONS,
+  spreadsheetUrl = DEFAULT_SPREADSHEET_URL,
+  gasUrl = DEFAULT_GAS_URL
+): void {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  let y = addDocumentHeader(
+    doc,
+    `Buku Panduan, Tangkapan Layar & Dokumentasi (${APP_VERSION})`,
+    'AHA MATH LAB Official Guide'
+  );
+
+  const margin = 14;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const maxWidth = pageWidth - margin * 2;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(15, 23, 42);
+  doc.text('1. Tentang Aplikasi AHA MATH LAB', margin, y);
+  y += 5;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(51, 65, 85);
+  const introLines = doc.splitTextToSize(
+    `AHA MATH LAB (${APP_VERSION}) adalah dashboard PWA dan sistem proteksi lisensi perangkat lunak terpusat berbasis Google Sheets & Google Apps Script, dilengkapi 9 Suite Excel VBA Matematika (GEO_LAB, MATRIX_LAB, FUNCTION_LAB, ALGEBRA_LAB, POLYNOM_LAB, CALCULUS_LAB, TRIGONO_LAB, VECTOR_LAB, STATPROB_LAB). Setiap kode lisensi mendukung pengaturan aktif/nonaktif per modul LAB, maksimal 2 perangkat aktif (Slot 1 & Slot 2), serta Bulk Generator & Import CSV/Excel hingga 50 lisensi. Pembuat & Pengembang: Dominicus Ponco Wibowo, S.Pd & Antonius Seno Pratomo, S.Kom.`,
+    maxWidth
+  );
+  doc.text(introLines, margin, y);
+  y += introLines.length * 4.5 + 4;
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    head: [['Komponen Sistem', 'Konfigurasi & Keterangan']],
+    body: [
+      ['Versi Aplikasi', `${APP_VERSION} (AHA MATH LAB · Lisensi Per-Lab + Bulk 50 Lisensi)`],
+      ['Pembuat & Pengembang', 'Dominicus Ponco Wibowo, S.Pd & Antonius Seno Pratomo, S.Kom'],
+      ['Urutan Menu Navigasi', 'Lisensi -> Pengguna -> LAB -> Log -> Database -> Panduan'],
+      ['Pojok Kanan Atas', 'Menu Informasi Pengguna (Profil Akun, Reset Password, Tema, Keluar)'],
+      ['Server Lokal Port 9510', 'npm run dev:local (Vite 9510) / npm run build && npm run start:local (Express Port 9510)'],
+      ['Database & Code.gs', `Tersedia di menu Database (${spreadsheetUrl || DEFAULT_SPREADSHEET_URL})`],
+      ['Web App Apps Script (/exec)', gasUrl || DEFAULT_GAS_URL],
+      ['Menu LAB (9 Suite VBA)', 'GEO_LAB, MATRIX_LAB, FUNCTION_LAB, ALGEBRA_LAB, POLYNOM_LAB, CALCULUS_LAB, TRIGONO_LAB, VECTOR_LAB, STATPROB_LAB (45 Sheet Berumus)'],
+      ['Keamanan Workbook (.xlsm)', 'Sheet kontrol VeryHidden & Protected + Mode Edit Admin memakai Username & Password Admin/Super Admin'],
+    ],
+    styles: { fontSize: 7.8, cellPadding: 2.1, textColor: [30, 41, 59], overflow: 'linebreak' },
+    headStyles: { fillColor: [29, 78, 216], textColor: [255, 255, 255], fontStyle: 'bold' },
+    columnStyles: { 0: { cellWidth: 46, fontStyle: 'bold', fillColor: [248, 250, 252] } },
+  });
+
+  y = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || y + 50) + 7;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(15, 23, 42);
+  doc.text('2. Matriks Pengaturan Hak Akses Setiap Role', margin, y);
+  y += 4;
+
+  const sa = rolePermissions['Super Admin'];
+  const ad = rolePermissions.Admin;
+  const yn = (b: boolean) => (b ? 'Diizinkan' : 'Dibatasi');
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    head: [['Menu / Fitur Operasi', 'Super Admin', 'Admin']],
+    body: [
+      ['Menu Lisensi, Filter Lab, Grafik & Bulk Import', yn(sa.tabs.licenses), yn(ad.tabs.licenses)],
+      ['Menu Manajemen Pengguna & Hak Akses', yn(sa.tabs.users), yn(ad.tabs.users)],
+      ['Menu LAB (9 Suite Excel & Script VBA)', yn(sa.tabs.scripts), yn(ad.tabs.scripts)],
+      ['Menu Riwayat Log Aktivitas (di antara LAB & Database)', yn(sa.tabs.logs), yn(ad.tabs.logs)],
+      ['Menu Database & Google Script (Code.gs)', yn(sa.tabs.database), yn(ad.tabs.database)],
+      ['Menu Buku Panduan, Tentang Aplikasi & Tangkapan Layar', yn(sa.tabs.guide), yn(ad.tabs.guide)],
+      ['Tambah / Bulk Generator & Import 50 Lisensi', yn(sa.actions.can_add_license), yn(ad.actions.can_add_license)],
+      ['Edit Data, Modul LAB Aktif & Masa Berlaku', yn(sa.actions.can_edit_license), yn(ad.actions.can_edit_license)],
+      ['Blokir / Aktifkan Status & Toggle Per-Lab', yn(sa.actions.can_toggle_status), yn(ad.actions.can_toggle_status)],
+      ['Reset Slot Perangkat (1/2/Semua)', yn(sa.actions.can_reset_slot), yn(ad.actions.can_reset_slot)],
+      ['Hapus Lisensi', yn(sa.actions.can_delete_license), yn(ad.actions.can_delete_license)],
+      ['Aksi Massal (Bulk CRUD & Bulk Print)', yn(sa.actions.can_bulk_action), yn(ad.actions.can_bulk_action)],
+      ['Ekspor & Cetak Dokumen PDF', yn(sa.actions.can_export_pdf), yn(ad.actions.can_export_pdf)],
+      ['Hapus Log Aktivitas', yn(sa.actions.can_clear_logs), yn(ad.actions.can_clear_logs)],
+      ['Simulasi Test Verify API (Per-Lab)', yn(sa.actions.can_test_api), yn(ad.actions.can_test_api)],
+    ],
+    styles: { fontSize: 8, cellPadding: 2.1, textColor: [30, 41, 59] },
+    headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontStyle: 'bold' },
+    columnStyles: {
+      1: { cellWidth: 32, halign: 'center', fontStyle: 'bold' },
+      2: { cellWidth: 32, halign: 'center', fontStyle: 'bold' },
+    },
+  });
+
+  // Halaman 2: Tangkapan Layar Antarmuka Aplikasi
+  doc.addPage();
+  let yImg = addDocumentHeader(
+    doc,
+    `Tangkapan Layar Antarmuka Aplikasi (${APP_VERSION})`,
+    'AHA MATH LAB Visual Guide'
+  );
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(15, 23, 42);
+  doc.text('3. Tangkapan Layar Antarmuka AHA MATH LAB', margin, yImg);
+  yImg += 5;
+
+  const cardW = (maxWidth - 6) / 2;
+  const cardH = 46;
+  const shots: {
+    v: 'login' | 'dashboard' | 'bulk' | 'users' | 'database' | 'lab';
+    title: string;
+    cap: string;
+  }[] = [
+    {
+      v: 'login',
+      title: 'Gambar 1: Halaman Login & Status Database',
+      cap: 'Status koneksi Google Sheets, tombol Kirim/Tarik Data, Masuk Lokal & Pengaturan DB/GS tersembunyi.',
+    },
+    {
+      v: 'dashboard',
+      title: 'Gambar 2: Dashboard, Informasi Pengguna & Per-Lab',
+      cap: 'Urutan tab (Lisensi, Pengguna, LAB, Log, Database, Panduan), menu Informasi Pengguna pojok kanan atas & filter 9 LAB.',
+    },
+    {
+      v: 'bulk',
+      title: 'Gambar 3: Bulk Generator & Import CSV/Excel (50)',
+      cap: 'Wizard 3 langkah membuat 1-50 lisensi acak atau impor .csv/.xlsx/.xls termasuk pengaturan modul LAB aktif per baris.',
+    },
+    {
+      v: 'users',
+      title: 'Gambar 4: Menu Pengguna & Matriks Hak Akses',
+      cap: 'CRUD pengguna, login instan, reset password & pengaturan izin menu/aksi Super Admin & Admin.',
+    },
+    {
+      v: 'database',
+      title: 'Gambar 5: Menu Database & Script Code.gs',
+      cap: 'Link Spreadsheet, URL Web App (/exec), serta panel salin/unduh Code.gs yang dipindahkan ke Database.',
+    },
+    {
+      v: 'lab',
+      title: 'Gambar 6: Menu LAB (9 Suite VBA) & Workbook .xlsm',
+      cap: '9 modul (GEO, MATRIX, FUNCTION, ALGEBRA, POLYNOM, CALCULUS, TRIGONO, VECTOR, STATPROB LAB) + Mode Edit Admin.',
+    },
+  ];
+
+  shots.forEach((s, idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const cx = margin + col * (cardW + 6);
+    const cy = yImg + row * (cardH + 5);
+    drawPdfScreenshotCard(doc, cx, cy, cardW, cardH, s.v, s.title, s.cap);
+  });
+
+  // Halaman 3: Panduan Operasional & Riwayat Versi
+  doc.addPage();
+  let y2 = addDocumentHeader(
+    doc,
+    `Panduan Operasional & Riwayat Versi (${APP_VERSION})`,
+    'AHA MATH LAB README & Changelog'
+  );
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(15, 23, 42);
+  doc.text('4. Panduan Singkat Penggunaan, Lisensi Per-Lab & Mode Edit .xlsm', margin, y2);
+  y2 += 5;
+
+  const steps = [
+    '• Halaman Lisensi (Bulk / Import & Tambah Lisensi): Tombol Bulk / Import (maks. 50) dan + Tambah Lisensi berada di toolbar halaman Lisensi bersama filter 9 Modul LAB serta toggle aktif/nonaktif tiap LAB pada kartu maupun tabel.',
+    '• Menu Informasi Pengguna (Pojok Kanan Atas): Menampilkan profil akun (username, role, mode, waktu login), Reset Password mandiri (Admin & Super Admin), pengaturan tema, dan tombol Keluar.',
+    '• Urutan Menu, Database & Template Excel (.xlsx): Navigasi tersusun Lisensi -> Pengguna -> LAB -> Log -> Database -> Panduan. Kolom Allowed_Labs (kolom ke-10), aksi sync_push 4 tab penuh, backfillAllowedLabs_, toggle_license_lab, change_own_password, serta Template Kosong & Backup Database (.xlsx 10 kolom + Referensi_LAB) tersedia di menu Database & Code.gs v1.9.0.',
+    '• Edit File Excel .xlsm dengan Akun Admin: Klik tombol Mode Edit Admin di Excel .xlsm (atau ketik ADMIN) lalu masukkan Username & Password akun Admin atau Super Admin untuk membuka sheet kontrol tersembunyi & melepas proteksi seluruh sel.',
+    '• Jalankan Lokal Port 9510: Jalankan "npm run dev:local" atau "npm run build && npm run start:local" untuk mengakses AHA MATH LAB di http://localhost:9510.',
+  ];
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(51, 65, 85);
+  steps.forEach((st) => {
+    const wrapped = doc.splitTextToSize(st, maxWidth);
+    doc.text(wrapped, margin, y2);
+    y2 += wrapped.length * 4.2 + 2;
+  });
+
+  y2 += 3;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(15, 23, 42);
+  doc.text('5. Riwayat Versi Aplikasi (Changelog)', margin, y2);
+  y2 += 4;
+
+  autoTable(doc, {
+    startY: y2,
+    margin: { left: margin, right: margin },
+    head: [['Versi', 'Tanggal', 'Ringkasan Pembaruan']],
+    body: VERSION_HISTORY.map((v) => [
+      v.version,
+      v.date,
+      `${v.title}\n• ${v.changes.join('\n• ')}`,
+    ]),
+    styles: { fontSize: 7.5, cellPadding: 2.5, overflow: 'linebreak', textColor: [30, 41, 59] },
+    headStyles: { fillColor: [29, 78, 216], textColor: [255, 255, 255], fontStyle: 'bold' },
+    columnStyles: {
+      0: { cellWidth: 18, fontStyle: 'bold' },
+      1: { cellWidth: 24 },
+    },
+  });
+
+  doc.save(`Buku_Panduan_Dokumentasi_AHA_MATH_LAB_${APP_VERSION}.pdf`);
+}

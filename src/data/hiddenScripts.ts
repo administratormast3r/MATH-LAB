@@ -1,0 +1,3817 @@
+/**
+ * ============================================================================
+ * Brankas Script Tersembunyi — AHA MATH LAB (v1.9.0)
+ * Hanya dapat diakses oleh Super Admin setelah login.
+ * ============================================================================
+ */
+
+const FALLBACK_SPREADSHEET_URL =
+  'https://docs.google.com/spreadsheets/d/1Zed4Fee_XTN7DS8Z0yVetfq-nKbLUixY6595IxwBIsk/edit?usp=sharing';
+const FALLBACK_SPREADSHEET_ID = '1Zed4Fee_XTN7DS8Z0yVetfq-nKbLUixY6595IxwBIsk';
+
+function extractSheetIdClient(urlOrId: string): string {
+  const raw = String(urlOrId || '').trim();
+  const m = raw.match(/\/d\/([a-zA-Z0-9-_]+)/);
+  if (m && m[1]) return m[1];
+  if (/^[a-zA-Z0-9-_]{20,}$/.test(raw)) return raw;
+  return FALLBACK_SPREADSHEET_ID;
+}
+
+export function buildCodeGsScript(spreadsheetUrl?: string): string {
+  const targetUrl = (spreadsheetUrl || '').trim() || FALLBACK_SPREADSHEET_URL;
+  const targetId = extractSheetIdClient(targetUrl);
+
+  return `/**
+ * ============================================================================
+ * AHA MATH LAB - Google Apps Script Backend (Code.gs)
+ * @version 1.9.0
+ *
+ * Riwayat Versi Code.gs:
+ * - v1.9.0 : Tambah kolom Allowed_Labs (kolom ke-10) pada sheet Lisensi untuk
+ *            mengaktifkan/menonaktifkan lisensi per-Lab (GEO, MATRIX, FUNCTION,
+ *            ALGEBRA, POLYNOM, CALCULUS, TRIGONO, VECTOR, STATPROB LAB), tambah
+ *            endpoint toggle_license_lab & change_own_password, backfill otomatis
+ *            Allowed_Labs pada setupDatabase/sync_push, serta sinkronisasi penuh
+ *            4 tab (Lisensi, Log_Aktivitas, Admin, Pengaturan + role_permissions).
+ * - v1.8.0 : Rebranding penuh menjadi AHA MATH LAB, dokumentasi sinkronisasi
+ *            9 suite Excel VBA (GEO, MATRIX, FUNCTION, ALGEBRA, POLYNOM,
+ *            CALCULUS, TRIGONO, VECTOR, STATPROB LAB), dan stabilitas endpoint.
+ * - v1.7.0 : Penambahan endpoint bulk_add_licenses untuk impor & generate
+ *            massal hingga 50 lisensi dalam satu batch transaksi atomik
+ *            (termasuk deduplikasi kode).
+ * - v1.6.0 : Penambahan endpoint sync_push (Kirim Data / Auto-Sync 1 Menit)
+ *            serta penyimpanan & sinkronisasi pengaturan hak akses role
+ *            (role_permissions) pada sheet Pengaturan.
+ * - v1.5.0 : Penambahan endpoint ping untuk cek status koneksi halaman login &
+ *            penguatan perlindungan null pada getTargetSpreadsheet_() + ensureSheetWithHeaders_().
+ * - v1.4.0 : Link database Spreadsheet tertanam otomatis (${targetId}) & tambah
+ *            endpoint update_user untuk CRUD penuh tabel pengguna.
+ * - v1.3.0 : Fix onOpen() context error (try/catch), tambah getTargetSpreadsheet_()
+ *            dengan fallback openById() + pengaturan spreadsheet_url.
+ * - v1.2.0 : Tambah endpoint update_license dan bulk_licenses (Bulk CRUD).
+ * - v1.1.0 : Tambah RBAC Super Admin & Admin, manajemen user, hapus log,
+ *            dan tab Pengaturan masa berlaku lisensi.
+ * - v1.0.0 : Rilis awal verify, login, get_dashboard, add/toggle/reset/delete.
+ * ============================================================================
+ */
+
+var DEFAULT_SPREADSHEET_URL = '${targetUrl.replace(/'/g, "\\'")}';
+var DEFAULT_SPREADSHEET_ID = '${targetId}';
+var CURRENT_REQUEST_SHEET_URL_ = '';
+
+var ALL_LAB_IDS_ = [
+  'GEO_LAB',
+  'MATRIX_LAB',
+  'FUNCTION_LAB',
+  'ALGEBRA_LAB',
+  'POLYNOM_LAB',
+  'CALCULUS_LAB',
+  'TRIGONO_LAB',
+  'VECTOR_LAB',
+  'STATPROB_LAB'
+];
+
+var DEFAULT_ROLE_PERMISSIONS_JSON_ = JSON.stringify({
+  'Super Admin': {
+    tabs: { licenses: true, logs: true, users: true, scripts: true, database: true, guide: true },
+    actions: {
+      can_add_license: true,
+      can_edit_license: true,
+      can_delete_license: true,
+      can_reset_slot: true,
+      can_toggle_status: true,
+      can_bulk_action: true,
+      can_export_pdf: true,
+      can_clear_logs: true,
+      can_test_api: true
+    }
+  },
+  'Admin': {
+    tabs: { licenses: true, logs: true, users: false, scripts: false, database: false, guide: true },
+    actions: {
+      can_add_license: true,
+      can_edit_license: true,
+      can_delete_license: true,
+      can_reset_slot: true,
+      can_toggle_status: true,
+      can_bulk_action: true,
+      can_export_pdf: true,
+      can_clear_logs: true,
+      can_test_api: true
+    }
+  }
+});
+
+var SHEET_NAMES = {
+  LISENSI: 'Lisensi',
+  LOG: 'Log_Aktivitas',
+  ADMIN: 'Admin',
+  PENGATURAN: 'Pengaturan'
+};
+
+var HEADERS = {
+  LISENSI: [
+    'License_Key',
+    'Nama_Klien',
+    'Status',
+    'Expired_Date',
+    'Slot_1_ID',
+    'Slot_1_Info',
+    'Slot_2_ID',
+    'Slot_2_Info',
+    'Last_Seen',
+    'Allowed_Labs'
+  ],
+  LOG: ['Waktu', 'License_Key', 'Device_ID', 'Device_Name', 'Hasil'],
+  ADMIN: ['Username', 'Password', 'Role'],
+  PENGATURAN: ['Key', 'Value']
+};
+
+/**
+ * Menambahkan menu di Google Sheets secara aman.
+ * Tidak akan error bila dijalankan dari Apps Script Editor atau konteks Web App.
+ */
+function onOpen(e) {
+  try {
+    var ui = SpreadsheetApp.getUi();
+    ui.createMenu('AHA MATH LAB')
+      .addItem('Setup / Sinkronisasi Database', 'setupDatabase')
+      .addToUi();
+  } catch (err) {
+    Logger.log('onOpen dilewati (bukan konteks UI Spreadsheet): ' + err.message);
+  }
+}
+
+function extractSpreadsheetId_(urlOrId) {
+  var raw = String(urlOrId || '').trim();
+  if (!raw) return '';
+  var match = raw.match(/\\/d\\/([a-zA-Z0-9-_]+)/);
+  if (match && match[1]) return match[1];
+  if (/^[a-zA-Z0-9-_]{20,}$/.test(raw)) return raw;
+  return '';
+}
+
+function getTargetSpreadsheet_(customUrlOrId) {
+  var targetInput = customUrlOrId || CURRENT_REQUEST_SHEET_URL_ || '';
+  var explicitId = extractSpreadsheetId_(targetInput);
+  if (explicitId) {
+    try {
+      var explicitSs = SpreadsheetApp.openById(explicitId);
+      if (explicitSs) return explicitSs;
+    } catch (errExplicit) {
+      Logger.log('openById explicit gagal: ' + errExplicit.message);
+    }
+  }
+
+  try {
+    var savedId = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+    if (savedId) {
+      var savedSs = SpreadsheetApp.openById(savedId);
+      if (savedSs) return savedSs;
+    }
+  } catch (err) {
+    // Abaikan jika PropertiesService belum tersedia
+  }
+
+  try {
+    var active = SpreadsheetApp.getActiveSpreadsheet();
+    if (active) return active;
+  } catch (err2) {
+    // Abaikan bila script berdiri sendiri (standalone)
+  }
+
+  try {
+    var fallbackSs = SpreadsheetApp.openById(DEFAULT_SPREADSHEET_ID);
+    if (fallbackSs) return fallbackSs;
+  } catch (errFallback) {
+    throw new Error('Gagal membuka Spreadsheet (' + DEFAULT_SPREADSHEET_ID + '): ' + errFallback.message);
+  }
+
+  throw new Error('Spreadsheet database tidak ditemukan. Pastikan ID Spreadsheet valid dan izin Apps Script sudah diberikan.');
+}
+
+function formatLisensiColumns_(lisensiSheet) {
+  lisensiSheet.getRange('A:A').setNumberFormat('@');
+  lisensiSheet.getRange('D:D').setNumberFormat('@');
+  lisensiSheet.getRange('E:E').setNumberFormat('@');
+  lisensiSheet.getRange('G:G').setNumberFormat('@');
+  lisensiSheet.getRange('I:I').setNumberFormat('@');
+  lisensiSheet.getRange('J:J').setNumberFormat('@');
+}
+
+function backfillAllowedLabs_(lisensiSheet) {
+  var lastRow = lisensiSheet.getLastRow();
+  if (lastRow < 2) return 0;
+  var rows = lisensiSheet.getRange(2, 1, lastRow - 1, 10).getValues();
+  var defaultLabs = ALL_LAB_IDS_.join(',');
+  var updated = 0;
+  for (var i = 0; i < rows.length; i++) {
+    var key = String(rows[i][0] || '').trim();
+    var currentLabs = String(rows[i][9] === undefined || rows[i][9] === null ? '' : rows[i][9]).trim();
+    if (key && !currentLabs) {
+      lisensiSheet.getRange(i + 2, 10).setNumberFormat('@').setValue(defaultLabs);
+      updated++;
+    }
+  }
+  return updated;
+}
+
+function ensureDefaultAdmin_(adminSheet) {
+  adminSheet.getRange('A:C').setNumberFormat('@');
+  if (adminSheet.getLastRow() < 2) {
+    adminSheet.appendRow(['superadmin', 'super123', 'Super Admin']);
+    adminSheet.appendRow(['admin', 'admin123', 'Admin']);
+  }
+}
+
+function ensureDefaultSettings_(settingsSheet, targetUrl) {
+  settingsSheet.getRange('A:B').setNumberFormat('@');
+  var existingKeys = {};
+  if (settingsSheet.getLastRow() >= 2) {
+    var rows = settingsSheet.getRange(2, 1, settingsSheet.getLastRow() - 1, 2).getValues();
+    for (var i = 0; i < rows.length; i++) {
+      var k = String(rows[i][0] || '').trim();
+      if (k) existingKeys[k] = String(rows[i][1] || '').trim();
+    }
+  }
+  if (!Object.prototype.hasOwnProperty.call(existingKeys, 'default_validity_days')) {
+    settingsSheet.appendRow(['default_validity_days', '365']);
+  }
+  if (!existingKeys['spreadsheet_url']) {
+    settingsSheet.appendRow(['spreadsheet_url', targetUrl || DEFAULT_SPREADSHEET_URL]);
+  }
+  if (!existingKeys['role_permissions']) {
+    settingsSheet.appendRow(['role_permissions', DEFAULT_ROLE_PERMISSIONS_JSON_]);
+  }
+}
+
+function applyColumnWidths_(sheet, widths) {
+  try {
+    for (var i = 0; i < widths.length; i++) {
+      sheet.setColumnWidth(i + 1, widths[i]);
+    }
+  } catch (err) {
+    // Abaikan jika gagal mengatur lebar kolom
+  }
+}
+
+function setupDatabase(params) {
+  var customUrl = params && params.spreadsheet_url ? params.spreadsheet_url : '';
+  var customId = extractSpreadsheetId_(customUrl);
+  if (customId) {
+    PropertiesService.getScriptProperties().setProperty('SPREADSHEET_ID', customId);
+    PropertiesService.getScriptProperties().setProperty('SPREADSHEET_URL', String(customUrl).trim());
+  }
+
+  var ss = getTargetSpreadsheet_(customUrl);
+
+  var lisensiSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
+  formatLisensiColumns_(lisensiSheet);
+  var backfilled = backfillAllowedLabs_(lisensiSheet);
+  applyColumnWidths_(lisensiSheet, [145, 195, 95, 115, 150, 195, 150, 195, 165, 340]);
+
+  var logSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LOG, HEADERS.LOG);
+  logSheet.getRange('A:C').setNumberFormat('@');
+  applyColumnWidths_(logSheet, [165, 145, 150, 210, 145]);
+
+  var adminSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.ADMIN, HEADERS.ADMIN);
+  ensureDefaultAdmin_(adminSheet);
+  applyColumnWidths_(adminSheet, [145, 145, 125]);
+
+  var settingsSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PENGATURAN, HEADERS.PENGATURAN);
+  ensureDefaultSettings_(settingsSheet, customUrl || DEFAULT_SPREADSHEET_URL);
+  applyColumnWidths_(settingsSheet, [190, 480]);
+
+  return {
+    success: true,
+    version: '1.9.0',
+    spreadsheet_id: ss.getId(),
+    spreadsheet_name: ss.getName(),
+    backfilled_rows: backfilled,
+    message: 'Struktur database 4 tab AHA MATH LAB v1.9.0 (termasuk Allowed_Labs & role_permissions) siap digunakan.'
+  };
+}
+
+function ensureSheetWithHeaders_(ss, sheetName, headers) {
+  if (!ss) {
+    throw new Error('Objek Spreadsheet bernilai null. Jalankan setupDatabase atau periksa akses Spreadsheet.');
+  }
+  var sheet = ss.getSheetByName(sheetName);
+  if (!sheet) {
+    sheet = ss.insertSheet(sheetName);
+  }
+
+  var lastCol = Math.max(sheet.getLastColumn(), headers.length);
+  var existingHeaders = sheet.getLastRow() >= 1
+    ? sheet.getRange(1, 1, 1, lastCol).getValues()[0]
+    : [];
+
+  var needsHeader = sheet.getLastRow() === 0;
+  if (!needsHeader) {
+    for (var i = 0; i < headers.length; i++) {
+      if (String(existingHeaders[i] || '').trim() !== headers[i]) {
+        needsHeader = true;
+        break;
+      }
+    }
+  }
+
+  if (needsHeader) {
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  }
+
+  var headerRange = sheet.getRange(1, 1, 1, headers.length);
+  headerRange
+    .setBackground('#0F172A')
+    .setFontColor('#FFFFFF')
+    .setFontWeight('bold');
+  sheet.setFrozenRows(1);
+
+  return sheet;
+}
+
+function doGet(e) {
+  var params = (e && e.parameter) ? e.parameter : {};
+  return handleRequest_(params);
+}
+
+function doPost(e) {
+  var params = {};
+  if (e && e.parameter) {
+    for (var k in e.parameter) {
+      if (Object.prototype.hasOwnProperty.call(e.parameter, k)) {
+        params[k] = e.parameter[k];
+      }
+    }
+  }
+
+  if (e && e.postData && e.postData.contents) {
+    try {
+      var parsed = JSON.parse(e.postData.contents);
+      if (parsed && typeof parsed === 'object') {
+        for (var key in parsed) {
+          if (Object.prototype.hasOwnProperty.call(parsed, key)) {
+            params[key] = parsed[key];
+          }
+        }
+      }
+    } catch (err) {
+      // Abaikan jika body bukan JSON
+    }
+  }
+
+  return handleRequest_(params);
+}
+
+function handleRequest_(params) {
+  var action = String(params.action || '').trim();
+  var result;
+  CURRENT_REQUEST_SHEET_URL_ = String((params && params.spreadsheet_url) || '').trim();
+
+  try {
+    switch (action) {
+      case 'ping':
+        result = handlePing_(params);
+        break;
+      case 'verify':
+        result = handleVerify_(params);
+        break;
+      case 'login':
+        result = handleLogin_(params);
+        break;
+      case 'get_dashboard':
+        result = handleGetDashboard_(params);
+        break;
+      case 'add_license':
+        result = handleAddLicense_(params);
+        break;
+      case 'bulk_add_licenses':
+        result = handleBulkAddLicenses_(params);
+        break;
+      case 'update_license':
+        result = handleUpdateLicense_(params);
+        break;
+      case 'bulk_licenses':
+        result = handleBulkLicenses_(params);
+        break;
+      case 'update_expiry':
+        result = handleUpdateExpiry_(params);
+        break;
+      case 'toggle_status':
+        result = handleToggleStatus_(params);
+        break;
+      case 'toggle_license_lab':
+        result = handleToggleLicenseLab_(params);
+        break;
+      case 'reset_slot':
+        result = handleResetSlot_(params);
+        break;
+      case 'delete_license':
+        result = handleDeleteLicense_(params);
+        break;
+      case 'clear_logs':
+        result = handleClearLogs_();
+        break;
+      case 'delete_log':
+        result = handleDeleteLog_(params);
+        break;
+      case 'get_users':
+        result = handleGetUsers_(params);
+        break;
+      case 'add_user':
+        result = handleAddUser_(params);
+        break;
+      case 'update_user_role':
+        result = handleUpdateUserRole_(params);
+        break;
+      case 'update_user':
+        result = handleUpdateUser_(params);
+        break;
+      case 'change_own_password':
+        result = handleChangeOwnPassword_(params);
+        break;
+      case 'delete_user':
+        result = handleDeleteUser_(params);
+        break;
+      case 'save_settings':
+        result = handleSaveSettings_(params);
+        break;
+      case 'sync_push':
+        result = handleSyncPush_(params);
+        break;
+      case 'setup_database':
+        result = setupDatabase(params);
+        break;
+      default:
+        result = {
+          success: false,
+          status: 'ERROR',
+          message: 'Parameter action tidak valid atau kosong.'
+        };
+    }
+  } catch (err) {
+    result = {
+      success: false,
+      status: 'ERROR',
+      message: 'Terjadi kesalahan server: ' + err.message
+    };
+  } finally {
+    CURRENT_REQUEST_SHEET_URL_ = '';
+  }
+
+  return ContentService
+    .createTextOutput(JSON.stringify(result))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function handlePing_(params) {
+  var ss = getTargetSpreadsheet_(params && params.spreadsheet_url ? params.spreadsheet_url : '');
+  return {
+    success: true,
+    status: 'OK',
+    version: '1.9.0',
+    spreadsheet_id: ss.getId(),
+    spreadsheet_name: ss.getName(),
+    message: 'Koneksi Google Apps Script & Google Sheets AHA MATH LAB v1.9.0 aktif.'
+  };
+}
+
+function isSuperAdmin_(username) {
+  var uTarget = String(username || '').trim();
+  if (!uTarget) return false;
+  var ss = getTargetSpreadsheet_();
+  var adminSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.ADMIN, HEADERS.ADMIN);
+  if (adminSheet.getLastRow() < 2) return false;
+  var rows = adminSheet.getRange(2, 1, adminSheet.getLastRow() - 1, 3).getValues();
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i][0] || '').trim() === uTarget) {
+      var role = String(rows[i][2] || '').trim();
+      if (!role && (uTarget === 'superadmin' || uTarget === 'admin')) return true;
+      return role === 'Super Admin';
+    }
+  }
+  return false;
+}
+
+function parseAllowedLabsList_(rawVal) {
+  if (rawVal === undefined || rawVal === null) return ALL_LAB_IDS_.slice();
+  if (Array.isArray(rawVal)) {
+    var outArr = [];
+    for (var i = 0; i < rawVal.length; i++) {
+      var idUp = String(rawVal[i] || '').trim().toUpperCase();
+      if (ALL_LAB_IDS_.indexOf(idUp) !== -1 && outArr.indexOf(idUp) === -1) {
+        outArr.push(idUp);
+      }
+    }
+    return outArr;
+  }
+  var s = String(rawVal || '').trim();
+  if (!s) return ALL_LAB_IDS_.slice();
+  if (s.toUpperCase() === 'NONE') return [];
+  if (s.toUpperCase() === 'ALL') return ALL_LAB_IDS_.slice();
+  var parts = s.split(/[,;|]+/);
+  var list = [];
+  for (var j = 0; j < parts.length; j++) {
+    var p = String(parts[j] || '').trim().toUpperCase();
+    if (ALL_LAB_IDS_.indexOf(p) !== -1 && list.indexOf(p) === -1) {
+      list.push(p);
+    }
+  }
+  return list;
+}
+
+function serializeAllowedLabsVal_(rawVal) {
+  if (rawVal === undefined || rawVal === null || rawVal === '') {
+    return ALL_LAB_IDS_.join(',');
+  }
+  var parsed = parseAllowedLabsList_(rawVal);
+  return parsed.length === 0 ? 'NONE' : parsed.join(',');
+}
+
+function handleVerify_(params) {
+  var key = String(params.key || params.license_key || '').trim().toUpperCase();
+  var devId = String(params.dev_id || '').trim();
+  var devName = String(params.dev_name || 'Perangkat Tidak Dikenal').trim();
+  var targetLab = String(params.lab || '').trim().toUpperCase();
+
+  if (!key || !devId) {
+    return { status: 'INVALID', message: 'Parameter key dan dev_id wajib diisi' };
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+
+  try {
+    var ss = getTargetSpreadsheet_();
+    var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
+    var logSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LOG, HEADERS.LOG);
+
+    var nowStr = formatTimestamp_(ss, new Date());
+    var todayStr = formatDateOnly_(ss, new Date());
+    var lastRow = sheet.getLastRow();
+
+    if (lastRow < 2) {
+      appendLog_(logSheet, nowStr, key, devId, devName, 'INVALID');
+      return { status: 'INVALID', message: 'Kode lisensi tidak terdaftar' };
+    }
+
+    var values = sheet.getRange(2, 1, lastRow - 1, 10).getValues();
+    var targetRowIndex = -1;
+    var rowData = null;
+
+    for (var i = 0; i < values.length; i++) {
+      if (String(values[i][0] || '').trim().toUpperCase() === key) {
+        targetRowIndex = i + 2;
+        rowData = values[i];
+        break;
+      }
+    }
+
+    if (targetRowIndex === -1) {
+      appendLog_(logSheet, nowStr, key, devId, devName, 'INVALID');
+      return { status: 'INVALID', message: 'Kode lisensi tidak terdaftar' };
+    }
+
+    var statusVal = String(rowData[2] || '').trim();
+    var expiredStr = normalizeDateString_(ss, rowData[3]);
+    var slot1Id = String(rowData[4] || '').trim();
+    var slot2Id = String(rowData[6] || '').trim();
+    var allowedLabs = parseAllowedLabsList_(rowData[9]);
+
+    if (statusVal.toLowerCase() !== 'aktif') {
+      appendLog_(logSheet, nowStr, key, devId, devName, 'BLOCKED');
+      return { status: 'BLOCKED', message: 'Lisensi dinonaktifkan oleh admin' };
+    }
+
+    if (expiredStr && expiredStr < todayStr) {
+      appendLog_(logSheet, nowStr, key, devId, devName, 'EXPIRED');
+      return { status: 'EXPIRED', message: 'Masa aktif lisensi habis' };
+    }
+
+    if (targetLab && ALL_LAB_IDS_.indexOf(targetLab) !== -1 && allowedLabs.indexOf(targetLab) === -1) {
+      appendLog_(logSheet, nowStr, key, devId, devName, 'BLOCKED_' + targetLab);
+      return {
+        status: 'BLOCKED',
+        lab: targetLab,
+        message: 'Lisensi tidak aktif untuk modul ' + targetLab
+      };
+    }
+
+    if (devId === slot1Id || devId === slot2Id) {
+      sheet.getRange(targetRowIndex, 9).setValue(nowStr);
+      appendLog_(logSheet, nowStr, key, devId, devName, targetLab ? 'VALID_' + targetLab : 'VALID');
+      return {
+        status: 'VALID',
+        message: 'Perangkat terverifikasi',
+        slot: devId === slot1Id ? 1 : 2,
+        nama_klien: String(rowData[1] || ''),
+        expired_date: expiredStr || null,
+        lab: targetLab || undefined
+      };
+    }
+
+    if (!slot1Id) {
+      sheet.getRange(targetRowIndex, 5).setNumberFormat('@').setValue(devId);
+      sheet.getRange(targetRowIndex, 6).setValue(devName + ' (' + nowStr + ')');
+      sheet.getRange(targetRowIndex, 9).setValue(nowStr);
+      appendLog_(logSheet, nowStr, key, devId, devName, targetLab ? 'VALID_' + targetLab : 'VALID');
+      return {
+        status: 'VALID',
+        message: 'Terdaftar di Slot 1',
+        slot: 1,
+        nama_klien: String(rowData[1] || ''),
+        expired_date: expiredStr || null,
+        lab: targetLab || undefined
+      };
+    }
+
+    if (!slot2Id) {
+      sheet.getRange(targetRowIndex, 7).setNumberFormat('@').setValue(devId);
+      sheet.getRange(targetRowIndex, 8).setValue(devName + ' (' + nowStr + ')');
+      sheet.getRange(targetRowIndex, 9).setValue(nowStr);
+      appendLog_(logSheet, nowStr, key, devId, devName, targetLab ? 'VALID_' + targetLab : 'VALID');
+      return {
+        status: 'VALID',
+        message: 'Terdaftar di Slot 2',
+        slot: 2,
+        nama_klien: String(rowData[1] || ''),
+        expired_date: expiredStr || null,
+        lab: targetLab || undefined
+      };
+    }
+
+    appendLog_(logSheet, nowStr, key, devId, devName, 'LIMIT_REACHED');
+    return { status: 'LIMIT_REACHED', message: 'Batas maksimal 2 perangkat telah tercapai' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleLogin_(params) {
+  var username = String(params.username || '').trim();
+  var password = String(params.password || '').trim();
+
+  if (!username || !password) {
+    return { success: false, message: 'Username dan password wajib diisi.' };
+  }
+
+  var ss = getTargetSpreadsheet_();
+  var adminSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.ADMIN, HEADERS.ADMIN);
+  if (adminSheet.getLastRow() < 2) {
+    adminSheet.appendRow(['superadmin', 'super123', 'Super Admin']);
+    adminSheet.appendRow(['admin', 'admin123', 'Admin']);
+  }
+
+  var rows = adminSheet.getRange(2, 1, adminSheet.getLastRow() - 1, 3).getValues();
+  for (var i = 0; i < rows.length; i++) {
+    var u = String(rows[i][0] || '').trim();
+    var p = String(rows[i][1] || '').trim();
+    var rawRole = String(rows[i][2] || '').trim();
+    var resolvedRole = rawRole
+      ? (rawRole === 'Super Admin' ? 'Super Admin' : 'Admin')
+      : (u === 'superadmin' || u === 'admin' ? 'Super Admin' : 'Admin');
+
+    if (u === username && p === password) {
+      return {
+        success: true,
+        username: u,
+        role: resolvedRole,
+        message: 'Login berhasil'
+      };
+    }
+  }
+
+  return { success: false, message: 'Username atau password tidak sesuai.' };
+}
+
+function handleGetDashboard_(params) {
+  var ss = getTargetSpreadsheet_();
+  var lisensiSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
+  var logSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LOG, HEADERS.LOG);
+  var settingsSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PENGATURAN, HEADERS.PENGATURAN);
+
+  var licenses = [];
+  var lLast = lisensiSheet.getLastRow();
+  if (lLast >= 2) {
+    var lRows = lisensiSheet.getRange(2, 1, lLast - 1, 10).getValues();
+    for (var i = 0; i < lRows.length; i++) {
+      var r = lRows[i];
+      var key = String(r[0] || '').trim();
+      if (!key) continue;
+      licenses.push({
+        license_key: key,
+        nama_klien: String(r[1] || '').trim(),
+        status: String(r[2] || 'Aktif').trim() || 'Aktif',
+        expired_date: normalizeDateString_(ss, r[3]),
+        slot_1_id: String(r[4] || '').trim(),
+        slot_1_info: String(r[5] || '').trim(),
+        slot_2_id: String(r[6] || '').trim(),
+        slot_2_info: String(r[7] || '').trim(),
+        last_seen: normalizeDateTimeString_(ss, r[8]),
+        allowed_labs: parseAllowedLabsList_(r[9])
+      });
+    }
+  }
+
+  var logs = [];
+  var logLast = logSheet.getLastRow();
+  if (logLast >= 2) {
+    var totalLogRows = logLast - 1;
+    var count = Math.min(200, totalLogRows);
+    var startRow = logLast - count + 1;
+    var logRows = logSheet.getRange(startRow, 1, count, 5).getValues();
+    for (var j = logRows.length - 1; j >= 0; j--) {
+      var lr = logRows[j];
+      logs.push({
+        waktu: normalizeDateTimeString_(ss, lr[0]),
+        license_key: String(lr[1] || '').trim(),
+        device_id: String(lr[2] || '').trim(),
+        device_name: String(lr[3] || '').trim(),
+        hasil: String(lr[4] || '').trim()
+      });
+    }
+  }
+
+  var defaultValidityDays = '365';
+  var spreadsheetUrl = DEFAULT_SPREADSHEET_URL;
+  var rolePermissionsJson = '';
+  if (settingsSheet.getLastRow() >= 2) {
+    var sRows = settingsSheet.getRange(2, 1, settingsSheet.getLastRow() - 1, 2).getValues();
+    for (var s = 0; s < sRows.length; s++) {
+      var kName = String(sRows[s][0] || '').trim();
+      if (kName === 'default_validity_days') {
+        defaultValidityDays = String(sRows[s][1] || '');
+      } else if (kName === 'spreadsheet_url' && sRows[s][1]) {
+        spreadsheetUrl = String(sRows[s][1]).trim();
+      } else if (kName === 'role_permissions' && sRows[s][1]) {
+        rolePermissionsJson = String(sRows[s][1]).trim();
+      }
+    }
+  }
+
+  var users = [];
+  if (isSuperAdmin_(params.actor_username)) {
+    users = readUsersList_(ss);
+  }
+
+  return {
+    success: true,
+    version: '1.9.0',
+    licenses: licenses,
+    logs: logs,
+    users: users,
+    settings: {
+      default_validity_days: defaultValidityDays,
+      spreadsheet_url: spreadsheetUrl,
+      role_permissions: rolePermissionsJson
+    }
+  };
+}
+
+function handleAddLicense_(params) {
+  var key = String(params.license_key || '').trim().toUpperCase();
+  var nama = String(params.nama_klien || '').trim();
+  var ss = getTargetSpreadsheet_();
+  var expired = normalizeDateString_(ss, params.expired_date || '');
+  var status = String(params.status || 'Aktif').trim();
+  var allowedLabsStr = serializeAllowedLabsVal_(params.allowed_labs);
+
+  if (!key || !nama) {
+    return { success: false, message: 'Kode lisensi dan nama klien wajib diisi.' };
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+
+  try {
+    var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
+    var lastRow = sheet.getLastRow();
+
+    if (lastRow >= 2) {
+      var existing = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+      for (var i = 0; i < existing.length; i++) {
+        if (String(existing[i][0] || '').trim().toUpperCase() === key) {
+          return { success: false, message: 'Kode lisensi sudah terdaftar.' };
+        }
+      }
+    }
+
+    var newRow = lastRow + 1;
+    sheet.getRange(newRow, 1, 1, 10).setValues([[
+      key,
+      nama,
+      status === 'Nonaktif' ? 'Nonaktif' : 'Aktif',
+      expired,
+      '',
+      '',
+      '',
+      '',
+      '',
+      allowedLabsStr
+    ]]);
+    sheet.getRange(newRow, 1).setNumberFormat('@');
+    sheet.getRange(newRow, 4).setNumberFormat('@');
+    sheet.getRange(newRow, 10).setNumberFormat('@');
+
+    return { success: true, message: 'Lisensi berhasil ditambahkan.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleBulkAddLicenses_(params) {
+  var items = Array.isArray(params.items) ? params.items : [];
+  if (items.length === 0) {
+    return { success: false, message: 'Daftar lisensi yang dikirim kosong.' };
+  }
+  if (items.length > 50) {
+    items = items.slice(0, 50);
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+
+  try {
+    var ss = getTargetSpreadsheet_();
+    var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
+    var lastRow = sheet.getLastRow();
+    var existingSet = {};
+
+    if (lastRow >= 2) {
+      var existing = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+      for (var i = 0; i < existing.length; i++) {
+        var ek = String(existing[i][0] || '').trim().toUpperCase();
+        if (ek) existingSet[ek] = true;
+      }
+    }
+
+    var toAppend = [];
+    var duplicates = [];
+    var invalidCount = 0;
+
+    for (var j = 0; j < items.length; j++) {
+      var rawItem = items[j];
+      if (!rawItem) continue;
+      var k = String(rawItem.license_key || '').trim().toUpperCase();
+      var nama = String(rawItem.nama_klien || '').trim();
+      var st = String(rawItem.status || 'Aktif').trim() === 'Nonaktif' ? 'Nonaktif' : 'Aktif';
+      var exp = normalizeDateString_(ss, rawItem.expired_date || '');
+      var labs = serializeAllowedLabsVal_(rawItem.allowed_labs);
+
+      if (!k || !nama) {
+        invalidCount++;
+        continue;
+      }
+      if (existingSet[k]) {
+        duplicates.push(k);
+        continue;
+      }
+      existingSet[k] = true;
+      toAppend.push([k, nama, st, exp, '', '', '', '', '', labs]);
+    }
+
+    if (toAppend.length > 0) {
+      var startRow = lastRow + 1;
+      sheet.getRange(startRow, 1, toAppend.length, 10).setValues(toAppend);
+      sheet.getRange(startRow, 1, toAppend.length, 1).setNumberFormat('@');
+      sheet.getRange(startRow, 4, toAppend.length, 1).setNumberFormat('@');
+      sheet.getRange(startRow, 10, toAppend.length, 1).setNumberFormat('@');
+    }
+
+    var msgParts = [toAppend.length + ' lisensi berhasil ditambahkan'];
+    if (duplicates.length > 0) msgParts.push(duplicates.length + ' duplikat dilewati');
+    if (invalidCount > 0) msgParts.push(invalidCount + ' baris tidak lengkap dilewati');
+
+    return {
+      success: true,
+      added_count: toAppend.length,
+      skipped_duplicates: duplicates,
+      message: msgParts.join(', ') + '.'
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleUpdateLicense_(params) {
+  var key = String(params.license_key || '').trim().toUpperCase();
+  var nama = String(params.nama_klien || '').trim();
+  var status = String(params.status || 'Aktif').trim() === 'Nonaktif' ? 'Nonaktif' : 'Aktif';
+  var ss = getTargetSpreadsheet_();
+  var expired = normalizeDateString_(ss, params.expired_date || '');
+
+  if (!key || !nama) {
+    return { success: false, message: 'Kode lisensi dan nama klien wajib diisi.' };
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+
+  try {
+    var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
+    var rowIdx = findLicenseRow_(sheet, key);
+    if (rowIdx === -1) return { success: false, message: 'Lisensi tidak ditemukan.' };
+
+    sheet.getRange(rowIdx, 2).setValue(nama);
+    sheet.getRange(rowIdx, 3).setValue(status);
+    sheet.getRange(rowIdx, 4).setNumberFormat('@').setValue(expired);
+    if (params.allowed_labs !== undefined) {
+      sheet.getRange(rowIdx, 10).setNumberFormat('@').setValue(serializeAllowedLabsVal_(params.allowed_labs));
+    }
+    return { success: true, message: 'Data lisensi berhasil diperbarui.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleBulkLicenses_(params) {
+  var keys = params.license_keys || [];
+  var operation = String(params.operation || '').trim().toLowerCase();
+
+  if (!Array.isArray(keys) || keys.length === 0) {
+    return { success: false, message: 'Pilih minimal 1 kode lisensi.' };
+  }
+
+  var keySet = {};
+  for (var i = 0; i < keys.length; i++) {
+    keySet[String(keys[i] || '').trim().toUpperCase()] = true;
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+
+  try {
+    var ss = getTargetSpreadsheet_();
+    var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
+    var lastRow = sheet.getLastRow();
+    if (lastRow < 2) return { success: false, message: 'Data lisensi kosong.' };
+
+    var allKeys = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+    var affected = 0;
+
+    for (var r = allKeys.length - 1; r >= 0; r--) {
+      var k = String(allKeys[r][0] || '').trim().toUpperCase();
+      if (!keySet[k]) continue;
+      var rowNum = r + 2;
+
+      if (operation === 'activate') {
+        sheet.getRange(rowNum, 3).setValue('Aktif');
+        affected++;
+      } else if (operation === 'block') {
+        sheet.getRange(rowNum, 3).setValue('Nonaktif');
+        affected++;
+      } else if (operation === 'reset_slots') {
+        sheet.getRange(rowNum, 5, 1, 4).setValues([['', '', '', '']]);
+        affected++;
+      } else if (operation === 'set_labs' && params.allowed_labs !== undefined) {
+        sheet.getRange(rowNum, 10).setNumberFormat('@').setValue(serializeAllowedLabsVal_(params.allowed_labs));
+        affected++;
+      } else if (operation === 'delete') {
+        sheet.deleteRow(rowNum);
+        affected++;
+      }
+    }
+
+    return {
+      success: true,
+      message: affected + ' lisensi berhasil diproses (' + operation + ').'
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleUpdateExpiry_(params) {
+  var key = String(params.license_key || '').trim().toUpperCase();
+  var ss = getTargetSpreadsheet_();
+  var expired = normalizeDateString_(ss, params.expired_date || '');
+  if (!key) return { success: false, message: 'Parameter license_key wajib diisi.' };
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+
+  try {
+    var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
+    var rowIdx = findLicenseRow_(sheet, key);
+    if (rowIdx === -1) return { success: false, message: 'Lisensi tidak ditemukan.' };
+    sheet.getRange(rowIdx, 4).setNumberFormat('@').setValue(expired);
+    return { success: true, message: 'Masa berlaku lisensi berhasil diperbarui.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleToggleStatus_(params) {
+  var key = String(params.license_key || '').trim().toUpperCase();
+  if (!key) return { success: false, message: 'Parameter license_key wajib diisi.' };
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+
+  try {
+    var ss = getTargetSpreadsheet_();
+    var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
+    var rowIdx = findLicenseRow_(sheet, key);
+    if (rowIdx === -1) return { success: false, message: 'Lisensi tidak ditemukan.' };
+
+    var current = String(sheet.getRange(rowIdx, 3).getValue() || '').trim();
+    var nextStatus = current.toLowerCase() === 'aktif' ? 'Nonaktif' : 'Aktif';
+    sheet.getRange(rowIdx, 3).setValue(nextStatus);
+
+    return { success: true, status: nextStatus, message: 'Status diubah menjadi ' + nextStatus };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleToggleLicenseLab_(params) {
+  var key = String(params.license_key || '').trim().toUpperCase();
+  var labId = String(params.lab_id || '').trim().toUpperCase();
+  if (!key || !labId) {
+    return { success: false, message: 'Parameter license_key dan lab_id wajib diisi.' };
+  }
+  if (ALL_LAB_IDS_.indexOf(labId) === -1) {
+    return { success: false, message: 'ID Lab tidak dikenali: ' + labId };
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+
+  try {
+    var ss = getTargetSpreadsheet_();
+    var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
+    var rowIdx = findLicenseRow_(sheet, key);
+    if (rowIdx === -1) return { success: false, message: 'Lisensi tidak ditemukan.' };
+
+    var currentLabs = parseAllowedLabsList_(sheet.getRange(rowIdx, 10).getValue());
+    var hasLab = currentLabs.indexOf(labId) !== -1;
+    var nextEnabled = params.enabled !== undefined ? Boolean(params.enabled) : !hasLab;
+
+    if (nextEnabled && !hasLab) {
+      currentLabs.push(labId);
+    } else if (!nextEnabled && hasLab) {
+      currentLabs = currentLabs.filter(function (id) { return id !== labId; });
+    }
+
+    var serialized = currentLabs.length === 0 ? 'NONE' : currentLabs.join(',');
+    sheet.getRange(rowIdx, 10).setNumberFormat('@').setValue(serialized);
+
+    return {
+      success: true,
+      allowed_labs: currentLabs,
+      message: labId + (nextEnabled ? ' diaktifkan' : ' dinonaktifkan') + ' pada lisensi ' + key
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleResetSlot_(params) {
+  var key = String(params.license_key || '').trim().toUpperCase();
+  var slot = String(params.slot || 'all').trim().toLowerCase();
+  if (!key) return { success: false, message: 'Parameter license_key wajib diisi.' };
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+
+  try {
+    var ss = getTargetSpreadsheet_();
+    var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
+    var rowIdx = findLicenseRow_(sheet, key);
+    if (rowIdx === -1) return { success: false, message: 'Lisensi tidak ditemukan.' };
+
+    if (slot === '1' || slot === 'all') {
+      sheet.getRange(rowIdx, 5, 1, 2).setValues([['', '']]);
+    }
+    if (slot === '2' || slot === 'all') {
+      sheet.getRange(rowIdx, 7, 1, 2).setValues([['', '']]);
+    }
+
+    return { success: true, message: 'Slot perangkat berhasil direset.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleDeleteLicense_(params) {
+  var key = String(params.license_key || '').trim().toUpperCase();
+  if (!key) return { success: false, message: 'Parameter license_key wajib diisi.' };
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+
+  try {
+    var ss = getTargetSpreadsheet_();
+    var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
+    var rowIdx = findLicenseRow_(sheet, key);
+    if (rowIdx === -1) return { success: false, message: 'Lisensi tidak ditemukan.' };
+
+    sheet.deleteRow(rowIdx);
+    return { success: true, message: 'Lisensi berhasil dihapus.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleClearLogs_() {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var ss = getTargetSpreadsheet_();
+    var logSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LOG, HEADERS.LOG);
+    var lastRow = logSheet.getLastRow();
+    if (lastRow >= 2) {
+      logSheet.deleteRows(2, lastRow - 1);
+    }
+    return { success: true, message: 'Seluruh log aktivitas berhasil dihapus.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleDeleteLog_(params) {
+  var waktu = String(params.waktu || '').trim();
+  var key = String(params.license_key || '').trim().toUpperCase();
+  var devId = String(params.device_id || '').trim();
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var ss = getTargetSpreadsheet_();
+    var logSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LOG, HEADERS.LOG);
+    var lastRow = logSheet.getLastRow();
+    if (lastRow < 2) return { success: false, message: 'Log tidak ditemukan.' };
+
+    var rows = logSheet.getRange(2, 1, lastRow - 1, 5).getValues();
+    for (var i = rows.length - 1; i >= 0; i--) {
+      var rWaktu = normalizeDateTimeString_(ss, rows[i][0]);
+      var rKey = String(rows[i][1] || '').trim().toUpperCase();
+      var rDev = String(rows[i][2] || '').trim();
+      if (rWaktu === waktu && rKey === key && rDev === devId) {
+        logSheet.deleteRow(i + 2);
+        return { success: true, message: 'Log aktivitas dihapus.' };
+      }
+    }
+    return { success: false, message: 'Log aktivitas tidak ditemukan.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function readUsersList_(ss) {
+  var adminSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.ADMIN, HEADERS.ADMIN);
+  var users = [];
+  if (adminSheet.getLastRow() >= 2) {
+    var rows = adminSheet.getRange(2, 1, adminSheet.getLastRow() - 1, 3).getValues();
+    for (var i = 0; i < rows.length; i++) {
+      var u = String(rows[i][0] || '').trim();
+      if (!u) continue;
+      users.push({
+        username: u,
+        role: String(rows[i][2] || 'Admin').trim() === 'Super Admin' ? 'Super Admin' : 'Admin'
+      });
+    }
+  }
+  return users;
+}
+
+function handleGetUsers_(params) {
+  if (!isSuperAdmin_(params.actor_username)) {
+    return { success: false, message: 'Akses ditolak. Hanya Super Admin yang dapat melihat daftar pengguna.' };
+  }
+  var ss = getTargetSpreadsheet_();
+  return { success: true, users: readUsersList_(ss) };
+}
+
+function handleAddUser_(params) {
+  if (!isSuperAdmin_(params.actor_username)) {
+    return { success: false, message: 'Akses ditolak. Hanya Super Admin yang dapat menambahkan pengguna.' };
+  }
+  var username = String(params.username || '').trim();
+  var password = String(params.password || '').trim();
+  var role = String(params.role || 'Admin').trim() === 'Super Admin' ? 'Super Admin' : 'Admin';
+
+  if (!username || !password) {
+    return { success: false, message: 'Username dan password wajib diisi.' };
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var ss = getTargetSpreadsheet_();
+    var adminSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.ADMIN, HEADERS.ADMIN);
+    if (adminSheet.getLastRow() >= 2) {
+      var rows = adminSheet.getRange(2, 1, adminSheet.getLastRow() - 1, 1).getValues();
+      for (var i = 0; i < rows.length; i++) {
+        if (String(rows[i][0] || '').trim().toLowerCase() === username.toLowerCase()) {
+          return { success: false, message: 'Username sudah terdaftar.' };
+        }
+      }
+    }
+    var newRow = adminSheet.getLastRow() + 1;
+    adminSheet.getRange(newRow, 1, 1, 3).setNumberFormat('@').setValues([[username, password, role]]);
+    return { success: true, message: 'Pengguna ' + username + ' (' + role + ') ditambahkan.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleUpdateUserRole_(params) {
+  if (!isSuperAdmin_(params.actor_username)) {
+    return { success: false, message: 'Akses ditolak.' };
+  }
+  var username = String(params.username || '').trim();
+  var role = String(params.role || 'Admin').trim() === 'Super Admin' ? 'Super Admin' : 'Admin';
+  if (!username) return { success: false, message: 'Username wajib diisi.' };
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var ss = getTargetSpreadsheet_();
+    var adminSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.ADMIN, HEADERS.ADMIN);
+    if (adminSheet.getLastRow() < 2) return { success: false, message: 'Pengguna tidak ditemukan.' };
+    var rows = adminSheet.getRange(2, 1, adminSheet.getLastRow() - 1, 3).getValues();
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i][0] || '').trim() === username) {
+        adminSheet.getRange(i + 2, 3).setValue(role);
+        return { success: true, message: 'Role pengguna diperbarui.' };
+      }
+    }
+    return { success: false, message: 'Pengguna tidak ditemukan.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleUpdateUser_(params) {
+  if (!isSuperAdmin_(params.actor_username)) {
+    return { success: false, message: 'Akses ditolak. Hanya Super Admin yang dapat mengubah data pengguna.' };
+  }
+  var origUsername = String(params.original_username || params.username || '').trim();
+  var nextUsername = String(params.username || '').trim();
+  var nextPassword = String(params.password || '').trim();
+  var nextRole = String(params.role || 'Admin').trim() === 'Super Admin' ? 'Super Admin' : 'Admin';
+  var actor = String(params.actor_username || '').trim();
+
+  if (!origUsername || !nextUsername) {
+    return { success: false, message: 'Username wajib diisi.' };
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var ss = getTargetSpreadsheet_();
+    var adminSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.ADMIN, HEADERS.ADMIN);
+    if (adminSheet.getLastRow() < 2) return { success: false, message: 'Pengguna tidak ditemukan.' };
+
+    var rows = adminSheet.getRange(2, 1, adminSheet.getLastRow() - 1, 3).getValues();
+    var targetRowIdx = -1;
+
+    for (var i = 0; i < rows.length; i++) {
+      var rowUser = String(rows[i][0] || '').trim();
+      if (rowUser === origUsername) {
+        targetRowIdx = i + 2;
+      } else if (rowUser.toLowerCase() === nextUsername.toLowerCase()) {
+        return { success: false, message: 'Username baru sudah digunakan oleh akun lain.' };
+      }
+    }
+
+    if (targetRowIdx === -1) {
+      return { success: false, message: 'Pengguna tidak ditemukan.' };
+    }
+
+    if (origUsername === actor && nextRole !== 'Super Admin') {
+      return { success: false, message: 'Tidak dapat menurunkan role akun yang sedang aktif.' };
+    }
+
+    adminSheet.getRange(targetRowIdx, 1).setNumberFormat('@').setValue(nextUsername);
+    if (nextPassword) {
+      adminSheet.getRange(targetRowIdx, 2).setNumberFormat('@').setValue(nextPassword);
+    }
+    adminSheet.getRange(targetRowIdx, 3).setValue(nextRole);
+
+    return { success: true, message: 'Data pengguna ' + nextUsername + ' berhasil diperbarui.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleChangeOwnPassword_(params) {
+  var username = String(params.username || '').trim();
+  var oldPass = String(params.old_password || '').trim();
+  var newPass = String(params.new_password || '').trim();
+
+  if (!username || !oldPass || !newPass) {
+    return { success: false, message: 'Username, password lama, dan password baru wajib diisi.' };
+  }
+  if (newPass.length < 4) {
+    return { success: false, message: 'Password baru minimal 4 karakter.' };
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var ss = getTargetSpreadsheet_();
+    var adminSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.ADMIN, HEADERS.ADMIN);
+    if (adminSheet.getLastRow() < 2) return { success: false, message: 'Akun tidak ditemukan.' };
+
+    var rows = adminSheet.getRange(2, 1, adminSheet.getLastRow() - 1, 3).getValues();
+    for (var i = 0; i < rows.length; i++) {
+      var u = String(rows[i][0] || '').trim();
+      var p = String(rows[i][1] || '').trim();
+      if (u === username) {
+        if (p !== oldPass) {
+          return { success: false, message: 'Password lama tidak sesuai.' };
+        }
+        adminSheet.getRange(i + 2, 2).setNumberFormat('@').setValue(newPass);
+        return { success: true, message: 'Password akun ' + username + ' berhasil diperbarui.' };
+      }
+    }
+    return { success: false, message: 'Akun pengguna tidak ditemukan.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleDeleteUser_(params) {
+  if (!isSuperAdmin_(params.actor_username)) {
+    return { success: false, message: 'Akses ditolak.' };
+  }
+  var username = String(params.username || '').trim();
+  if (username === String(params.actor_username || '').trim()) {
+    return { success: false, message: 'Tidak dapat menghapus akun yang sedang aktif.' };
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var ss = getTargetSpreadsheet_();
+    var adminSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.ADMIN, HEADERS.ADMIN);
+    if (adminSheet.getLastRow() < 2) return { success: false, message: 'Pengguna tidak ditemukan.' };
+    var rows = adminSheet.getRange(2, 1, adminSheet.getLastRow() - 1, 3).getValues();
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i][0] || '').trim() === username) {
+        adminSheet.deleteRow(i + 2);
+        return { success: true, message: 'Pengguna ' + username + ' dihapus.' };
+      }
+    }
+    return { success: false, message: 'Pengguna tidak ditemukan.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleSaveSettings_(params) {
+  if (!isSuperAdmin_(params.actor_username)) {
+    return { success: false, message: 'Hanya Super Admin yang dapat mengubah pengaturan database/lisensi.' };
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var spreadsheetUrl = params.spreadsheet_url ? String(params.spreadsheet_url).trim() : '';
+    if (spreadsheetUrl) {
+      var sid = extractSpreadsheetId_(spreadsheetUrl);
+      if (!sid) {
+        return { success: false, message: 'Link Google Spreadsheet tidak valid.' };
+      }
+      PropertiesService.getScriptProperties().setProperty('SPREADSHEET_ID', sid);
+      PropertiesService.getScriptProperties().setProperty('SPREADSHEET_URL', spreadsheetUrl);
+    }
+
+    var ss = getTargetSpreadsheet_(spreadsheetUrl);
+    var settingsSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PENGATURAN, HEADERS.PENGATURAN);
+
+    if (params.default_validity_days !== undefined) {
+      upsertSetting_(settingsSheet, 'default_validity_days', String(params.default_validity_days || '').trim());
+    }
+    if (spreadsheetUrl) {
+      upsertSetting_(settingsSheet, 'spreadsheet_url', spreadsheetUrl);
+    }
+    if (params.role_permissions !== undefined) {
+      var rpVal = typeof params.role_permissions === 'string'
+        ? params.role_permissions
+        : JSON.stringify(params.role_permissions);
+      upsertSetting_(settingsSheet, 'role_permissions', rpVal);
+    }
+
+    return { success: true, message: 'Pengaturan database, hak akses role & masa berlaku disimpan.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleSyncPush_(params) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var reqSheetUrl = params && params.spreadsheet_url ? String(params.spreadsheet_url).trim() : '';
+    var reqSheetId = extractSpreadsheetId_(reqSheetUrl);
+    if (reqSheetId) {
+      PropertiesService.getScriptProperties().setProperty('SPREADSHEET_ID', reqSheetId);
+      PropertiesService.getScriptProperties().setProperty('SPREADSHEET_URL', reqSheetUrl);
+    }
+
+    var ss = getTargetSpreadsheet_(reqSheetUrl);
+    var lisensiSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
+    formatLisensiColumns_(lisensiSheet);
+
+    var logSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LOG, HEADERS.LOG);
+    logSheet.getRange('A:C').setNumberFormat('@');
+
+    var adminSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.ADMIN, HEADERS.ADMIN);
+    var adminWasEmpty = adminSheet.getLastRow() < 2;
+    ensureDefaultAdmin_(adminSheet);
+
+    var settingsSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PENGATURAN, HEADERS.PENGATURAN);
+    settingsSheet.getRange('A:B').setNumberFormat('@');
+
+    var incomingLicenses = Array.isArray(params.licenses) ? params.licenses : [];
+    var existingMap = {};
+    var lLast = lisensiSheet.getLastRow();
+    if (lLast >= 2) {
+      var keys = lisensiSheet.getRange(2, 1, lLast - 1, 1).getValues();
+      for (var i = 0; i < keys.length; i++) {
+        var existingKey = String(keys[i][0] || '').trim().toUpperCase();
+        if (existingKey) existingMap[existingKey] = i + 2;
+      }
+    }
+
+    var upsertedCount = 0;
+    var incomingKeySet = {};
+    for (var j = 0; j < incomingLicenses.length; j++) {
+      var item = incomingLicenses[j];
+      if (!item || !item.license_key) continue;
+      var kUpper = String(item.license_key).trim().toUpperCase();
+      incomingKeySet[kUpper] = true;
+      var rowValues = [
+        kUpper,
+        String(item.nama_klien || '').trim(),
+        String(item.status || 'Aktif').trim() === 'Nonaktif' ? 'Nonaktif' : 'Aktif',
+        normalizeDateString_(ss, item.expired_date || ''),
+        String(item.slot_1_id || '').trim(),
+        String(item.slot_1_info || '').trim(),
+        String(item.slot_2_id || '').trim(),
+        String(item.slot_2_info || '').trim(),
+        normalizeDateTimeString_(ss, item.last_seen || ''),
+        serializeAllowedLabsVal_(item.allowed_labs)
+      ];
+
+      var targetRowNum;
+      if (existingMap[kUpper]) {
+        targetRowNum = existingMap[kUpper];
+      } else {
+        targetRowNum = lisensiSheet.getLastRow() + 1;
+        existingMap[kUpper] = targetRowNum;
+      }
+
+      lisensiSheet.getRange(targetRowNum, 1, 1, 10).setValues([rowValues]);
+      lisensiSheet.getRange(targetRowNum, 1).setNumberFormat('@');
+      lisensiSheet.getRange(targetRowNum, 4).setNumberFormat('@');
+      lisensiSheet.getRange(targetRowNum, 5).setNumberFormat('@');
+      lisensiSheet.getRange(targetRowNum, 7).setNumberFormat('@');
+      lisensiSheet.getRange(targetRowNum, 9).setNumberFormat('@');
+      lisensiSheet.getRange(targetRowNum, 10).setNumberFormat('@');
+      upsertedCount++;
+    }
+
+    if (params.replace_licenses === true && lisensiSheet.getLastRow() >= 2) {
+      var allAfter = lisensiSheet.getRange(2, 1, lisensiSheet.getLastRow() - 1, 1).getValues();
+      for (var d = allAfter.length - 1; d >= 0; d--) {
+        var checkK = String(allAfter[d][0] || '').trim().toUpperCase();
+        if (checkK && !incomingKeySet[checkK]) {
+          lisensiSheet.deleteRow(d + 2);
+        }
+      }
+    }
+
+    var backfilledCount = backfillAllowedLabs_(lisensiSheet);
+
+    var incomingLogs = Array.isArray(params.logs) ? params.logs : [];
+    var existingLogSet = {};
+    var logLast = logSheet.getLastRow();
+    if (logLast >= 2) {
+      var scanCount = Math.min(300, logLast - 1);
+      var logStart = logLast - scanCount + 1;
+      var existingLogs = logSheet.getRange(logStart, 1, scanCount, 5).getValues();
+      for (var m = 0; m < existingLogs.length; m++) {
+        var sig = normalizeDateTimeString_(ss, existingLogs[m][0]) + '|' +
+          String(existingLogs[m][1] || '').trim().toUpperCase() + '|' +
+          String(existingLogs[m][2] || '').trim() + '|' +
+          String(existingLogs[m][4] || '').trim();
+        existingLogSet[sig] = true;
+      }
+    }
+
+    var appendedLogs = 0;
+    for (var n = incomingLogs.length - 1; n >= 0; n--) {
+      var lg = incomingLogs[n];
+      if (!lg || !lg.license_key) continue;
+      var lgWaktu = normalizeDateTimeString_(ss, lg.waktu || '');
+      var lgKey = String(lg.license_key || '').trim().toUpperCase();
+      var lgDev = String(lg.device_id || '').trim();
+      var lgName = String(lg.device_name || '').trim();
+      var lgHasil = String(lg.hasil || '').trim();
+      var lgSig = lgWaktu + '|' + lgKey + '|' + lgDev + '|' + lgHasil;
+      if (!existingLogSet[lgSig]) {
+        var nextLogRow = logSheet.getLastRow() + 1;
+        logSheet.getRange(nextLogRow, 1, 1, 5).setValues([[lgWaktu, lgKey, lgDev, lgName, lgHasil]]);
+        logSheet.getRange(nextLogRow, 1, 1, 3).setNumberFormat('@');
+        existingLogSet[lgSig] = true;
+        appendedLogs++;
+      }
+    }
+
+    var upsertedUsers = 0;
+    var incomingUsers = Array.isArray(params.users) ? params.users : [];
+    if (incomingUsers.length > 0 && (adminWasEmpty || isSuperAdmin_(params.actor_username))) {
+      var userRowMap = {};
+      if (adminSheet.getLastRow() >= 2) {
+        var uRows = adminSheet.getRange(2, 1, adminSheet.getLastRow() - 1, 3).getValues();
+        for (var ui = 0; ui < uRows.length; ui++) {
+          var uName = String(uRows[ui][0] || '').trim();
+          if (uName) userRowMap[uName.toLowerCase()] = ui + 2;
+        }
+      }
+      for (var uj = 0; uj < incomingUsers.length; uj++) {
+        var uItem = incomingUsers[uj];
+        if (!uItem || !uItem.username) continue;
+        var uname = String(uItem.username || '').trim();
+        var urole = String(uItem.role || 'Admin').trim() === 'Super Admin' ? 'Super Admin' : 'Admin';
+        var upass = String(uItem.password || '').trim();
+        var existingUserRow = userRowMap[uname.toLowerCase()];
+        if (existingUserRow) {
+          adminSheet.getRange(existingUserRow, 1).setNumberFormat('@').setValue(uname);
+          if (upass) {
+            adminSheet.getRange(existingUserRow, 2).setNumberFormat('@').setValue(upass);
+          }
+          adminSheet.getRange(existingUserRow, 3).setNumberFormat('@').setValue(urole);
+          upsertedUsers++;
+        } else if (upass) {
+          var newUserRow = adminSheet.getLastRow() + 1;
+          adminSheet.getRange(newUserRow, 1, 1, 3).setNumberFormat('@').setValues([[uname, upass, urole]]);
+          userRowMap[uname.toLowerCase()] = newUserRow;
+          upsertedUsers++;
+        }
+      }
+    }
+
+    if (params.settings && typeof params.settings === 'object') {
+      if (params.settings.default_validity_days !== undefined) {
+        upsertSetting_(settingsSheet, 'default_validity_days', String(params.settings.default_validity_days || '').trim());
+      }
+      if (params.settings.spreadsheet_url) {
+        upsertSetting_(settingsSheet, 'spreadsheet_url', String(params.settings.spreadsheet_url).trim());
+      }
+      if (params.settings.role_permissions !== undefined) {
+        var rpStr = typeof params.settings.role_permissions === 'string'
+          ? params.settings.role_permissions
+          : JSON.stringify(params.settings.role_permissions);
+        upsertSetting_(settingsSheet, 'role_permissions', rpStr);
+      }
+    }
+    ensureDefaultSettings_(settingsSheet, reqSheetUrl || DEFAULT_SPREADSHEET_URL);
+
+    return {
+      success: true,
+      version: '1.9.0',
+      spreadsheet_id: ss.getId(),
+      spreadsheet_name: ss.getName(),
+      upserted_licenses: upsertedCount,
+      appended_logs: appendedLogs,
+      upserted_users: upsertedUsers,
+      backfilled_rows: backfilledCount,
+      message: 'Sinkronisasi berhasil: ' + upsertedCount + ' lisensi & ' + appendedLogs + ' log baru dikirim ke Google Sheets.'
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function upsertSetting_(settingsSheet, keyName, val) {
+  var lastRow = settingsSheet.getLastRow();
+  if (lastRow >= 2) {
+    var rows = settingsSheet.getRange(2, 1, lastRow - 1, 2).getValues();
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i][0] || '').trim() === keyName) {
+        settingsSheet.getRange(i + 2, 2).setNumberFormat('@').setValue(val);
+        return;
+      }
+    }
+  }
+  settingsSheet.appendRow([keyName, val]);
+}
+
+function findLicenseRow_(sheet, keyUpper) {
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return -1;
+  var keys = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+  for (var i = 0; i < keys.length; i++) {
+    if (String(keys[i][0] || '').trim().toUpperCase() === keyUpper) {
+      return i + 2;
+    }
+  }
+  return -1;
+}
+
+function appendLog_(logSheet, waktu, key, devId, devName, hasil) {
+  logSheet.appendRow([waktu, key, devId, devName, hasil]);
+}
+
+function getTz_(ss) {
+  return (ss && ss.getSpreadsheetTimeZone()) || 'Asia/Jakarta';
+}
+
+function formatTimestamp_(ss, dateObj) {
+  return Utilities.formatDate(dateObj, getTz_(ss), 'yyyy-MM-dd HH:mm:ss');
+}
+
+function formatDateOnly_(ss, dateObj) {
+  return Utilities.formatDate(dateObj, getTz_(ss), 'yyyy-MM-dd');
+}
+
+function normalizeDateString_(ss, val) {
+  if (!val) return '';
+  if (Object.prototype.toString.call(val) === '[object Date]' && !isNaN(val.getTime())) {
+    return Utilities.formatDate(val, getTz_(ss), 'yyyy-MM-dd');
+  }
+  var s = String(val).trim();
+  var match = s.match(/^(\\d{4}-\\d{2}-\\d{2})/);
+  return match ? match[1] : s;
+}
+
+function normalizeDateTimeString_(ss, val) {
+  if (!val) return '';
+  if (Object.prototype.toString.call(val) === '[object Date]' && !isNaN(val.getTime())) {
+    return Utilities.formatDate(val, getTz_(ss), 'yyyy-MM-dd HH:mm:ss');
+  }
+  return String(val).trim();
+}
+`;
+}
+
+export const CODE_GS_SCRIPT = buildCodeGsScript(FALLBACK_SPREADSHEET_URL);
+
+export function buildVbaScript(gasWebAppUrl: string): string {
+  const safeUrl =
+    gasWebAppUrl.trim() ||
+    'https://script.google.com/macros/s/AKfycbyGuu98I4hx1a7DGMiAd5F8tRYpBZqk7uS5iNppepHD8gIlEa3g8xyvXeCswNr65HMpCQ/exec';
+
+  return `' ============================================================================
+' AHA MATH LAB — Modul Lisensi & Navigasi Aplikasi VBA (Microsoft Excel)
+' @version 1.6.0
+'
+' Riwayat Versi VBA:
+' - v1.6.1 : Penambahan Mode Edit Admin (.xlsm): Verifikasi username & password
+'            sama persis dengan akun pengguna (Super Admin / Admin) pada database
+'            untuk membuka & mengedit semua sheet (termasuk AHA_MATH_LAB),
+'            menambah/mengubah menu & tombol Dashboard, serta mengunci kembali.
+' - v1.6.0 : Sinkronisasi versi v1.6.0 dengan dukungan auto-sync dashboard setiap
+'            1 menit, manajemen hak akses role fleksibel, serta server port 9510.
+' - v1.5.0 : Sheet AHA_MATH_LAB dibuat VeryHidden & Protected (tidak bisa diedit),
+'            sheet pengganti Dashboard ala aplikasi modern menaungi 5 modul
+'            Math Lab (Bank Soal, Aljabar, Geometri, Statistika, Laporan Nilai)
+'            serta tombol navigasi & penguncian otomatis modul.
+' - v1.4.0 : Penyesuaian tampilan sheet AHA_MATH_LAB (sel status C5:C10, nama
+'            klien & masa berlaku otomatis + pewarnaan status hijau/merah).
+' - v1.3.0 : Sinkronisasi default WEB_APP_URL AHA MATH LAB & Generator .XLSM.
+' - v1.1.0 : Modul awal verifikasi Hardware ID (WMI UUID) & batas 2 perangkat.
+'
+' Cara Pasang Manual:
+'   1. Buka Excel > Tekan Alt + F11 (VBA Editor)
+'   2. Klik Insert > Module (atau File > Import File .bas), tempel kode ini
+'   3. Panggil CekLisensiAHAMathLab() di Workbook_Open() pada ThisWorkbook
+' ============================================================================
+Option Explicit
+
+Private Const WEB_APP_URL As String = "${safeUrl}"
+Private Const APP_VERSION As String = "v1.6.0"
+Private Const REG_APP As String = "AHAMathLab"
+Private Const REG_SECTION As String = "License"
+Private Const REG_KEY As String = "LicenseKey"
+
+Private Const SHEET_LICENSE As String = "AHA_MATH_LAB"
+Private Const SHEET_DASHBOARD As String = "Dashboard"
+Private Const SHEET_PROTECT_PASS As String = "AHAMATHLAB2026"
+
+Private Const XL_VISIBLE As Long = -1
+Private Const XL_VERY_HIDDEN As Long = 2
+
+' Jalankan prosedur ini saat Workbook dibuka (Workbook_Open)
+Public Sub CekLisensiAHAMathLab()
+    Dim savedKey As String
+    Dim inputKey As String
+    Dim devId As String
+    Dim devName As String
+    Dim responseJson As String
+    Dim statusVal As String
+    Dim msgVal As String
+    Dim clientName As String
+    Dim expDate As String
+
+    ' Pastikan sheet AHA_MATH_LAB selalu tersembunyi (VeryHidden) & terproteksi
+    ProtectAndHideLicenseSheet
+
+    savedKey = Trim(GetSetting(REG_APP, REG_SECTION, REG_KEY, ""))
+
+    If savedKey = "" Then
+        inputKey = Trim(UCase(InputBox( _
+            "Selamat datang di AHA MATH LAB (" & APP_VERSION & ")." & vbCrLf & vbCrLf & _
+            "Masukkan Kode Lisensi Anda (Format: AHA-XXXX-XXXX)" & vbCrLf & _
+            "atau ketik ADMIN untuk masuk Mode Edit Admin:", _
+            "Aktivasi Lisensi AHA MATH LAB")))
+        If inputKey = "ADMIN" Then
+            BukaModeEditAdmin
+            Exit Sub
+        End If
+        If inputKey = "" Then
+            LockFeatureSheets
+            UpdateSheetStatus "-", "DIBATALKAN OLEH PENGGUNA", "-", "-", "-", False
+            MsgBox "Aktivasi dibatalkan. Aplikasi AHA MATH LAB akan ditutup.", vbExclamation, "AHA MATH LAB"
+            ThisWorkbook.Close SaveChanges:=False
+            Exit Sub
+        End If
+        savedKey = inputKey
+    End If
+
+    devId = GetHardwareID()
+    devName = Environ("COMPUTERNAME")
+    If devName = "" Then devName = "PC-AHA-MATH-LAB"
+
+    responseJson = SendVerifyRequest(savedKey, devId, devName)
+    If responseJson = "" Then
+        LockFeatureSheets
+        UpdateSheetStatus savedKey, "KONEKSI GAGAL KE SERVER", devId & " (" & devName & ")", "-", "-", False
+        MsgBox "Tidak dapat terhubung ke server lisensi AHA MATH LAB." & vbCrLf & _
+               "Periksa koneksi internet Anda lalu coba kembali.", vbCritical, "Koneksi Gagal"
+        ThisWorkbook.Close SaveChanges:=False
+        Exit Sub
+    End If
+
+    statusVal = ExtractJsonValue(responseJson, "status")
+    msgVal = ExtractJsonValue(responseJson, "message")
+    clientName = ExtractJsonValue(responseJson, "nama_klien")
+    expDate = ExtractJsonValue(responseJson, "expired_date")
+    If expDate = "" Then expDate = "Selamanya"
+
+    Select Case UCase(statusVal)
+        Case "VALID"
+            SaveSetting REG_APP, REG_SECTION, REG_KEY, savedKey
+            UnlockFeatureSheets
+            UpdateSheetStatus savedKey, "TERVERIFIKASI - " & msgVal, devId & " (" & devName & ")", clientName, expDate, True
+            KembaliKeDashboard
+            MsgBox "Lisensi AHA MATH LAB aktif!" & vbCrLf & _
+                   "Klien: " & IIf(clientName <> "", clientName, "-") & vbCrLf & _
+                   "Status: " & msgVal & vbCrLf & _
+                   "Perangkat: " & devName, vbInformation, "AHA MATH LAB"
+
+        Case "LIMIT_REACHED"
+            DeleteSettingSafe
+            LockFeatureSheets
+            UpdateSheetStatus savedKey, "DITOLAK (" & statusVal & ") - " & msgVal, devId & " (" & devName & ")", "-", "-", False
+            MsgBox "Aktivasi Ditolak (" & statusVal & "):" & vbCrLf & msgVal & vbCrLf & vbCrLf & _
+                   "Hubungi Admin AHA MATH LAB untuk reset slot perangkat.", vbCritical, "Batas Perangkat Tercapai"
+            ThisWorkbook.Close SaveChanges:=False
+
+        Case "BLOCKED", "EXPIRED", "INVALID"
+            DeleteSettingSafe
+            LockFeatureSheets
+            UpdateSheetStatus savedKey, "DITOLAK (" & statusVal & ") - " & msgVal, devId & " (" & devName & ")", "-", "-", False
+            MsgBox "Lisensi Tidak Berlaku (" & statusVal & "):" & vbCrLf & msgVal, vbCritical, "AHA MATH LAB"
+            ThisWorkbook.Close SaveChanges:=False
+
+        Case Else
+            LockFeatureSheets
+            UpdateSheetStatus savedKey, "RESPON TIDAK DIKENALI", devId & " (" & devName & ")", "-", "-", False
+            MsgBox "Respon server tidak dikenali:" & vbCrLf & responseJson, vbExclamation, "AHA MATH LAB"
+            ThisWorkbook.Close SaveChanges:=False
+    End Select
+End Sub
+
+' Mengunci & menyembunyikan sheet AHA_MATH_LAB secara permanen (VeryHidden + Read-Only)
+Public Sub ProtectAndHideLicenseSheet()
+    On Error Resume Next
+    Dim wsLic As Worksheet
+    Set wsLic = ThisWorkbook.Sheets(SHEET_LICENSE)
+    If wsLic Is Nothing Then Exit Sub
+
+    ThisWorkbook.Unprotect SHEET_PROTECT_PASS
+    wsLic.Visible = XL_VERY_HIDDEN
+    wsLic.Protect SHEET_PROTECT_PASS, True, True, True, True
+    ThisWorkbook.Protect SHEET_PROTECT_PASS, True, False
+End Sub
+
+' Membuka semua sheet fitur Math Lab saat lisensi valid (AHA_MATH_LAB tetap tersembunyi)
+Private Sub UnlockFeatureSheets()
+    On Error Resume Next
+    Dim ws As Worksheet
+
+    ThisWorkbook.Unprotect SHEET_PROTECT_PASS
+    For Each ws In ThisWorkbook.Worksheets
+        If ws.Name <> SHEET_LICENSE Then
+            ws.Visible = XL_VISIBLE
+        End If
+    Next ws
+    ProtectAndHideLicenseSheet
+End Sub
+
+' Menyembunyikan sheet fitur Math Lab saat lisensi tidak valid (Dashboard tetap tampil sebagai pengunci)
+Private Sub LockFeatureSheets()
+    On Error Resume Next
+    Dim ws As Worksheet
+    Dim wsDash As Worksheet
+
+    ThisWorkbook.Unprotect SHEET_PROTECT_PASS
+    Set wsDash = ThisWorkbook.Sheets(SHEET_DASHBOARD)
+    If Not wsDash Is Nothing Then
+        wsDash.Visible = XL_VISIBLE
+        wsDash.Activate
+    End If
+
+    For Each ws In ThisWorkbook.Worksheets
+        If ws.Name <> SHEET_DASHBOARD And ws.Name <> SHEET_LICENSE And ws.Name <> "VBA_Script" Then
+            ws.Visible = XL_VERY_HIDDEN
+        End If
+    Next ws
+    ProtectAndHideLicenseSheet
+End Sub
+
+' Memperbarui data di sheet tersembunyi AHA_MATH_LAB & ringkasannya di Dashboard
+Private Sub UpdateSheetStatus(ByVal licKey As String, ByVal statusText As String, ByVal deviceInfo As String, ByVal clientName As String, ByVal expDate As String, ByVal isValid As Boolean)
+    On Error Resume Next
+    Dim wsLic As Worksheet
+    Dim wsDash As Worksheet
+    Dim nowStr As String
+
+    nowStr = Format(Now, "yyyy-mm-dd hh:nn:ss")
+    ThisWorkbook.Unprotect SHEET_PROTECT_PASS
+
+    Set wsLic = ThisWorkbook.Sheets(SHEET_LICENSE)
+    If Not wsLic Is Nothing Then
+        wsLic.Unprotect SHEET_PROTECT_PASS
+        wsLic.Range("C5").Value = licKey
+        wsLic.Range("C6").Value = statusText
+        wsLic.Range("C7").Value = deviceInfo
+        wsLic.Range("C8").Value = nowStr
+        wsLic.Range("C9").Value = IIf(clientName <> "", clientName, "-")
+        wsLic.Range("C10").Value = IIf(expDate <> "", expDate, "Selamanya")
+
+        If isValid Then
+            wsLic.Range("C6").Interior.Color = RGB(236, 253, 245)
+            wsLic.Range("C6").Font.Color = RGB(6, 95, 70)
+            wsLic.Range("C6").Font.Bold = True
+        Else
+            wsLic.Range("C6").Interior.Color = RGB(254, 242, 242)
+            wsLic.Range("C6").Font.Color = RGB(153, 27, 27)
+            wsLic.Range("C6").Font.Bold = True
+        End If
+
+        wsLic.Cells.Locked = True
+        wsLic.Visible = XL_VERY_HIDDEN
+        wsLic.Protect SHEET_PROTECT_PASS, True, True, True, True
+    End If
+
+    Set wsDash = ThisWorkbook.Sheets(SHEET_DASHBOARD)
+    If Not wsDash Is Nothing Then
+        wsDash.Unprotect SHEET_PROTECT_PASS
+        wsDash.Range("C13").Value = IIf(clientName <> "", clientName, "-")
+        wsDash.Range("C14").Value = IIf(isValid, "AKTIF", "TERKUNCI")
+        wsDash.Range("C15").Value = IIf(expDate <> "", expDate, "Selamanya")
+        wsDash.Range("C16").Value = IIf(deviceInfo <> "", Left(deviceInfo, 24), "-")
+        wsDash.Range("I2").Value = IIf(isValid, "LISENSI AKTIF | " & licKey, "LISENSI BELUM AKTIF")
+
+        If isValid Then
+            wsDash.Range("C14").Interior.Color = RGB(236, 253, 245)
+            wsDash.Range("C14").Font.Color = RGB(6, 95, 70)
+            wsDash.Range("I2:L3").Interior.Color = RGB(6, 95, 70)
+            wsDash.Range("I2").Font.Color = RGB(255, 255, 255)
+        Else
+            wsDash.Range("C14").Interior.Color = RGB(254, 242, 242)
+            wsDash.Range("C14").Font.Color = RGB(153, 27, 27)
+            wsDash.Range("I2:L3").Interior.Color = RGB(153, 27, 27)
+            wsDash.Range("I2").Font.Color = RGB(255, 255, 255)
+        End If
+        wsDash.Protect SHEET_PROTECT_PASS, True, True, True, True
+    End If
+
+    ThisWorkbook.Protect SHEET_PROTECT_PASS, True, False
+End Sub
+
+' ===================== MODE EDIT ADMIN (BUKA & EDIT SHEET / MENU) =====================
+Public Sub BukaModeEditAdmin()
+    Dim wsDash As Worksheet
+    Dim wsLic As Worksheet
+    Dim userInput As String
+    Dim passInput As String
+    Dim respJson As String
+    Dim roleVal As String
+    Dim msgVal As String
+
+    Set wsDash = ThisWorkbook.Sheets(SHEET_DASHBOARD)
+    Set wsLic = ThisWorkbook.Sheets(SHEET_LICENSE)
+
+    If Not wsDash Is Nothing Then
+        If Not wsDash.ProtectContents And (wsLic Is Nothing Or wsLic.Visible = XL_VISIBLE) Then
+            If MsgBox("Mode Edit Admin sudah aktif. Apakah Anda ingin membuka panel Kelola Menu & Sheet?", vbYesNo + vbQuestion, "Mode Edit Admin") = vbYes Then
+                KelolaMenuDashboardAdmin
+            End If
+            Exit Sub
+        End If
+    End If
+
+    userInput = Trim(InputBox( _
+        "MODE EDIT ADMIN AHA MATH LAB (" & APP_VERSION & ")" & vbCrLf & vbCrLf & _
+        "Masukkan Username Akun Pengguna (Admin / Super Admin):" & vbCrLf & _
+        "(Gunakan Username & Password yang sama dengan akun login aplikasi)", _
+        "Login Mode Edit Sheet"))
+    If userInput = "" Then Exit Sub
+
+    passInput = Trim(InputBox( _
+        "Masukkan Password untuk akun '" & userInput & "':" & vbCrLf & _
+        "(Gunakan Password yang sama dengan akun pengguna di aplikasi)", _
+        "Verifikasi Password Akun Pengguna"))
+    If passInput = "" Then Exit Sub
+
+    respJson = SendAdminLoginRequest(userInput, passInput)
+    If respJson = "" Then
+        MsgBox "Tidak dapat terhubung ke server akun pengguna AHA MATH LAB." & vbCrLf & _
+               "Pastikan koneksi internet aktif untuk memverifikasi Username dan Password akun pengguna Anda.", _
+               vbExclamation, "Koneksi Server Offline"
+        Exit Sub
+    End If
+
+    If IsJsonSuccessTrue(respJson) Then
+        roleVal = ExtractJsonValue(respJson, "role")
+        If roleVal = "" Then roleVal = "Admin"
+        ActivateAdminEditMode userInput & " - " & roleVal
+    Else
+        msgVal = ExtractJsonValue(respJson, "message")
+        If msgVal = "" Then msgVal = "Username atau password akun pengguna tidak sesuai."
+        MsgBox "Login Mode Edit Sheet ditolak: " & msgVal, vbCritical, "Akses Ditolak"
+    End If
+End Sub
+
+Private Sub ActivateAdminEditMode(ByVal adminLabel As String)
+    On Error Resume Next
+    Dim ws As Worksheet
+    Dim wsDash As Worksheet
+
+    ThisWorkbook.Unprotect SHEET_PROTECT_PASS
+
+    For Each ws In ThisWorkbook.Worksheets
+        ws.Visible = XL_VISIBLE
+        ws.Unprotect SHEET_PROTECT_PASS
+        ws.Cells.Locked = False
+    Next ws
+
+    Set wsDash = ThisWorkbook.Sheets(SHEET_DASHBOARD)
+    If Not wsDash Is Nothing Then
+        wsDash.Range("I2").Value = "MODE ADMIN: " & UCase(adminLabel)
+        wsDash.Range("I2:L3").Interior.Color = RGB(79, 70, 229)
+        wsDash.Range("I2").Font.Color = RGB(255, 255, 255)
+        wsDash.Activate
+    End If
+
+    MsgBox "Mode Edit Admin aktif (" & adminLabel & ")!" & vbCrLf & vbCrLf & _
+           "1. Seluruh sheet (termasuk AHA_MATH_LAB & 5 sheet modul) telah ditampilkan & dibuka proteksinya." & vbCrLf & _
+           "2. Anda bebas mengedit isi sel, rumus, teks/posisi tombol menu, maupun menambah/menghapus sheet." & vbCrLf & _
+           "3. Klik 'Edit Menu / Tambah Sheet' untuk bantuan cepat atau 'Kunci Mode Pengguna' bila selesai.", _
+           vbInformation, "Mode Admin Aktif"
+End Sub
+
+Public Sub KelolaMenuDashboardAdmin()
+    Dim wsDash As Worksheet
+    Dim choice As String
+
+    Set wsDash = ThisWorkbook.Sheets(SHEET_DASHBOARD)
+    If Not wsDash Is Nothing Then
+        If wsDash.ProtectContents Then
+            BukaModeEditAdmin
+            If wsDash.ProtectContents Then Exit Sub
+        End If
+    End If
+
+    choice = Trim(InputBox( _
+        "KELOLA MENU & SHEET ADMIN (AHA MATH LAB)" & vbCrLf & vbCrLf & _
+        "1 = Tambah Sheet Modul Baru + Tombol Menu di Dashboard" & vbCrLf & _
+        "2 = Ubah Label / Nama Tombol Menu di Dashboard" & vbCrLf & _
+        "3 = Ubah Nama Sheet yang Ada" & vbCrLf & _
+        "4 = Tampilkan & Buka Proteksi Semua Sheet" & vbCrLf & _
+        "5 = Kunci Kembali ke Mode Pengguna" & vbCrLf & vbCrLf & _
+        "Masukkan angka pilihan (1 - 5):", _
+        "Panel Kelola Menu & Sheet"))
+
+    Select Case choice
+        Case "1"
+            TambahSheetDanMenuBaru
+        Case "2"
+            EditLabelMenuDashboard
+        Case "3"
+            UbahNamaSheetAdmin
+        Case "4"
+            ActivateAdminEditMode "Admin"
+        Case "5"
+            KunciKembaliModeUser
+    End Select
+End Sub
+
+Private Sub TambahSheetDanMenuBaru()
+    On Error GoTo ErrCreate
+    Dim sheetName As String
+    Dim menuLabel As String
+    Dim newWs As Worksheet
+    Dim wsDash As Worksheet
+    Dim targetRow As Long
+    Dim targetRange As Range
+    Dim shp As Shape
+    Dim backBtn As Shape
+
+    sheetName = Trim(InputBox("Masukkan nama Sheet baru (maks. 31 karakter, contoh: 6_Quiz_Math):", "Tambah Sheet Baru"))
+    If sheetName = "" Then Exit Sub
+    sheetName = Left(Replace(Replace(Replace(Replace(Replace(Replace(Replace(sheetName, "/", "_"), "\\", "_"), "?", ""), "*", ""), "[", "("), "]", ")"), ":", "-"), 31)
+
+    On Error Resume Next
+    Set newWs = ThisWorkbook.Sheets(sheetName)
+    On Error GoTo ErrCreate
+    If Not newWs Is Nothing Then
+        MsgBox "Sheet dengan nama '" & sheetName & "' sudah ada.", vbExclamation, "Duplikat Sheet"
+        Exit Sub
+    End If
+
+    menuLabel = Trim(InputBox("Masukkan label tombol menu di Dashboard (contoh: 6. Quiz Math):", "Label Menu Dashboard", sheetName))
+    If menuLabel = "" Then menuLabel = sheetName
+
+    ThisWorkbook.Unprotect SHEET_PROTECT_PASS
+    Set newWs = ThisWorkbook.Worksheets.Add(, ThisWorkbook.Sheets(ThisWorkbook.Sheets.Count))
+    newWs.Name = sheetName
+    newWs.Tab.Color = RGB(37, 99, 235)
+    newWs.Columns("A").ColumnWidth = 3
+    newWs.Columns("B").ColumnWidth = 24
+    newWs.Columns("C").ColumnWidth = 22
+    newWs.Columns("D").ColumnWidth = 22
+    newWs.Columns("E").ColumnWidth = 22
+    newWs.Columns("F").ColumnWidth = 22
+    newWs.Columns("G").ColumnWidth = 22
+    newWs.Rows(2).RowHeight = 28
+    newWs.Range("B2:F2").Merge
+    newWs.Range("B2").Value = UCase(menuLabel)
+    newWs.Range("B2:F2").Interior.Color = RGB(15, 23, 42)
+    newWs.Range("B2").Font.Name = "Segoe UI"
+    newWs.Range("B2").Font.Size = 12
+    newWs.Range("B2").Font.Bold = True
+    newWs.Range("B2").Font.Color = RGB(255, 255, 255)
+
+    Set backBtn = newWs.Shapes.AddShape(5, newWs.Range("G2").Left + 3, newWs.Range("G2").Top + 2, newWs.Range("G2").Width - 6, newWs.Range("G2").Height - 4)
+    backBtn.Fill.Visible = -1
+    backBtn.Fill.Solid
+    backBtn.Fill.ForeColor.RGB = RGB(29, 78, 216)
+    backBtn.Line.Visible = 0
+    backBtn.TextFrame.Characters.Text = "<- Kembali ke Dashboard"
+    backBtn.TextFrame.Characters.Font.Name = "Segoe UI"
+    backBtn.TextFrame.Characters.Font.Size = 9.5
+    backBtn.TextFrame.Characters.Font.Bold = True
+    backBtn.TextFrame.Characters.Font.Color = RGB(255, 255, 255)
+    backBtn.TextFrame.HorizontalAlignment = -4108
+    backBtn.TextFrame.VerticalAlignment = -4108
+    backBtn.OnAction = "KembaliKeDashboard"
+
+    Set wsDash = ThisWorkbook.Sheets(SHEET_DASHBOARD)
+    If Not wsDash Is Nothing Then
+        targetRow = 24
+        Do While Trim(CStr(wsDash.Cells(targetRow, 2).Value)) <> "" And targetRow < 60
+            targetRow = targetRow + 1
+        Loop
+        wsDash.Rows(targetRow).RowHeight = 25
+        wsDash.Cells(targetRow, 2).Value = "Menu: " & sheetName
+        wsDash.Cells(targetRow, 2).Font.Color = RGB(241, 245, 249)
+        Set targetRange = wsDash.Range(wsDash.Cells(targetRow, 2), wsDash.Cells(targetRow, 3))
+
+        Set shp = wsDash.Shapes.AddShape(5, targetRange.Left + 3, targetRange.Top + 2, targetRange.Width - 6, targetRange.Height - 4)
+        shp.Fill.Visible = -1
+        shp.Fill.Solid
+        shp.Fill.ForeColor.RGB = RGB(29, 78, 216)
+        shp.Line.Visible = 0
+        shp.TextFrame.Characters.Text = menuLabel
+        shp.TextFrame.Characters.Font.Name = "Segoe UI"
+        shp.TextFrame.Characters.Font.Size = 9.5
+        shp.TextFrame.Characters.Font.Bold = True
+        shp.TextFrame.Characters.Font.Color = RGB(255, 255, 255)
+        shp.TextFrame.HorizontalAlignment = -4108
+        shp.TextFrame.VerticalAlignment = -4108
+        shp.OnAction = "'BukaSheetDinamis """ & Replace(sheetName, """", """""") & """'"
+    End If
+
+    newWs.Activate
+    MsgBox "Sheet '" & sheetName & "' dan tombol menu '" & menuLabel & "' di Dashboard berhasil dibuat!", vbInformation, "Berhasil"
+    Exit Sub
+ErrCreate:
+    MsgBox "Gagal membuat sheet baru: " & Err.Description, vbCritical, "AHA MATH LAB"
+End Sub
+
+Private Sub EditLabelMenuDashboard()
+    On Error GoTo ErrEditMenu
+    Dim wsDash As Worksheet
+    Dim shp As Shape
+    Dim btnNames() As String
+    Dim btnCount As Long
+    Dim listTxt As String
+    Dim pickStr As String
+    Dim pickIdx As Long
+    Dim newText As String
+
+    Set wsDash = ThisWorkbook.Sheets(SHEET_DASHBOARD)
+    If wsDash Is Nothing Then Exit Sub
+
+    btnCount = 0
+    listTxt = ""
+    For Each shp In wsDash.Shapes
+        If shp.OnAction <> "" Then
+            btnCount = btnCount + 1
+            ReDim Preserve btnNames(1 To btnCount)
+            btnNames(btnCount) = shp.Name
+            listTxt = listTxt & btnCount & ". " & shp.TextFrame.Characters.Text & vbCrLf
+        End If
+    Next shp
+
+    If btnCount = 0 Then
+        MsgBox "Tidak ada tombol menu pada sheet Dashboard.", vbInformation, "Info"
+        Exit Sub
+    End If
+
+    pickStr = Trim(InputBox("Pilih nomor tombol menu yang ingin diubah teksnya:" & vbCrLf & vbCrLf & listTxt, "Edit Label Tombol Menu"))
+    If pickStr = "" Or Not IsNumeric(pickStr) Then Exit Sub
+    pickIdx = CLng(pickStr)
+    If pickIdx < 1 Or pickIdx > btnCount Then Exit Sub
+
+    Set shp = wsDash.Shapes(btnNames(pickIdx))
+    newText = Trim(InputBox("Masukkan teks label baru:", "Ubah Teks Menu", shp.TextFrame.Characters.Text))
+    If newText = "" Then Exit Sub
+
+    shp.TextFrame.Characters.Text = newText
+    MsgBox "Label menu berhasil diubah menjadi '" & newText & "'.", vbInformation, "Menu Diperbarui"
+    Exit Sub
+ErrEditMenu:
+    MsgBox "Gagal mengubah label menu: " & Err.Description, vbCritical, "AHA MATH LAB"
+End Sub
+
+Private Sub UbahNamaSheetAdmin()
+    On Error GoTo ErrRename
+    Dim i As Long
+    Dim listTxt As String
+    Dim pickStr As String
+    Dim pickIdx As Long
+    Dim oldName As String
+    Dim newName As String
+
+    listTxt = ""
+    For i = 1 To ThisWorkbook.Worksheets.Count
+        listTxt = listTxt & i & ". " & ThisWorkbook.Worksheets(i).Name & vbCrLf
+    Next i
+
+    pickStr = Trim(InputBox("Pilih nomor sheet yang ingin diubah namanya:" & vbCrLf & vbCrLf & listTxt, "Ubah Nama Sheet"))
+    If pickStr = "" Or Not IsNumeric(pickStr) Then Exit Sub
+    pickIdx = CLng(pickStr)
+    If pickIdx < 1 Or pickIdx > ThisWorkbook.Worksheets.Count Then Exit Sub
+
+    oldName = ThisWorkbook.Worksheets(pickIdx).Name
+    If oldName = SHEET_DASHBOARD Or oldName = SHEET_LICENSE Then
+        If MsgBox("Sheet '" & oldName & "' dipakai oleh macro sistem. Tetap ubah namanya?", vbYesNo + vbExclamation, "Konfirmasi") <> vbYes Then
+            Exit Sub
+        End If
+    End If
+
+    newName = Trim(InputBox("Masukkan nama baru untuk sheet '" & oldName & "':", "Nama Sheet Baru", oldName))
+    If newName = "" Or newName = oldName Then Exit Sub
+
+    ThisWorkbook.Unprotect SHEET_PROTECT_PASS
+    ThisWorkbook.Worksheets(pickIdx).Name = Left(newName, 31)
+    MsgBox "Nama sheet diubah menjadi '" & ThisWorkbook.Worksheets(pickIdx).Name & "'.", vbInformation, "Berhasil"
+    Exit Sub
+ErrRename:
+    MsgBox "Gagal mengubah nama sheet: " & Err.Description, vbCritical, "AHA MATH LAB"
+End Sub
+
+Public Sub KunciKembaliModeUser()
+    On Error Resume Next
+    Dim wsDash As Worksheet
+    Dim savedKey As String
+
+    ThisWorkbook.Unprotect SHEET_PROTECT_PASS
+    ProtectAndHideLicenseSheet
+
+    Set wsDash = ThisWorkbook.Sheets(SHEET_DASHBOARD)
+    If Not wsDash Is Nothing Then
+        savedKey = Trim(GetSetting(REG_APP, REG_SECTION, REG_KEY, ""))
+        If savedKey <> "" Then
+            wsDash.Range("I2").Value = "LISENSI AKTIF | " & savedKey
+            wsDash.Range("I2:L3").Interior.Color = RGB(6, 95, 70)
+        Else
+            wsDash.Range("I2").Value = "LISENSI BELUM AKTIF"
+            wsDash.Range("I2:L3").Interior.Color = RGB(30, 41, 59)
+        End If
+        wsDash.Range("I2").Font.Color = RGB(255, 255, 255)
+        wsDash.Protect SHEET_PROTECT_PASS, True, True, True, True
+        wsDash.Activate
+    End If
+
+    ThisWorkbook.Protect SHEET_PROTECT_PASS, True, False
+    MsgBox "Mode Pengguna diaktifkan kembali. Sheet AHA_MATH_LAB disembunyikan (VeryHidden) dan tata letak Dashboard dikunci.", _
+           vbInformation, "Mode Pengguna Aktif"
+End Sub
+
+Public Sub BukaSheetDinamis(ByVal targetSheet As String)
+    BukaSheetModul targetSheet
+End Sub
+
+' ===================== NAVIGASI MODUL APLIKASI DASHBOARD =====================
+Public Sub KembaliKeDashboard()
+    On Error Resume Next
+    ThisWorkbook.Sheets(SHEET_DASHBOARD).Activate
+    ThisWorkbook.Sheets(SHEET_DASHBOARD).Range("E5").Select
+End Sub
+
+Public Sub BukaModulBankSoal()
+    BukaSheetModul "1_Bank_Soal"
+End Sub
+
+Public Sub BukaModulAljabar()
+    BukaSheetModul "2_Kalkulator_Aljabar"
+End Sub
+
+Public Sub BukaModulGeometri()
+    BukaSheetModul "3_Geometri_Visual"
+End Sub
+
+Public Sub BukaModulStatistika()
+    BukaSheetModul "4_Statistika_Data"
+End Sub
+
+Public Sub BukaModulLaporan()
+    BukaSheetModul "5_Laporan_Nilai"
+End Sub
+
+Private Sub BukaSheetModul(ByVal sheetName As String)
+    On Error GoTo ErrOpen
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets(sheetName)
+    If ws.Visible <> XL_VISIBLE Then
+        MsgBox "Modul ini terkunci. Aktifkan lisensi AHA MATH LAB atau masuk Mode Edit Admin terlebih dahulu.", vbExclamation, "Akses Terkunci"
+        Exit Sub
+    End If
+    ws.Activate
+    ws.Range("B5").Select
+    Exit Sub
+ErrOpen:
+    MsgBox "Sheet modul '" & sheetName & "' tidak ditemukan.", vbExclamation, "AHA MATH LAB"
+End Sub
+
+' Mengambil Hardware ID unik perangkat Windows (UUID Motherboard / Fallback Nama PC)
+Public Function GetHardwareID() As String
+    On Error GoTo FallbackHW
+    Dim objWMI As Object
+    Dim colItems As Object
+    Dim objItem As Object
+    Dim uuid As String
+
+    Set objWMI = GetObject("winmgmts:{impersonationLevel=impersonate}!\\\\.\\root\\cimv2")
+    Set colItems = objWMI.ExecQuery("Select UUID from Win32_ComputerSystemProduct")
+
+    For Each objItem In colItems
+        uuid = Trim(CStr(objItem.UUID))
+        If uuid <> "" And uuid <> "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF" Then
+            GetHardwareID = "WIN-" & Left(Replace(uuid, "-", ""), 12)
+            Exit Function
+        End If
+    Next objItem
+
+FallbackHW:
+    GetHardwareID = "PC-" & UCase(Environ("COMPUTERNAME")) & "-" & UCase(Environ("USERNAME"))
+End Function
+
+' Helper HTTP GET dengan fallback ServerXMLHTTP -> XMLHTTP agar andal di berbagai jaringan Windows
+Private Function HttpGetText(ByVal reqUrl As String) As String
+    Dim http As Object
+
+    On Error Resume Next
+    Set http = CreateObject("MSXML2.ServerXMLHTTP.6.0")
+    If Not http Is Nothing Then
+        http.setTimeouts 5000, 5000, 10000, 10000
+        http.Open "GET", reqUrl, False
+        http.setRequestHeader "Accept", "application/json"
+        http.send
+        If Err.Number = 0 And http.Status = 200 Then
+            HttpGetText = http.responseText
+            Exit Function
+        End If
+    End If
+    Err.Clear
+
+    Set http = CreateObject("MSXML2.XMLHTTP")
+    If Not http Is Nothing Then
+        http.Open "GET", reqUrl, False
+        http.setRequestHeader "Accept", "application/json"
+        http.send
+        If Err.Number = 0 And http.Status = 200 Then
+            HttpGetText = http.responseText
+            Exit Function
+        End If
+    End If
+    On Error GoTo 0
+
+    HttpGetText = ""
+End Function
+
+' Mengirim HTTP GET ke Endpoint verify Google Apps Script
+Private Function SendVerifyRequest(ByVal licKey As String, ByVal devId As String, ByVal devName As String) As String
+    Dim reqUrl As String
+
+    reqUrl = WEB_APP_URL & _
+             "?action=verify" & _
+             "&key=" & UrlEncode(licKey) & _
+             "&dev_id=" & UrlEncode(devId) & _
+             "&dev_name=" & UrlEncode(devName)
+
+    SendVerifyRequest = HttpGetText(reqUrl)
+End Function
+
+' Mengirim HTTP GET ke Endpoint login Google Apps Script untuk verifikasi akun pengguna di Mode Edit Admin
+Private Function SendAdminLoginRequest(ByVal adminUser As String, ByVal adminPass As String) As String
+    Dim reqUrl As String
+
+    reqUrl = WEB_APP_URL & _
+             "?action=login" & _
+             "&username=" & UrlEncode(adminUser) & _
+             "&password=" & UrlEncode(adminPass)
+
+    SendAdminLoginRequest = HttpGetText(reqUrl)
+End Function
+
+Private Function IsJsonSuccessTrue(ByVal jsonText As String) As Boolean
+    Dim compact As String
+    compact = Replace(Replace(Replace(jsonText, " ", ""), vbCr, ""), vbLf, "")
+    IsJsonSuccessTrue = (InStr(1, compact, """success"":true", vbTextCompare) > 0)
+End Function
+
+' Parser JSON sederhana tanpa library eksternal
+Private Function ExtractJsonValue(ByVal jsonText As String, ByVal fieldName As String) As String
+    Dim pattern As String
+    Dim posStart As Long
+    Dim posQuote1 As Long
+    Dim posQuote2 As Long
+
+    pattern = """" & fieldName & """"
+    posStart = InStr(1, jsonText, pattern, vbTextCompare)
+    If posStart = 0 Then Exit Function
+
+    posStart = InStr(posStart + Len(pattern), jsonText, ":")
+    If posStart = 0 Then Exit Function
+
+    posQuote1 = InStr(posStart, jsonText, """")
+    If posQuote1 = 0 Then Exit Function
+
+    posQuote2 = InStr(posQuote1 + 1, jsonText, """")
+    If posQuote2 = 0 Then Exit Function
+
+    ExtractJsonValue = Mid(jsonText, posQuote1 + 1, posQuote2 - posQuote1 - 1)
+End Function
+
+Private Function UrlEncode(ByVal txt As String) As String
+    Dim i As Long
+    Dim ch As String
+    Dim code As Long
+    Dim outStr As String
+
+    For i = 1 To Len(txt)
+        ch = Mid(txt, i, 1)
+        code = AscW(ch)
+        If (code >= 48 And code <= 57) Or (code >= 65 And code <= 90) Or (code >= 97 And code <= 122) Or ch = "-" Or ch = "_" Or ch = "." Then
+            outStr = outStr & ch
+        ElseIf ch = " " Then
+            outStr = outStr & "%20"
+        Else
+            outStr = outStr & "%" & Right("0" & Hex(code And &HFF), 2)
+        End If
+    Next i
+    UrlEncode = outStr
+End Function
+
+' Jalankan macro ini bila ingin menghapus cache kode lisensi di PC ini
+Public Sub ResetLisensiLokalVBA()
+    DeleteSettingSafe
+    UpdateSheetStatus "(Direset)", "CACHE LOKAL DIHAPUS", "-", "-", "-", False
+    MsgBox "Cache kode lisensi lokal AHA MATH LAB berhasil dihapus.", vbInformation, "Reset Selesai"
+End Sub
+
+Private Sub DeleteSettingSafe()
+    On Error Resume Next
+    DeleteSetting REG_APP, REG_SECTION, REG_KEY
+End Sub
+`;
+}
+
+/**
+ * Menghasilkan file Excel (.xls) bertema AHA MATH LAB:
+ * - Sheet pengganti utama: Dashboard (tampilan aplikasi modern berisi 5 fitur Math Lab)
+ * - 5 Sheet fitur Math Lab siap pakai (Bank Soal, Aljabar, Geometri, Statistika, Laporan Nilai)
+ * - Sheet AHA_MATH_LAB: disembunyikan (SheetVeryHidden) & diproteksi (ProtectContents)
+ * - Sheet VBA_Script: kode VBA siap salin untuk aktivasi macro
+ */
+export function downloadExcelStarterWithVba(gasWebAppUrl: string): void {
+  const safeUrl =
+    gasWebAppUrl.trim() ||
+    'https://script.google.com/macros/s/AKfycbyGuu98I4hx1a7DGMiAd5F8tRYpBZqk7uS5iNppepHD8gIlEa3g8xyvXeCswNr65HMpCQ/exec';
+  const vbaLines = buildVbaScript(safeUrl).split(/\r?\n/);
+
+  const esc = (s: string) =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  const dashboardRows = `
+   <Row ss:Height="10"><Cell ss:MergeAcross="11" ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell></Row>
+   <Row ss:Height="28">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="6" ss:StyleID="TopBarTitle"><Data ss:Type="String">AHA MATH LAB — Aplikasi Matematika &amp; Evaluasi Belajar (v1.6.0)</Data></Cell>
+    <Cell ss:MergeAcross="3" ss:StyleID="TopBarBadgePending" ss:Formula="=IF(AHA_MATH_LAB!C6=&quot;BELUM DIVERIFIKASI&quot;,&quot;STATUS: BELUM AKTIF&quot;,&quot;STATUS: &quot;&amp;AHA_MATH_LAB!C6)"><Data ss:Type="String">STATUS: BELUM AKTIF</Data></Cell>
+   </Row>
+   <Row ss:Height="20">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="6" ss:StyleID="TopBarSub"><Data ss:Type="String">Dashboard Terpadu 5 Modul Utama · Lisensi Terproteksi Google Sheets &amp; Hardware ID</Data></Cell>
+    <Cell ss:MergeAcross="3" ss:StyleID="TopBarBadgeSub"><Data ss:Type="String">Sheet AHA_MATH_LAB Tersembunyi &amp; Terproteksi</Data></Cell>
+   </Row>
+   <Row ss:Height="12"><Cell ss:MergeAcross="11" ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell></Row>
+
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="SideHeader"><Data ss:Type="String">MENU NAVIGASI</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="7" ss:StyleID="WelcomeTitle"><Data ss:Type="String">Selamat Datang di Workspace Aplikasi AHA MATH LAB</Data></Cell>
+   </Row>
+   <Row ss:Height="22">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="SideNav" ss:HRef="#'1_Bank_Soal'!A1"><Data ss:Type="String">1. Bank Soal &amp; Latihan</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="7" ss:StyleID="WelcomeSub"><Data ss:Type="String">Pilih salah satu dari 5 modul Math Lab di bawah ini untuk bekerja. Klik menu di samping atau kartu modul untuk berpindah halaman.</Data></Cell>
+   </Row>
+   <Row ss:Height="22">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="SideNav" ss:HRef="#'2_Kalkulator_Aljabar'!A1"><Data ss:Type="String">2. Kalkulator Aljabar</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="7" ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:Height="22">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="SideNav" ss:HRef="#'3_Geometri_Visual'!A1"><Data ss:Type="String">3. Geometri &amp; Ruang</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="KpiLabel"><Data ss:Type="String">MODUL TERSEDIA</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="KpiLabel"><Data ss:Type="String">BATAS PERANGKAT</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="KpiLabel"><Data ss:Type="String">KEAMANAN SHEET</Data></Cell>
+   </Row>
+   <Row ss:Height="26">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="SideNav" ss:HRef="#'4_Statistika_Data'!A1"><Data ss:Type="String">4. Statistika &amp; Data</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="KpiValueBlue"><Data ss:Type="String">5 Fitur Math Lab</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="KpiValueDark"><Data ss:Type="String">Maks. 2 Perangkat</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="KpiValueGreen"><Data ss:Type="String">VeryHidden + Lock</Data></Cell>
+   </Row>
+   <Row ss:Height="22">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="SideNav" ss:HRef="#'5_Laporan_Nilai'!A1"><Data ss:Type="String">5. Laporan &amp; Nilai</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="7" ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:Height="10"><Cell ss:MergeAcross="11" ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell></Row>
+
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="SideHeader"><Data ss:Type="String">INFO LISENSI AKTIF</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="7" ss:StyleID="SectionBar"><Data ss:Type="String">5 FITUR UTAMA AHA MATH LAB — PELUNCUR MODUL</Data></Cell>
+   </Row>
+
+   <Row ss:Height="22">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="SideInfoKey"><Data ss:Type="String">Klien</Data></Cell>
+    <Cell ss:StyleID="SideInfoVal" ss:Formula="=AHA_MATH_LAB!C9"><Data ss:Type="String">-</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="CardTitle"><Data ss:Type="String">1. Bank Soal</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="CardTitle"><Data ss:Type="String">2. Kalkulator Aljabar</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="CardTitle"><Data ss:Type="String">3. Geometri Visual</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="SideInfoKey"><Data ss:Type="String">Status</Data></Cell>
+    <Cell ss:StyleID="SideInfoStatus" ss:Formula="=AHA_MATH_LAB!C6"><Data ss:Type="String">BELUM DIVERIFIKASI</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="CardDesc"><Data ss:Type="String">Kumpulan soal matematika terstruktur &amp; skor</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="CardDesc"><Data ss:Type="String">Hitung persamaan kuadrat, diskriminan &amp; akar</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="CardDesc"><Data ss:Type="String">Luas, keliling &amp; volume bangun datar/ruang</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="SideInfoKey"><Data ss:Type="String">Berlaku</Data></Cell>
+    <Cell ss:StyleID="SideInfoVal" ss:Formula="=AHA_MATH_LAB!C10"><Data ss:Type="String">-</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="CardBtn" ss:HRef="#'1_Bank_Soal'!A1"><Data ss:Type="String">Buka Bank Soal →</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="CardBtn" ss:HRef="#'2_Kalkulator_Aljabar'!A1"><Data ss:Type="String">Buka Aljabar →</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="CardBtn" ss:HRef="#'3_Geometri_Visual'!A1"><Data ss:Type="String">Buka Geometri →</Data></Cell>
+   </Row>
+
+   <Row ss:Height="22">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="SideInfoKey"><Data ss:Type="String">Perangkat</Data></Cell>
+    <Cell ss:StyleID="SideInfoVal" ss:Formula="=AHA_MATH_LAB!C7"><Data ss:Type="String">-</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="7" ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+   </Row>
+
+   <Row ss:Height="22">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="SideNote"><Data ss:Type="String">Tab AHA_MATH_LAB disembunyikan &amp; dikunci.</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="CardTitle"><Data ss:Type="String">4. Statistika Data</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="CardTitle"><Data ss:Type="String">5. Laporan Nilai</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="CardTitleDark"><Data ss:Type="String">Proteksi Lisensi VBA</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="SideNote"><Data ss:Type="String">Gunakan Generator .XLSM untuk tombol macro 1-klik.</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="CardDesc"><Data ss:Type="String">Mean, median, min, max &amp; simpangan baku</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="CardDesc"><Data ss:Type="String">Rekap tugas, UTS, UAS &amp; predikat otomatis</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="CardDesc"><Data ss:Type="String">Sheet AHA_MATH_LAB tersembunyi &amp; Read-Only</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="CardBtn" ss:HRef="#'4_Statistika_Data'!A1"><Data ss:Type="String">Buka Statistika →</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="CardBtn" ss:HRef="#'5_Laporan_Nilai'!A1"><Data ss:Type="String">Buka Laporan →</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="CardBtnDark" ss:HRef="#'VBA_Script'!A1"><Data ss:Type="String">Lihat Script VBA →</Data></Cell>
+   </Row>
+   <Row ss:Height="10"><Cell ss:MergeAcross="11" ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell></Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="SideHeader"><Data ss:Type="String">KONTROL ADMIN (.XLSM)</Data></Cell>
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="7" ss:StyleID="WelcomeSub"><Data ss:Type="String">Di file .XLSM (via Generator VBA), Admin dapat mengklik Mode Edit Admin / ketik ADMIN untuk membuka &amp; mengedit seluruh sheet dan menu Dashboard.</Data></Cell>
+   </Row>`;
+
+  const module1Rows = `
+   <Row ss:Height="10"><Cell ss:MergeAcross="6" ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell></Row>
+   <Row ss:Height="28">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="4" ss:StyleID="TopBarTitle"><Data ss:Type="String">MODUL 1 — BANK SOAL &amp; LATIHAN MATEMATIKA</Data></Cell>
+    <Cell ss:StyleID="CardBtn" ss:HRef="#'Dashboard'!A1"><Data ss:Type="String">← Kembali ke Dashboard</Data></Cell>
+   </Row>
+   <Row ss:Height="10"><Cell ss:MergeAcross="6" ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell></Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">No</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Topik / Bab</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Tingkat</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Pertanyaan Matematika</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Kunci Jawaban</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Skor</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="LabelCell"><Data ss:Type="Number">1</Data></Cell>
+    <Cell ss:StyleID="DescCell"><Data ss:Type="String">Persamaan Kuadrat</Data></Cell>
+    <Cell ss:StyleID="DescCell"><Data ss:Type="String">Sedang</Data></Cell>
+    <Cell ss:StyleID="DescCell"><Data ss:Type="String">Tentukan akar-akar dari x^2 - 5x + 6 = 0</Data></Cell>
+    <Cell ss:StyleID="MonoValue"><Data ss:Type="String">x = 2 atau x = 3</Data></Cell>
+    <Cell ss:StyleID="ValueCell"><Data ss:Type="Number">20</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="LabelCellAlt"><Data ss:Type="Number">2</Data></Cell>
+    <Cell ss:StyleID="DescCellAlt"><Data ss:Type="String">Geometri Lingkaran</Data></Cell>
+    <Cell ss:StyleID="DescCellAlt"><Data ss:Type="String">Mudah</Data></Cell>
+    <Cell ss:StyleID="DescCellAlt"><Data ss:Type="String">Hitung luas lingkaran dengan jari-jari r = 7 cm</Data></Cell>
+    <Cell ss:StyleID="MonoValueAlt"><Data ss:Type="String">154 cm^2</Data></Cell>
+    <Cell ss:StyleID="ValueCell"><Data ss:Type="Number">15</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="LabelCell"><Data ss:Type="Number">3</Data></Cell>
+    <Cell ss:StyleID="DescCell"><Data ss:Type="String">Statistika Dasar</Data></Cell>
+    <Cell ss:StyleID="DescCell"><Data ss:Type="String">Mudah</Data></Cell>
+    <Cell ss:StyleID="DescCell"><Data ss:Type="String">Hitung rata-rata dari data 70, 80, 90, 80</Data></Cell>
+    <Cell ss:StyleID="MonoValue"><Data ss:Type="String">80</Data></Cell>
+    <Cell ss:StyleID="ValueCell"><Data ss:Type="Number">15</Data></Cell>
+   </Row>`;
+
+  const module2Rows = `
+   <Row ss:Height="10"><Cell ss:MergeAcross="5" ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell></Row>
+   <Row ss:Height="28">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="3" ss:StyleID="TopBarTitle"><Data ss:Type="String">MODUL 2 — KALKULATOR ALJABAR (ax^2 + bx + c = 0)</Data></Cell>
+    <Cell ss:StyleID="CardBtn" ss:HRef="#'Dashboard'!A1"><Data ss:Type="String">← Kembali ke Dashboard</Data></Cell>
+   </Row>
+   <Row ss:Height="10"><Cell ss:MergeAcross="5" ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell></Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Parameter</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Nilai Input / Hasil</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Rumus / Keterangan</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="LabelCell"><Data ss:Type="String">Koefisien a</Data></Cell>
+    <Cell ss:StyleID="MonoValue"><Data ss:Type="Number">1</Data></Cell>
+    <Cell ss:StyleID="DescCell"><Data ss:Type="String">Koefisien x^2 (ubah nilai sel C5)</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="LabelCellAlt"><Data ss:Type="String">Koefisien b</Data></Cell>
+    <Cell ss:StyleID="MonoValueAlt"><Data ss:Type="Number">-5</Data></Cell>
+    <Cell ss:StyleID="DescCellAlt"><Data ss:Type="String">Koefisien x (ubah nilai sel C6)</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="LabelCell"><Data ss:Type="String">Konstanta c</Data></Cell>
+    <Cell ss:StyleID="MonoValue"><Data ss:Type="Number">6</Data></Cell>
+    <Cell ss:StyleID="DescCell"><Data ss:Type="String">Konstanta bebas (ubah nilai sel C7)</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="LabelCellAlt"><Data ss:Type="String">Diskriminan (D)</Data></Cell>
+    <Cell ss:StyleID="MonoValueAlt" ss:Formula="=C6^2-4*C5*C7"><Data ss:Type="Number">1</Data></Cell>
+    <Cell ss:StyleID="DescCellAlt"><Data ss:Type="String">D = b^2 - 4ac</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="LabelCell"><Data ss:Type="String">Akar x1</Data></Cell>
+    <Cell ss:StyleID="MonoValue" ss:Formula="=IF(C8&lt;0,&quot;Akar Imajiner&quot;,(-C6+SQRT(C8))/(2*C5))"><Data ss:Type="Number">3</Data></Cell>
+    <Cell ss:StyleID="DescCell"><Data ss:Type="String">(-b + akar(D)) / 2a</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="LabelCellAlt"><Data ss:Type="String">Akar x2</Data></Cell>
+    <Cell ss:StyleID="MonoValueAlt" ss:Formula="=IF(C8&lt;0,&quot;Akar Imajiner&quot;,(-C6-SQRT(C8))/(2*C5))"><Data ss:Type="Number">2</Data></Cell>
+    <Cell ss:StyleID="DescCellAlt"><Data ss:Type="String">(-b - akar(D)) / 2a</Data></Cell>
+   </Row>`;
+
+  const module3Rows = `
+   <Row ss:Height="10"><Cell ss:MergeAcross="6" ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell></Row>
+   <Row ss:Height="28">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="4" ss:StyleID="TopBarTitle"><Data ss:Type="String">MODUL 3 — GEOMETRI BANGUN DATAR &amp; BANGUN RUANG</Data></Cell>
+    <Cell ss:StyleID="CardBtn" ss:HRef="#'Dashboard'!A1"><Data ss:Type="String">← Kembali ke Dashboard</Data></Cell>
+   </Row>
+   <Row ss:Height="10"><Cell ss:MergeAcross="6" ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell></Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Bangun Geometri</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Dimensi 1</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Dimensi 2</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Luas / L. Permukaan</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Keliling / Volume</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="LabelCell"><Data ss:Type="String">Persegi Panjang (p, l)</Data></Cell>
+    <Cell ss:StyleID="MonoValue"><Data ss:Type="Number">12</Data></Cell>
+    <Cell ss:StyleID="MonoValue"><Data ss:Type="Number">8</Data></Cell>
+    <Cell ss:StyleID="ValueCell" ss:Formula="=C5*D5"><Data ss:Type="Number">96</Data></Cell>
+    <Cell ss:StyleID="ValueCell" ss:Formula="=2*(C5+D5)"><Data ss:Type="Number">40</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="LabelCellAlt"><Data ss:Type="String">Lingkaran (r)</Data></Cell>
+    <Cell ss:StyleID="MonoValueAlt"><Data ss:Type="Number">7</Data></Cell>
+    <Cell ss:StyleID="DescCellAlt"><Data ss:Type="String">-</Data></Cell>
+    <Cell ss:StyleID="ValueCell" ss:Formula="=ROUND(PI()*C6^2,2)"><Data ss:Type="Number">153.94</Data></Cell>
+    <Cell ss:StyleID="ValueCell" ss:Formula="=ROUND(2*PI()*C6,2)"><Data ss:Type="Number">43.98</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="LabelCell"><Data ss:Type="String">Tabung (r, t)</Data></Cell>
+    <Cell ss:StyleID="MonoValue"><Data ss:Type="Number">7</Data></Cell>
+    <Cell ss:StyleID="MonoValue"><Data ss:Type="Number">10</Data></Cell>
+    <Cell ss:StyleID="ValueCell" ss:Formula="=ROUND(2*PI()*C7*(C7+D7),2)"><Data ss:Type="Number">747.7</Data></Cell>
+    <Cell ss:StyleID="ValueCell" ss:Formula="=ROUND(PI()*C7^2*D7,2)"><Data ss:Type="Number">1539.38</Data></Cell>
+   </Row>`;
+
+  const module4Rows = `
+   <Row ss:Height="10"><Cell ss:MergeAcross="5" ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell></Row>
+   <Row ss:Height="28">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="3" ss:StyleID="TopBarTitle"><Data ss:Type="String">MODUL 4 — STATISTIKA &amp; ANALISIS DATA</Data></Cell>
+    <Cell ss:StyleID="CardBtn" ss:HRef="#'Dashboard'!A1"><Data ss:Type="String">← Kembali ke Dashboard</Data></Cell>
+   </Row>
+   <Row ss:Height="10"><Cell ss:MergeAcross="5" ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell></Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Sampel Ke-</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Nilai Data</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Ukuran Statistik</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Hasil Perhitungan</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="LabelCell"><Data ss:Type="Number">1</Data></Cell>
+    <Cell ss:StyleID="MonoValue"><Data ss:Type="Number">78</Data></Cell>
+    <Cell ss:StyleID="LabelCell"><Data ss:Type="String">Jumlah Data (n)</Data></Cell>
+    <Cell ss:StyleID="ValueCell" ss:Formula="=COUNT(C5:C10)"><Data ss:Type="Number">6</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="LabelCellAlt"><Data ss:Type="Number">2</Data></Cell>
+    <Cell ss:StyleID="MonoValueAlt"><Data ss:Type="Number">85</Data></Cell>
+    <Cell ss:StyleID="LabelCellAlt"><Data ss:Type="String">Rata-rata (Mean)</Data></Cell>
+    <Cell ss:StyleID="ValueCell" ss:Formula="=ROUND(AVERAGE(C5:C10),2)"><Data ss:Type="Number">85.17</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="LabelCell"><Data ss:Type="Number">3</Data></Cell>
+    <Cell ss:StyleID="MonoValue"><Data ss:Type="Number">92</Data></Cell>
+    <Cell ss:StyleID="LabelCell"><Data ss:Type="String">Median (Nilai Tengah)</Data></Cell>
+    <Cell ss:StyleID="ValueCell" ss:Formula="=MEDIAN(C5:C10)"><Data ss:Type="Number">84</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="LabelCellAlt"><Data ss:Type="Number">4</Data></Cell>
+    <Cell ss:StyleID="MonoValueAlt"><Data ss:Type="Number">80</Data></Cell>
+    <Cell ss:StyleID="LabelCellAlt"><Data ss:Type="String">Nilai Minimum</Data></Cell>
+    <Cell ss:StyleID="ValueCell" ss:Formula="=MIN(C5:C10)"><Data ss:Type="Number">78</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="LabelCell"><Data ss:Type="Number">5</Data></Cell>
+    <Cell ss:StyleID="MonoValue"><Data ss:Type="Number">83</Data></Cell>
+    <Cell ss:StyleID="LabelCell"><Data ss:Type="String">Nilai Maksimum</Data></Cell>
+    <Cell ss:StyleID="ValueCell" ss:Formula="=MAX(C5:C10)"><Data ss:Type="Number">93</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="LabelCellAlt"><Data ss:Type="Number">6</Data></Cell>
+    <Cell ss:StyleID="MonoValueAlt"><Data ss:Type="Number">93</Data></Cell>
+    <Cell ss:StyleID="LabelCellAlt"><Data ss:Type="String">Simpangan Baku</Data></Cell>
+    <Cell ss:StyleID="ValueCell" ss:Formula="=ROUND(STDEV(C5:C10),2)"><Data ss:Type="Number">6.18</Data></Cell>
+   </Row>`;
+
+  const module5Rows = `
+   <Row ss:Height="10"><Cell ss:MergeAcross="7" ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell></Row>
+   <Row ss:Height="28">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:MergeAcross="5" ss:StyleID="TopBarTitle"><Data ss:Type="String">MODUL 5 — LAPORAN &amp; REKAP NILAI SISWA</Data></Cell>
+    <Cell ss:StyleID="CardBtn" ss:HRef="#'Dashboard'!A1"><Data ss:Type="String">← Kembali ke Dashboard</Data></Cell>
+   </Row>
+   <Row ss:Height="10"><Cell ss:MergeAcross="7" ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell></Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Nama Siswa</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Tugas (30%)</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">UTS (30%)</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">UAS (40%)</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Nilai Akhir</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Predikat</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Keterangan</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="LabelCell"><Data ss:Type="String">Ahmad Pratama</Data></Cell>
+    <Cell ss:StyleID="MonoValue"><Data ss:Type="Number">88</Data></Cell>
+    <Cell ss:StyleID="MonoValue"><Data ss:Type="Number">84</Data></Cell>
+    <Cell ss:StyleID="MonoValue"><Data ss:Type="Number">90</Data></Cell>
+    <Cell ss:StyleID="ValueCell" ss:Formula="=ROUND(0.3*C5+0.3*D5+0.4*E5,1)"><Data ss:Type="Number">87.6</Data></Cell>
+    <Cell ss:StyleID="ValueCell" ss:Formula="=IF(F5&gt;=85,&quot;A&quot;,IF(F5&gt;=75,&quot;B&quot;,&quot;C&quot;))"><Data ss:Type="String">A</Data></Cell>
+    <Cell ss:StyleID="ValueCell" ss:Formula="=IF(F5&gt;=75,&quot;Lulus&quot;,&quot;Remidi&quot;)"><Data ss:Type="String">Lulus</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="LabelCellAlt"><Data ss:Type="String">Siti Rahmawati</Data></Cell>
+    <Cell ss:StyleID="MonoValueAlt"><Data ss:Type="Number">80</Data></Cell>
+    <Cell ss:StyleID="MonoValueAlt"><Data ss:Type="Number">78</Data></Cell>
+    <Cell ss:StyleID="MonoValueAlt"><Data ss:Type="Number">82</Data></Cell>
+    <Cell ss:StyleID="ValueCell" ss:Formula="=ROUND(0.3*C6+0.3*D6+0.4*E6,1)"><Data ss:Type="Number">80.2</Data></Cell>
+    <Cell ss:StyleID="ValueCell" ss:Formula="=IF(F6&gt;=85,&quot;A&quot;,IF(F6&gt;=75,&quot;B&quot;,&quot;C&quot;))"><Data ss:Type="String">B</Data></Cell>
+    <Cell ss:StyleID="ValueCell" ss:Formula="=IF(F6&gt;=75,&quot;Lulus&quot;,&quot;Remidi&quot;)"><Data ss:Type="String">Lulus</Data></Cell>
+   </Row>`;
+
+  const licenseSheetRows = `
+   <Row ss:Height="32">
+    <Cell ss:MergeAcross="3" ss:StyleID="TopBarTitle"><Data ss:Type="String">AHA MATH LAB — LEMBAR KONTROL LISENSI INTERNAL (v1.6.0)</Data></Cell>
+   </Row>
+   <Row ss:Height="22">
+    <Cell ss:MergeAcross="3" ss:StyleID="WelcomeSub"><Data ss:Type="String">Sheet ini disembunyikan (VeryHidden) &amp; diproteksi otomatis oleh VBA.</Data></Cell>
+   </Row>
+   <Row ss:Height="10"><Cell ss:MergeAcross="3"><Data ss:Type="String"></Data></Cell></Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Parameter Lisensi</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Deskripsi</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Nilai / Status Live (VBA)</Data></Cell>
+    <Cell ss:StyleID="TableHeader"><Data ss:Type="String">Keterangan</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="LabelCell"><Data ss:Type="String">Kode Lisensi</Data></Cell>
+    <Cell ss:StyleID="DescCell"><Data ss:Type="String">Kode aktif perangkat ini</Data></Cell>
+    <Cell ss:StyleID="MonoValue"><Data ss:Type="String">Menunggu Aktivasi...</Data></Cell>
+    <Cell ss:StyleID="DescCell"><Data ss:Type="String">Sel C5 otomatis diisi VBA</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="LabelCellAlt"><Data ss:Type="String">Status Aktivasi</Data></Cell>
+    <Cell ss:StyleID="DescCellAlt"><Data ss:Type="String">Hasil validasi server</Data></Cell>
+    <Cell ss:StyleID="StatusPending"><Data ss:Type="String">BELUM DIVERIFIKASI</Data></Cell>
+    <Cell ss:StyleID="DescCellAlt"><Data ss:Type="String">Sel C6 berubah hijau bila VALID</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="LabelCell"><Data ss:Type="String">Perangkat &amp; HWID</Data></Cell>
+    <Cell ss:StyleID="DescCell"><Data ss:Type="String">ID perangkat terikat (Slot 1/2)</Data></Cell>
+    <Cell ss:StyleID="MonoValue"><Data ss:Type="String">-</Data></Cell>
+    <Cell ss:StyleID="DescCell"><Data ss:Type="String">Sel C7 otomatis diisi VBA</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="LabelCellAlt"><Data ss:Type="String">Terakhir Verifikasi</Data></Cell>
+    <Cell ss:StyleID="DescCellAlt"><Data ss:Type="String">Waktu cek lisensi terakhir</Data></Cell>
+    <Cell ss:StyleID="MonoValueAlt"><Data ss:Type="String">-</Data></Cell>
+    <Cell ss:StyleID="DescCellAlt"><Data ss:Type="String">Sel C8 otomatis diisi VBA</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="LabelCell"><Data ss:Type="String">Nama Klien</Data></Cell>
+    <Cell ss:StyleID="DescCell"><Data ss:Type="String">Pemilik lisensi terdaftar</Data></Cell>
+    <Cell ss:StyleID="ValueCell"><Data ss:Type="String">-</Data></Cell>
+    <Cell ss:StyleID="DescCell"><Data ss:Type="String">Sel C9 otomatis diisi VBA</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="LabelCellAlt"><Data ss:Type="String">Masa Berlaku</Data></Cell>
+    <Cell ss:StyleID="DescCellAlt"><Data ss:Type="String">Batas tanggal kedaluwarsa</Data></Cell>
+    <Cell ss:StyleID="MonoValueAlt"><Data ss:Type="String">-</Data></Cell>
+    <Cell ss:StyleID="DescCellAlt"><Data ss:Type="String">Sel C10 otomatis diisi VBA</Data></Cell>
+   </Row>
+   <Row ss:Height="24">
+    <Cell ss:StyleID="LabelCell"><Data ss:Type="String">Endpoint Server</Data></Cell>
+    <Cell ss:StyleID="DescCell"><Data ss:Type="String">URL Web App Apps Script</Data></Cell>
+    <Cell ss:MergeAcross="1" ss:StyleID="MonoSmall"><Data ss:Type="String">${esc(safeUrl)}</Data></Cell>
+   </Row>`;
+
+  const vbaScriptRows = [
+    `<Row ss:Height="24"><Cell ss:StyleID="TableHeader"><Data ss:Type="String">Baris Script VBA AHA MATH LAB v1.6.0 (Salin Kolom A ke Module VBA Alt+F11)</Data></Cell></Row>`,
+    ...vbaLines.map(
+      (line) => `<Row ss:Height="18"><Cell ss:StyleID="CodeLine"><Data ss:Type="String">${esc(line)}</Data></Cell></Row>`
+    ),
+  ].join('');
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+ xmlns:x="urn:schemas-microsoft-com:office:excel"
+ xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+ <Styles>
+  <Style ss:ID="Default" ss:Name="Normal">
+   <Alignment ss:Vertical="Center"/>
+   <Font ss:FontName="Segoe UI" ss:Size="10" ss:Color="#0F172A"/>
+  </Style>
+  <Style ss:ID="AppBg">
+   <Interior ss:Color="#F1F5F9" ss:Pattern="Solid"/>
+  </Style>
+  <Style ss:ID="TopBarTitle">
+   <Alignment ss:Vertical="Center" ss:Horizontal="Left" ss:Indent="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="13" ss:Bold="1" ss:Color="#FFFFFF"/>
+   <Interior ss:Color="#0F172A" ss:Pattern="Solid"/>
+  </Style>
+  <Style ss:ID="TopBarSub">
+   <Alignment ss:Vertical="Center" ss:Horizontal="Left" ss:Indent="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="9" ss:Color="#93C5FD"/>
+   <Interior ss:Color="#0F172A" ss:Pattern="Solid"/>
+  </Style>
+  <Style ss:ID="TopBarBadgePending">
+   <Alignment ss:Vertical="Center" ss:Horizontal="Center"/>
+   <Font ss:FontName="Segoe UI" ss:Size="9.5" ss:Bold="1" ss:Color="#FEF3C7"/>
+   <Interior ss:Color="#1E293B" ss:Pattern="Solid"/>
+  </Style>
+  <Style ss:ID="TopBarBadgeSub">
+   <Alignment ss:Vertical="Center" ss:Horizontal="Center"/>
+   <Font ss:FontName="Segoe UI" ss:Size="8.5" ss:Color="#CBD5E1"/>
+   <Interior ss:Color="#1E293B" ss:Pattern="Solid"/>
+  </Style>
+  <Style ss:ID="SideHeader">
+   <Alignment ss:Vertical="Center" ss:Horizontal="Left" ss:Indent="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="9.5" ss:Bold="1" ss:Color="#FFFFFF"/>
+   <Interior ss:Color="#1E293B" ss:Pattern="Solid"/>
+  </Style>
+  <Style ss:ID="SideNav">
+   <Alignment ss:Vertical="Center" ss:Horizontal="Left" ss:Indent="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="9.5" ss:Bold="1" ss:Color="#1D4ED8"/>
+   <Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#1D4ED8"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders>
+  </Style>
+  <Style ss:ID="SideInfoKey">
+   <Alignment ss:Vertical="Center" ss:Indent="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="9" ss:Bold="1" ss:Color="#475569"/>
+   <Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders>
+  </Style>
+  <Style ss:ID="SideInfoVal">
+   <Alignment ss:Vertical="Center" ss:Indent="1"/>
+   <Font ss:FontName="Consolas" ss:Size="9" ss:Bold="1" ss:Color="#0F172A"/>
+   <Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders>
+  </Style>
+  <Style ss:ID="SideInfoStatus">
+   <Alignment ss:Vertical="Center" ss:Indent="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="9" ss:Bold="1" ss:Color="#B45309"/>
+   <Interior ss:Color="#FFFBEB" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#FDE68A"/></Borders>
+  </Style>
+  <Style ss:ID="SideNote">
+   <Alignment ss:Vertical="Center" ss:Indent="1" ss:WrapText="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="8.5" ss:Italic="1" ss:Color="#64748B"/>
+   <Interior ss:Color="#F8FAFC" ss:Pattern="Solid"/>
+  </Style>
+  <Style ss:ID="WelcomeTitle">
+   <Alignment ss:Vertical="Center" ss:Indent="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="11" ss:Bold="1" ss:Color="#1E3A8A"/>
+   <Interior ss:Color="#EFF6FF" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#BFDBFE"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#1D4ED8"/></Borders>
+  </Style>
+  <Style ss:ID="WelcomeSub">
+   <Alignment ss:Vertical="Center" ss:Indent="1" ss:WrapText="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="9.5" ss:Color="#1E40AF"/>
+   <Interior ss:Color="#EFF6FF" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#BFDBFE"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#1D4ED8"/></Borders>
+  </Style>
+  <Style ss:ID="KpiLabel">
+   <Alignment ss:Vertical="Center" ss:Indent="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="8.5" ss:Bold="1" ss:Color="#64748B"/>
+   <Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders>
+  </Style>
+  <Style ss:ID="KpiValueBlue">
+   <Alignment ss:Vertical="Center" ss:Indent="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="12" ss:Bold="1" ss:Color="#1D4ED8"/>
+   <Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#1D4ED8"/></Borders>
+  </Style>
+  <Style ss:ID="KpiValueDark">
+   <Alignment ss:Vertical="Center" ss:Indent="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="12" ss:Bold="1" ss:Color="#0F172A"/>
+   <Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#0F172A"/></Borders>
+  </Style>
+  <Style ss:ID="KpiValueGreen">
+   <Alignment ss:Vertical="Center" ss:Indent="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="12" ss:Bold="1" ss:Color="#047857"/>
+   <Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#059669"/></Borders>
+  </Style>
+  <Style ss:ID="SectionBar">
+   <Alignment ss:Vertical="Center" ss:Indent="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="10" ss:Bold="1" ss:Color="#FFFFFF"/>
+   <Interior ss:Color="#1D4ED8" ss:Pattern="Solid"/>
+  </Style>
+  <Style ss:ID="CardTitle">
+   <Alignment ss:Vertical="Center" ss:Indent="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="10.5" ss:Bold="1" ss:Color="#0F172A"/>
+   <Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#1D4ED8"/></Borders>
+  </Style>
+  <Style ss:ID="CardTitleDark">
+   <Alignment ss:Vertical="Center" ss:Indent="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="10.5" ss:Bold="1" ss:Color="#0F172A"/>
+   <Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#0F172A"/></Borders>
+  </Style>
+  <Style ss:ID="CardDesc">
+   <Alignment ss:Vertical="Center" ss:Indent="1" ss:WrapText="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="8.5" ss:Color="#475569"/>
+   <Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/>
+  </Style>
+  <Style ss:ID="CardBtn">
+   <Alignment ss:Vertical="Center" ss:Horizontal="Center"/>
+   <Font ss:FontName="Segoe UI" ss:Size="9.5" ss:Bold="1" ss:Color="#FFFFFF"/>
+   <Interior ss:Color="#1D4ED8" ss:Pattern="Solid"/>
+  </Style>
+  <Style ss:ID="CardBtnDark">
+   <Alignment ss:Vertical="Center" ss:Horizontal="Center"/>
+   <Font ss:FontName="Segoe UI" ss:Size="9.5" ss:Bold="1" ss:Color="#FFFFFF"/>
+   <Interior ss:Color="#0F172A" ss:Pattern="Solid"/>
+  </Style>
+  <Style ss:ID="TableHeader">
+   <Alignment ss:Vertical="Center" ss:Horizontal="Left" ss:Indent="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="10" ss:Bold="1" ss:Color="#FFFFFF"/>
+   <Interior ss:Color="#1D4ED8" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#1E40AF"/></Borders>
+  </Style>
+  <Style ss:ID="LabelCell">
+   <Alignment ss:Vertical="Center" ss:Indent="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="10" ss:Bold="1" ss:Color="#0F172A"/>
+   <Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders>
+  </Style>
+  <Style ss:ID="LabelCellAlt">
+   <Alignment ss:Vertical="Center" ss:Indent="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="10" ss:Bold="1" ss:Color="#0F172A"/>
+   <Interior ss:Color="#F8FAFC" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders>
+  </Style>
+  <Style ss:ID="DescCell">
+   <Alignment ss:Vertical="Center" ss:Indent="1" ss:WrapText="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="9.5" ss:Color="#475569"/>
+   <Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders>
+  </Style>
+  <Style ss:ID="DescCellAlt">
+   <Alignment ss:Vertical="Center" ss:Indent="1" ss:WrapText="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="9.5" ss:Color="#475569"/>
+   <Interior ss:Color="#F8FAFC" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders>
+  </Style>
+  <Style ss:ID="ValueCell">
+   <Alignment ss:Vertical="Center" ss:Indent="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="10" ss:Bold="1" ss:Color="#0F172A"/>
+   <Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders>
+  </Style>
+  <Style ss:ID="MonoValue">
+   <Alignment ss:Vertical="Center" ss:Indent="1"/>
+   <Font ss:FontName="Consolas" ss:Size="10" ss:Bold="1" ss:Color="#1D4ED8"/>
+   <Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders>
+  </Style>
+  <Style ss:ID="MonoValueAlt">
+   <Alignment ss:Vertical="Center" ss:Indent="1"/>
+   <Font ss:FontName="Consolas" ss:Size="10" ss:Bold="1" ss:Color="#0F172A"/>
+   <Interior ss:Color="#F8FAFC" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders>
+  </Style>
+  <Style ss:ID="MonoSmall">
+   <Alignment ss:Vertical="Center" ss:Indent="1"/>
+   <Font ss:FontName="Consolas" ss:Size="8.5" ss:Color="#334155"/>
+   <Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders>
+  </Style>
+  <Style ss:ID="StatusPending">
+   <Alignment ss:Vertical="Center" ss:Indent="1"/>
+   <Font ss:FontName="Segoe UI" ss:Size="10" ss:Bold="1" ss:Color="#B45309"/>
+   <Interior ss:Color="#FFFBEB" ss:Pattern="Solid"/>
+   <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#FDE68A"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders>
+  </Style>
+  <Style ss:ID="CodeLine">
+   <Alignment ss:Vertical="Center"/>
+   <Font ss:FontName="Consolas" ss:Size="9.5" ss:Color="#0F172A"/>
+  </Style>
+ </Styles>
+ <Worksheet ss:Name="Dashboard">
+  <Table>
+   <Column ss:Width="18"/>
+   <Column ss:Width="92"/>
+   <Column ss:Width="135"/>
+   <Column ss:Width="18"/>
+   <Column ss:Width="110"/>
+   <Column ss:Width="95"/>
+   <Column ss:Width="16"/>
+   <Column ss:Width="110"/>
+   <Column ss:Width="95"/>
+   <Column ss:Width="16"/>
+   <Column ss:Width="110"/>
+   <Column ss:Width="95"/>
+   ${dashboardRows}
+  </Table>
+  <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">
+   <DoNotDisplayGridlines/>
+   <ProtectContents>True</ProtectContents>
+   <ProtectObjects>True</ProtectObjects>
+   <ProtectScenarios>True</ProtectScenarios>
+  </WorksheetOptions>
+ </Worksheet>
+ <Worksheet ss:Name="1_Bank_Soal">
+  <Table>
+   <Column ss:Width="18"/>
+   <Column ss:Width="45"/>
+   <Column ss:Width="140"/>
+   <Column ss:Width="90"/>
+   <Column ss:Width="260"/>
+   <Column ss:Width="145"/>
+   <Column ss:Width="135"/>
+   ${module1Rows}
+  </Table>
+  <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">
+   <DoNotDisplayGridlines/>
+  </WorksheetOptions>
+ </Worksheet>
+ <Worksheet ss:Name="2_Kalkulator_Aljabar">
+  <Table>
+   <Column ss:Width="18"/>
+   <Column ss:Width="145"/>
+   <Column ss:Width="160"/>
+   <Column ss:Width="230"/>
+   <Column ss:Width="165"/>
+   ${module2Rows}
+  </Table>
+  <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">
+   <DoNotDisplayGridlines/>
+  </WorksheetOptions>
+ </Worksheet>
+ <Worksheet ss:Name="3_Geometri_Visual">
+  <Table>
+   <Column ss:Width="18"/>
+   <Column ss:Width="165"/>
+   <Column ss:Width="95"/>
+   <Column ss:Width="95"/>
+   <Column ss:Width="140"/>
+   <Column ss:Width="165"/>
+   ${module3Rows}
+  </Table>
+  <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">
+   <DoNotDisplayGridlines/>
+  </WorksheetOptions>
+ </Worksheet>
+ <Worksheet ss:Name="4_Statistika_Data">
+  <Table>
+   <Column ss:Width="18"/>
+   <Column ss:Width="95"/>
+   <Column ss:Width="120"/>
+   <Column ss:Width="160"/>
+   <Column ss:Width="165"/>
+   ${module4Rows}
+  </Table>
+  <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">
+   <DoNotDisplayGridlines/>
+  </WorksheetOptions>
+ </Worksheet>
+ <Worksheet ss:Name="5_Laporan_Nilai">
+  <Table>
+   <Column ss:Width="18"/>
+   <Column ss:Width="150"/>
+   <Column ss:Width="85"/>
+   <Column ss:Width="85"/>
+   <Column ss:Width="85"/>
+   <Column ss:Width="95"/>
+   <Column ss:Width="80"/>
+   <Column ss:Width="155"/>
+   ${module5Rows}
+  </Table>
+  <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">
+   <DoNotDisplayGridlines/>
+  </WorksheetOptions>
+ </Worksheet>
+ <Worksheet ss:Name="AHA_MATH_LAB">
+  <Table>
+   <Column ss:Width="150"/>
+   <Column ss:Width="200"/>
+   <Column ss:Width="260"/>
+   <Column ss:Width="230"/>
+   ${licenseSheetRows}
+  </Table>
+  <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">
+   <Visible>SheetVeryHidden</Visible>
+   <ProtectContents>True</ProtectContents>
+   <ProtectObjects>True</ProtectObjects>
+   <ProtectScenarios>True</ProtectScenarios>
+  </WorksheetOptions>
+ </Worksheet>
+ <Worksheet ss:Name="VBA_Script">
+  <Table>
+   <Column ss:Width="780"/>
+   ${vbaScriptRows}
+  </Table>
+ </Worksheet>
+</Workbook>`;
+
+  const blob = new Blob([xml], { type: 'application/vnd.ms-excel;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'AHA_MATH_LAB_Excel_VBA_v1.6.0.xls';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Menghasilkan script VBScript (.vbs) 1-klik di Windows untuk otomatis membuat file .XLSM
+ * bertema aplikasi AHA MATH LAB:
+ * - Sheet pengganti utama: Dashboard (ala aplikasi modern dengan tombol macro 5 fitur Math Lab)
+ * - 5 Sheet fitur Math Lab siap pakai (1_Bank_Soal .. 5_Laporan_Nilai)
+ * - Sheet AHA_MATH_LAB tersembunyi (xlSheetVeryHidden) & terproteksi (tidak dapat diedit)
+ * - Modul VBA + Workbook_Open() otomatis terpasang
+ */
+export function downloadAutoXlsmBuilderVbs(gasWebAppUrl: string): void {
+  const safeUrl =
+    gasWebAppUrl.trim() ||
+    'https://script.google.com/macros/s/AKfycbyGuu98I4hx1a7DGMiAd5F8tRYpBZqk7uS5iNppepHD8gIlEa3g8xyvXeCswNr65HMpCQ/exec';
+  const vbaCode = buildVbaScript(safeUrl);
+  const encodedLines = vbaCode
+    .split(/\r?\n/)
+    .map((line) => `"${line.replace(/"/g, '""')}"`)
+    .join(' & vbCrLf & _\r\n    ');
+
+  const vbs = `' ============================================================================
+' AHA MATH LAB - Auto Builder File Excel Macro (.XLSM) v1.6.0
+' Klik ganda file ini di Windows untuk otomatis membuat file:
+'   AHA_MATH_LAB_Protected.xlsm
+' Fitur:
+'   - Sheet AHA_MATH_LAB tersembunyi (VeryHidden) & terproteksi (Read-Only)
+'   - Sheet pengganti Dashboard ala aplikasi modern + tombol navigasi 5 modul
+'   - 5 Sheet Fitur Math Lab siap pakai + Macro CekLisensiAHAMathLab otomatis
+' ============================================================================
+Option Explicit
+
+Dim fso, outPath, xlApp, wb, wsDash, wsLic, wsM1, wsM2, wsM3, wsM4, wsM5
+Dim vbMod, vbThis, vbaCode, rng, r, saveErr
+
+Sub AddAppButton(ws, targetRange, caption, macroName, fillRgb, fontRgb)
+    Dim shp
+    Set shp = ws.Shapes.AddShape(5, targetRange.Left + 3, targetRange.Top + 2, targetRange.Width - 6, targetRange.Height - 4)
+    shp.Fill.Visible = -1
+    shp.Fill.Solid
+    shp.Fill.ForeColor.RGB = fillRgb
+    shp.Line.Visible = 0
+    shp.TextFrame.Characters.Text = caption
+    shp.TextFrame.Characters.Font.Name = "Segoe UI"
+    shp.TextFrame.Characters.Font.Size = 9.5
+    shp.TextFrame.Characters.Font.Bold = True
+    shp.TextFrame.Characters.Font.Color = fontRgb
+    shp.TextFrame.HorizontalAlignment = -4108
+    shp.TextFrame.VerticalAlignment = -4108
+    shp.OnAction = macroName
+End Sub
+
+Sub AddBackToDashButton(ws, targetRange)
+    AddAppButton ws, targetRange, "<- Kembali ke Dashboard", "KembaliKeDashboard", RGB(29, 78, 216), RGB(255, 255, 255)
+End Sub
+
+Sub HideGridlines(ws)
+    On Error Resume Next
+    ws.Activate
+    If Not xlApp.ActiveWindow Is Nothing Then
+        xlApp.ActiveWindow.DisplayGridlines = False
+    End If
+    On Error GoTo 0
+End Sub
+
+Sub StyleKpiTile(ws, rowTop, colStart, colEnd, labelTxt, valueTxt, valRgb)
+    Dim rLabel, rVal, rBox
+    Set rLabel = ws.Range(ws.Cells(rowTop, colStart), ws.Cells(rowTop, colEnd))
+    Set rVal = ws.Range(ws.Cells(rowTop + 1, colStart), ws.Cells(rowTop + 1, colEnd))
+    Set rBox = ws.Range(ws.Cells(rowTop, colStart), ws.Cells(rowTop + 1, colEnd))
+
+    rLabel.Merge
+    rVal.Merge
+    rBox.Interior.Color = RGB(255, 255, 255)
+    rBox.Borders.LineStyle = 1
+    rBox.Borders.Color = RGB(226, 232, 240)
+
+    ws.Cells(rowTop, colStart).Value = labelTxt
+    ws.Cells(rowTop, colStart).Font.Size = 8.5
+    ws.Cells(rowTop, colStart).Font.Bold = True
+    ws.Cells(rowTop, colStart).Font.Color = RGB(100, 116, 139)
+    ws.Cells(rowTop, colStart).IndentLevel = 1
+
+    ws.Cells(rowTop + 1, colStart).Value = valueTxt
+    ws.Cells(rowTop + 1, colStart).Font.Size = 11.5
+    ws.Cells(rowTop + 1, colStart).Font.Bold = True
+    ws.Cells(rowTop + 1, colStart).Font.Color = valRgb
+    ws.Cells(rowTop + 1, colStart).IndentLevel = 1
+End Sub
+
+Sub StyleModuleCard(ws, rowTop, colStart, colEnd, titleTxt, descTxt, btnCaption, macroName, btnRgb)
+    Dim rTitle, rDesc, rBtn, rBox
+    Set rTitle = ws.Range(ws.Cells(rowTop, colStart), ws.Cells(rowTop, colEnd))
+    Set rDesc = ws.Range(ws.Cells(rowTop + 1, colStart), ws.Cells(rowTop + 1, colEnd))
+    Set rBtn = ws.Range(ws.Cells(rowTop + 2, colStart), ws.Cells(rowTop + 2, colEnd))
+    Set rBox = ws.Range(ws.Cells(rowTop, colStart), ws.Cells(rowTop + 2, colEnd))
+
+    rTitle.Merge
+    rDesc.Merge
+    rBtn.Merge
+
+    rBox.Interior.Color = RGB(255, 255, 255)
+    rBox.Borders.LineStyle = 1
+    rBox.Borders.Color = RGB(226, 232, 240)
+
+    ws.Rows(rowTop).RowHeight = 22
+    ws.Rows(rowTop + 1).RowHeight = 26
+    ws.Rows(rowTop + 2).RowHeight = 26
+
+    ws.Cells(rowTop, colStart).Value = titleTxt
+    ws.Cells(rowTop, colStart).Font.Bold = True
+    ws.Cells(rowTop, colStart).Font.Size = 10.5
+    ws.Cells(rowTop, colStart).Font.Color = RGB(15, 23, 42)
+    ws.Cells(rowTop, colStart).IndentLevel = 1
+
+    ws.Cells(rowTop + 1, colStart).Value = descTxt
+    ws.Cells(rowTop + 1, colStart).Font.Size = 8.5
+    ws.Cells(rowTop + 1, colStart).Font.Color = RGB(71, 85, 105)
+    ws.Cells(rowTop + 1, colStart).WrapText = True
+    ws.Cells(rowTop + 1, colStart).IndentLevel = 1
+
+    AddAppButton ws, rBtn, btnCaption, macroName, btnRgb, RGB(255, 255, 255)
+End Sub
+
+Set fso = CreateObject("Scripting.FileSystemObject")
+outPath = fso.GetParentFolderName(WScript.ScriptFullName) & "\\AHA_MATH_LAB_Protected.xlsm"
+
+vbaCode = ${encodedLines}
+
+On Error Resume Next
+Set xlApp = CreateObject("Excel.Application")
+If Err.Number <> 0 Then
+    MsgBox "Microsoft Excel tidak ditemukan di komputer ini.", 16, "AHA MATH LAB"
+    WScript.Quit 1
+End If
+On Error GoTo 0
+
+xlApp.Visible = False
+xlApp.DisplayAlerts = False
+
+Set wb = xlApp.Workbooks.Add
+Do While wb.Worksheets.Count > 1
+    wb.Worksheets(wb.Worksheets.Count).Delete
+Loop
+
+' ==================== 1. SHEET PENGGANTI: DASHBOARD ====================
+Set wsDash = wb.Sheets(1)
+wsDash.Name = "Dashboard"
+wsDash.Tab.Color = RGB(29, 78, 216)
+
+wsDash.Columns("A").ColumnWidth = 3
+wsDash.Columns("B").ColumnWidth = 13
+wsDash.Columns("C").ColumnWidth = 20
+wsDash.Columns("D").ColumnWidth = 3
+wsDash.Columns("E").ColumnWidth = 17
+wsDash.Columns("F").ColumnWidth = 15
+wsDash.Columns("G").ColumnWidth = 2.5
+wsDash.Columns("H").ColumnWidth = 17
+wsDash.Columns("I").ColumnWidth = 15
+wsDash.Columns("J").ColumnWidth = 2.5
+wsDash.Columns("K").ColumnWidth = 17
+wsDash.Columns("L").ColumnWidth = 15
+
+wsDash.Range("A1:M30").Interior.Color = RGB(241, 245, 249)
+wsDash.Range("A1:M30").Font.Name = "Segoe UI"
+wsDash.Range("A1:M30").Font.Size = 10
+wsDash.Range("A1:M30").VerticalAlignment = -4108
+
+' Top App Bar
+wsDash.Rows(2).RowHeight = 28
+wsDash.Rows(3).RowHeight = 20
+wsDash.Range("B2:H2").Merge
+wsDash.Range("B2").Value = "AHA MATH LAB - Aplikasi Matematika & Evaluasi Belajar (v1.6.0)"
+wsDash.Range("B2:H2").Interior.Color = RGB(15, 23, 42)
+wsDash.Range("B2").Font.Size = 13
+wsDash.Range("B2").Font.Bold = True
+wsDash.Range("B2").Font.Color = RGB(255, 255, 255)
+wsDash.Range("B2").IndentLevel = 1
+
+wsDash.Range("B3:H3").Merge
+wsDash.Range("B3").Value = "Workspace Terpadu 5 Modul Math Lab | Proteksi Lisensi Maks. 2 Perangkat"
+wsDash.Range("B3:H3").Interior.Color = RGB(15, 23, 42)
+wsDash.Range("B3").Font.Size = 9
+wsDash.Range("B3").Font.Color = RGB(147, 197, 253)
+wsDash.Range("B3").IndentLevel = 1
+
+wsDash.Range("I2:L3").Merge
+wsDash.Range("I2").Value = "LISENSI BELUM AKTIF"
+wsDash.Range("I2:L3").Interior.Color = RGB(30, 41, 59)
+wsDash.Range("I2").Font.Bold = True
+wsDash.Range("I2").Font.Size = 10
+wsDash.Range("I2").Font.Color = RGB(254, 243, 199)
+wsDash.Range("I2").HorizontalAlignment = -4108
+
+' Sidebar Menu Navigasi
+wsDash.Rows(5).RowHeight = 24
+wsDash.Range("B5:C5").Merge
+wsDash.Range("B5").Value = "MENU NAVIGASI"
+wsDash.Range("B5:C5").Interior.Color = RGB(30, 41, 59)
+wsDash.Range("B5").Font.Bold = True
+wsDash.Range("B5").Font.Color = RGB(255, 255, 255)
+wsDash.Range("B5").IndentLevel = 1
+
+For r = 6 To 10
+    wsDash.Rows(r).RowHeight = 25
+Next
+AddAppButton wsDash, wsDash.Range("B6:C6"), "1. Bank Soal", "BukaModulBankSoal", RGB(255, 255, 255), RGB(29, 78, 216)
+AddAppButton wsDash, wsDash.Range("B7:C7"), "2. Kalkulator Aljabar", "BukaModulAljabar", RGB(255, 255, 255), RGB(29, 78, 216)
+AddAppButton wsDash, wsDash.Range("B8:C8"), "3. Geometri Visual", "BukaModulGeometri", RGB(255, 255, 255), RGB(29, 78, 216)
+AddAppButton wsDash, wsDash.Range("B9:C9"), "4. Statistika Data", "BukaModulStatistika", RGB(255, 255, 255), RGB(29, 78, 216)
+AddAppButton wsDash, wsDash.Range("B10:C10"), "5. Laporan Nilai", "BukaModulLaporan", RGB(255, 255, 255), RGB(29, 78, 216)
+
+' Sidebar Info Lisensi (disinkronkan dari hidden sheet AHA_MATH_LAB)
+wsDash.Rows(12).RowHeight = 24
+wsDash.Range("B12:C12").Merge
+wsDash.Range("B12").Value = "INFO LISENSI AKTIF"
+wsDash.Range("B12:C12").Interior.Color = RGB(30, 41, 59)
+wsDash.Range("B12").Font.Bold = True
+wsDash.Range("B12").Font.Color = RGB(255, 255, 255)
+wsDash.Range("B12").IndentLevel = 1
+
+For r = 13 To 16
+    wsDash.Rows(r).RowHeight = 22
+Next
+wsDash.Range("B13:C16").Interior.Color = RGB(255, 255, 255)
+wsDash.Range("B13:C16").Borders.LineStyle = 1
+wsDash.Range("B13:C16").Borders.Color = RGB(226, 232, 240)
+wsDash.Range("B13:B16").Font.Bold = True
+wsDash.Range("B13:B16").Font.Size = 9
+wsDash.Range("B13:B16").Font.Color = RGB(71, 85, 105)
+wsDash.Range("B13:B16").IndentLevel = 1
+wsDash.Range("B13").Value = "Klien"
+wsDash.Range("B14").Value = "Status"
+wsDash.Range("B15").Value = "Berlaku"
+wsDash.Range("B16").Value = "Perangkat"
+wsDash.Range("C13:C16").Font.Name = "Consolas"
+wsDash.Range("C13:C16").Font.Size = 9
+wsDash.Range("C13:C16").Font.Bold = True
+wsDash.Range("C13").Value = "-"
+wsDash.Range("C14").Value = "BELUM AKTIF"
+wsDash.Range("C15").Value = "-"
+wsDash.Range("C16").Value = "-"
+
+wsDash.Rows(18).RowHeight = 25
+wsDash.Rows(19).RowHeight = 25
+AddAppButton wsDash, wsDash.Range("B18:C18"), "Cek / Aktivasi Lisensi", "CekLisensiAHAMathLab", RGB(29, 78, 216), RGB(255, 255, 255)
+AddAppButton wsDash, wsDash.Range("B19:C19"), "Reset Lisensi PC Ini", "ResetLisensiLokalVBA", RGB(100, 116, 139), RGB(255, 255, 255)
+
+' Welcome Banner
+wsDash.Range("E5:L5").Merge
+wsDash.Range("E5").Value = "Selamat Datang di Workspace Aplikasi AHA MATH LAB"
+wsDash.Range("E5").Font.Bold = True
+wsDash.Range("E5").Font.Size = 11.5
+wsDash.Range("E5").Font.Color = RGB(30, 58, 138)
+wsDash.Range("E5:L5").Interior.Color = RGB(239, 246, 255)
+wsDash.Range("E5").IndentLevel = 1
+
+wsDash.Range("E6:L6").Merge
+wsDash.Range("E6").Value = "Pilih salah satu dari 5 modul Math Lab di bawah ini. Sheet kontrol lisensi AHA_MATH_LAB tersembunyi & terproteksi otomatis."
+wsDash.Range("E6").Font.Size = 9
+wsDash.Range("E6").Font.Color = RGB(30, 64, 175)
+wsDash.Range("E6:L6").Interior.Color = RGB(239, 246, 255)
+wsDash.Range("E6").IndentLevel = 1
+
+' 3 KPI Tiles (tanpa range multi-area koma)
+StyleKpiTile wsDash, 8, 5, 6, "MODUL TERSEDIA", "5 Fitur Math Lab", RGB(29, 78, 216)
+StyleKpiTile wsDash, 8, 8, 9, "BATAS PERANGKAT", "Maks. 2 Perangkat", RGB(15, 23, 42)
+StyleKpiTile wsDash, 8, 11, 12, "PROTEKSI LISENSI", "VeryHidden + Lock", RGB(4, 120, 87)
+
+' Section Bar 5 Fitur Math Lab
+wsDash.Range("E12:L12").Merge
+wsDash.Range("E12").Value = "5 FITUR UTAMA AHA MATH LAB - PELUNCUR MODUL"
+wsDash.Range("E12:L12").Interior.Color = RGB(29, 78, 216)
+wsDash.Range("E12").Font.Bold = True
+wsDash.Range("E12").Font.Color = RGB(255, 255, 255)
+wsDash.Range("E12").IndentLevel = 1
+
+' Bento Grid 6 Kartu (Baris 14-16 & 18-20)
+StyleModuleCard wsDash, 14, 5, 6, "1. Bank Soal", "Latihan & penyimpanan soal matematika terstruktur", "Buka Bank Soal ->", "BukaModulBankSoal", RGB(29, 78, 216)
+StyleModuleCard wsDash, 14, 8, 9, "2. Kalkulator Aljabar", "Pemecah persamaan kuadrat, diskriminan & akar", "Buka Aljabar ->", "BukaModulAljabar", RGB(29, 78, 216)
+StyleModuleCard wsDash, 14, 11, 12, "3. Geometri Visual", "Luas, keliling & volume bangun datar/ruang", "Buka Geometri ->", "BukaModulGeometri", RGB(29, 78, 216)
+
+StyleModuleCard wsDash, 18, 5, 6, "4. Statistika Data", "Mean, median, min, max & simpangan baku", "Buka Statistika ->", "BukaModulStatistika", RGB(29, 78, 216)
+StyleModuleCard wsDash, 18, 8, 9, "5. Laporan Nilai", "Rekap tugas, UTS, UAS & predikat otomatis", "Buka Laporan ->", "BukaModulLaporan", RGB(29, 78, 216)
+StyleModuleCard wsDash, 18, 11, 12, "Keamanan & Lisensi", "Sheet AHA_MATH_LAB tersembunyi & terkunci", "Verifikasi Ulang", "CekLisensiAHAMathLab", RGB(15, 23, 42)
+
+' Bar Kontrol Admin (.XLSM): Buka & Edit Sheet/Menu atau Kunci Mode Pengguna
+wsDash.Rows(22).RowHeight = 26
+wsDash.Range("B22:C22").Merge
+wsDash.Range("B22").Value = "KONTROL ADMIN (.XLSM)"
+wsDash.Range("B22:C22").Interior.Color = RGB(30, 41, 59)
+wsDash.Range("B22").Font.Bold = True
+wsDash.Range("B22").Font.Size = 9.5
+wsDash.Range("B22").Font.Color = RGB(255, 255, 255)
+wsDash.Range("B22").IndentLevel = 1
+
+AddAppButton wsDash, wsDash.Range("E22:F22"), "Mode Edit Admin (Buka Semua)", "BukaModeEditAdmin", RGB(79, 70, 229), RGB(255, 255, 255)
+AddAppButton wsDash, wsDash.Range("H22:I22"), "Edit Menu / Tambah Sheet", "KelolaMenuDashboardAdmin", RGB(15, 118, 110), RGB(255, 255, 255)
+AddAppButton wsDash, wsDash.Range("K22:L22"), "Kunci Mode Pengguna", "KunciKembaliModeUser", RGB(71, 85, 105), RGB(255, 255, 255)
+
+HideGridlines wsDash
+
+' ==================== 2. LIMA SHEET FITUR MATH LAB ====================
+' Modul 1: Bank Soal
+Set wsM1 = wb.Worksheets.Add(, wb.Sheets(wb.Sheets.Count))
+wsM1.Name = "1_Bank_Soal"
+wsM1.Tab.Color = RGB(37, 99, 235)
+wsM1.Columns("A").ColumnWidth = 3
+wsM1.Columns("B").ColumnWidth = 6
+wsM1.Columns("C").ColumnWidth = 22
+wsM1.Columns("D").ColumnWidth = 14
+wsM1.Columns("E").ColumnWidth = 38
+wsM1.Columns("F").ColumnWidth = 20
+wsM1.Columns("G").ColumnWidth = 22
+wsM1.Rows(2).RowHeight = 28
+wsM1.Range("B2:F2").Merge
+wsM1.Range("B2").Value = "MODUL 1 - BANK SOAL & LATIHAN MATEMATIKA"
+wsM1.Range("B2:F2").Interior.Color = RGB(15, 23, 42)
+wsM1.Range("B2").Font.Bold = True
+wsM1.Range("B2").Font.Size = 12
+wsM1.Range("B2").Font.Color = RGB(255, 255, 255)
+AddBackToDashButton wsM1, wsM1.Range("G2")
+wsM1.Rows(4).RowHeight = 24
+wsM1.Range("B4:G4").Value = Array("No", "Topik / Bab", "Tingkat", "Pertanyaan Matematika", "Kunci Jawaban", "Skor")
+wsM1.Range("B4:G4").Interior.Color = RGB(29, 78, 216)
+wsM1.Range("B4:G4").Font.Bold = True
+wsM1.Range("B4:G4").Font.Color = RGB(255, 255, 255)
+wsM1.Range("B5:G5").Value = Array(1, "Persamaan Kuadrat", "Sedang", "Tentukan akar-akar dari x^2 - 5x + 6 = 0", "x = 2 atau x = 3", 20)
+wsM1.Range("B6:G6").Value = Array(2, "Geometri Lingkaran", "Mudah", "Hitung luas lingkaran jari-jari r = 7 cm", "154 cm^2", 15)
+wsM1.Range("B7:G7").Value = Array(3, "Statistika Dasar", "Mudah", "Hitung rata-rata data 70, 80, 90, 80", "80", 15)
+For r = 5 To 7
+    wsM1.Rows(r).RowHeight = 22
+Next
+wsM1.Range("B5:G7").Borders.LineStyle = 1
+wsM1.Range("B5:G7").Borders.Color = RGB(226, 232, 240)
+HideGridlines wsM1
+
+' Modul 2: Kalkulator Aljabar
+Set wsM2 = wb.Worksheets.Add(, wb.Sheets(wb.Sheets.Count))
+wsM2.Name = "2_Kalkulator_Aljabar"
+wsM2.Tab.Color = RGB(37, 99, 235)
+wsM2.Columns("A").ColumnWidth = 3
+wsM2.Columns("B").ColumnWidth = 22
+wsM2.Columns("C").ColumnWidth = 22
+wsM2.Columns("D").ColumnWidth = 34
+wsM2.Rows(2).RowHeight = 28
+wsM2.Range("B2:C2").Merge
+wsM2.Range("B2").Value = "MODUL 2 - KALKULATOR ALJABAR (ax^2 + bx + c = 0)"
+wsM2.Range("B2:C2").Interior.Color = RGB(15, 23, 42)
+wsM2.Range("B2").Font.Bold = True
+wsM2.Range("B2").Font.Size = 11
+wsM2.Range("B2").Font.Color = RGB(255, 255, 255)
+AddBackToDashButton wsM2, wsM2.Range("D2")
+wsM2.Rows(4).RowHeight = 24
+wsM2.Range("B4:D4").Value = Array("Parameter", "Nilai Input / Hasil", "Rumus / Keterangan")
+wsM2.Range("B4:D4").Interior.Color = RGB(29, 78, 216)
+wsM2.Range("B4:D4").Font.Bold = True
+wsM2.Range("B4:D4").Font.Color = RGB(255, 255, 255)
+wsM2.Range("B5:D5").Value = Array("Koefisien a", 1, "Koefisien x^2 (ubah nilai sel C5)")
+wsM2.Range("B6:D6").Value = Array("Koefisien b", -5, "Koefisien x (ubah nilai sel C6)")
+wsM2.Range("B7:D7").Value = Array("Konstanta c", 6, "Konstanta bebas (ubah nilai sel C7)")
+wsM2.Range("B8").Value = "Diskriminan (D)"
+wsM2.Range("C8").Formula = "=C6^2-4*C5*C7"
+wsM2.Range("D8").Value = "D = b^2 - 4ac"
+wsM2.Range("B9").Value = "Akar x1"
+wsM2.Range("C9").Formula = "=IF(C8<0,""Akar Imajiner"",(-C6+SQRT(C8))/(2*C5))"
+wsM2.Range("D9").Value = "(-b + akar(D)) / 2a"
+wsM2.Range("B10").Value = "Akar x2"
+wsM2.Range("C10").Formula = "=IF(C8<0,""Akar Imajiner"",(-C6-SQRT(C8))/(2*C5))"
+wsM2.Range("D10").Value = "(-b - akar(D)) / 2a"
+For r = 5 To 10
+    wsM2.Rows(r).RowHeight = 22
+Next
+wsM2.Range("B5:D10").Borders.LineStyle = 1
+wsM2.Range("B5:D10").Borders.Color = RGB(226, 232, 240)
+wsM2.Range("C5:C10").Font.Bold = True
+HideGridlines wsM2
+
+' Modul 3: Geometri Visual
+Set wsM3 = wb.Worksheets.Add(, wb.Sheets(wb.Sheets.Count))
+wsM3.Name = "3_Geometri_Visual"
+wsM3.Tab.Color = RGB(37, 99, 235)
+wsM3.Columns("A").ColumnWidth = 3
+wsM3.Columns("B").ColumnWidth = 24
+wsM3.Columns("C").ColumnWidth = 14
+wsM3.Columns("D").ColumnWidth = 14
+wsM3.Columns("E").ColumnWidth = 20
+wsM3.Columns("F").ColumnWidth = 24
+wsM3.Rows(2).RowHeight = 28
+wsM3.Range("B2:E2").Merge
+wsM3.Range("B2").Value = "MODUL 3 - GEOMETRI BANGUN DATAR & BANGUN RUANG"
+wsM3.Range("B2:E2").Interior.Color = RGB(15, 23, 42)
+wsM3.Range("B2").Font.Bold = True
+wsM3.Range("B2").Font.Size = 11.5
+wsM3.Range("B2").Font.Color = RGB(255, 255, 255)
+AddBackToDashButton wsM3, wsM3.Range("F2")
+wsM3.Rows(4).RowHeight = 24
+wsM3.Range("B4:F4").Value = Array("Bangun Geometri", "Dimensi 1", "Dimensi 2", "Luas / Permukaan", "Keliling / Volume")
+wsM3.Range("B4:F4").Interior.Color = RGB(29, 78, 216)
+wsM3.Range("B4:F4").Font.Bold = True
+wsM3.Range("B4:F4").Font.Color = RGB(255, 255, 255)
+wsM3.Range("B5:D5").Value = Array("Persegi Panjang (p, l)", 12, 8)
+wsM3.Range("E5").Formula = "=C5*D5"
+wsM3.Range("F5").Formula = "=2*(C5+D5)"
+wsM3.Range("B6:D6").Value = Array("Lingkaran (r)", 7, "-")
+wsM3.Range("E6").Formula = "=ROUND(PI()*C6^2,2)"
+wsM3.Range("F6").Formula = "=ROUND(2*PI()*C6,2)"
+wsM3.Range("B7:D7").Value = Array("Tabung (r, t)", 7, 10)
+wsM3.Range("E7").Formula = "=ROUND(2*PI()*C7*(C7+D7),2)"
+wsM3.Range("F7").Formula = "=ROUND(PI()*C7^2*D7,2)"
+For r = 5 To 7
+    wsM3.Rows(r).RowHeight = 22
+Next
+wsM3.Range("B5:F7").Borders.LineStyle = 1
+wsM3.Range("B5:F7").Borders.Color = RGB(226, 232, 240)
+HideGridlines wsM3
+
+' Modul 4: Statistika Data
+Set wsM4 = wb.Worksheets.Add(, wb.Sheets(wb.Sheets.Count))
+wsM4.Name = "4_Statistika_Data"
+wsM4.Tab.Color = RGB(37, 99, 235)
+wsM4.Columns("A").ColumnWidth = 3
+wsM4.Columns("B").ColumnWidth = 14
+wsM4.Columns("C").ColumnWidth = 16
+wsM4.Columns("D").ColumnWidth = 24
+wsM4.Columns("E").ColumnWidth = 24
+wsM4.Rows(2).RowHeight = 28
+wsM4.Range("B2:D2").Merge
+wsM4.Range("B2").Value = "MODUL 4 - STATISTIKA & ANALISIS DATA"
+wsM4.Range("B2:D2").Interior.Color = RGB(15, 23, 42)
+wsM4.Range("B2").Font.Bold = True
+wsM4.Range("B2").Font.Size = 11.5
+wsM4.Range("B2").Font.Color = RGB(255, 255, 255)
+AddBackToDashButton wsM4, wsM4.Range("E2")
+wsM4.Rows(4).RowHeight = 24
+wsM4.Range("B4:E4").Value = Array("Sampel Ke-", "Nilai Data", "Ukuran Statistik", "Hasil Perhitungan")
+wsM4.Range("B4:E4").Interior.Color = RGB(29, 78, 216)
+wsM4.Range("B4:E4").Font.Bold = True
+wsM4.Range("B4:E4").Font.Color = RGB(255, 255, 255)
+wsM4.Range("B5:C5").Value = Array(1, 78)
+wsM4.Range("B6:C6").Value = Array(2, 85)
+wsM4.Range("B7:C7").Value = Array(3, 92)
+wsM4.Range("B8:C8").Value = Array(4, 80)
+wsM4.Range("B9:C9").Value = Array(5, 83)
+wsM4.Range("B10:C10").Value = Array(6, 93)
+wsM4.Range("D5").Value = "Jumlah Data (n)"
+wsM4.Range("E5").Formula = "=COUNT(C5:C10)"
+wsM4.Range("D6").Value = "Rata-rata (Mean)"
+wsM4.Range("E6").Formula = "=ROUND(AVERAGE(C5:C10),2)"
+wsM4.Range("D7").Value = "Median (Nilai Tengah)"
+wsM4.Range("E7").Formula = "=MEDIAN(C5:C10)"
+wsM4.Range("D8").Value = "Nilai Minimum"
+wsM4.Range("E8").Formula = "=MIN(C5:C10)"
+wsM4.Range("D9").Value = "Nilai Maksimum"
+wsM4.Range("E9").Formula = "=MAX(C5:C10)"
+wsM4.Range("D10").Value = "Simpangan Baku"
+wsM4.Range("E10").Formula = "=ROUND(STDEV(C5:C10),2)"
+For r = 5 To 10
+    wsM4.Rows(r).RowHeight = 22
+Next
+wsM4.Range("B5:E10").Borders.LineStyle = 1
+wsM4.Range("B5:E10").Borders.Color = RGB(226, 232, 240)
+HideGridlines wsM4
+
+' Modul 5: Laporan Nilai
+Set wsM5 = wb.Worksheets.Add(, wb.Sheets(wb.Sheets.Count))
+wsM5.Name = "5_Laporan_Nilai"
+wsM5.Tab.Color = RGB(37, 99, 235)
+wsM5.Columns("A").ColumnWidth = 3
+wsM5.Columns("B").ColumnWidth = 22
+wsM5.Columns("C").ColumnWidth = 14
+wsM5.Columns("D").ColumnWidth = 12
+wsM5.Columns("E").ColumnWidth = 12
+wsM5.Columns("F").ColumnWidth = 14
+wsM5.Columns("G").ColumnWidth = 12
+wsM5.Columns("H").ColumnWidth = 22
+wsM5.Rows(2).RowHeight = 28
+wsM5.Range("B2:G2").Merge
+wsM5.Range("B2").Value = "MODUL 5 - LAPORAN & REKAP NILAI SISWA"
+wsM5.Range("B2:G2").Interior.Color = RGB(15, 23, 42)
+wsM5.Range("B2").Font.Bold = True
+wsM5.Range("B2").Font.Size = 11.5
+wsM5.Range("B2").Font.Color = RGB(255, 255, 255)
+AddBackToDashButton wsM5, wsM5.Range("H2")
+wsM5.Rows(4).RowHeight = 24
+wsM5.Range("B4:H4").Value = Array("Nama Siswa", "Tugas (30%)", "UTS (30%)", "UAS (40%)", "Nilai Akhir", "Predikat", "Keterangan")
+wsM5.Range("B4:H4").Interior.Color = RGB(29, 78, 216)
+wsM5.Range("B4:H4").Font.Bold = True
+wsM5.Range("B4:H4").Font.Color = RGB(255, 255, 255)
+wsM5.Range("B5:E5").Value = Array("Ahmad Pratama", 88, 84, 90)
+wsM5.Range("F5").Formula = "=ROUND(0.3*C5+0.3*D5+0.4*E5,1)"
+wsM5.Range("G5").Formula = "=IF(F5>=85,""A"",IF(F5>=75,""B"",""C""))"
+wsM5.Range("H5").Formula = "=IF(F5>=75,""Lulus"",""Remidi"")"
+wsM5.Range("B6:E6").Value = Array("Siti Rahmawati", 80, 78, 82)
+wsM5.Range("F6").Formula = "=ROUND(0.3*C6+0.3*D6+0.4*E6,1)"
+wsM5.Range("G6").Formula = "=IF(F6>=85,""A"",IF(F6>=75,""B"",""C""))"
+wsM5.Range("H6").Formula = "=IF(F6>=75,""Lulus"",""Remidi"")"
+For r = 5 To 6
+    wsM5.Rows(r).RowHeight = 22
+Next
+wsM5.Range("B5:H6").Borders.LineStyle = 1
+wsM5.Range("B5:H6").Borders.Color = RGB(226, 232, 240)
+HideGridlines wsM5
+
+' ==================== 3. SHEET TERSEMBUNYI & TERPROTEKSI: AHA_MATH_LAB ====================
+Set wsLic = wb.Worksheets.Add(, wb.Sheets(wb.Sheets.Count))
+wsLic.Name = "AHA_MATH_LAB"
+
+wsLic.Columns("A").ColumnWidth = 22
+wsLic.Columns("B").ColumnWidth = 28
+wsLic.Columns("C").ColumnWidth = 38
+wsLic.Columns("D").ColumnWidth = 34
+
+wsLic.Rows(1).RowHeight = 30
+wsLic.Range("A1:D1").Merge
+wsLic.Range("A1").Value = "AHA MATH LAB - LEMBAR KONTROL LISENSI INTERNAL (v1.6.0)"
+wsLic.Range("A1:D1").Interior.Color = RGB(15, 23, 42)
+wsLic.Range("A1").Font.Name = "Segoe UI"
+wsLic.Range("A1").Font.Size = 13
+wsLic.Range("A1").Font.Bold = True
+wsLic.Range("A1").Font.Color = RGB(255, 255, 255)
+wsLic.Range("A1").VerticalAlignment = -4108
+
+wsLic.Rows(2).RowHeight = 20
+wsLic.Range("A2:D2").Merge
+wsLic.Range("A2").Value = "Sheet ini disembunyikan (VeryHidden) & diproteksi agar tidak dapat diedit pengguna"
+wsLic.Range("A2:D2").Interior.Color = RGB(239, 246, 255)
+wsLic.Range("A2").Font.Name = "Segoe UI"
+wsLic.Range("A2").Font.Size = 9.5
+wsLic.Range("A2").Font.Bold = True
+wsLic.Range("A2").Font.Color = RGB(30, 58, 138)
+wsLic.Range("A2").VerticalAlignment = -4108
+
+wsLic.Rows(4).RowHeight = 24
+wsLic.Range("A4:D4").Value = Array("Parameter Lisensi", "Deskripsi", "Nilai / Status Live (VBA)", "Keterangan")
+wsLic.Range("A4:D4").Interior.Color = RGB(29, 78, 216)
+wsLic.Range("A4:D4").Font.Name = "Segoe UI"
+wsLic.Range("A4:D4").Font.Bold = True
+wsLic.Range("A4:D4").Font.Color = RGB(255, 255, 255)
+wsLic.Range("A4:D4").VerticalAlignment = -4108
+
+wsLic.Range("A5:D5").Value = Array("Kode Lisensi", "Kode aktif perangkat ini", "Menunggu Aktivasi...", "Sel C5 otomatis diisi oleh VBA")
+wsLic.Range("A6:D6").Value = Array("Status Aktivasi", "Hasil validasi server", "BELUM DIVERIFIKASI", "Sel C6 berubah hijau bila VALID")
+wsLic.Range("A7:D7").Value = Array("Perangkat & HWID", "ID perangkat terikat (Slot 1/2)", "-", "Sel C7 otomatis diisi oleh VBA")
+wsLic.Range("A8:D8").Value = Array("Terakhir Verifikasi", "Waktu cek lisensi terakhir", "-", "Sel C8 otomatis diisi oleh VBA")
+wsLic.Range("A9:D9").Value = Array("Nama Klien", "Pemilik lisensi terdaftar", "-", "Sel C9 otomatis diisi oleh VBA")
+wsLic.Range("A10:D10").Value = Array("Masa Berlaku", "Batas tanggal kedaluwarsa", "-", "Sel C10 otomatis diisi oleh VBA")
+wsLic.Range("A11:C11").Value = Array("Endpoint Server", "URL Web App Apps Script", "${safeUrl}")
+wsLic.Range("C11:D11").Merge
+
+For r = 5 To 11
+    wsLic.Rows(r).RowHeight = 22
+Next
+Set rng = wsLic.Range("A5:D11")
+rng.Font.Name = "Segoe UI"
+rng.Font.Size = 10
+rng.VerticalAlignment = -4108
+rng.Borders.LineStyle = 1
+rng.Borders.Color = RGB(226, 232, 240)
+wsLic.Range("A5:A11").Font.Bold = True
+wsLic.Range("C5:C10").Font.Name = "Consolas"
+wsLic.Range("C5:C10").Font.Bold = True
+wsLic.Range("C6").Interior.Color = RGB(255, 251, 235)
+wsLic.Range("C6").Font.Color = RGB(180, 83, 9)
+
+' Kunci seluruh sel, sembunyikan VeryHidden (2), dan proteksi dengan password
+wsLic.Cells.Locked = True
+wsLic.Protect "AHAMATHLAB2026", True, True, True, True
+wsLic.Visible = 2 ' xlSheetVeryHidden
+
+' Kunci tata letak Dashboard sambil menjaga tombol macro tetap bisa diklik
+wsDash.Protect "AHAMATHLAB2026", True, True, True, True
+wb.Protect "AHAMATHLAB2026", True, False
+wsDash.Activate
+
+On Error Resume Next
+Set vbMod = wb.VBProject.VBComponents.Add(1) ' vbext_ct_StdModule
+If Err.Number <> 0 Then
+    wb.Close False
+    xlApp.Quit
+    MsgBox "Aktifkan opsi di Excel: File > Options > Trust Center > Trust Center Settings > Macro Settings > centang 'Trust access to the VBA project object model', lalu jalankan ulang file ini.", 48, "Izin VBA Project Diperlukan"
+    WScript.Quit 1
+End If
+On Error GoTo 0
+
+vbMod.Name = "AHA_Math_Lab_License"
+vbMod.CodeModule.AddFromString vbaCode
+
+Set vbThis = wb.VBProject.VBComponents("ThisWorkbook")
+vbThis.CodeModule.AddFromString "Private Sub Workbook_Open()" & vbCrLf & "    CekLisensiAHAMathLab" & vbCrLf & "End Sub"
+
+On Error Resume Next
+wb.SaveAs outPath, 52 ' xlOpenXMLWorkbookMacroEnabled (.xlsm)
+If Err.Number <> 0 Then
+    saveErr = Err.Description
+    On Error GoTo 0
+    wb.Close False
+    xlApp.Quit
+    MsgBox "Gagal menyimpan file .xlsm (pastikan file AHA_MATH_LAB_Protected.xlsm tidak sedang terbuka di Excel):" & vbCrLf & saveErr, 16, "AHA MATH LAB"
+    WScript.Quit 1
+End If
+On Error GoTo 0
+
+wb.Close False
+xlApp.Quit
+
+MsgBox "Berhasil! File Excel bermacro dengan Dashboard Aplikasi (5 Modul Math Lab) & sheet AHA_MATH_LAB tersembunyi/terproteksi telah dibuat di:" & vbCrLf & outPath, 64, "AHA MATH LAB v1.6.0"
+`;
+
+  const blob = new Blob([vbs], { type: 'text/vbscript;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'Buat_File_Excel_VBA_AHA_MATH_LAB.vbs';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+

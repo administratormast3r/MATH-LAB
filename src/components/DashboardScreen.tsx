@@ -1,0 +1,1845 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MotionConfig, motion } from 'motion/react';
+import {
+  Activity,
+  BookOpen,
+  CheckCircle2,
+  ChevronDown,
+  Code2,
+  Database,
+  DownloadCloud,
+  Eye,
+  EyeOff,
+  FileDown,
+  HardDrive,
+  KeyRound,
+  Layers,
+  LayoutGrid,
+  Loader2,
+  Lock,
+  LogOut,
+  Moon,
+  Play,
+  Plus,
+  Printer,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Sun,
+  Table2,
+  UploadCloud,
+  UserCircle2,
+  Users,
+  WifiOff,
+} from 'lucide-react';
+import bgImage from '../assets/images/aha_math_bg_1797102624571.jpg';
+import {
+  AUTO_SYNC_INTERVAL_MS,
+  addAppUser,
+  addLicense,
+  bulkCreateLicenses,
+  type BulkCreateLicenseInput,
+  bulkLicensesAction,
+  changeOwnPassword,
+  clearActivityLogs,
+  DEFAULT_GAS_URL,
+  deleteActivityLogItem,
+  deleteAppUser,
+  deleteLicense,
+  fetchDashboardData,
+  formatTodayDate,
+  getLastSyncTimestamp,
+  getSavedGasUrl,
+  getSavedRolePermissions,
+  getSavedSpreadsheetUrl,
+  isLabEnabledForLicense,
+  pullDataFromDatabase,
+  pushDataToDatabase,
+  resetConnectionDefaults,
+  resetLicenseSlot,
+  saveGasUrl,
+  saveRolePermissionsLocal,
+  saveRolePermissionsSettings,
+  saveSpreadsheetUrl,
+  saveValiditySettings,
+  simulateVerifyApi,
+  syncDatabaseStructure,
+  toggleLicenseLabAccess,
+  toggleLicenseStatus,
+  updateAppUser,
+  updateAppUserRole,
+  updateLicense,
+} from '../services/licenseApi';
+import { APP_VERSION } from '../data/versionHistory';
+import {
+  exportLicensesReportPdf,
+  printBulkLicensesPdf,
+  printSingleLicensePdf,
+} from '../services/pdfExport';
+import {
+  LAB_CATALOG,
+  type ActiveTab,
+  type ActivityLog,
+  type AppSettings,
+  type AppUser,
+  type LabId,
+  type LicenseFilter,
+  type LicenseItem,
+  type LicenseStatus,
+  type LicenseViewMode,
+  type RolePermissionsMap,
+  type UserRole,
+  type UserSession,
+} from '../types/license';
+import { ActivationTrendChart } from './ActivationTrendChart';
+import { ActivityLogsView } from './ActivityLogsView';
+import { AddLicenseModal } from './AddLicenseModal';
+import { BulkAddLicenseModal } from './BulkAddLicenseModal';
+import { DatabaseSettingsView } from './DatabaseSettingsView';
+import { EditLicenseModal } from './EditLicenseModal';
+import { LicenseCard } from './LicenseCard';
+import { LicenseTableView } from './LicenseTableView';
+import { PaginationBar } from './PaginationBar';
+import { PWAInstallButton } from './PWAInstallButton';
+import { RoleGuideAndAboutView } from './RoleGuideAndAboutView';
+import { ScriptsVaultView } from './ScriptsVaultView';
+import { UsersManagementView } from './UsersManagementView';
+import { VerifySimulatorModal } from './VerifySimulatorModal';
+
+interface DashboardScreenProps {
+  session: UserSession;
+  onUpdateSessionMode: (mode: 'gas' | 'demo') => void;
+  onUpdateSessionUsername: (username: string) => void;
+  onSwitchUser: (user: { username: string; role: UserRole }) => void;
+  onLogout: () => void;
+  theme: 'light' | 'dark';
+  onToggleTheme: () => void;
+}
+
+const LICENSE_PAGE_SIZE = 10;
+
+export const DashboardScreen: React.FC<DashboardScreenProps> = ({
+  session,
+  onUpdateSessionMode,
+  onUpdateSessionUsername,
+  onSwitchUser,
+  onLogout,
+  theme,
+  onToggleTheme,
+}) => {
+  const [activeTab, setActiveTab] = useState<ActiveTab>('licenses');
+  const [viewMode, setViewMode] = useState<LicenseViewMode>('grid');
+  const [licensePage, setLicensePage] = useState(1);
+
+  const [gasUrl, setGasUrl] = useState<string>(() => getSavedGasUrl());
+  const [spreadsheetUrl, setSpreadsheetUrl] = useState<string>(() => getSavedSpreadsheetUrl());
+  const [licenses, setLicenses] = useState<LicenseItem[]>([]);
+  const [logs, setLogs] = useState<ActivityLog[]>([]);
+  const [users, setUsers] = useState<AppUser[]>([]);
+  const [rolePermissions, setRolePermissions] = useState<RolePermissionsMap>(() =>
+    getSavedRolePermissions()
+  );
+  const [settings, setSettings] = useState<AppSettings>(() => ({
+    default_validity_days: '365',
+    spreadsheet_url: getSavedSpreadsheetUrl(),
+    role_permissions: getSavedRolePermissions(),
+  }));
+
+  const [loading, setLoading] = useState(true);
+  const [dbStatus, setDbStatus] = useState<'checking' | 'connected' | 'error' | 'demo'>(() =>
+    session.mode === 'gas' ? 'checking' : 'demo'
+  );
+  const [syncBusy, setSyncBusy] = useState<'push' | 'pull' | null>(null);
+  const [lastSyncAt, setLastSyncAt] = useState<string>(() => getLastSyncTimestamp());
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
+
+  const [errorBanner, setErrorBanner] = useState('');
+  const [toastMessage, setToastMessage] = useState('');
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filter, setFilter] = useState<LicenseFilter>('all');
+  const [labFilter, setLabFilter] = useState<'all' | LabId>('all');
+
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [showBulkModal, setShowBulkModal] = useState(false);
+  const [editingLicense, setEditingLicense] = useState<LicenseItem | null>(null);
+  const [showVerifyModal, setShowVerifyModal] = useState(false);
+  const [verifyInitialKey, setVerifyInitialKey] = useState('');
+
+  // Menu Informasi Pengguna di pojok kanan atas & modal Reset Password mandiri
+  const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showResetOwnPwModal, setShowResetOwnPwModal] = useState(false);
+  const [oldPwInput, setOldPwInput] = useState('');
+  const [newPwInput, setNewPwInput] = useState('');
+  const [confirmPwInput, setConfirmPwInput] = useState('');
+  const [showOldPw, setShowOldPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [resetPwBusy, setResetPwBusy] = useState(false);
+  const [resetPwError, setResetPwError] = useState('');
+
+  const userMenuRef = useRef<HTMLDivElement>(null);
+  const latestLicensesRef = useRef<LicenseItem[]>(licenses);
+  const latestLogsRef = useRef<ActivityLog[]>(logs);
+  const latestUsersRef = useRef<AppUser[]>(users);
+  const latestSettingsRef = useRef<AppSettings>(settings);
+  const autoSyncLockRef = useRef(false);
+
+  useEffect(() => {
+    if (!showUserMenu) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+        setShowUserMenu(false);
+      }
+    };
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowUserMenu(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [showUserMenu]);
+
+  useEffect(() => {
+    latestLicensesRef.current = licenses;
+  }, [licenses]);
+
+  useEffect(() => {
+    latestLogsRef.current = logs;
+  }, [logs]);
+
+  useEffect(() => {
+    latestUsersRef.current = users;
+  }, [users]);
+
+  useEffect(() => {
+    latestSettingsRef.current = settings;
+  }, [settings]);
+
+  const currentRolePerms = rolePermissions[session.role];
+  const tabPerms = currentRolePerms.tabs;
+  const actionPerms = currentRolePerms.actions;
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(''), 3200);
+  }, []);
+
+  const isPushingData = syncBusy === 'push';
+
+  useEffect(() => {
+    if (!isPushingData) return;
+    const blockKeyboard = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('keydown', blockKeyboard, true);
+    window.addEventListener('keyup', blockKeyboard, true);
+    window.addEventListener('keypress', blockKeyboard, true);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('keydown', blockKeyboard, true);
+      window.removeEventListener('keyup', blockKeyboard, true);
+      window.removeEventListener('keypress', blockKeyboard, true);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, [isPushingData]);
+
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setErrorBanner('');
+    setDbStatus(session.mode === 'gas' ? 'checking' : 'demo');
+    try {
+      const data = await fetchDashboardData(
+        session.mode,
+        gasUrl,
+        session.username,
+        session.role
+      );
+      setLicenses(data.licenses);
+      setLogs(data.logs);
+      setUsers(data.users);
+      setSettings(data.settings);
+      if (data.settings.role_permissions) {
+        setRolePermissions(saveRolePermissionsLocal(data.settings.role_permissions));
+      }
+      if (data.settings.spreadsheet_url) {
+        setSpreadsheetUrl(data.settings.spreadsheet_url);
+      }
+      setLastSyncAt(getLastSyncTimestamp());
+      setDbStatus(session.mode === 'gas' ? 'connected' : 'demo');
+    } catch (err) {
+      setDbStatus(session.mode === 'gas' ? 'error' : 'demo');
+      setErrorBanner(err instanceof Error ? err.message : 'Gagal memuat data dashboard.');
+    } finally {
+      setLoading(false);
+    }
+  }, [session.mode, session.username, session.role, gasUrl]);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
+
+  // Sinkronisasi otomatis ke database setiap 1 menit (60 detik) saat mode server aktif
+  useEffect(() => {
+    if (session.mode !== 'gas' || !gasUrl.trim()) return;
+
+    const timer = window.setInterval(async () => {
+      if (autoSyncLockRef.current) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+      autoSyncLockRef.current = true;
+      try {
+        await pushDataToDatabase(gasUrl, spreadsheetUrl, {
+          licenses: latestLicensesRef.current,
+          logs: latestLogsRef.current,
+          users: session.role === 'Super Admin' ? latestUsersRef.current : undefined,
+          settings: latestSettingsRef.current,
+          actorUsername: session.username,
+        });
+        const fresh = await fetchDashboardData(
+          'gas',
+          gasUrl,
+          session.username,
+          session.role
+        );
+        setLicenses(fresh.licenses);
+        setLogs(fresh.logs);
+        if (session.role === 'Super Admin' || fresh.users.length > 0) {
+          setUsers(fresh.users);
+        }
+        setSettings(fresh.settings);
+        if (fresh.settings.role_permissions) {
+          setRolePermissions(saveRolePermissionsLocal(fresh.settings.role_permissions));
+        }
+        setDbStatus('connected');
+        setLastSyncAt(getLastSyncTimestamp());
+      } catch {
+        // Sinkronisasi latar belakang gagal diam-diam agar tidak mengganggu aktivitas user
+      } finally {
+        autoSyncLockRef.current = false;
+      }
+    }, AUTO_SYNC_INTERVAL_MS);
+
+    return () => window.clearInterval(timer);
+  }, [session.mode, session.username, session.role, gasUrl, spreadsheetUrl]);
+
+  useEffect(() => {
+    if (!tabPerms[activeTab]) {
+      const order: ActiveTab[] = ['licenses', 'users', 'scripts', 'logs', 'database', 'guide'];
+      const fallback = order.find((tab) => tabPerms[tab]) || 'licenses';
+      setActiveTab(fallback);
+    }
+  }, [tabPerms, activeTab]);
+
+  // Bersihkan pilihan yang tidak lagi ada di data lisensi
+  useEffect(() => {
+    const available = new Set(licenses.map((l) => l.license_key));
+    setSelectedKeys((prev) => {
+      const next = new Set<string>();
+      prev.forEach((k) => {
+        if (available.has(k)) next.add(k);
+      });
+      return next.size === prev.size ? prev : next;
+    });
+  }, [licenses]);
+
+  const stats = useMemo(() => {
+    const today = formatTodayDate();
+    const total = licenses.length;
+    const active = licenses.filter((l) => l.status === 'Aktif').length;
+    const full = licenses.filter((l) => Boolean(l.slot_1_id && l.slot_2_id)).length;
+    const todayAccess = logs.filter((log) => String(log.waktu || '').startsWith(today)).length;
+    return { total, active, full, todayAccess };
+  }, [licenses, logs]);
+
+  const filteredLicenses = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return licenses.filter((item) => {
+      const isFull = Boolean(item.slot_1_id && item.slot_2_id);
+      if (filter === 'active' && item.status !== 'Aktif') return false;
+      if (filter === 'inactive' && item.status !== 'Nonaktif') return false;
+      if (filter === 'full' && !isFull) return false;
+      if (labFilter !== 'all' && !isLabEnabledForLicense(item, labFilter)) return false;
+
+      if (!q) return true;
+      return (
+        item.license_key.toLowerCase().includes(q) ||
+        item.nama_klien.toLowerCase().includes(q) ||
+        item.slot_1_id.toLowerCase().includes(q) ||
+        item.slot_1_info.toLowerCase().includes(q) ||
+        item.slot_2_id.toLowerCase().includes(q) ||
+        item.slot_2_info.toLowerCase().includes(q)
+      );
+    });
+  }, [licenses, searchQuery, filter, labFilter]);
+
+  useEffect(() => {
+    setLicensePage(1);
+  }, [searchQuery, filter, labFilter]);
+
+  const totalLicensePages = Math.max(1, Math.ceil(filteredLicenses.length / LICENSE_PAGE_SIZE));
+  useEffect(() => {
+    if (licensePage > totalLicensePages) setLicensePage(totalLicensePages);
+  }, [licensePage, totalLicensePages]);
+
+  const paginatedLicenses = filteredLicenses.slice(
+    (licensePage - 1) * LICENSE_PAGE_SIZE,
+    licensePage * LICENSE_PAGE_SIZE
+  );
+
+  const selectedItems = useMemo(
+    () => licenses.filter((l) => selectedKeys.has(l.license_key)),
+    [licenses, selectedKeys]
+  );
+
+  const pageKeys = useMemo(() => paginatedLicenses.map((l) => l.license_key), [paginatedLicenses]);
+  const allOnPageSelected = pageKeys.length > 0 && pageKeys.every((k) => selectedKeys.has(k));
+
+  const toggleSelectKey = (key: string) => {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const toggleSelectPage = (keys: string[], checked: boolean) => {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      keys.forEach((k) => {
+        if (checked) next.add(k);
+        else next.delete(k);
+      });
+      return next;
+    });
+  };
+
+  const handleAddLicense = async (payload: {
+    license_key: string;
+    nama_klien: string;
+    expired_date: string;
+    allowed_labs?: LabId[];
+  }) => {
+    const res = await addLicense(session.mode, gasUrl, payload);
+    if (!res.success) {
+      throw new Error(res.message || 'Gagal menyimpan lisensi.');
+    }
+    showToast(`Lisensi ${payload.license_key} ditambahkan.`);
+    await loadDashboard();
+  };
+
+  const handleBulkAddLicenses = async (items: BulkCreateLicenseInput[]) => {
+    const res = await bulkCreateLicenses(session.mode, gasUrl, items);
+    if (!res.success) {
+      throw new Error(res.message || 'Gagal menambahkan lisensi massal.');
+    }
+    showToast(res.message);
+    await loadDashboard();
+    return res;
+  };
+
+  const handleSaveEditLicense = async (payload: {
+    license_key: string;
+    nama_klien: string;
+    status: LicenseStatus;
+    expired_date: string;
+    allowed_labs?: LabId[];
+  }) => {
+    const res = await updateLicense(session.mode, gasUrl, payload);
+    if (!res.success) {
+      throw new Error(res.message || 'Gagal memperbarui lisensi.');
+    }
+    showToast(res.message);
+    await loadDashboard();
+  };
+
+  const handleToggleStatus = async (key: string) => {
+    setBusyKey(key);
+    try {
+      const res = await toggleLicenseStatus(session.mode, gasUrl, key);
+      if (!res.success) {
+        setErrorBanner(res.message);
+        return;
+      }
+      showToast(res.message);
+      await loadDashboard();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Gagal mengubah status.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleToggleLabAccess = async (key: string, labId: LabId, enabled: boolean) => {
+    setBusyKey(key);
+    try {
+      const res = await toggleLicenseLabAccess(session.mode, gasUrl, key, labId, enabled);
+      if (!res.success) {
+        setErrorBanner(res.message);
+        return;
+      }
+      if (res.allowed_labs) {
+        setLicenses((prev) =>
+          prev.map((item) =>
+            item.license_key.toUpperCase() === key.toUpperCase()
+              ? { ...item, allowed_labs: res.allowed_labs }
+              : item
+          )
+        );
+      }
+      showToast(res.message);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Gagal memperbarui izin LAB.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleResetSlot = async (key: string, slot: '1' | '2' | 'all') => {
+    setBusyKey(key);
+    try {
+      const res = await resetLicenseSlot(session.mode, gasUrl, key, slot);
+      if (!res.success) {
+        setErrorBanner(res.message);
+        return;
+      }
+      showToast(slot === 'all' ? 'Semua slot perangkat direset.' : `Slot ${slot} berhasil direset.`);
+      await loadDashboard();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Gagal mereset slot.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleDeleteLicense = async (key: string) => {
+    setBusyKey(key);
+    try {
+      const res = await deleteLicense(session.mode, gasUrl, key);
+      if (!res.success) {
+        setErrorBanner(res.message);
+        return;
+      }
+      showToast(`Lisensi ${key} dihapus.`);
+      await loadDashboard();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Gagal menghapus lisensi.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleBulkOperation = async (
+    operation: 'activate' | 'block' | 'reset_slots' | 'delete'
+  ) => {
+    const keys = Array.from(selectedKeys);
+    if (keys.length === 0) return;
+
+    setBulkBusy(true);
+    try {
+      const res = await bulkLicensesAction(session.mode, gasUrl, keys, operation);
+      if (!res.success) {
+        setErrorBanner(res.message);
+        return;
+      }
+      showToast(res.message);
+      if (operation === 'delete') {
+        setSelectedKeys(new Set());
+        setConfirmBulkDelete(false);
+      }
+      await loadDashboard();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Gagal menjalankan aksi massal.');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleClearAllLogs = async () => {
+    const res = await clearActivityLogs(session.mode, gasUrl);
+    if (!res.success) {
+      setErrorBanner(res.message);
+      return;
+    }
+    showToast(res.message);
+    await loadDashboard();
+  };
+
+  const handleDeleteLog = async (log: ActivityLog) => {
+    const res = await deleteActivityLogItem(session.mode, gasUrl, log);
+    if (!res.success) {
+      setErrorBanner(res.message);
+      return;
+    }
+    showToast('Log aktivitas dihapus.');
+    await loadDashboard();
+  };
+
+  const handleAddUser = async (payload: {
+    username: string;
+    password: string;
+    role: UserRole;
+  }) => {
+    const res = await addAppUser(session.mode, gasUrl, session.username, payload);
+    if (!res.success) throw new Error(res.message);
+    showToast(res.message);
+    await loadDashboard();
+  };
+
+  const handleUpdateUserRole = async (username: string, role: UserRole) => {
+    const res = await updateAppUserRole(session.mode, gasUrl, session.username, username, role);
+    if (!res.success) {
+      setErrorBanner(res.message);
+      return;
+    }
+    showToast(res.message);
+    await loadDashboard();
+  };
+
+  const handleUpdateUser = async (payload: {
+    original_username: string;
+    username: string;
+    password?: string;
+    role: UserRole;
+  }) => {
+    const res = await updateAppUser(session.mode, gasUrl, session.username, payload);
+    if (!res.success) throw new Error(res.message);
+    if (payload.original_username === session.username && payload.username !== session.username) {
+      onUpdateSessionUsername(payload.username);
+    }
+    showToast(res.message);
+    await loadDashboard();
+  };
+
+  const handleResetUserPassword = async (
+    targetUsername: string,
+    newPassword: string,
+    currentRole: UserRole
+  ) => {
+    const res = await updateAppUser(session.mode, gasUrl, session.username, {
+      original_username: targetUsername,
+      username: targetUsername,
+      password: newPassword,
+      role: currentRole,
+    });
+    if (!res.success) throw new Error(res.message);
+    showToast(`Password untuk ${targetUsername} berhasil direset.`);
+    await loadDashboard();
+  };
+
+  const handleLoginAsUser = (usr: AppUser) => {
+    onSwitchUser({ username: usr.username, role: usr.role });
+    showToast(`Masuk sebagai ${usr.username} (${usr.role}).`);
+  };
+
+  const handleDeleteUser = async (username: string) => {
+    const res = await deleteAppUser(session.mode, gasUrl, session.username, username);
+    if (!res.success) {
+      setErrorBanner(res.message);
+      return;
+    }
+    showToast(res.message);
+    await loadDashboard();
+  };
+
+  const handleSaveConnection = (payload: { gasUrl: string; spreadsheetUrl: string }) => {
+    setGasUrl(payload.gasUrl);
+    saveGasUrl(payload.gasUrl);
+    setSpreadsheetUrl(payload.spreadsheetUrl);
+    saveSpreadsheetUrl(payload.spreadsheetUrl);
+
+    if (payload.gasUrl) {
+      onUpdateSessionMode('gas');
+      showToast('Koneksi Google Sheets & Spreadsheet diperbarui.');
+    } else {
+      onUpdateSessionMode('demo');
+      showToast('URL Web App dikosongkan. Menggunakan Mode Demo Lokal.');
+    }
+  };
+
+  const handleResetConnectionDefaults = () => {
+    const defaults = resetConnectionDefaults();
+    setGasUrl(defaults.gasUrl);
+    setSpreadsheetUrl(defaults.spreadsheetUrl);
+    onUpdateSessionMode('gas');
+    showToast('Koneksi dikembalikan ke Spreadsheet & Apps Script default AHA MATH LAB.');
+  };
+
+  const handleSyncDatabase = async (targetGasUrl: string, targetSheetUrl: string) => {
+    try {
+      saveSpreadsheetUrl(targetSheetUrl);
+      setSpreadsheetUrl(targetSheetUrl);
+      const res = await syncDatabaseStructure(targetGasUrl, targetSheetUrl);
+      showToast(res.message || 'Struktur database berhasil diselaraskan.');
+      await loadDashboard();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Gagal sinkronisasi database.');
+    }
+  };
+
+  const handleSaveValidityDays = async (days: string, targetSheetUrl: string) => {
+    try {
+      const res = await saveValiditySettings(
+        session.mode,
+        gasUrl,
+        session.username,
+        days,
+        targetSheetUrl
+      );
+      if (!res.success) {
+        setErrorBanner(res.message);
+        return;
+      }
+      showToast(res.message);
+      await loadDashboard();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Gagal menyimpan pengaturan.');
+    }
+  };
+
+  const handleSaveRolePermissions = async (nextPerms: RolePermissionsMap) => {
+    const res = await saveRolePermissionsSettings(
+      session.mode,
+      gasUrl,
+      session.username,
+      nextPerms
+    );
+    setRolePermissions(res.rolePermissions);
+    setSettings((prev) => ({
+      ...prev,
+      role_permissions: res.rolePermissions,
+    }));
+    showToast(res.message);
+  };
+
+  const handlePushToDatabase = async () => {
+    const targetGas = gasUrl.trim() || getSavedGasUrl().trim() || DEFAULT_GAS_URL;
+    setSyncBusy('push');
+    setErrorBanner('');
+    try {
+      const res = await pushDataToDatabase(targetGas, spreadsheetUrl, {
+        licenses,
+        logs,
+        users: session.role === 'Super Admin' ? users : undefined,
+        settings: {
+          ...settings,
+          role_permissions: rolePermissions,
+        },
+        actorUsername: session.username,
+      });
+      setLastSyncAt(res.syncedAt);
+      if (session.mode === 'gas') {
+        setDbStatus('connected');
+      }
+      showToast(res.message);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Gagal mengirim data ke database.');
+    } finally {
+      setSyncBusy(null);
+    }
+  };
+
+  const handlePullFromDatabase = async () => {
+    const targetGas = gasUrl.trim() || getSavedGasUrl().trim() || DEFAULT_GAS_URL;
+    setSyncBusy('pull');
+    setErrorBanner('');
+    try {
+      const res = await pullDataFromDatabase(
+        targetGas,
+        spreadsheetUrl,
+        session.username,
+        session.role
+      );
+      if (res.data) {
+        setLicenses(res.data.licenses);
+        setLogs(res.data.logs);
+        if (session.role === 'Super Admin' || res.data.users.length > 0) {
+          setUsers(res.data.users);
+        }
+        setSettings(res.data.settings);
+        if (res.data.settings.role_permissions) {
+          setRolePermissions(saveRolePermissionsLocal(res.data.settings.role_permissions));
+        }
+      }
+      setLastSyncAt(res.syncedAt);
+      if (session.mode === 'gas') {
+        setDbStatus('connected');
+      }
+      showToast(res.message);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Gagal menarik data dari database.');
+    } finally {
+      setSyncBusy(null);
+    }
+  };
+
+  const handleVerifySimulation = async (params: {
+    key: string;
+    dev_id: string;
+    dev_name: string;
+    lab?: LabId | '';
+  }) => {
+    const res = await simulateVerifyApi(session.mode, gasUrl, params);
+    await loadDashboard();
+    return res;
+  };
+
+  const handleSubmitResetOwnPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetPwError('');
+    if (!oldPwInput.trim() || !newPwInput.trim()) {
+      setResetPwError('Password lama dan password baru wajib diisi.');
+      return;
+    }
+    if (newPwInput.trim().length < 4) {
+      setResetPwError('Password baru minimal 4 karakter.');
+      return;
+    }
+    if (newPwInput !== confirmPwInput) {
+      setResetPwError('Konfirmasi password baru tidak cocok.');
+      return;
+    }
+    setResetPwBusy(true);
+    try {
+      const res = await changeOwnPassword(
+        session.mode,
+        gasUrl,
+        session.username,
+        oldPwInput,
+        newPwInput
+      );
+      if (!res.success) {
+        setResetPwError(res.message || 'Gagal mereset password.');
+        return;
+      }
+      setShowResetOwnPwModal(false);
+      setOldPwInput('');
+      setNewPwInput('');
+      setConfirmPwInput('');
+      showToast(res.message);
+    } catch (err) {
+      setResetPwError(err instanceof Error ? err.message : 'Gagal mereset password.');
+    } finally {
+      setResetPwBusy(false);
+    }
+  };
+
+  const navItems: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
+    { id: 'licenses', label: 'Lisensi', icon: <KeyRound className="h-4 w-4" /> },
+    { id: 'users', label: 'Pengguna', icon: <Users className="h-4 w-4" /> },
+    { id: 'scripts', label: 'LAB', icon: <Code2 className="h-4 w-4" /> },
+    { id: 'logs', label: 'Log', icon: <Activity className="h-4 w-4" /> },
+    { id: 'database', label: 'Database', icon: <Database className="h-4 w-4" /> },
+    { id: 'guide', label: 'Panduan', icon: <BookOpen className="h-4 w-4" /> },
+  ];
+
+  const visibleNavItems = navItems.filter((n) => tabPerms[n.id]);
+
+  const renderDbConnectionBadge = () => {
+    const commonClass =
+      'inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0';
+
+    if (dbStatus === 'checking') {
+      return (
+        <button
+          type="button"
+          onClick={loadDashboard}
+          title="Memeriksa koneksi database"
+          className={`${commonClass} border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300`}
+        >
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          <span className="hidden sm:inline">Menghubungkan...</span>
+        </button>
+      );
+    }
+
+    if (dbStatus === 'connected') {
+      return (
+        <button
+          type="button"
+          onClick={() => (tabPerms.database ? setActiveTab('database') : loadDashboard())}
+          title={
+            lastSyncAt
+              ? `Terhubung ke Google Sheets (Sinkron terakhir: ${lastSyncAt})`
+              : 'Terhubung ke Database Google Sheets (Auto-Sync 1 Menit)'
+          }
+          className={`${commonClass} border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-900/60 dark:bg-emerald-950/60 dark:text-emerald-300`}
+        >
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+          <span className="hidden sm:inline">Terhubung · Sheets</span>
+          <span className="sm:hidden">Sheets</span>
+        </button>
+      );
+    }
+
+    if (dbStatus === 'error') {
+      return (
+        <button
+          type="button"
+          onClick={loadDashboard}
+          title="Koneksi ke Google Sheets gagal — klik untuk muat ulang"
+          className={`${commonClass} border-red-200 bg-red-50 text-red-800 hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-300`}
+        >
+          <WifiOff className="h-3.5 w-3.5 shrink-0" />
+          <span className="hidden sm:inline">Database Terputus</span>
+          <span className="sm:hidden">Terputus</span>
+        </button>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        onClick={() => (tabPerms.database ? setActiveTab('database') : loadDashboard())}
+        title="Menggunakan Database Demo Lokal"
+        className={`${commonClass} border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200`}
+      >
+        <HardDrive className="h-3.5 w-3.5 shrink-0" />
+        <span className="hidden sm:inline">Database Lokal</span>
+        <span className="sm:hidden">Lokal</span>
+      </button>
+    );
+  };
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="relative min-h-screen bg-slate-100 pb-20 text-slate-900 md:pb-10 dark:bg-slate-950 dark:text-slate-100">
+        <img
+          src={bgImage}
+          alt=""
+          aria-hidden="true"
+          referrerPolicy="no-referrer"
+          className="pointer-events-none fixed inset-0 h-full w-full object-cover"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 bg-slate-100/88 backdrop-blur-[2px] dark:bg-slate-950/88"
+        />
+
+        <div
+          aria-hidden={isPushingData}
+          className={`relative z-10 ${isPushingData ? 'pointer-events-none select-none' : ''}`}
+        >
+          {/* Top Bar Contract + Status Koneksi + Kirim & Tarik Data */}
+          <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90">
+            <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+              {/* Zona 1: Brand Wordmark + Status Koneksi + Ikon Kirim/Tarik Database */}
+              <div className="flex items-center gap-2 whitespace-nowrap shrink-0">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-700 text-white">
+                    <ShieldCheck className="h-4 w-4" />
+                  </div>
+                  <span className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
+                    AHA MATH LAB
+                  </span>
+                </div>
+                {renderDbConnectionBadge()}
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={syncBusy !== null}
+                    onClick={() => void handlePushToDatabase()}
+                    title="Kirim Data ke Database Google Sheets (Push)"
+                    aria-label="Kirim Data ke Database"
+                    className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-blue-600 dark:hover:bg-blue-950/50 dark:hover:text-blue-300"
+                  >
+                    <UploadCloud
+                      className={`h-4 w-4 ${syncBusy === 'push' ? 'animate-pulse text-blue-600' : ''}`}
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={syncBusy !== null}
+                    onClick={() => void handlePullFromDatabase()}
+                    title="Tarik Data terbaru dari Database Google Sheets (Pull)"
+                    aria-label="Tarik Data dari Database"
+                    className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-emerald-600 dark:hover:bg-emerald-950/50 dark:hover:text-emerald-300"
+                  >
+                    <DownloadCloud
+                      className={`h-4 w-4 ${
+                        syncBusy === 'pull' ? 'animate-pulse text-emerald-600' : ''
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+
+              {/* Zona 2: Nav Links Desktop */}
+              <nav className="hidden items-center gap-4 text-sm font-medium md:flex">
+                {visibleNavItems.map((nav) => (
+                  <button
+                    key={nav.id}
+                    type="button"
+                    onClick={() => setActiveTab(nav.id)}
+                    className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
+                      activeTab === nav.id
+                        ? 'font-semibold text-blue-700 underline decoration-2 underline-offset-8 dark:text-blue-400'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                    }`}
+                  >
+                    {nav.label}
+                  </button>
+                ))}
+              </nav>
+
+              {/* Zona 3: PWA Install + Tombol Informasi Pengguna */}
+              <div className="flex items-center gap-2 shrink-0">
+                <PWAInstallButton />
+                <div className="relative" ref={userMenuRef}>
+                  <button
+                    type="button"
+                    onClick={() => setShowUserMenu((prev) => !prev)}
+                    aria-expanded={showUserMenu}
+                    aria-haspopup="menu"
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:border-blue-300 hover:bg-blue-50/70 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-blue-600 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
+                  >
+                    <UserCircle2 className="h-4 w-4 text-blue-700 dark:text-blue-400" />
+                    <span className="hidden sm:inline">Informasi Pengguna</span>
+                    <span className="sm:hidden">{session.username}</span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-150 ${
+                        showUserMenu ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {showUserMenu && (
+                    <div
+                      role="menu"
+                      className="absolute right-0 z-50 mt-2 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900"
+                    >
+                      <div className="border-b border-slate-200 bg-slate-50/90 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/70">
+                        <p className="text-[11px] font-semibold text-blue-700 dark:text-blue-400">
+                          Informasi Profil Akun
+                        </p>
+                        <div className="mt-1.5 flex items-center justify-between gap-2">
+                          <span className="font-mono text-sm font-bold text-slate-900 dark:text-white">
+                            {session.username}
+                          </span>
+                          <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800 dark:border-blue-800 dark:bg-blue-950/70 dark:text-blue-200">
+                            {session.role}
+                          </span>
+                        </div>
+                        <dl className="mt-2 space-y-1 text-[11px] text-slate-600 dark:text-slate-400">
+                          <div className="flex justify-between gap-2">
+                            <dt>Mode Koneksi:</dt>
+                            <dd className="font-semibold text-slate-800 dark:text-slate-200">
+                              {session.mode === 'gas' ? 'Google Sheets' : 'Demo Lokal'}
+                            </dd>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <dt>Waktu Login:</dt>
+                            <dd className="font-mono tabular-nums">{session.loggedInAt}</dd>
+                          </div>
+                        </dl>
+                      </div>
+
+                      <div className="space-y-1 p-2">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setShowUserMenu(false);
+                            setResetPwError('');
+                            setOldPwInput('');
+                            setNewPwInput('');
+                            setConfirmPwInput('');
+                            setShowResetOwnPwModal(true);
+                          }}
+                          className="flex min-h-[40px] w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-800 dark:text-slate-200 dark:hover:bg-slate-800"
+                        >
+                          <Lock className="h-4 w-4 text-blue-700 dark:text-blue-400" />
+                          <span>Reset Password Akun</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            onToggleTheme();
+                          }}
+                          className="flex min-h-[40px] w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                        >
+                          <span className="flex items-center gap-2.5">
+                            {theme === 'dark' ? (
+                              <Sun className="h-4 w-4 text-amber-500" />
+                            ) : (
+                              <Moon className="h-4 w-4 text-slate-600" />
+                            )}
+                            <span>Tampilan: {theme === 'dark' ? 'Mode Gelap' : 'Mode Terang'}</span>
+                          </span>
+                          <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-400">
+                            Ubah
+                          </span>
+                        </button>
+
+                        <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setShowUserMenu(false);
+                            onLogout();
+                          }}
+                          className="flex min-h-[40px] w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-red-700 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/50"
+                        >
+                          <LogOut className="h-4 w-4" />
+                          <span>Keluar dari Dashboard</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </header>
+
+          <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+            {/* Bar Info Sesi */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  {session.username} ({session.role})
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono text-blue-700 dark:text-blue-400">{APP_VERSION}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums">
+                  Masa Berlaku Default:{' '}
+                  {settings.default_validity_days
+                    ? `${settings.default_validity_days} Hari`
+                    : 'Selamanya'}
+                </span>
+                {session.mode === 'gas' && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-emerald-700 dark:text-emerald-400">
+                      Auto-Sync 1 Menit{lastSyncAt ? ` (${lastSyncAt.slice(11)})` : ''}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <div className="flex items-center gap-3">
+                {actionPerms.can_test_api && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVerifyInitialKey('');
+                      setShowVerifyModal(true);
+                    }}
+                    className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    <span>Test API (Per-Lab)</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {errorBanner && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50/95 px-4 py-3 text-xs font-medium text-red-900 dark:border-red-900/60 dark:bg-red-950/90 dark:text-red-200"
+              >
+                <span>{errorBanner}</span>
+                <button
+                  type="button"
+                  onClick={loadDashboard}
+                  className="font-semibold underline hover:no-underline"
+                >
+                  Coba Lagi
+                </button>
+              </div>
+            )}
+
+            {/* 4 Kartu Statistik dengan Animasi Halus & Efek Hover Interaktif */}
+            <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+              {[
+                {
+                  label: 'Total Lisensi',
+                  value: stats.total,
+                  colorClass: 'text-slate-900 dark:text-white',
+                },
+                {
+                  label: 'Lisensi Aktif',
+                  value: stats.active,
+                  colorClass: 'text-emerald-700 dark:text-emerald-400',
+                },
+                {
+                  label: 'Lisensi Penuh (2/2)',
+                  value: stats.full,
+                  colorClass: 'text-amber-700 dark:text-amber-400',
+                },
+                {
+                  label: 'Akses Hari Ini',
+                  value: stats.todayAccess,
+                  colorClass: 'text-blue-700 dark:text-blue-400',
+                },
+              ].map((stat, idx) => (
+                <motion.div
+                  key={stat.label}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.2,
+                    delay: idx * 0.04,
+                    ease: [0.16, 1, 0.3, 1],
+                  }}
+                  className="rounded-xl border border-slate-200 bg-white/95 p-4 backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md sm:p-5 dark:border-slate-700/80 dark:bg-slate-900/95 dark:hover:border-blue-600"
+                >
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    {stat.label}
+                  </p>
+                  <p
+                    className={`mt-2 font-mono text-2xl font-bold tabular-nums sm:text-3xl ${stat.colorClass}`}
+                  >
+                    {stat.value}
+                  </p>
+                </motion.div>
+              ))}
+            </section>
+
+            {/* Tab 1: Grafik Tren & Daftar Lisensi */}
+            {activeTab === 'licenses' && tabPerms.licenses && (
+              <section className="space-y-4">
+                <ActivationTrendChart licenses={licenses} logs={logs} theme={theme} />
+
+                <div className="space-y-3 rounded-xl border border-slate-200 bg-white/95 p-4 backdrop-blur-md transition-colors duration-200 dark:border-slate-700/80 dark:bg-slate-900/95">
+                  <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="relative flex-1">
+                      <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Cari nama klien, kode lisensi, atau hardware ID..."
+                        className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {actionPerms.can_add_license && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setShowBulkModal(true)}
+                            title="Buat hingga 50 kode lisensi atau impor dari file CSV / Excel"
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-800 transition-colors hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200 dark:hover:bg-blue-900/60 whitespace-nowrap shrink-0"
+                          >
+                            <Layers className="h-4 w-4" />
+                            <span>Bulk / Import</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowAddModal(true)}
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.98] whitespace-nowrap shrink-0"
+                          >
+                            <Plus className="h-4 w-4" />
+                            <span>Tambah Lisensi</span>
+                          </button>
+                        </>
+                      )}
+
+                      {actionPerms.can_export_pdf && (
+                        <button
+                          type="button"
+                          disabled={filteredLicenses.length === 0}
+                          onClick={() => exportLicensesReportPdf(filteredLicenses)}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-900 transition-colors hover:bg-blue-100 disabled:opacity-50 dark:border-blue-900/60 dark:bg-blue-950/50 dark:text-blue-200 whitespace-nowrap"
+                        >
+                          <FileDown className="h-3.5 w-3.5" />
+                          <span>Ekspor PDF</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={loadDashboard}
+                        disabled={loading}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 whitespace-nowrap"
+                      >
+                        <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+                        <span>Refresh</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
+                        {(
+                          [
+                            { id: 'all', label: 'Semua Status' },
+                            { id: 'active', label: 'Aktif' },
+                            { id: 'full', label: 'Penuh 2/2' },
+                            { id: 'inactive', label: 'Nonaktif' },
+                          ] as const
+                        ).map((tab) => (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setFilter(tab.id)}
+                            className={`min-h-[36px] rounded-md px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                              filter === tab.id
+                                ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white'
+                                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <select
+                        aria-label="Filter berdasarkan modul LAB aktif"
+                        value={labFilter}
+                        onChange={(e) => setLabFilter(e.target.value as 'all' | LabId)}
+                        className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      >
+                        <option value="all">Semua 9 Modul LAB</option>
+                        {LAB_CATALOG.map((lab) => (
+                          <option key={lab.id} value={lab.id}>
+                            Aktif di {lab.id}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('grid')}
+                        aria-label="Tampilan Grid"
+                        className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                          viewMode === 'grid'
+                            ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                        }`}
+                      >
+                        <LayoutGrid className="h-3.5 w-3.5" />
+                        <span>Grid</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('table')}
+                        aria-label="Tampilan Tabel"
+                        className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                          viewMode === 'table'
+                            ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                        }`}
+                      >
+                        <Table2 className="h-3.5 w-3.5" />
+                        <span>Tabel</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bar Pemilihan & Bulk Print / Bulk CRUD */}
+                {filteredLicenses.length > 0 &&
+                  (actionPerms.can_bulk_action || actionPerms.can_export_pdf) && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95">
+                      <label className="inline-flex cursor-pointer items-center gap-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                        <input
+                          type="checkbox"
+                          checked={allOnPageSelected}
+                          onChange={(e) => toggleSelectPage(pageKeys, e.target.checked)}
+                          className="h-4 w-4 cursor-pointer rounded border-slate-300 text-blue-700 focus:ring-blue-600 dark:border-slate-600 dark:bg-slate-800"
+                        />
+                        <span>Pilih halaman ini ({selectedKeys.size} dipilih)</span>
+                      </label>
+
+                      {selectedKeys.size > 0 && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          {actionPerms.can_export_pdf && (
+                            <button
+                              type="button"
+                              onClick={() => printBulkLicensesPdf(selectedItems)}
+                              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 whitespace-nowrap"
+                            >
+                              <Printer className="h-3.5 w-3.5" />
+                              <span>Bulk Print PDF ({selectedItems.length})</span>
+                            </button>
+                          )}
+
+                          {actionPerms.can_bulk_action && actionPerms.can_toggle_status && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={bulkBusy}
+                                onClick={() => handleBulkOperation('activate')}
+                                className="min-h-[38px] rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200 whitespace-nowrap"
+                              >
+                                Bulk Aktifkan
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={bulkBusy}
+                                onClick={() => handleBulkOperation('block')}
+                                className="min-h-[38px] rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200 whitespace-nowrap"
+                              >
+                                Bulk Blokir
+                              </button>
+                            </>
+                          )}
+
+                          {actionPerms.can_bulk_action && actionPerms.can_reset_slot && (
+                            <button
+                              type="button"
+                              disabled={bulkBusy}
+                              onClick={() => handleBulkOperation('reset_slots')}
+                              className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 whitespace-nowrap"
+                            >
+                              Bulk Reset Slot
+                            </button>
+                          )}
+
+                          {actionPerms.can_bulk_action &&
+                            actionPerms.can_delete_license &&
+                            (!confirmBulkDelete ? (
+                              <button
+                                type="button"
+                                disabled={bulkBusy}
+                                onClick={() => setConfirmBulkDelete(true)}
+                                className="min-h-[38px] rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-300 whitespace-nowrap"
+                              >
+                                Bulk Hapus
+                              </button>
+                            ) : (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={bulkBusy}
+                                  onClick={() => handleBulkOperation('delete')}
+                                  className="min-h-[38px] rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 whitespace-nowrap"
+                                >
+                                  Konfirmasi Hapus ({selectedKeys.size})
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmBulkDelete(false)}
+                                  className="min-h-[38px] rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                                >
+                                  Batal
+                                </button>
+                              </div>
+                            ))}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedKeys(new Set());
+                              setConfirmBulkDelete(false);
+                            }}
+                            className="min-h-[38px] px-2 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white"
+                          >
+                            Batal Pilih
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                {loading && licenses.length === 0 ? (
+                  <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    {[1, 2, 3].map((n) => (
+                      <div
+                        key={n}
+                        className="h-64 animate-pulse rounded-xl border border-slate-200 bg-white/90 p-5 dark:border-slate-800 dark:bg-slate-900/90"
+                      />
+                    ))}
+                  </div>
+                ) : filteredLicenses.length === 0 ? (
+                  <div className="rounded-xl border border-slate-200 bg-white/95 p-10 text-center backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95">
+                    <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                      Tidak ada kode lisensi yang sesuai dengan pencarian atau filter.
+                    </p>
+                    {actionPerms.can_add_license && (
+                      <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowBulkModal(true)}
+                          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200"
+                        >
+                          <Layers className="h-4 w-4" />
+                          <span>Bulk / Import CSV</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowAddModal(true)}
+                          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+                        >
+                          <Plus className="h-4 w-4" />
+                          <span>Buat Lisensi Pertama</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : viewMode === 'grid' ? (
+                  <div className="space-y-4">
+                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                      {paginatedLicenses.map((item, idx) => (
+                        <LicenseCard
+                          key={item.license_key}
+                          item={item}
+                          index={idx}
+                          selected={selectedKeys.has(item.license_key)}
+                          busyKey={busyKey}
+                          permissions={actionPerms}
+                          onToggleSelect={toggleSelectKey}
+                          onToggleStatus={handleToggleStatus}
+                          onToggleLab={handleToggleLabAccess}
+                          onResetSlot={handleResetSlot}
+                          onDelete={handleDeleteLicense}
+                          onEditLicense={(it) => setEditingLicense(it)}
+                          onPrintPdf={(it) => printSingleLicensePdf(it)}
+                          onTestKey={(k) => {
+                            setVerifyInitialKey(k);
+                            setShowVerifyModal(true);
+                          }}
+                        />
+                      ))}
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95">
+                      <PaginationBar
+                        currentPage={licensePage}
+                        totalItems={filteredLicenses.length}
+                        pageSize={LICENSE_PAGE_SIZE}
+                        onPageChange={setLicensePage}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-slate-200 bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95">
+                    <LicenseTableView
+                      items={paginatedLicenses}
+                      selectedKeys={selectedKeys}
+                      busyKey={busyKey}
+                      permissions={actionPerms}
+                      onToggleSelect={toggleSelectKey}
+                      onToggleSelectPage={toggleSelectPage}
+                      onToggleStatus={handleToggleStatus}
+                      onToggleLab={handleToggleLabAccess}
+                      onResetSlot={handleResetSlot}
+                      onDelete={handleDeleteLicense}
+                      onEditLicense={(it) => setEditingLicense(it)}
+                      onPrintPdf={(it) => printSingleLicensePdf(it)}
+                      onTestKey={(k) => {
+                        setVerifyInitialKey(k);
+                        setShowVerifyModal(true);
+                      }}
+                    />
+                    <PaginationBar
+                      currentPage={licensePage}
+                      totalItems={filteredLicenses.length}
+                      pageSize={LICENSE_PAGE_SIZE}
+                      onPageChange={setLicensePage}
+                    />
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* Tab 2: Riwayat Log Aktivitas */}
+            {activeTab === 'logs' && tabPerms.logs && (
+              <ActivityLogsView
+                logs={logs}
+                loading={loading}
+                canExportPdf={actionPerms.can_export_pdf}
+                canClearLogs={actionPerms.can_clear_logs}
+                onRefresh={loadDashboard}
+                onClearAllLogs={handleClearAllLogs}
+                onDeleteLog={handleDeleteLog}
+              />
+            )}
+
+            {/* Tab 3: Menu Pengguna & Pengaturan Hak Akses Setiap Role */}
+            {activeTab === 'users' && tabPerms.users && (
+              <UsersManagementView
+                users={users}
+                currentUsername={session.username}
+                rolePermissions={rolePermissions}
+                onSaveRolePermissions={handleSaveRolePermissions}
+                onAddUser={handleAddUser}
+                onUpdateRole={handleUpdateUserRole}
+                onUpdateUser={handleUpdateUser}
+                onResetPassword={handleResetUserPassword}
+                onLoginAsUser={handleLoginAsUser}
+                onGoToLogin={onLogout}
+                onDeleteUser={handleDeleteUser}
+              />
+            )}
+
+            {/* Tab 4: Menu LAB (MATH LAB & GEO LAB VBA) */}
+            {activeTab === 'scripts' && tabPerms.scripts && (
+              <ScriptsVaultView gasUrl={gasUrl} />
+            )}
+
+            {/* Tab 5: Pengaturan Database, Code.gs & Masa Berlaku */}
+            {activeTab === 'database' && tabPerms.database && (
+              <DatabaseSettingsView
+                mode={session.mode}
+                gasUrl={gasUrl}
+                spreadsheetUrl={spreadsheetUrl}
+                defaultValidityDays={settings.default_validity_days}
+                licenses={licenses}
+                logs={logs}
+                users={users}
+                rolePermissions={rolePermissions}
+                dbConnected={dbStatus === 'connected'}
+                onSaveConnection={handleSaveConnection}
+                onResetDefaults={handleResetConnectionDefaults}
+                onSyncDatabase={handleSyncDatabase}
+                onSaveValidityDays={handleSaveValidityDays}
+                onDemoReset={() => {
+                  showToast('Data demo lokal direset.');
+                  loadDashboard();
+                }}
+              />
+            )}
+
+            {/* Tab 6: Buku Panduan Setiap Role & Tentang AHA MATH LAB */}
+            {activeTab === 'guide' && tabPerms.guide && (
+              <RoleGuideAndAboutView
+                rolePermissions={rolePermissions}
+                spreadsheetUrl={spreadsheetUrl}
+                gasUrl={gasUrl}
+              />
+            )}
+          </main>
+        </div>
+
+        {/* Bottom Tab Navigation Mobile */}
+        <nav
+          aria-label="Navigasi utama mobile"
+          className="fixed bottom-0 left-0 right-0 z-40 flex h-14 items-center justify-around border-t border-slate-200 bg-white/95 backdrop-blur-md pb-safe md:hidden dark:border-slate-800 dark:bg-slate-900/95"
+        >
+          {visibleNavItems.map((nav) => (
+            <button
+              key={nav.id}
+              type="button"
+              onClick={() => setActiveTab(nav.id)}
+              className={`flex h-full flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
+                activeTab === nav.id
+                  ? 'font-semibold text-blue-700 dark:text-blue-400'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              {nav.icon}
+              <span>{nav.label}</span>
+            </button>
+          ))}
+        </nav>
+
+        {/* Toast Umpan Balik */}
+        {toastMessage && (
+          <div
+            role="status"
+            className="fixed bottom-16 right-4 z-50 rounded-lg border border-slate-700 bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-lg md:bottom-5"
+          >
+            {toastMessage}
+          </div>
+        )}
+
+        <AddLicenseModal
+          isOpen={showAddModal}
+          defaultValidityDays={settings.default_validity_days}
+          onClose={() => setShowAddModal(false)}
+          onOpenBulk={() => setShowBulkModal(true)}
+          onSubmit={handleAddLicense}
+        />
+
+        <BulkAddLicenseModal
+          isOpen={showBulkModal}
+          defaultValidityDays={settings.default_validity_days}
+          existingLicenses={licenses}
+          onClose={() => setShowBulkModal(false)}
+          onBulkSubmit={handleBulkAddLicenses}
+        />
+
+        <EditLicenseModal
+          item={editingLicense}
+          onClose={() => setEditingLicense(null)}
+          onSave={handleSaveEditLicense}
+        />
+
+        <VerifySimulatorModal
+          isOpen={showVerifyModal}
+          onClose={() => setShowVerifyModal(false)}
+          licenses={licenses}
+          initialKey={verifyInitialKey}
+          gasUrl={gasUrl}
+          mode={session.mode}
+          onVerify={handleVerifySimulation}
+        />
+
+        {showResetOwnPwModal && (
+          <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-sm transition-opacity duration-200 sm:items-center sm:p-4">
+            <div className="w-full max-w-md rounded-t-2xl border border-slate-200 bg-white p-6 shadow-2xl sm:rounded-2xl dark:border-slate-700/90 dark:bg-slate-900 dark:text-slate-100">
+              <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-4 dark:border-slate-800">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                    Reset Password Akun
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-300">
+                    Akun aktif: <span className="font-mono font-semibold">{session.username}</span> ({session.role})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowResetOwnPwModal(false)}
+                  className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                >
+                  Tutup
+                </button>
+              </div>
+
+              <form onSubmit={handleSubmitResetOwnPassword} className="mt-4 space-y-4">
+                <div>
+                  <label
+                    htmlFor="own-old-pw"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                  >
+                    Password Lama
+                  </label>
+                  <div className="relative mt-1.5">
+                    <input
+                      id="own-old-pw"
+                      type={showOldPw ? 'text' : 'password'}
+                      required
+                      value={oldPwInput}
+                      onChange={(e) => setOldPwInput(e.target.value)}
+                      placeholder="Masukkan password saat ini"
+                      className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2 pl-3.5 pr-11 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowOldPw((prev) => !prev)}
+                      aria-label="Lihat password lama"
+                      className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                    >
+                      {showOldPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="own-new-pw"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                  >
+                    Password Baru (Minimal 4 Karakter)
+                  </label>
+                  <div className="relative mt-1.5">
+                    <input
+                      id="own-new-pw"
+                      type={showNewPw ? 'text' : 'password'}
+                      required
+                      value={newPwInput}
+                      onChange={(e) => setNewPwInput(e.target.value)}
+                      placeholder="Masukkan password baru"
+                      className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2 pl-3.5 pr-11 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPw((prev) => !prev)}
+                      aria-label="Lihat password baru"
+                      className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                    >
+                      {showNewPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="own-confirm-pw"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                  >
+                    Konfirmasi Password Baru
+                  </label>
+                  <input
+                    id="own-confirm-pw"
+                    type={showNewPw ? 'text' : 'password'}
+                    required
+                    value={confirmPwInput}
+                    onChange={(e) => setConfirmPwInput(e.target.value)}
+                    placeholder="Ketik ulang password baru"
+                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                </div>
+
+                {resetPwError && (
+                  <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800 dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-200">
+                    {resetPwError}
+                  </div>
+                )}
+
+                <div className="flex gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowResetOwnPwModal(false)}
+                    className="min-h-[44px] flex-1 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={resetPwBusy}
+                    className="min-h-[44px] flex-1 rounded-lg bg-blue-700 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+                  >
+                    {resetPwBusy ? 'Menyimpan...' : 'Simpan Password'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {isPushingData && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-busy="true"
+            aria-labelledby="pushing-db-title"
+            className="fixed inset-0 z-[100] flex cursor-wait select-none items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md"
+          >
+            <div className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-700 dark:bg-blue-950/80 dark:text-blue-400">
+                <Loader2 className="h-7 w-7 animate-spin" />
+              </div>
+              <h2
+                id="pushing-db-title"
+                className="mt-4 text-base font-bold text-slate-900 dark:text-white"
+              >
+                Sedang Mengirim Data ke Database...
+              </h2>
+              <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                Seluruh tombol, formulir, dan navigasi dikunci sementara hingga proses pengiriman data ke Google Sheets selesai agar integritas database tetap terjaga.
+              </p>
+              <div className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50/80 px-3.5 py-2.5 text-[11px] font-semibold text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/50 dark:text-blue-200">
+                <UploadCloud className="h-4 w-4 shrink-0 animate-pulse" />
+                <span>Mohon tunggu dan jangan tutup halaman ini</span>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </MotionConfig>
+  );
+};

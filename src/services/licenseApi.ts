@@ -1,0 +1,1982 @@
+import * as XLSX from 'xlsx';
+import {
+  ALL_LAB_IDS,
+  LAB_CATALOG,
+  type ActivityLog,
+  type AppSettings,
+  type AppUser,
+  type DashboardData,
+  type LabId,
+  type LicenseItem,
+  type RolePermissionsMap,
+  type UserRole,
+  type UserSession,
+  type VerifyResponse,
+} from '../types/license';
+
+const VALID_LAB_SET = new Set<string>(ALL_LAB_IDS);
+
+export function normalizeAllowedLabs(raw?: unknown): LabId[] {
+  if (raw === undefined || raw === null) {
+    return [...ALL_LAB_IDS];
+  }
+  if (Array.isArray(raw)) {
+    const out: LabId[] = [];
+    for (const item of raw) {
+      const id = String(item || '').trim().toUpperCase();
+      if (VALID_LAB_SET.has(id) && !out.includes(id as LabId)) {
+        out.push(id as LabId);
+      }
+    }
+    return out;
+  }
+  const s = String(raw).trim();
+  if (!s) return [...ALL_LAB_IDS];
+  const upper = s.toUpperCase();
+  if (upper === 'NONE') return [];
+  if (upper === 'ALL' || upper === '*') return [...ALL_LAB_IDS];
+  const out: LabId[] = [];
+  for (const part of s.split(/[,;|]+/)) {
+    const id = part.trim().toUpperCase();
+    if (VALID_LAB_SET.has(id) && !out.includes(id as LabId)) {
+      out.push(id as LabId);
+    }
+  }
+  return out;
+}
+
+export function serializeAllowedLabs(labs?: LabId[]): string {
+  if (!labs) return ALL_LAB_IDS.join(',');
+  const normalized = normalizeAllowedLabs(labs);
+  return normalized.length === 0 ? 'NONE' : normalized.join(',');
+}
+
+export function isLabEnabledForLicense(license: Pick<LicenseItem, 'allowed_labs'>, labId: LabId): boolean {
+  return normalizeAllowedLabs(license.allowed_labs).includes(labId);
+}
+
+export const DEFAULT_SPREADSHEET_URL =
+  'https://docs.google.com/spreadsheets/d/1Zed4Fee_XTN7DS8Z0yVetfq-nKbLUixY6595IxwBIsk/edit?usp=sharing';
+
+export const DEFAULT_GAS_URL =
+  'https://script.google.com/macros/s/AKfycbyGuu98I4hx1a7DGMiAd5F8tRYpBZqk7uS5iNppepHD8gIlEa3g8xyvXeCswNr65HMpCQ/exec';
+
+export const AUTO_SYNC_INTERVAL_MS = 60_000;
+
+const STORAGE_KEYS = {
+  GAS_URL: 'aha_gas_webapp_url',
+  SPREADSHEET_URL: 'aha_spreadsheet_url',
+  SESSION: 'aha_admin_session',
+  DEMO_LICENSES: 'aha_demo_licenses',
+  DEMO_LOGS: 'aha_demo_logs',
+  DEMO_USERS: 'aha_demo_users',
+  DEMO_SETTINGS: 'aha_demo_settings',
+  ROLE_PERMISSIONS: 'aha_role_permissions',
+  SERVER_DB_CONNECTED: 'aha_server_db_connected',
+  EXPLICIT_DEMO: 'aha_explicit_demo',
+  LAST_SYNC_AT: 'aha_last_sync_at',
+  THEME: 'aha_theme_mode',
+} as const;
+
+export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
+  'Super Admin': {
+    tabs: {
+      licenses: true,
+      logs: true,
+      users: true,
+      scripts: true,
+      database: true,
+      guide: true,
+    },
+    actions: {
+      can_add_license: true,
+      can_edit_license: true,
+      can_delete_license: true,
+      can_reset_slot: true,
+      can_toggle_status: true,
+      can_bulk_action: true,
+      can_export_pdf: true,
+      can_clear_logs: true,
+      can_test_api: true,
+    },
+  },
+  Admin: {
+    tabs: {
+      licenses: true,
+      logs: true,
+      users: false,
+      scripts: false,
+      database: false,
+      guide: true,
+    },
+    actions: {
+      can_add_license: true,
+      can_edit_license: true,
+      can_delete_license: true,
+      can_reset_slot: true,
+      can_toggle_status: true,
+      can_bulk_action: true,
+      can_export_pdf: true,
+      can_clear_logs: true,
+      can_test_api: true,
+    },
+  },
+};
+
+export function sanitizeRolePermissions(input?: Partial<RolePermissionsMap> | null): RolePermissionsMap {
+  const mergeRole = (role: UserRole) => {
+    const def = DEFAULT_ROLE_PERMISSIONS[role];
+    const incoming = input?.[role];
+    const tabs = {
+      licenses: incoming?.tabs?.licenses ?? def.tabs.licenses,
+      logs: incoming?.tabs?.logs ?? def.tabs.logs,
+      users: incoming?.tabs?.users ?? def.tabs.users,
+      scripts: incoming?.tabs?.scripts ?? def.tabs.scripts,
+      database: incoming?.tabs?.database ?? def.tabs.database,
+      guide: incoming?.tabs?.guide ?? def.tabs.guide,
+    };
+    // Pastikan Super Admin selalu memiliki akses menu Pengguna & Database agar tidak terkunci permanen
+    if (role === 'Super Admin') {
+      tabs.users = true;
+      tabs.database = true;
+    }
+    const actions = {
+      can_add_license: incoming?.actions?.can_add_license ?? def.actions.can_add_license,
+      can_edit_license: incoming?.actions?.can_edit_license ?? def.actions.can_edit_license,
+      can_delete_license: incoming?.actions?.can_delete_license ?? def.actions.can_delete_license,
+      can_reset_slot: incoming?.actions?.can_reset_slot ?? def.actions.can_reset_slot,
+      can_toggle_status: incoming?.actions?.can_toggle_status ?? def.actions.can_toggle_status,
+      can_bulk_action: incoming?.actions?.can_bulk_action ?? def.actions.can_bulk_action,
+      can_export_pdf: incoming?.actions?.can_export_pdf ?? def.actions.can_export_pdf,
+      can_clear_logs: incoming?.actions?.can_clear_logs ?? def.actions.can_clear_logs,
+      can_test_api: incoming?.actions?.can_test_api ?? def.actions.can_test_api,
+    };
+    return { tabs, actions };
+  };
+
+  return {
+    'Super Admin': mergeRole('Super Admin'),
+    Admin: mergeRole('Admin'),
+  };
+}
+
+export function getSavedRolePermissions(): RolePermissionsMap {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.ROLE_PERMISSIONS);
+    if (!raw) return sanitizeRolePermissions(DEFAULT_ROLE_PERMISSIONS);
+    return sanitizeRolePermissions(JSON.parse(raw) as Partial<RolePermissionsMap>);
+  } catch {
+    return sanitizeRolePermissions(DEFAULT_ROLE_PERMISSIONS);
+  }
+}
+
+export function saveRolePermissionsLocal(perms: Partial<RolePermissionsMap>): RolePermissionsMap {
+  const clean = sanitizeRolePermissions(perms);
+  localStorage.setItem(STORAGE_KEYS.ROLE_PERMISSIONS, JSON.stringify(clean));
+  return clean;
+}
+
+export function saveServerDbConnectedFlag(connected: boolean): void {
+  localStorage.setItem(STORAGE_KEYS.SERVER_DB_CONNECTED, connected ? '1' : '0');
+}
+
+export function isServerDbConnectedFlag(): boolean {
+  return localStorage.getItem(STORAGE_KEYS.SERVER_DB_CONNECTED) === '1';
+}
+
+export function setExplicitDemoMode(enabled: boolean): void {
+  if (enabled) {
+    localStorage.setItem(STORAGE_KEYS.EXPLICIT_DEMO, '1');
+  } else {
+    localStorage.removeItem(STORAGE_KEYS.EXPLICIT_DEMO);
+  }
+}
+
+export function isExplicitDemoMode(): boolean {
+  return localStorage.getItem(STORAGE_KEYS.EXPLICIT_DEMO) === '1';
+}
+
+export function getLastSyncTimestamp(): string {
+  return localStorage.getItem(STORAGE_KEYS.LAST_SYNC_AT) || '';
+}
+
+export function saveLastSyncTimestamp(ts?: string): string {
+  const val = ts || formatNowTimestamp();
+  localStorage.setItem(STORAGE_KEYS.LAST_SYNC_AT, val);
+  return val;
+}
+
+interface DemoUserRecord extends AppUser {
+  password: string;
+}
+
+export function getSavedGasUrl(): string {
+  const stored = localStorage.getItem(STORAGE_KEYS.GAS_URL);
+  if (stored === null) {
+    return DEFAULT_GAS_URL;
+  }
+  return stored;
+}
+
+export function saveGasUrl(url: string): void {
+  const trimmed = url.trim();
+  localStorage.setItem(STORAGE_KEYS.GAS_URL, trimmed);
+  if (trimmed) {
+    setExplicitDemoMode(false);
+  } else {
+    setExplicitDemoMode(true);
+  }
+}
+
+export function getSavedSpreadsheetUrl(): string {
+  const stored = localStorage.getItem(STORAGE_KEYS.SPREADSHEET_URL);
+  if (stored === null || !stored.trim()) {
+    return DEFAULT_SPREADSHEET_URL;
+  }
+  return stored;
+}
+
+export function saveSpreadsheetUrl(url: string): void {
+  const trimmed = url.trim();
+  localStorage.setItem(STORAGE_KEYS.SPREADSHEET_URL, trimmed || DEFAULT_SPREADSHEET_URL);
+}
+
+export function resetConnectionDefaults(): { gasUrl: string; spreadsheetUrl: string } {
+  localStorage.setItem(STORAGE_KEYS.GAS_URL, DEFAULT_GAS_URL);
+  localStorage.setItem(STORAGE_KEYS.SPREADSHEET_URL, DEFAULT_SPREADSHEET_URL);
+  setExplicitDemoMode(false);
+  return { gasUrl: DEFAULT_GAS_URL, spreadsheetUrl: DEFAULT_SPREADSHEET_URL };
+}
+
+export function getSavedSession(): UserSession | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.SESSION);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as UserSession;
+    return {
+      ...parsed,
+      role: parsed.role === 'Super Admin' ? 'Super Admin' : 'Admin',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveSession(session: UserSession | null): void {
+  if (session) {
+    localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify(session));
+  } else {
+    localStorage.removeItem(STORAGE_KEYS.SESSION);
+  }
+}
+
+export function getSavedTheme(): 'light' | 'dark' {
+  const saved = localStorage.getItem(STORAGE_KEYS.THEME);
+  if (saved === 'dark' || saved === 'light') return saved;
+  return 'light';
+}
+
+export function saveTheme(theme: 'light' | 'dark'): void {
+  localStorage.setItem(STORAGE_KEYS.THEME, theme);
+}
+
+export function generateLicenseKey(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const segment = () =>
+    Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+  return `AHA-${segment()}-${segment()}`;
+}
+
+export function formatNowTimestamp(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+export function formatTodayDate(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export function addDaysToToday(daysStr: string): string {
+  const days = Number(daysStr);
+  if (!daysStr || !Number.isFinite(days) || days <= 0) return '';
+  const d = new Date();
+  d.setDate(d.getDate() + Math.round(days));
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function seedDemoData(): {
+  licenses: LicenseItem[];
+  logs: ActivityLog[];
+  users: DemoUserRecord[];
+  settings: AppSettings;
+} {
+  const today = formatTodayDate();
+  const now = new Date();
+  const monthStr = (offset: number) => {
+    const dt = new Date(now.getFullYear(), now.getMonth() - offset, 12);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(
+      dt.getDate()
+    ).padStart(2, '0')}`;
+  };
+
+  const licenses: LicenseItem[] = [
+    {
+      license_key: 'AHA-K92M-X4LP',
+      nama_klien: 'SMA Negeri 1 Nusantara',
+      status: 'Aktif',
+      expired_date: '2027-12-31',
+      slot_1_id: 'WIN-9A2F88104B12',
+      slot_1_info: `LAB-MATEMATIKA-01 (${today} 08:14:22)`,
+      slot_2_id: 'WIN-4B7C192399AA',
+      slot_2_info: `LAPTOP-GURU-02 (${today} 09:05:11)`,
+      last_seen: `${today} 09:05:11`,
+      allowed_labs: [...ALL_LAB_IDS],
+    },
+    {
+      license_key: 'AHA-Q77N-R2VX',
+      nama_klien: 'Bimbel Cerdas Mandiri',
+      status: 'Aktif',
+      expired_date: '2027-06-30',
+      slot_1_id: 'WIN-110D442A8E31',
+      slot_1_info: `PC-TUTOR-01 (${today} 07:45:03)`,
+      slot_2_id: '',
+      slot_2_info: '',
+      last_seen: `${today} 07:45:03`,
+      allowed_labs: ['GEO_LAB', 'MATRIX_LAB', 'FUNCTION_LAB', 'ALGEBRA_LAB', 'CALCULUS_LAB'],
+    },
+    {
+      license_key: 'AHA-T31W-M6YK',
+      nama_klien: 'SMP Harapan Bangsa',
+      status: 'Aktif',
+      expired_date: '',
+      slot_1_id: '',
+      slot_1_info: '',
+      slot_2_id: '',
+      slot_2_info: '',
+      last_seen: '',
+      allowed_labs: [...ALL_LAB_IDS],
+    },
+    {
+      license_key: 'AHA-Z84P-L5CJ',
+      nama_klien: 'Privat Matematika Budi',
+      status: 'Nonaktif',
+      expired_date: '2025-11-01',
+      slot_1_id: 'WIN-778E001F4D20',
+      slot_1_info: 'PC-RUMAH (2025-10-12 14:20:00)',
+      slot_2_id: '',
+      slot_2_info: '',
+      last_seen: '2025-10-12 14:20:00',
+      allowed_labs: ['GEO_LAB', 'ALGEBRA_LAB'],
+    },
+  ];
+
+  const logs: ActivityLog[] = [
+    {
+      waktu: `${today} 09:05:11`,
+      license_key: 'AHA-K92M-X4LP',
+      device_id: 'WIN-4B7C192399AA',
+      device_name: 'LAPTOP-GURU-02',
+      hasil: 'VALID',
+    },
+    {
+      waktu: `${today} 08:14:22`,
+      license_key: 'AHA-K92M-X4LP',
+      device_id: 'WIN-9A2F88104B12',
+      device_name: 'LAB-MATEMATIKA-01',
+      hasil: 'VALID',
+    },
+    {
+      waktu: `${today} 07:45:03`,
+      license_key: 'AHA-Q77N-R2VX',
+      device_id: 'WIN-110D442A8E31',
+      device_name: 'PC-TUTOR-01',
+      hasil: 'VALID',
+    },
+    {
+      waktu: `${today} 07:12:40`,
+      license_key: 'AHA-Z84P-L5CJ',
+      device_id: 'WIN-778E001F4D20',
+      device_name: 'PC-RUMAH',
+      hasil: 'BLOCKED',
+    },
+    {
+      waktu: `${monthStr(1)} 10:20:00`,
+      license_key: 'AHA-K92M-X4LP',
+      device_id: 'WIN-9A2F88104B12',
+      device_name: 'LAB-MATEMATIKA-01',
+      hasil: 'VALID',
+    },
+    {
+      waktu: `${monthStr(1)} 14:10:00`,
+      license_key: 'AHA-Q77N-R2VX',
+      device_id: 'WIN-110D442A8E31',
+      device_name: 'PC-TUTOR-01',
+      hasil: 'VALID',
+    },
+    {
+      waktu: `${monthStr(2)} 11:05:00`,
+      license_key: 'AHA-K92M-X4LP',
+      device_id: 'WIN-EXTRA-999',
+      device_name: 'PC-TAMU',
+      hasil: 'LIMIT_REACHED',
+    },
+  ];
+
+  const users: DemoUserRecord[] = [
+    { username: 'superadmin', password: 'super123', role: 'Super Admin' },
+    { username: 'admin', password: 'admin123', role: 'Admin' },
+  ];
+
+  const settings: AppSettings = {
+    default_validity_days: '365',
+    spreadsheet_url: DEFAULT_SPREADSHEET_URL,
+    role_permissions: sanitizeRolePermissions(DEFAULT_ROLE_PERMISSIONS),
+  };
+
+  localStorage.setItem(STORAGE_KEYS.DEMO_LICENSES, JSON.stringify(licenses));
+  localStorage.setItem(STORAGE_KEYS.DEMO_LOGS, JSON.stringify(logs));
+  localStorage.setItem(STORAGE_KEYS.DEMO_USERS, JSON.stringify(users));
+  localStorage.setItem(STORAGE_KEYS.DEMO_SETTINGS, JSON.stringify(settings));
+  return { licenses, logs, users, settings };
+}
+
+function getDemoStore() {
+  try {
+    const rawL = localStorage.getItem(STORAGE_KEYS.DEMO_LICENSES);
+    const rawLogs = localStorage.getItem(STORAGE_KEYS.DEMO_LOGS);
+    const rawUsers = localStorage.getItem(STORAGE_KEYS.DEMO_USERS);
+    const rawSettings = localStorage.getItem(STORAGE_KEYS.DEMO_SETTINGS);
+    if (!rawL || !rawLogs || !rawUsers || !rawSettings) return seedDemoData();
+    const parsedLicenses = (JSON.parse(rawL) as LicenseItem[]).map((lic) => ({
+      ...lic,
+      allowed_labs: normalizeAllowedLabs(lic.allowed_labs),
+    }));
+    return {
+      licenses: parsedLicenses,
+      logs: JSON.parse(rawLogs) as ActivityLog[],
+      users: JSON.parse(rawUsers) as DemoUserRecord[],
+      settings: JSON.parse(rawSettings) as AppSettings,
+    };
+  } catch {
+    return seedDemoData();
+  }
+}
+
+function saveDemoStore(data: {
+  licenses: LicenseItem[];
+  logs: ActivityLog[];
+  users: DemoUserRecord[];
+  settings: AppSettings;
+}): void {
+  localStorage.setItem(STORAGE_KEYS.DEMO_LICENSES, JSON.stringify(data.licenses));
+  localStorage.setItem(STORAGE_KEYS.DEMO_LOGS, JSON.stringify(data.logs.slice(0, 200)));
+  localStorage.setItem(STORAGE_KEYS.DEMO_USERS, JSON.stringify(data.users));
+  localStorage.setItem(STORAGE_KEYS.DEMO_SETTINGS, JSON.stringify(data.settings));
+}
+
+export function resetDemoDatabase(): void {
+  seedDemoData();
+}
+
+async function postToGas<T>(gasUrl: string, payload: Record<string, unknown>): Promise<T> {
+  if (!gasUrl || !gasUrl.startsWith('https://')) {
+    throw new Error('URL Web App Google Apps Script tidak valid. Pastikan diawali https://');
+  }
+
+  const response = await fetch(gasUrl, {
+    method: 'POST',
+    mode: 'cors',
+    redirect: 'follow',
+    headers: {
+      'Content-Type': 'text/plain;charset=utf-8',
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Gagal menghubungi server Apps Script (HTTP ${response.status})`);
+  }
+
+  const text = await response.text();
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new Error(
+      'Respon bukan JSON valid. Pastikan Web App di-deploy dengan akses "Anyone" (Siapa saja).'
+    );
+  }
+}
+
+export async function loginAdmin(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  username: string,
+  password: string
+): Promise<{ success: boolean; username?: string; role?: UserRole; message: string }> {
+  const u = username.trim();
+  const p = password.trim();
+
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    const matched = store.users.find((usr) => usr.username === u && usr.password === p);
+    if (matched) {
+      return {
+        success: true,
+        username: matched.username,
+        role: matched.role,
+        message: `Login berhasil sebagai ${matched.role}.`,
+      };
+    }
+    return {
+      success: false,
+      message: 'Username atau password tidak sesuai.',
+    };
+  }
+
+  const res = await postToGas<{
+    success: boolean;
+    username?: string;
+    role?: UserRole;
+    message: string;
+  }>(gasUrl, {
+    action: 'login',
+    username: u,
+    password: p,
+    spreadsheet_url: getSavedSpreadsheetUrl(),
+  });
+
+  if (
+    !res.success &&
+    (res.message || '').toLowerCase().includes('getsheetbyname')
+  ) {
+    return {
+      success: false,
+      message:
+        'Server Apps Script belum terhubung ke Google Spreadsheet (Code.gs perlu diperbarui). Gunakan tombol "Masuk Lokal" sebagai Super Admin, salin Code.gs terbaru di menu Database, lalu Deploy New Version di Google Apps Script.',
+    };
+  }
+
+  return res;
+}
+
+export async function checkDatabaseConnection(
+  gasUrl: string,
+  spreadsheetUrl?: string
+): Promise<{
+  status: 'connected' | 'error' | 'demo';
+  message: string;
+  spreadsheetName?: string;
+}> {
+  const trimmedGas = gasUrl.trim();
+  if (!trimmedGas) {
+    return {
+      status: 'demo',
+      message: 'Menggunakan Mode Demo Lokal (URL Web App Apps Script kosong).',
+    };
+  }
+
+  try {
+    const pingRes = await postToGas<{
+      success: boolean;
+      status?: string;
+      spreadsheet_name?: string;
+      message?: string;
+    }>(trimmedGas, {
+      action: 'ping',
+      spreadsheet_url: spreadsheetUrl || getSavedSpreadsheetUrl(),
+    });
+
+    if (pingRes.success) {
+      saveServerDbConnectedFlag(true);
+      return {
+        status: 'connected',
+        spreadsheetName: pingRes.spreadsheet_name,
+        message: pingRes.spreadsheet_name
+          ? `Terhubung ke Google Sheets "${pingRes.spreadsheet_name}".`
+          : pingRes.message || 'Terhubung ke Google Apps Script & Google Sheets.',
+      };
+    }
+
+    // Fallback aman untuk deployment Code.gs versi sebelumnya yang belum memiliki endpoint ping
+    if (
+      pingRes.status === 'ERROR' &&
+      (pingRes.message || '').toLowerCase().includes('action tidak valid')
+    ) {
+      const probe = await postToGas<{
+        success: boolean;
+        message?: string;
+      }>(trimmedGas, {
+        action: 'login',
+        username: '__health_check__',
+        password: '__health_check__',
+        spreadsheet_url: spreadsheetUrl || getSavedSpreadsheetUrl(),
+      });
+
+      if (probe && (probe.message || '').toLowerCase().includes('getsheetbyname')) {
+        saveServerDbConnectedFlag(false);
+        return {
+          status: 'error',
+          message:
+            'Web App Apps Script aktif, tetapi Spreadsheet belum terikat (getSheetByName null). Gunakan Masuk Lokal, salin Code.gs terbaru di menu Database, lalu Deploy versi baru.',
+        };
+      }
+
+      if (probe && typeof probe.success === 'boolean') {
+        saveServerDbConnectedFlag(true);
+        return {
+          status: 'connected',
+          message: 'Terhubung ke Web App Google Apps Script & Database Google Sheets.',
+        };
+      }
+    }
+
+    saveServerDbConnectedFlag(false);
+    if ((pingRes.message || '').toLowerCase().includes('getsheetbyname')) {
+      return {
+        status: 'error',
+        message:
+          'Web App Apps Script aktif, tetapi Spreadsheet belum terikat (getSheetByName null). Gunakan Masuk Lokal, salin Code.gs terbaru di menu Database, lalu Deploy versi baru.',
+      };
+    }
+
+    return {
+      status: 'error',
+      message: pingRes.message || 'Gagal memverifikasi database Google Sheets.',
+    };
+  } catch (err) {
+    saveServerDbConnectedFlag(false);
+    return {
+      status: 'error',
+      message:
+        err instanceof Error
+          ? err.message
+          : 'Tidak dapat terhubung ke Web App Google Apps Script.',
+    };
+  }
+}
+
+export async function bootstrapServerDatabaseConnection(): Promise<{
+  gasUrl: string;
+  spreadsheetUrl: string;
+  status: 'connected' | 'error' | 'demo';
+  message: string;
+  serverPreconnected: boolean;
+}> {
+  let serverGas = DEFAULT_GAS_URL;
+  let serverSheet = DEFAULT_SPREADSHEET_URL;
+  let serverPreconnected = true;
+
+  try {
+    const resp = await fetch('/api/server-config', { cache: 'no-store' });
+    if (resp.ok) {
+      const cfg = (await resp.json()) as {
+        gasUrl?: string;
+        spreadsheetUrl?: string;
+        preconnected?: boolean;
+      };
+      if (cfg.gasUrl) serverGas = cfg.gasUrl;
+      if (cfg.spreadsheetUrl) serverSheet = cfg.spreadsheetUrl;
+      serverPreconnected = cfg.preconnected !== false;
+    }
+  } catch {
+    // Tetap gunakan default koneksi bawaan aplikasi
+  }
+
+  let effectiveGas = getSavedGasUrl().trim();
+  let effectiveSheet = getSavedSpreadsheetUrl().trim() || serverSheet;
+
+  if (!isExplicitDemoMode() && serverPreconnected && !effectiveGas) {
+    effectiveGas = serverGas;
+    effectiveSheet = serverSheet;
+    saveGasUrl(effectiveGas);
+    saveSpreadsheetUrl(effectiveSheet);
+  }
+
+  const check = await checkDatabaseConnection(effectiveGas, effectiveSheet);
+  return {
+    gasUrl: effectiveGas,
+    spreadsheetUrl: effectiveSheet,
+    status: check.status,
+    message: check.message,
+    serverPreconnected: serverPreconnected && check.status === 'connected',
+  };
+}
+
+export async function fetchDashboardData(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  actorUsername: string,
+  actorRole: UserRole
+): Promise<DashboardData> {
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    const rolePermissions = store.settings.role_permissions
+      ? sanitizeRolePermissions(store.settings.role_permissions)
+      : getSavedRolePermissions();
+    return {
+      licenses: store.licenses,
+      logs: store.logs,
+      users: actorRole === 'Super Admin' ? store.users.map(({ username, role }) => ({ username, role })) : [],
+      settings: {
+        ...store.settings,
+        spreadsheet_url: getSavedSpreadsheetUrl(),
+        role_permissions: rolePermissions,
+      },
+    };
+  }
+
+  const res = await postToGas<{
+    success: boolean;
+    licenses?: LicenseItem[];
+    logs?: ActivityLog[];
+    users?: AppUser[];
+    settings?: AppSettings & { role_permissions?: string | RolePermissionsMap };
+    message?: string;
+  }>(gasUrl, {
+    action: 'get_dashboard',
+    actor_username: actorUsername,
+    spreadsheet_url: getSavedSpreadsheetUrl(),
+  });
+
+  if (!res.success) {
+    throw new Error(res.message || 'Gagal mengambil data dari Google Sheets.');
+  }
+
+  if (res.settings?.spreadsheet_url) {
+    saveSpreadsheetUrl(res.settings.spreadsheet_url);
+  }
+
+  let parsedPerms: RolePermissionsMap = getSavedRolePermissions();
+  const rawPerms = res.settings?.role_permissions;
+  if (typeof rawPerms === 'string' && rawPerms.trim()) {
+    try {
+      parsedPerms = saveRolePermissionsLocal(JSON.parse(rawPerms) as Partial<RolePermissionsMap>);
+    } catch {
+      // Pertahankan cache lokal jika JSON gagal diparse
+    }
+  } else if (rawPerms && typeof rawPerms === 'object') {
+    parsedPerms = saveRolePermissionsLocal(rawPerms);
+  }
+
+  const normalizedLicenses = (res.licenses || []).map((lic) => ({
+    ...lic,
+    allowed_labs: normalizeAllowedLabs(lic.allowed_labs),
+  }));
+
+  // Simpan salinan lokal terbaru agar siap dipakai saat Tarik Data / Mode Lokal
+  const currentDemo = getDemoStore();
+  saveDemoStore({
+    licenses: normalizedLicenses,
+    logs: res.logs || [],
+    users: currentDemo.users,
+    settings: {
+      default_validity_days: res.settings?.default_validity_days ?? '365',
+      spreadsheet_url: res.settings?.spreadsheet_url || getSavedSpreadsheetUrl(),
+      role_permissions: parsedPerms,
+    },
+  });
+  saveServerDbConnectedFlag(true);
+  saveLastSyncTimestamp();
+
+  return {
+    licenses: normalizedLicenses,
+    logs: res.logs || [],
+    users: actorRole === 'Super Admin' ? res.users || [] : [],
+    settings: {
+      default_validity_days: res.settings?.default_validity_days ?? '365',
+      spreadsheet_url: res.settings?.spreadsheet_url || getSavedSpreadsheetUrl(),
+      role_permissions: parsedPerms,
+    },
+  };
+}
+
+export async function pullDataFromDatabase(
+  gasUrl: string,
+  spreadsheetUrl?: string,
+  actorUsername = '',
+  actorRole: UserRole = 'Admin'
+): Promise<{
+  success: boolean;
+  message: string;
+  data?: DashboardData;
+  syncedAt: string;
+}> {
+  const targetGas = gasUrl.trim() || DEFAULT_GAS_URL;
+  const targetSheet = spreadsheetUrl?.trim() || getSavedSpreadsheetUrl();
+  saveSpreadsheetUrl(targetSheet);
+
+  const res = await postToGas<{
+    success: boolean;
+    licenses?: LicenseItem[];
+    logs?: ActivityLog[];
+    users?: AppUser[];
+    settings?: AppSettings & { role_permissions?: string | RolePermissionsMap };
+    message?: string;
+  }>(targetGas, {
+    action: 'get_dashboard',
+    actor_username: actorUsername,
+    spreadsheet_url: targetSheet,
+  });
+
+  if (!res.success) {
+    throw new Error(res.message || 'Gagal menarik data dari database Google Sheets.');
+  }
+
+  let parsedPerms: RolePermissionsMap = getSavedRolePermissions();
+  const rawPerms = res.settings?.role_permissions;
+  if (typeof rawPerms === 'string' && rawPerms.trim()) {
+    try {
+      parsedPerms = saveRolePermissionsLocal(JSON.parse(rawPerms) as Partial<RolePermissionsMap>);
+    } catch {
+      // Abaikan JSON tidak valid
+    }
+  } else if (rawPerms && typeof rawPerms === 'object') {
+    parsedPerms = saveRolePermissionsLocal(rawPerms);
+  }
+
+  const normalizedLicenses = (res.licenses || []).map((lic) => ({
+    ...lic,
+    allowed_labs: normalizeAllowedLabs(lic.allowed_labs),
+  }));
+
+  const store = getDemoStore();
+  const nextSettings: AppSettings = {
+    default_validity_days: res.settings?.default_validity_days ?? store.settings.default_validity_days ?? '365',
+    spreadsheet_url: res.settings?.spreadsheet_url || targetSheet,
+    role_permissions: parsedPerms,
+  };
+
+  saveDemoStore({
+    licenses: normalizedLicenses,
+    logs: res.logs || [],
+    users: store.users,
+    settings: nextSettings,
+  });
+  saveServerDbConnectedFlag(true);
+  const syncedAt = saveLastSyncTimestamp();
+
+  return {
+    success: true,
+    syncedAt,
+    message: `Berhasil menarik ${normalizedLicenses.length} lisensi & ${(res.logs || []).length} log dari database.`,
+    data: {
+      licenses: normalizedLicenses,
+      logs: res.logs || [],
+      users: actorRole === 'Super Admin' ? res.users || [] : [],
+      settings: nextSettings,
+    },
+  };
+}
+
+export async function pushDataToDatabase(
+  gasUrl: string,
+  spreadsheetUrl?: string,
+  snapshot?: {
+    licenses?: LicenseItem[];
+    logs?: ActivityLog[];
+    users?: AppUser[];
+    settings?: AppSettings;
+    actorUsername?: string;
+    replaceLicenses?: boolean;
+  }
+): Promise<{ success: boolean; message: string; syncedAt: string }> {
+  const targetGas = gasUrl.trim() || DEFAULT_GAS_URL;
+  const targetSheet = spreadsheetUrl?.trim() || getSavedSpreadsheetUrl();
+  const store = getDemoStore();
+
+  const licensesToPush = snapshot?.licenses ?? store.licenses;
+  const serializedLicenses = licensesToPush.map((lic) => ({
+    license_key: String(lic.license_key || '').trim().toUpperCase(),
+    nama_klien: String(lic.nama_klien || '').trim(),
+    status: lic.status === 'Nonaktif' ? 'Nonaktif' : 'Aktif',
+    expired_date: String(lic.expired_date || '').trim(),
+    slot_1_id: String(lic.slot_1_id || '').trim(),
+    slot_1_info: String(lic.slot_1_info || '').trim(),
+    slot_2_id: String(lic.slot_2_id || '').trim(),
+    slot_2_info: String(lic.slot_2_info || '').trim(),
+    last_seen: String(lic.last_seen || '').trim(),
+    allowed_labs: serializeAllowedLabs(lic.allowed_labs),
+  }));
+
+  const logsToPush = snapshot?.logs ?? store.logs;
+  const serializedLogs = logsToPush.slice(0, 200).map((lg) => ({
+    waktu: String(lg.waktu || '').trim(),
+    license_key: String(lg.license_key || '').trim().toUpperCase(),
+    device_id: String(lg.device_id || '').trim(),
+    device_name: String(lg.device_name || '').trim(),
+    hasil: String(lg.hasil || '').trim(),
+  }));
+
+  const demoPassMap = new Map(
+    store.users.map((u) => [u.username.trim().toLowerCase(), u.password])
+  );
+  const baseUsers = snapshot?.users && snapshot.users.length > 0 ? snapshot.users : store.users;
+  const serializedUsers = baseUsers.map((u) => ({
+    username: u.username.trim(),
+    role: u.role,
+    password:
+      'password' in u && typeof u.password === 'string' && u.password.trim()
+        ? u.password.trim()
+        : demoPassMap.get(u.username.trim().toLowerCase()) || '',
+  }));
+
+  const settingsToPush = snapshot?.settings ?? store.settings;
+  const rolePerms = settingsToPush.role_permissions || getSavedRolePermissions();
+
+  const res = await postToGas<{
+    success: boolean;
+    status?: string;
+    message?: string;
+  }>(targetGas, {
+    action: 'sync_push',
+    actor_username: snapshot?.actorUsername || '',
+    spreadsheet_url: targetSheet,
+    replace_licenses: Boolean(snapshot?.replaceLicenses),
+    licenses: serializedLicenses,
+    logs: serializedLogs,
+    users: serializedUsers,
+    settings: {
+      default_validity_days: settingsToPush.default_validity_days ?? '365',
+      spreadsheet_url: targetSheet,
+      role_permissions: JSON.stringify(rolePerms),
+    },
+  });
+
+  if (!res.success) {
+    // Fallback jika Code.gs versi lama belum memiliki action sync_push
+    if (
+      res.status === 'ERROR' &&
+      (res.message || '').toLowerCase().includes('action tidak valid')
+    ) {
+      await syncDatabaseStructure(targetGas, targetSheet);
+      const syncedAt = saveLastSyncTimestamp();
+      return {
+        success: true,
+        syncedAt,
+        message:
+          'Struktur database diselaraskan. Perbarui & Deploy Code.gs v1.9.0 agar fitur sync_push penuh aktif.',
+      };
+    }
+    throw new Error(res.message || 'Gagal mengirim data ke database Google Sheets.');
+  }
+
+  saveServerDbConnectedFlag(true);
+  const syncedAt = saveLastSyncTimestamp();
+  return {
+    success: true,
+    syncedAt,
+    message:
+      res.message || `Berhasil mengirim ${serializedLicenses.length} lisensi ke database.`,
+  };
+}
+
+export async function addLicense(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  payload: {
+    license_key: string;
+    nama_klien: string;
+    expired_date: string;
+    allowed_labs?: LabId[];
+  }
+): Promise<{ success: boolean; message: string }> {
+  const key = payload.license_key.trim().toUpperCase();
+  const nama = payload.nama_klien.trim();
+  const expired = payload.expired_date.trim();
+  const allowedLabs = normalizeAllowedLabs(payload.allowed_labs);
+
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    if (store.licenses.some((l) => l.license_key.toUpperCase() === key)) {
+      return { success: false, message: 'Kode lisensi sudah terdaftar.' };
+    }
+    const item: LicenseItem = {
+      license_key: key,
+      nama_klien: nama,
+      status: 'Aktif',
+      expired_date: expired,
+      slot_1_id: '',
+      slot_1_info: '',
+      slot_2_id: '',
+      slot_2_info: '',
+      last_seen: '',
+      allowed_labs: allowedLabs,
+    };
+    store.licenses.unshift(item);
+    saveDemoStore(store);
+    return { success: true, message: 'Lisensi berhasil ditambahkan.' };
+  }
+
+  return postToGas(gasUrl, {
+    action: 'add_license',
+    license_key: key,
+    nama_klien: nama,
+    expired_date: expired,
+    allowed_labs: serializeAllowedLabs(allowedLabs),
+  });
+}
+
+export interface BulkCreateLicenseInput {
+  license_key: string;
+  nama_klien: string;
+  status: 'Aktif' | 'Nonaktif';
+  expired_date: string;
+  allowed_labs?: LabId[];
+}
+
+export async function bulkCreateLicenses(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  items: BulkCreateLicenseInput[]
+): Promise<{
+  success: boolean;
+  added_count: number;
+  skipped_duplicates: string[];
+  message: string;
+}> {
+  const capped = items.slice(0, 50).map((item) => ({
+    license_key: item.license_key.trim().toUpperCase(),
+    nama_klien: item.nama_klien.trim(),
+    status: item.status === 'Nonaktif' ? ('Nonaktif' as const) : ('Aktif' as const),
+    expired_date: item.expired_date.trim(),
+    allowed_labs: normalizeAllowedLabs(item.allowed_labs),
+  }));
+
+  if (capped.length === 0) {
+    return {
+      success: false,
+      added_count: 0,
+      skipped_duplicates: [],
+      message: 'Tidak ada data lisensi valid untuk ditambahkan.',
+    };
+  }
+
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    const existingSet = new Set(store.licenses.map((l) => l.license_key.toUpperCase()));
+    const skipped: string[] = [];
+    const added: LicenseItem[] = [];
+
+    for (const row of capped) {
+      if (!row.license_key || !row.nama_klien) continue;
+      if (existingSet.has(row.license_key)) {
+        skipped.push(row.license_key);
+        continue;
+      }
+      existingSet.add(row.license_key);
+      added.push({
+        license_key: row.license_key,
+        nama_klien: row.nama_klien,
+        status: row.status,
+        expired_date: row.expired_date,
+        slot_1_id: '',
+        slot_1_info: '',
+        slot_2_id: '',
+        slot_2_info: '',
+        last_seen: '',
+        allowed_labs: row.allowed_labs,
+      });
+    }
+
+    store.licenses = [...added, ...store.licenses];
+    saveDemoStore(store);
+    const parts = [`${added.length} lisensi berhasil ditambahkan`];
+    if (skipped.length > 0) parts.push(`${skipped.length} duplikat dilewati`);
+    return {
+      success: true,
+      added_count: added.length,
+      skipped_duplicates: skipped,
+      message: `${parts.join(', ')}.`,
+    };
+  }
+
+  const payloadItems = capped.map((row) => ({
+    ...row,
+    allowed_labs: serializeAllowedLabs(row.allowed_labs),
+  }));
+
+  const res = await postToGas<{
+    success: boolean;
+    status?: string;
+    added_count?: number;
+    skipped_duplicates?: string[];
+    message?: string;
+  }>(gasUrl, {
+    action: 'bulk_add_licenses',
+    items: payloadItems,
+  });
+
+  if (
+    !res.success &&
+    res.status === 'ERROR' &&
+    (res.message || '').toLowerCase().includes('action tidak valid')
+  ) {
+    let addedCount = 0;
+    const skippedDuplicates: string[] = [];
+    for (const row of capped) {
+      if (!row.license_key || !row.nama_klien) continue;
+      const single = await postToGas<{ success: boolean; message: string }>(gasUrl, {
+        action: 'add_license',
+        license_key: row.license_key,
+        nama_klien: row.nama_klien,
+        status: row.status,
+        expired_date: row.expired_date,
+        allowed_labs: serializeAllowedLabs(row.allowed_labs),
+      });
+      if (single.success) {
+        addedCount++;
+      } else if ((single.message || '').toLowerCase().includes('sudah terdaftar')) {
+        skippedDuplicates.push(row.license_key);
+      }
+    }
+    return {
+      success: addedCount > 0 || skippedDuplicates.length > 0,
+      added_count: addedCount,
+      skipped_duplicates: skippedDuplicates,
+      message: `${addedCount} lisensi berhasil ditambahkan${
+        skippedDuplicates.length > 0 ? `, ${skippedDuplicates.length} duplikat dilewati` : ''
+      }.`,
+    };
+  }
+
+  return {
+    success: Boolean(res.success),
+    added_count: res.added_count ?? 0,
+    skipped_duplicates: res.skipped_duplicates ?? [],
+    message: res.message || 'Impor batch lisensi selesai diproses.',
+  };
+}
+
+export async function updateLicense(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  payload: {
+    license_key: string;
+    nama_klien: string;
+    status: 'Aktif' | 'Nonaktif';
+    expired_date: string;
+    allowed_labs?: LabId[];
+  }
+): Promise<{ success: boolean; message: string }> {
+  const key = payload.license_key.trim().toUpperCase();
+  const nama = payload.nama_klien.trim();
+  const expired = payload.expired_date.trim();
+  const allowedLabs =
+    payload.allowed_labs !== undefined ? normalizeAllowedLabs(payload.allowed_labs) : undefined;
+
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    const target = store.licenses.find((l) => l.license_key === key);
+    if (!target) return { success: false, message: 'Lisensi tidak ditemukan.' };
+    target.nama_klien = nama;
+    target.status = payload.status;
+    target.expired_date = expired;
+    if (allowedLabs) {
+      target.allowed_labs = allowedLabs;
+    }
+    saveDemoStore(store);
+    return { success: true, message: `Lisensi ${key} berhasil diperbarui.` };
+  }
+
+  return postToGas(gasUrl, {
+    action: 'update_license',
+    license_key: key,
+    nama_klien: nama,
+    status: payload.status,
+    expired_date: expired,
+    ...(allowedLabs ? { allowed_labs: serializeAllowedLabs(allowedLabs) } : {}),
+  });
+}
+
+export async function toggleLicenseLabAccess(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  licenseKey: string,
+  labId: LabId,
+  enabled?: boolean
+): Promise<{ success: boolean; allowed_labs?: LabId[]; message: string }> {
+  const key = licenseKey.trim().toUpperCase();
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    const target = store.licenses.find((l) => l.license_key.toUpperCase() === key);
+    if (!target) return { success: false, message: 'Lisensi tidak ditemukan.' };
+    const current = normalizeAllowedLabs(target.allowed_labs);
+    const exists = current.includes(labId);
+    const nextEnabled = enabled !== undefined ? enabled : !exists;
+    let nextLabs = current;
+    if (nextEnabled && !exists) {
+      nextLabs = [...current, labId];
+    } else if (!nextEnabled && exists) {
+      nextLabs = current.filter((id) => id !== labId);
+    }
+    target.allowed_labs = nextLabs;
+    saveDemoStore(store);
+    return {
+      success: true,
+      allowed_labs: nextLabs,
+      message: `${labId} ${nextEnabled ? 'diaktifkan' : 'dinonaktifkan'} pada ${key}.`,
+    };
+  }
+
+  return postToGas(gasUrl, {
+    action: 'toggle_license_lab',
+    license_key: key,
+    lab_id: labId,
+    ...(enabled !== undefined ? { enabled } : {}),
+  });
+}
+
+export async function bulkLicensesAction(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  licenseKeys: string[],
+  operation: 'activate' | 'block' | 'reset_slots' | 'delete'
+): Promise<{ success: boolean; message: string }> {
+  if (licenseKeys.length === 0) {
+    return { success: false, message: 'Pilih minimal 1 lisensi terlebih dahulu.' };
+  }
+
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    const keySet = new Set(licenseKeys.map((k) => k.toUpperCase()));
+
+    if (operation === 'delete') {
+      store.licenses = store.licenses.filter((l) => !keySet.has(l.license_key.toUpperCase()));
+    } else {
+      store.licenses.forEach((l) => {
+        if (!keySet.has(l.license_key.toUpperCase())) return;
+        if (operation === 'activate') l.status = 'Aktif';
+        if (operation === 'block') l.status = 'Nonaktif';
+        if (operation === 'reset_slots') {
+          l.slot_1_id = '';
+          l.slot_1_info = '';
+          l.slot_2_id = '';
+          l.slot_2_info = '';
+        }
+      });
+    }
+
+    saveDemoStore(store);
+    return {
+      success: true,
+      message: `${licenseKeys.length} lisensi berhasil diproses.`,
+    };
+  }
+
+  return postToGas(gasUrl, {
+    action: 'bulk_licenses',
+    license_keys: licenseKeys,
+    operation,
+  });
+}
+
+export async function updateLicenseExpiry(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  licenseKey: string,
+  expiredDate: string
+): Promise<{ success: boolean; message: string }> {
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    const target = store.licenses.find((l) => l.license_key === licenseKey);
+    if (!target) return { success: false, message: 'Lisensi tidak ditemukan.' };
+    target.expired_date = expiredDate.trim();
+    saveDemoStore(store);
+    return { success: true, message: 'Masa berlaku lisensi berhasil diperbarui.' };
+  }
+
+  return postToGas(gasUrl, {
+    action: 'update_expiry',
+    license_key: licenseKey,
+    expired_date: expiredDate.trim(),
+  });
+}
+
+export async function toggleLicenseStatus(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  licenseKey: string
+): Promise<{ success: boolean; message: string }> {
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    const target = store.licenses.find((l) => l.license_key === licenseKey);
+    if (!target) return { success: false, message: 'Lisensi tidak ditemukan.' };
+    target.status = target.status === 'Aktif' ? 'Nonaktif' : 'Aktif';
+    saveDemoStore(store);
+    return { success: true, message: `Status diubah menjadi ${target.status}` };
+  }
+
+  return postToGas(gasUrl, {
+    action: 'toggle_status',
+    license_key: licenseKey,
+  });
+}
+
+export async function resetLicenseSlot(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  licenseKey: string,
+  slot: '1' | '2' | 'all'
+): Promise<{ success: boolean; message: string }> {
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    const target = store.licenses.find((l) => l.license_key === licenseKey);
+    if (!target) return { success: false, message: 'Lisensi tidak ditemukan.' };
+    if (slot === '1' || slot === 'all') {
+      target.slot_1_id = '';
+      target.slot_1_info = '';
+    }
+    if (slot === '2' || slot === 'all') {
+      target.slot_2_id = '';
+      target.slot_2_info = '';
+    }
+    saveDemoStore(store);
+    return { success: true, message: 'Slot perangkat berhasil direset.' };
+  }
+
+  return postToGas(gasUrl, {
+    action: 'reset_slot',
+    license_key: licenseKey,
+    slot,
+  });
+}
+
+export async function deleteLicense(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  licenseKey: string
+): Promise<{ success: boolean; message: string }> {
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    store.licenses = store.licenses.filter((l) => l.license_key !== licenseKey);
+    saveDemoStore(store);
+    return { success: true, message: 'Lisensi berhasil dihapus.' };
+  }
+
+  return postToGas(gasUrl, {
+    action: 'delete_license',
+    license_key: licenseKey,
+  });
+}
+
+export async function clearActivityLogs(
+  mode: 'gas' | 'demo',
+  gasUrl: string
+): Promise<{ success: boolean; message: string }> {
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    store.logs = [];
+    saveDemoStore(store);
+    return { success: true, message: 'Seluruh log aktivitas berhasil dihapus.' };
+  }
+
+  return postToGas(gasUrl, { action: 'clear_logs' });
+}
+
+export async function deleteActivityLogItem(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  log: ActivityLog
+): Promise<{ success: boolean; message: string }> {
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    const idx = store.logs.findIndex(
+      (l) =>
+        l.waktu === log.waktu &&
+        l.license_key === log.license_key &&
+        l.device_id === log.device_id
+    );
+    if (idx >= 0) {
+      store.logs.splice(idx, 1);
+      saveDemoStore(store);
+    }
+    return { success: true, message: 'Log aktivitas dihapus.' };
+  }
+
+  return postToGas(gasUrl, {
+    action: 'delete_log',
+    waktu: log.waktu,
+    license_key: log.license_key,
+    device_id: log.device_id,
+  });
+}
+
+export async function addAppUser(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  actorUsername: string,
+  payload: { username: string; password: string; role: UserRole }
+): Promise<{ success: boolean; message: string }> {
+  const u = payload.username.trim();
+  const p = payload.password.trim();
+  const r = payload.role;
+
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    if (store.users.some((usr) => usr.username.toLowerCase() === u.toLowerCase())) {
+      return { success: false, message: 'Username sudah terdaftar.' };
+    }
+    store.users.push({ username: u, password: p, role: r });
+    saveDemoStore(store);
+    return { success: true, message: `Pengguna ${u} (${r}) berhasil ditambahkan.` };
+  }
+
+  return postToGas(gasUrl, {
+    action: 'add_user',
+    actor_username: actorUsername,
+    username: u,
+    password: p,
+    role: r,
+  });
+}
+
+export async function updateAppUserRole(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  actorUsername: string,
+  targetUsername: string,
+  role: UserRole
+): Promise<{ success: boolean; message: string }> {
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    const usr = store.users.find((item) => item.username === targetUsername);
+    if (!usr) return { success: false, message: 'Pengguna tidak ditemukan.' };
+    usr.role = role;
+    saveDemoStore(store);
+    return { success: true, message: `Role ${targetUsername} diubah menjadi ${role}.` };
+  }
+
+  return postToGas(gasUrl, {
+    action: 'update_user_role',
+    actor_username: actorUsername,
+    username: targetUsername,
+    role,
+  });
+}
+
+export async function updateAppUser(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  actorUsername: string,
+  payload: {
+    original_username: string;
+    username: string;
+    password?: string;
+    role: UserRole;
+  }
+): Promise<{ success: boolean; message: string }> {
+  const orig = payload.original_username.trim();
+  const nextUsername = payload.username.trim();
+  const nextPassword = (payload.password || '').trim();
+  const nextRole = payload.role;
+
+  if (!orig || !nextUsername) {
+    return { success: false, message: 'Username wajib diisi.' };
+  }
+
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    const target = store.users.find((item) => item.username === orig);
+    if (!target) return { success: false, message: 'Pengguna tidak ditemukan.' };
+
+    if (
+      nextUsername.toLowerCase() !== orig.toLowerCase() &&
+      store.users.some((item) => item.username.toLowerCase() === nextUsername.toLowerCase())
+    ) {
+      return { success: false, message: 'Username baru sudah digunakan pengguna lain.' };
+    }
+
+    if (orig === actorUsername && nextRole !== 'Super Admin') {
+      return { success: false, message: 'Tidak dapat menurunkan role akun yang sedang aktif.' };
+    }
+
+    target.username = nextUsername;
+    if (nextPassword) {
+      target.password = nextPassword;
+    }
+    target.role = nextRole;
+    saveDemoStore(store);
+    return { success: true, message: `Data pengguna ${nextUsername} berhasil diperbarui.` };
+  }
+
+  return postToGas(gasUrl, {
+    action: 'update_user',
+    actor_username: actorUsername,
+    original_username: orig,
+    username: nextUsername,
+    password: nextPassword,
+    role: nextRole,
+  });
+}
+
+export async function changeOwnPassword(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  username: string,
+  oldPassword: string,
+  newPassword: string
+): Promise<{ success: boolean; message: string }> {
+  const u = username.trim();
+  const oldP = oldPassword.trim();
+  const newP = newPassword.trim();
+
+  if (!u || !oldP || !newP) {
+    return { success: false, message: 'Username, password lama, dan password baru wajib diisi.' };
+  }
+  if (newP.length < 4) {
+    return { success: false, message: 'Password baru minimal 4 karakter.' };
+  }
+
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    const target = store.users.find((usr) => usr.username === u);
+    if (!target) return { success: false, message: 'Akun pengguna tidak ditemukan.' };
+    if (target.password !== oldP) {
+      return { success: false, message: 'Password lama tidak sesuai.' };
+    }
+    target.password = newP;
+    saveDemoStore(store);
+    return { success: true, message: `Password akun ${u} berhasil diperbarui.` };
+  }
+
+  return postToGas(gasUrl, {
+    action: 'change_own_password',
+    username: u,
+    old_password: oldP,
+    new_password: newP,
+  });
+}
+
+export async function deleteAppUser(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  actorUsername: string,
+  targetUsername: string
+): Promise<{ success: boolean; message: string }> {
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    if (targetUsername === actorUsername) {
+      return { success: false, message: 'Tidak dapat menghapus akun yang sedang aktif.' };
+    }
+    store.users = store.users.filter((usr) => usr.username !== targetUsername);
+    saveDemoStore(store);
+    return { success: true, message: `Pengguna ${targetUsername} berhasil dihapus.` };
+  }
+
+  return postToGas(gasUrl, {
+    action: 'delete_user',
+    actor_username: actorUsername,
+    username: targetUsername,
+  });
+}
+
+export async function saveValiditySettings(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  actorUsername: string,
+  defaultValidityDays: string,
+  spreadsheetUrl?: string,
+  rolePermissions?: RolePermissionsMap
+): Promise<{ success: boolean; message: string }> {
+  if (spreadsheetUrl) {
+    saveSpreadsheetUrl(spreadsheetUrl);
+  }
+  const cleanPerms = rolePermissions ? saveRolePermissionsLocal(rolePermissions) : undefined;
+
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    store.settings.default_validity_days = defaultValidityDays;
+    if (spreadsheetUrl) {
+      store.settings.spreadsheet_url = spreadsheetUrl;
+    }
+    if (cleanPerms) {
+      store.settings.role_permissions = cleanPerms;
+    }
+    saveDemoStore(store);
+    return { success: true, message: 'Pengaturan database & masa berlaku lisensi disimpan.' };
+  }
+
+  return postToGas(gasUrl, {
+    action: 'save_settings',
+    actor_username: actorUsername,
+    default_validity_days: defaultValidityDays,
+    spreadsheet_url: spreadsheetUrl,
+    ...(cleanPerms ? { role_permissions: JSON.stringify(cleanPerms) } : {}),
+  });
+}
+
+export async function saveRolePermissionsSettings(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  actorUsername: string,
+  rolePermissions: RolePermissionsMap
+): Promise<{ success: boolean; message: string; rolePermissions: RolePermissionsMap }> {
+  const clean = saveRolePermissionsLocal(rolePermissions);
+
+  const store = getDemoStore();
+  store.settings.role_permissions = clean;
+  saveDemoStore(store);
+
+  if (mode === 'demo') {
+    return {
+      success: true,
+      message: 'Pengaturan hak akses role berhasil disimpan.',
+      rolePermissions: clean,
+    };
+  }
+
+  const res = await postToGas<{ success: boolean; message: string }>(gasUrl, {
+    action: 'save_settings',
+    actor_username: actorUsername,
+    role_permissions: JSON.stringify(clean),
+    spreadsheet_url: getSavedSpreadsheetUrl(),
+  });
+
+  if (!res.success) {
+    throw new Error(res.message || 'Gagal menyimpan hak akses role ke Google Sheets.');
+  }
+
+  return {
+    success: true,
+    message: 'Hak akses setiap role berhasil disimpan & disinkronkan.',
+    rolePermissions: clean,
+  };
+}
+
+export async function syncDatabaseStructure(
+  gasUrl: string,
+  spreadsheetUrl?: string
+): Promise<{ success: boolean; message: string }> {
+  return postToGas(gasUrl, {
+    action: 'setup_database',
+    spreadsheet_url: spreadsheetUrl || getSavedSpreadsheetUrl(),
+  });
+}
+
+export async function simulateVerifyApi(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  params: { key: string; dev_id: string; dev_name: string; lab?: LabId | '' }
+): Promise<VerifyResponse> {
+  const key = params.key.trim().toUpperCase();
+  const devId = params.dev_id.trim();
+  const devName = params.dev_name.trim() || 'Perangkat Tidak Dikenal';
+  const targetLab = (params.lab || '').trim().toUpperCase() as LabId | '';
+
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    const nowStr = formatNowTimestamp();
+    const todayStr = formatTodayDate();
+    const lic = store.licenses.find((l) => l.license_key.toUpperCase() === key);
+
+    const recordLog = (hasil: string) => {
+      store.logs.unshift({
+        waktu: nowStr,
+        license_key: key,
+        device_id: devId,
+        device_name: devName,
+        hasil,
+      });
+      saveDemoStore(store);
+    };
+
+    if (!key || !devId) {
+      return { status: 'INVALID', message: 'Parameter key dan dev_id wajib diisi' };
+    }
+
+    if (!lic) {
+      recordLog('INVALID');
+      return { status: 'INVALID', message: 'Kode lisensi tidak terdaftar' };
+    }
+
+    if (lic.status !== 'Aktif') {
+      recordLog('BLOCKED');
+      return { status: 'BLOCKED', message: 'Lisensi dinonaktifkan oleh admin' };
+    }
+
+    if (lic.expired_date && lic.expired_date < todayStr) {
+      recordLog('EXPIRED');
+      return { status: 'EXPIRED', message: 'Masa aktif lisensi habis' };
+    }
+
+    if (targetLab && !isLabEnabledForLicense(lic, targetLab)) {
+      recordLog(`BLOCKED_${targetLab}`);
+      return {
+        status: 'BLOCKED',
+        lab: targetLab,
+        message: `Lisensi tidak aktif untuk modul ${targetLab}`,
+      };
+    }
+
+    if (devId === lic.slot_1_id || devId === lic.slot_2_id) {
+      lic.last_seen = nowStr;
+      recordLog(targetLab ? `VALID_${targetLab}` : 'VALID');
+      return {
+        status: 'VALID',
+        message: 'Perangkat terverifikasi',
+        slot: devId === lic.slot_1_id ? 1 : 2,
+        nama_klien: lic.nama_klien,
+        expired_date: lic.expired_date || null,
+        lab: targetLab || undefined,
+      };
+    }
+
+    if (!lic.slot_1_id) {
+      lic.slot_1_id = devId;
+      lic.slot_1_info = `${devName} (${nowStr})`;
+      lic.last_seen = nowStr;
+      recordLog(targetLab ? `VALID_${targetLab}` : 'VALID');
+      return {
+        status: 'VALID',
+        message: 'Terdaftar di Slot 1',
+        slot: 1,
+        nama_klien: lic.nama_klien,
+        expired_date: lic.expired_date || null,
+        lab: targetLab || undefined,
+      };
+    }
+
+    if (!lic.slot_2_id) {
+      lic.slot_2_id = devId;
+      lic.slot_2_info = `${devName} (${nowStr})`;
+      lic.last_seen = nowStr;
+      recordLog(targetLab ? `VALID_${targetLab}` : 'VALID');
+      return {
+        status: 'VALID',
+        message: 'Terdaftar di Slot 2',
+        slot: 2,
+        nama_klien: lic.nama_klien,
+        expired_date: lic.expired_date || null,
+        lab: targetLab || undefined,
+      };
+    }
+
+    recordLog('LIMIT_REACHED');
+    return { status: 'LIMIT_REACHED', message: 'Batas maksimal 2 perangkat telah tercapai' };
+  }
+
+  return postToGas<VerifyResponse>(gasUrl, {
+    action: 'verify',
+    key,
+    dev_id: devId,
+    dev_name: devName,
+    ...(targetLab ? { lab: targetLab } : {}),
+  });
+}
+
+function escapeCsvCell(val: string): string {
+  const s = String(val ?? '');
+  if (/[",\n\r]/.test(s)) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+function triggerDownload(content: string, filename: string, mime: string) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export function buildLabReferenceSheetRows(): string[][] {
+  return [
+    ['Lab_ID', 'Kode_Singkat', 'Nama_Modul_LAB', 'Sheet_Kontrol_XLSM', 'Keterangan_Allowed_Labs'],
+    ...LAB_CATALOG.map((lab) => [
+      lab.id,
+      lab.shortLabel,
+      lab.title,
+      `AHA_${lab.id}`,
+      'Gunakan ID ini di kolom Allowed_Labs (pisahkan dengan koma bila > 1)',
+    ]),
+    ['ALL', 'ALL', 'Semua 9 Modul LAB Aktif', 'GEO_LAB .. STATPROB_LAB', 'Atau isi semua 9 Lab_ID dipisah koma'],
+    ['NONE', 'NONE', 'Nonaktifkan Semua Modul LAB', '-', 'Lisensi ditolak di seluruh 9 modul LAB'],
+  ];
+}
+
+function appendDatabaseWorkbookSheets(
+  wb: XLSX.WorkBook,
+  payload: {
+    licenseRows: string[][];
+    logRows: string[][];
+    adminRows: string[][];
+    settingsRows: string[][];
+  }
+): void {
+  const lisensiWs = XLSX.utils.aoa_to_sheet([
+    [
+      'License_Key',
+      'Nama_Klien',
+      'Status',
+      'Expired_Date',
+      'Slot_1_ID',
+      'Slot_1_Info',
+      'Slot_2_ID',
+      'Slot_2_Info',
+      'Last_Seen',
+      'Allowed_Labs',
+    ],
+    ...payload.licenseRows,
+  ]);
+  lisensiWs['!cols'] = [
+    { wch: 20 },
+    { wch: 28 },
+    { wch: 12 },
+    { wch: 15 },
+    { wch: 20 },
+    { wch: 26 },
+    { wch: 20 },
+    { wch: 26 },
+    { wch: 21 },
+    { wch: 52 },
+  ];
+  XLSX.utils.book_append_sheet(wb, lisensiWs, 'Lisensi');
+
+  const logWs = XLSX.utils.aoa_to_sheet([
+    ['Waktu', 'License_Key', 'Device_ID', 'Device_Name', 'Hasil'],
+    ...payload.logRows,
+  ]);
+  logWs['!cols'] = [{ wch: 21 }, { wch: 20 }, { wch: 20 }, { wch: 28 }, { wch: 18 }];
+  XLSX.utils.book_append_sheet(wb, logWs, 'Log_Aktivitas');
+
+  const adminWs = XLSX.utils.aoa_to_sheet([
+    ['Username', 'Password', 'Role'],
+    ...payload.adminRows,
+  ]);
+  adminWs['!cols'] = [{ wch: 20 }, { wch: 24 }, { wch: 16 }];
+  XLSX.utils.book_append_sheet(wb, adminWs, 'Admin');
+
+  const settingsWs = XLSX.utils.aoa_to_sheet([['Key', 'Value'], ...payload.settingsRows]);
+  settingsWs['!cols'] = [{ wch: 26 }, { wch: 80 }];
+  XLSX.utils.book_append_sheet(wb, settingsWs, 'Pengaturan');
+
+  const refWs = XLSX.utils.aoa_to_sheet(buildLabReferenceSheetRows());
+  refWs['!cols'] = [{ wch: 18 }, { wch: 28 }, { wch: 20 }, { wch: 64 }, { wch: 48 }];
+  XLSX.utils.book_append_sheet(wb, refWs, 'Referensi_LAB');
+}
+
+export function downloadEmptyExcelDatabaseTemplate(): void {
+  const wb = XLSX.utils.book_new();
+  appendDatabaseWorkbookSheets(wb, {
+    licenseRows: [],
+    logRows: [],
+    adminRows: [
+      ['superadmin', 'super123', 'Super Admin'],
+      ['admin', 'admin123', 'Admin'],
+    ],
+    settingsRows: [
+      ['default_validity_days', '365'],
+      ['spreadsheet_url', getSavedSpreadsheetUrl() || DEFAULT_SPREADSHEET_URL],
+      ['role_permissions', JSON.stringify(DEFAULT_ROLE_PERMISSIONS)],
+    ],
+  });
+  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB.xlsx');
+}
+
+export function exportFullDatabaseToExcel(payload: {
+  licenses: LicenseItem[];
+  logs: ActivityLog[];
+  users: AppUser[];
+  settings: AppSettings;
+  rolePermissions: RolePermissionsMap;
+}): void {
+  const store = getDemoStore();
+  const demoPassMap = new Map(
+    store.users.map((u) => [u.username.trim().toLowerCase(), u.password])
+  );
+  const effectiveUsers = payload.users.length > 0 ? payload.users : store.users;
+
+  const wb = XLSX.utils.book_new();
+  appendDatabaseWorkbookSheets(wb, {
+    licenseRows: payload.licenses.map((l) => [
+      l.license_key,
+      l.nama_klien,
+      l.status,
+      l.expired_date || '',
+      l.slot_1_id || '',
+      l.slot_1_info || '',
+      l.slot_2_id || '',
+      l.slot_2_info || '',
+      l.last_seen || '',
+      serializeAllowedLabs(l.allowed_labs),
+    ]),
+    logRows: payload.logs.map((lg) => [
+      lg.waktu,
+      lg.license_key,
+      lg.device_id,
+      lg.device_name,
+      lg.hasil,
+    ]),
+    adminRows: effectiveUsers.map((u) => [
+      u.username,
+      demoPassMap.get(u.username.trim().toLowerCase()) || '(terenkripsi/di-Sheets)',
+      u.role,
+    ]),
+    settingsRows: [
+      ['default_validity_days', payload.settings.default_validity_days ?? '365'],
+      ['spreadsheet_url', payload.settings.spreadsheet_url || getSavedSpreadsheetUrl() || DEFAULT_SPREADSHEET_URL],
+      ['role_permissions', JSON.stringify(payload.rolePermissions || DEFAULT_ROLE_PERMISSIONS)],
+    ],
+  });
+  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_${formatTodayDate()}.xlsx`);
+}
+
+export function downloadEmptyCsvTemplate(): void {
+  const headers = [
+    'License_Key',
+    'Nama_Klien',
+    'Status',
+    'Expired_Date',
+    'Slot_1_ID',
+    'Slot_1_Info',
+    'Slot_2_ID',
+    'Slot_2_Info',
+    'Last_Seen',
+    'Allowed_Labs',
+  ];
+  const csvContent = '\uFEFF' + headers.map(escapeCsvCell).join(',') + '\r\n';
+  triggerDownload(csvContent, 'Template_Kosong_Lisensi_AHA_MATH_LAB.csv', 'text/csv;charset=utf-8;');
+}
+
+export function exportLicensesToCsv(licenses: LicenseItem[]): void {
+  const headers = [
+    'License_Key',
+    'Nama_Klien',
+    'Status',
+    'Expired_Date',
+    'Slot_1_ID',
+    'Slot_1_Info',
+    'Slot_2_ID',
+    'Slot_2_Info',
+    'Last_Seen',
+    'Allowed_Labs',
+  ];
+  const rows = licenses.map((l) => [
+    l.license_key,
+    l.nama_klien,
+    l.status,
+    l.expired_date,
+    l.slot_1_id,
+    l.slot_1_info,
+    l.slot_2_id,
+    l.slot_2_info,
+    l.last_seen,
+    serializeAllowedLabs(l.allowed_labs),
+  ]);
+
+  const csvContent =
+    '\uFEFF' + [headers, ...rows].map((row) => row.map(escapeCsvCell).join(',')).join('\r\n');
+
+  triggerDownload(csvContent, `Export_Lisensi_AHA_MATH_LAB_${formatTodayDate()}.csv`, 'text/csv;charset=utf-8;');
+}
