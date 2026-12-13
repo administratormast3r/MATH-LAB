@@ -1,14 +1,14 @@
 {
   "name": "react-example",
   "private": true,
-  "version": "1.6.0",
+  "version": "1.9.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
-    "dev:local": "vite --port=9510 --host=0.0.0.0",
+    "dev:local": "vite --port=9510 --host=0.0.0.0 --bypass-lock --strictPort",
     "build": "vite build",
-    "preview": "vite preview --port=9510 --host=0.0.0.0",
-    "preview:local": "vite preview --port=9510 --host=0.0.0.0",
+    "preview": "vite preview --port=9510 --host=0.0.0.0 --strictPort",
+    "preview:local": "npm run build && vite preview --port=9510 --host=0.0.0.0 --strictPort",
     "start:local": "node local-server.mjs",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"

@@ -2,8 +2,12 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import type { Plugin } from 'vite';
-import {defineConfig} from 'vite';
+import { defineConfig } from 'vite';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const DEFAULT_SPREADSHEET_URL =
   process.env.AHA_SPREADSHEET_URL ||
@@ -14,13 +18,17 @@ const DEFAULT_GAS_URL =
   'https://script.google.com/macros/s/AKfycbyGuu98I4hx1a7DGMiAd5F8tRYpBZqk7uS5iNppepHD8gIlEa3g8xyvXeCswNr65HMpCQ/exec';
 
 function serverConfigPlugin(): Plugin {
-  const sendConfig = (req: { url?: string }, res: { setHeader: (k: string, v: string) => void; end: (b: string) => void }, next: () => void) => {
+  const sendConfig = (
+    req: { url?: string },
+    res: { setHeader: (k: string, v: string) => void; end: (b: string) => void },
+    next: () => void
+  ) => {
     if (req.url && req.url.split('?')[0] === '/api/server-config') {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.end(
         JSON.stringify({
           appName: 'AHA MATH LAB',
-          version: '1.8.0',
+          version: '1.9.0',
           port: 9510,
           preconnected: Boolean(DEFAULT_GAS_URL),
           gasUrl: DEFAULT_GAS_URL,
@@ -64,7 +72,7 @@ export default defineConfig(() => {
           const srcAssets = path.resolve(__dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+            fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
           }
         },
       },
