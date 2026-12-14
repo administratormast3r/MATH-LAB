@@ -17,6 +17,7 @@ import {
   Settings2,
   ShieldCheck,
   Sun,
+  Link2,
   UploadCloud,
   WifiOff,
   X,
@@ -30,10 +31,12 @@ import {
   getSavedGasUrl,
   getSavedRolePermissions,
   getSavedSpreadsheetUrl,
+  isShortlinkUrl,
   loginAdmin,
   pullDataFromDatabase,
   pushDataToDatabase,
   resetConnectionDefaults,
+  resolveShortlinkUrl,
   saveGasUrl,
   saveSpreadsheetUrl,
   syncDatabaseStructure,
@@ -109,8 +112,24 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
   const handleSaveAndTestConnection = async () => {
     setSettingsFeedback(null);
-    const trimmedGas = gasUrlInput.trim();
-    const trimmedSheet = spreadsheetUrlInput.trim();
+    let trimmedGas = gasUrlInput.trim();
+    let trimmedSheet = spreadsheetUrlInput.trim();
+
+    if (trimmedSheet && isShortlinkUrl(trimmedSheet)) {
+      const res = await resolveShortlinkUrl(trimmedSheet);
+      if (res.resolvedUrl) {
+        trimmedSheet = res.resolvedUrl;
+        setSpreadsheetUrlInput(trimmedSheet);
+      }
+    }
+
+    if (trimmedGas && isShortlinkUrl(trimmedGas)) {
+      const res = await resolveShortlinkUrl(trimmedGas);
+      if (res.resolvedUrl) {
+        trimmedGas = res.resolvedUrl;
+        setGasUrlInput(trimmedGas);
+      }
+    }
 
     saveGasUrl(trimmedGas);
     saveSpreadsheetUrl(trimmedSheet);
@@ -140,7 +159,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   };
 
   const handleSyncDatabase = async () => {
-    const trimmedGas = gasUrlInput.trim();
+    let trimmedGas = gasUrlInput.trim();
+    let trimmedSheet = spreadsheetUrlInput.trim();
+
     if (!trimmedGas) {
       setSettingsFeedback({
         type: 'error',
@@ -152,8 +173,23 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     setSyncingDb(true);
     setSettingsFeedback(null);
     try {
+      if (trimmedSheet && isShortlinkUrl(trimmedSheet)) {
+        const resSheet = await resolveShortlinkUrl(trimmedSheet);
+        if (resSheet.resolvedUrl) {
+          trimmedSheet = resSheet.resolvedUrl;
+          setSpreadsheetUrlInput(trimmedSheet);
+        }
+      }
+      if (trimmedGas && isShortlinkUrl(trimmedGas)) {
+        const resGas = await resolveShortlinkUrl(trimmedGas);
+        if (resGas.resolvedUrl) {
+          trimmedGas = resGas.resolvedUrl;
+          setGasUrlInput(trimmedGas);
+        }
+      }
+
       saveGasUrl(trimmedGas);
-      saveSpreadsheetUrl(spreadsheetUrlInput);
+      saveSpreadsheetUrl(trimmedSheet);
       const res = await syncDatabaseStructure(trimmedGas, getSavedSpreadsheetUrl());
       setSettingsFeedback({
         type: res.success ? 'success' : 'error',
@@ -730,12 +766,18 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   </div>
                   <input
                     id="login-sheet-url"
-                    type="url"
+                    type="text"
                     value={spreadsheetUrlInput}
                     onChange={(e) => setSpreadsheetUrlInput(e.target.value)}
-                    placeholder="https://docs.google.com/spreadsheets/d/.../edit"
+                    placeholder="https://docs.google.com/spreadsheets/d/... atau https://s.id/..."
                     className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-[11px] text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   />
+                  {isShortlinkUrl(spreadsheetUrlInput.trim()) && (
+                    <p className="mt-1 flex items-center gap-1 text-[10px] text-blue-600 dark:text-blue-400">
+                      <Link2 className="h-3 w-3" />
+                      <span>Shortlink (s.id/bit.ly) terdeteksi. Otomatis diurai saat diuji.</span>
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -747,12 +789,18 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   </label>
                   <input
                     id="login-gas-url"
-                    type="url"
+                    type="text"
                     value={gasUrlInput}
                     onChange={(e) => setGasUrlInput(e.target.value)}
-                    placeholder="https://script.google.com/macros/s/.../exec"
+                    placeholder="https://script.google.com/macros/s/.../exec atau https://s.id/..."
                     className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-[11px] text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   />
+                  {isShortlinkUrl(gasUrlInput.trim()) && (
+                    <p className="mt-1 flex items-center gap-1 text-[10px] text-blue-600 dark:text-blue-400">
+                      <Link2 className="h-3 w-3" />
+                      <span>Shortlink Web App terdeteksi. Otomatis diurai ke endpoint /exec.</span>
+                    </p>
+                  )}
                 </div>
 
                 {settingsFeedback && (

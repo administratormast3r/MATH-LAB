@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -13,12 +14,17 @@ import {
   EyeOff,
   FileCode2,
   FileSpreadsheet,
+  Globe,
   HardDrive,
+  Link2,
+  Loader2,
   Lock,
   Maximize2,
   Minimize2,
   RefreshCw,
   RotateCcw,
+  Server,
+  Terminal,
 } from 'lucide-react';
 import { buildCodeGsScript } from '../data/hiddenScripts';
 import { APP_VERSION } from '../data/versionHistory';
@@ -30,7 +36,9 @@ import {
   downloadEmptyExcelDatabaseTemplate,
   exportFullDatabaseToExcel,
   exportLicensesToCsv,
+  isShortlinkUrl,
   resetDemoDatabase,
+  resolveShortlinkUrl,
 } from '../services/licenseApi';
 import type {
   ActivityLog,
@@ -85,6 +93,51 @@ function readDbCodeGsPrefs(): DbCodeGsPrefs {
   }
 }
 
+const BATCH_LAUNCHER_CODE = `@echo off
+chcp 65001 >nul
+title AHA MATH LAB - Server Lokal Port 9510 Launcher
+cls
+echo ============================================================================
+echo   AHA MATH LAB - Launcher Server Lokal Mandiri Port 9510
+echo ============================================================================
+echo.
+
+where node >nul 2>nul
+if %errorlevel% neq 0 (
+  echo [ERROR] Node.js tidak ditemukan di komputer ini!
+  echo Silakan unduh dan install Node.js versi LTS dari https://nodejs.org
+  echo.
+  pause
+  exit /b 1
+)
+
+echo [1/3] Memeriksa bundle aplikasi produksi...
+if not exist "dist\\index.html" (
+  echo Berkas dist\\index.html belum ada. Menjalankan proses build terlebih dahulu...
+  call npm run build
+  if %errorlevel% neq 0 (
+    echo [ERROR] Build gagal. Periksa koneksi atau error di atas.
+    pause
+    exit /b 1
+  )
+) else (
+  echo Berkas dist\\index.html sudah siap.
+)
+
+echo.
+echo [2/3] Membuka browser ke http://localhost:9510 dan http://127.0.0.1:9510...
+start "" "http://localhost:9510"
+start "" "http://127.0.0.1:9510"
+
+echo.
+echo [3/3] Memulai server lokal mandiri pada port 9510...
+echo Jangan tutup jendela Command Prompt ini selama aplikasi sedang digunakan!
+echo.
+set PORT=9510
+node local-server.mjs
+pause
+`;
+
 export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
   mode,
   dbConnected = false,
@@ -105,9 +158,20 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
   const [sheetInput, setSheetInput] = useState(spreadsheetUrl);
   const [validityInput, setValidityInput] = useState(defaultValidityDays);
   const [syncing, setSyncing] = useState(false);
+  const [resolvingSheet, setResolvingSheet] = useState(false);
+  const [resolvingGas, setResolvingGas] = useState(false);
   const [savingValidity, setSavingValidity] = useState(false);
   const [copiedCodeGs, setCopiedCodeGs] = useState(false);
   const [codeGsPrefs, setCodeGsPrefs] = useState<DbCodeGsPrefs>(() => readDbCodeGsPrefs());
+
+  // Status Diagnostik Port 9510 Lokal
+  const [portTesting, setPortTesting] = useState(false);
+  const [portResult, setPortResult] = useState<{
+    tested: boolean;
+    online: boolean;
+    target: string;
+    message: string;
+  } | null>(null);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_DB_CODEGS_PREFS, JSON.stringify(codeGsPrefs));
@@ -128,11 +192,66 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
     setValidityInput(defaultValidityDays);
   }, [defaultValidityDays]);
 
-  const handleSaveUrl = (e: React.FormEvent) => {
+  const handleResolveSheetUrl = async () => {
+    if (!sheetInput.trim()) return;
+    setResolvingSheet(true);
+    try {
+      const res = await resolveShortlinkUrl(sheetInput.trim());
+      if (res.resolvedUrl && res.resolvedUrl !== sheetInput.trim()) {
+        setSheetInput(res.resolvedUrl);
+      }
+    } finally {
+      setResolvingSheet(false);
+    }
+  };
+
+  const handleResolveGasUrl = async () => {
+    if (!urlInput.trim()) return;
+    setResolvingGas(true);
+    try {
+      const res = await resolveShortlinkUrl(urlInput.trim());
+      if (res.resolvedUrl && res.resolvedUrl !== urlInput.trim()) {
+        setUrlInput(res.resolvedUrl);
+      }
+    } finally {
+      setResolvingGas(false);
+    }
+  };
+
+  const handleSaveUrl = async (e: React.FormEvent) => {
     e.preventDefault();
+    let finalSheet = sheetInput.trim() || DEFAULT_SPREADSHEET_URL;
+    let finalGas = urlInput.trim();
+
+    if (isShortlinkUrl(finalSheet)) {
+      setResolvingSheet(true);
+      try {
+        const res = await resolveShortlinkUrl(finalSheet);
+        if (res.resolvedUrl) {
+          finalSheet = res.resolvedUrl;
+          setSheetInput(finalSheet);
+        }
+      } finally {
+        setResolvingSheet(false);
+      }
+    }
+
+    if (finalGas && isShortlinkUrl(finalGas)) {
+      setResolvingGas(true);
+      try {
+        const res = await resolveShortlinkUrl(finalGas);
+        if (res.resolvedUrl) {
+          finalGas = res.resolvedUrl;
+          setUrlInput(finalGas);
+        }
+      } finally {
+        setResolvingGas(false);
+      }
+    }
+
     onSaveConnection({
-      gasUrl: urlInput.trim(),
-      spreadsheetUrl: sheetInput.trim() || DEFAULT_SPREADSHEET_URL,
+      gasUrl: finalGas,
+      spreadsheetUrl: finalSheet,
     });
   };
 
@@ -140,10 +259,93 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
     if (!urlInput.trim()) return;
     setSyncing(true);
     try {
-      await onSyncDatabase(urlInput.trim(), sheetInput.trim() || DEFAULT_SPREADSHEET_URL);
+      let finalGas = urlInput.trim();
+      let finalSheet = sheetInput.trim() || DEFAULT_SPREADSHEET_URL;
+
+      if (isShortlinkUrl(finalSheet)) {
+        const res = await resolveShortlinkUrl(finalSheet);
+        if (res.resolvedUrl) {
+          finalSheet = res.resolvedUrl;
+          setSheetInput(finalSheet);
+        }
+      }
+      if (isShortlinkUrl(finalGas)) {
+        const res = await resolveShortlinkUrl(finalGas);
+        if (res.resolvedUrl) {
+          finalGas = res.resolvedUrl;
+          setUrlInput(finalGas);
+        }
+      }
+
+      await onSyncDatabase(finalGas, finalSheet);
     } finally {
       setSyncing(false);
     }
+  };
+
+  const handleTestPort9510 = async () => {
+    setPortTesting(true);
+    setPortResult(null);
+
+    // Coba periksa endpoint internal atau localhost:9510
+    const testTargets = [
+      'http://127.0.0.1:9510/api/health',
+      'http://localhost:9510/api/health',
+      '/api/health',
+    ];
+
+    let foundSuccess = false;
+    let successfulTarget = '';
+
+    for (const target of testTargets) {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 2000);
+        const res = await fetch(target, {
+          signal: controller.signal,
+          mode: 'cors',
+          cache: 'no-store',
+        });
+        clearTimeout(timeoutId);
+        if (res.ok) {
+          foundSuccess = true;
+          successfulTarget = target.replace('/api/health', '');
+          break;
+        }
+      } catch {
+        // Coba target berikutnya
+      }
+    }
+
+    setPortTesting(false);
+    if (foundSuccess) {
+      setPortResult({
+        tested: true,
+        online: true,
+        target: successfulTarget || 'http://localhost:9510',
+        message: 'Server lokal port 9510 aktif dan merespons dengan normal.',
+      });
+    } else {
+      setPortResult({
+        tested: true,
+        online: false,
+        target: 'http://localhost:9510',
+        message:
+          'Server port 9510 belum terdeteksi berjalan di background. Jalankan file Jalankan_Server_Lokal_Port_9510.bat atau ketik "npm run dev:local" di terminal.',
+      });
+    }
+  };
+
+  const downloadBatchLauncher = () => {
+    const blob = new Blob([BATCH_LAUNCHER_CODE], { type: 'application/bat;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Jalankan_Server_Lokal_Port_9510.bat';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   const handleSaveValidity = async (e: React.FormEvent) => {
@@ -163,6 +365,9 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
     ? sheetInput.trim()
     : DEFAULT_SPREADSHEET_URL;
 
+  const isSheetShortlink = isShortlinkUrl(sheetInput.trim());
+  const isGasShortlink = isShortlinkUrl(urlInput.trim());
+
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       {/* Pengaturan Koneksi Database Google Sheets */}
@@ -174,7 +379,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
           </h2>
         </div>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Atur link file Google Spreadsheet utama, URL Web App Apps Script, sinkronkan tab sheet, atau unduh template kosong.
+          Atur link file Google Spreadsheet utama, URL Web App Apps Script, sinkronkan tab sheet, atau unduh template kosong. Mendukung pemendek link (s.id, bit.ly, dll.).
         </p>
 
         {mode === 'gas' && dbConnected && (
@@ -200,44 +405,82 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
               >
                 Link Database Google Spreadsheet
               </label>
-              <a
-                href={safeSheetHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
-              >
-                <span>Buka Sheets</span>
-                <ExternalLink className="h-3 w-3" />
-              </a>
+              <div className="flex items-center gap-2">
+                {isSheetShortlink && (
+                  <button
+                    type="button"
+                    onClick={handleResolveSheetUrl}
+                    disabled={resolvingSheet}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                  >
+                    <Link2 className="h-3 w-3" />
+                    <span>{resolvingSheet ? 'Mengurai...' : 'Urai Shortlink'}</span>
+                  </button>
+                )}
+                <a
+                  href={safeSheetHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                >
+                  <span>Buka Sheets</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
             </div>
             <input
               id="db-spreadsheet-url"
-              type="url"
+              type="text"
               value={sheetInput}
               onChange={(e) => setSheetInput(e.target.value)}
-              placeholder={DEFAULT_SPREADSHEET_URL}
+              placeholder="Contoh: https://s.id/ahamath-db atau docs.google.com/spreadsheets/d/..."
               className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 font-mono text-xs text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
             />
+            {isSheetShortlink && (
+              <div className="mt-1.5 flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-medium text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-200">
+                <Link2 className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+                <span>Terdeteksi tautan pemendek link (s.id/bit.ly). Sistem otomatis mengurai ke URL Google Spreadsheet resmi saat disimpan.</span>
+              </div>
+            )}
             <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
               Link spreadsheet target yang digunakan oleh <span className="font-mono">Code.gs</span> untuk menyimpan lisensi dan log.
             </p>
           </div>
 
           <div>
-            <label
-              htmlFor="db-gas-url"
-              className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
-            >
-              URL Web App Google Apps Script (/exec)
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="db-gas-url"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                URL Web App Google Apps Script (/exec)
+              </label>
+              {isGasShortlink && (
+                <button
+                  type="button"
+                  onClick={handleResolveGasUrl}
+                  disabled={resolvingGas}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                >
+                  <Link2 className="h-3 w-3" />
+                  <span>{resolvingGas ? 'Mengurai...' : 'Urai Shortlink'}</span>
+                </button>
+              )}
+            </div>
             <input
               id="db-gas-url"
-              type="url"
+              type="text"
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
-              placeholder={DEFAULT_GAS_URL}
+              placeholder="Contoh: https://s.id/ahamath-gas atau script.google.com/macros/s/.../exec"
               className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 font-mono text-xs text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
             />
+            {isGasShortlink && (
+              <div className="mt-1.5 flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-medium text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-200">
+                <Link2 className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+                <span>Terdeteksi shortlink Apps Script. Otomatis diurai ke endpoint /exec tujuan untuk mencegah error 302 redirect.</span>
+              </div>
+            )}
             <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
               Bawaan aplikasi sudah langsung terhubung ke server AHA MATH LAB. Kosongkan URL ini jika ingin beralih ke Mode Demo Lokal.
             </p>
@@ -421,6 +664,137 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
             {savingValidity ? 'Menyimpan...' : 'Simpan Pengaturan Masa Berlaku'}
           </button>
         </form>
+      </section>
+
+      {/* Pengujian & Panduan Akses Server Lokal Port 9510 */}
+      <section className="rounded-xl border border-slate-200 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 lg:col-span-2 dark:border-slate-700/80 dark:bg-slate-900/95">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4 dark:border-slate-800">
+          <div>
+            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+              <Server className="h-3.5 w-3.5" />
+              <span>Server Lokal Mandiri · Port 9510</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-slate-600 dark:text-slate-300">Dual-Stack (localhost &amp; 127.0.0.1)</span>
+            </div>
+            <h2 className="mt-1 flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
+              <Globe className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+              <span>Status &amp; Solusi Akses Server Lokal Port 9510</span>
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              Solusi lengkap jika Anda tidak bisa membuka alamat lokal di browser, termasuk launcher batch 1-klik untuk Windows.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              disabled={portTesting}
+              onClick={handleTestPort9510}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
+            >
+              {portTesting ? <Loader2 className="h-4 w-4 animate-spin text-emerald-600" /> : <RefreshCw className="h-4 w-4 text-emerald-600" />}
+              <span>{portTesting ? 'Memeriksa Port 9510...' : 'Uji Koneksi Port 9510'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={downloadBatchLauncher}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-800 whitespace-nowrap shadow-sm"
+            >
+              <Download className="h-4 w-4" />
+              <span>Unduh Launcher .bat (Windows)</span>
+            </button>
+          </div>
+        </div>
+
+        {portResult && (
+          <div
+            className={`mt-4 flex items-start gap-3 rounded-xl border p-4 text-xs ${
+              portResult.online
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-950 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200'
+                : 'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200'
+            }`}
+          >
+            {portResult.online ? (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            ) : (
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            )}
+            <div>
+              <p className="font-bold">{portResult.online ? 'Server Lokal Port 9510 Berhasil Terdeteksi' : 'Pemberitahuan Diagnostik Server Lokal'}</p>
+              <p className="mt-0.5 opacity-90">{portResult.message}</p>
+              {portResult.online && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <a
+                    href="http://localhost:9510"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded bg-white px-2 py-1 font-mono font-bold text-emerald-800 shadow-sm hover:underline dark:bg-slate-900 dark:text-emerald-300"
+                  >
+                    <span>http://localhost:9510</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                  <a
+                    href="http://127.0.0.1:9510"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded bg-white px-2 py-1 font-mono font-bold text-emerald-800 shadow-sm hover:underline dark:bg-slate-900 dark:text-emerald-300"
+                  >
+                    <span>http://127.0.0.1:9510</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="mt-4 grid gap-4 md:grid-cols-3">
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+            <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-100 text-[11px] font-bold text-blue-800 dark:bg-blue-900 dark:text-blue-200">1</span>
+              <span className="text-xs">Masalah IPv6 Windows</span>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              Di beberapa instalasi Windows, browser memetakan <span className="font-mono">localhost</span> ke alamat IPv6 <span className="font-mono">::1</span>. Jika tidak bisa dibuka, buka langsung alamat IP angka:
+            </p>
+            <div className="mt-2.5 rounded-lg border border-slate-200 bg-white p-2 font-mono text-[11px] font-semibold text-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-blue-400">
+              http://127.0.0.1:9510
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+            <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 text-[11px] font-bold text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200">2</span>
+              <span className="text-xs">Launcher 1-Klik (.bat)</span>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              Cukup unduh <span className="font-mono font-semibold">Jalankan_Server_Lokal_Port_9510.bat</span>, letakkan di folder aplikasi, lalu klik dua kali. File batch otomatis melakukan pemeriksaan Node.js, build, dan menjalankan port 9510.
+            </p>
+            <button
+              type="button"
+              onClick={downloadBatchLauncher}
+              className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Unduh File .bat</span>
+            </button>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+            <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-purple-100 text-[11px] font-bold text-purple-800 dark:bg-purple-900 dark:text-purple-200">3</span>
+              <span className="text-xs">Perintah Terminal Manual</span>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              Jika menggunakan terminal (Command Prompt, PowerShell, VS Code):
+            </p>
+            <div className="mt-2 space-y-1.5 font-mono text-[11px]">
+              <div className="rounded bg-slate-900 px-2 py-1 text-slate-200">npm run build</div>
+              <div className="rounded bg-slate-900 px-2 py-1 text-emerald-400">node local-server.mjs</div>
+            </div>
+          </div>
+        </div>
       </section>
 
       {/* Google Apps Script Backend (Code.gs) Dipindahkan ke Halaman Database */}

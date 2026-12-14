@@ -31,6 +31,8 @@ import {
 } from '../data/mathLabsSuite';
 import { APP_VERSION } from '../data/versionHistory';
 
+import { CustomExcelLabUploader } from './CustomExcelLabUploader';
+
 interface ScriptsVaultViewProps {
   gasUrl: string;
 }
@@ -73,6 +75,7 @@ function readLabPrefs(): LabVisibilityPrefs {
 }
 
 export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({ gasUrl }) => {
+  const [vaultTab, setVaultTab] = useState<'catalog' | 'custom_upload'>('catalog');
   const [activeLab, setActiveLab] = useState<LabId>('GEO_LAB');
   const [copied, setCopied] = useState(false);
   const [prefs, setPrefs] = useState<LabVisibilityPrefs>(() => readLabPrefs());
@@ -141,65 +144,100 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({ gasUrl }) =>
 
   return (
     <section className="space-y-6">
-      <div className="rounded-xl border border-slate-200 bg-white/95 p-5 backdrop-blur-md transition-colors duration-200 sm:p-6 dark:border-slate-700/80 dark:bg-slate-900/95">
-        {/* Header Menu LAB */}
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4 dark:border-slate-800">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-blue-700 dark:text-blue-400">
-              <Lock className="h-3.5 w-3.5" />
-              <span>Menu LAB Terproteksi · 9 Modul Spesialis Matematika</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono text-slate-600 dark:text-slate-300">{APP_VERSION}</span>
+      {/* Sub-Navigasi Menu LAB: 9 Modul Bawaan vs Upload File Excel Sendiri */}
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white/95 p-2 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95">
+        <button
+          type="button"
+          onClick={() => setVaultTab('catalog')}
+          className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
+            vaultTab === 'catalog'
+              ? 'bg-blue-700 text-white shadow-xs'
+              : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+          }`}
+        >
+          <Sigma className="h-4 w-4" />
+          <span>9 Modul Spesialis Matematika</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setVaultTab('custom_upload')}
+          className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
+            vaultTab === 'custom_upload'
+              ? 'bg-blue-700 text-white shadow-xs'
+              : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+          }`}
+        >
+          <Wand2 className="h-4 w-4 text-amber-300" />
+          <span>Upload Excel Anda &amp; Terapkan VBA</span>
+          <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+            BARU
+          </span>
+        </button>
+      </div>
+
+      {vaultTab === 'custom_upload' ? (
+        <CustomExcelLabUploader gasUrl={gasUrl} />
+      ) : (
+        <div className="rounded-xl border border-slate-200 bg-white/95 p-5 backdrop-blur-md transition-colors duration-200 sm:p-6 dark:border-slate-700/80 dark:bg-slate-900/95">
+          {/* Header Menu LAB */}
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4 dark:border-slate-800">
+            <div>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-blue-700 dark:text-blue-400">
+                <Lock className="h-3.5 w-3.5" />
+                <span>Menu LAB Terproteksi · 9 Modul Spesialis Matematika</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono text-slate-600 dark:text-slate-300">{APP_VERSION}</span>
+              </div>
+              <h2 className="mt-1 text-lg font-bold text-slate-900 dark:text-white">
+                AHA MATH LAB — Generator Excel &amp; Script VBA (9 Suite LAB)
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Pilih salah satu dari 9 modul LAB (<strong>GEO_LAB</strong>, <strong>MATRIX_LAB</strong>,{' '}
+                <strong>FUNCTION_LAB</strong>, <strong>ALGEBRA_LAB</strong>, <strong>POLYNOM_LAB</strong>,{' '}
+                <strong>CALCULUS_LAB</strong>, <strong>TRIGONO_LAB</strong>, <strong>VECTOR_LAB</strong>,{' '}
+                <strong>STATPROB_LAB</strong>) untuk mengunduh file Excel (.xls), generator .XLSM (.vbs), atau skrip .bas.
+              </p>
             </div>
-            <h2 className="mt-1 text-lg font-bold text-slate-900 dark:text-white">
-              AHA MATH LAB — Generator Excel &amp; Script VBA (9 Suite LAB)
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Pilih salah satu dari 9 modul LAB (<strong>GEO_LAB</strong>, <strong>MATRIX_LAB</strong>,{' '}
-              <strong>FUNCTION_LAB</strong>, <strong>ALGEBRA_LAB</strong>, <strong>POLYNOM_LAB</strong>,{' '}
-              <strong>CALCULUS_LAB</strong>, <strong>TRIGONO_LAB</strong>, <strong>VECTOR_LAB</strong>,{' '}
-              <strong>STATPROB_LAB</strong>) untuk mengunduh file Excel (.xls), generator .XLSM (.vbs), atau skrip .bas.
-            </p>
-          </div>
 
-          <button
-            type="button"
-            onClick={togglePanelMinimized}
-            aria-expanded={!prefs.panelMinimized}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
-          >
-            {prefs.panelMinimized ? (
-              <>
-                <Maximize2 className="h-3.5 w-3.5" />
-                <span>Tampilkan Panel LAB</span>
-              </>
-            ) : (
-              <>
-                <Minimize2 className="h-3.5 w-3.5" />
-                <span>Minimize Panel</span>
-              </>
-            )}
-          </button>
-        </div>
-
-        {prefs.panelMinimized ? (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50/90 px-4 py-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-300">
-            <span>
-              Panel script 9 modul <strong>AHA MATH LAB</strong> sedang disembunyikan (minimized).
-            </span>
             <button
               type="button"
-              onClick={() => setPrefs((p) => ({ ...p, panelMinimized: false }))}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              onClick={togglePanelMinimized}
+              aria-expanded={!prefs.panelMinimized}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
             >
-              <Sigma className="h-3.5 w-3.5" />
-              <span>Buka 9 Modul LAB</span>
+              {prefs.panelMinimized ? (
+                <>
+                  <Maximize2 className="h-3.5 w-3.5" />
+                  <span>Tampilkan Panel LAB</span>
+                </>
+              ) : (
+                <>
+                  <Minimize2 className="h-3.5 w-3.5" />
+                  <span>Minimize Panel</span>
+                </>
+              )}
             </button>
           </div>
-        ) : (
-          <>
-            {/* Selector Grid 9 Modul LAB */}
-            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+
+          {prefs.panelMinimized ? (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50/90 px-4 py-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-300">
+              <span>
+                Panel script 9 modul <strong>AHA MATH LAB</strong> sedang disembunyikan (minimized).
+              </span>
+              <button
+                type="button"
+                onClick={() => setPrefs((p) => ({ ...p, panelMinimized: false }))}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              >
+                <Sigma className="h-3.5 w-3.5" />
+                <span>Buka 9 Modul LAB</span>
+              </button>
+            </div>
+          ) : (
+            <>
+              {/* Selector Grid 9 Modul LAB */}
+              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
               {ALL_LAB_TABS.map((tab) => {
                 const selected = activeLab === tab.id;
                 return (
@@ -622,6 +660,7 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({ gasUrl }) =>
           </>
         )}
       </div>
+      )}
     </section>
   );
 };

@@ -18,17 +18,18 @@ const DEFAULT_GAS_URL =
   'https://script.google.com/macros/s/AKfycbyGuu98I4hx1a7DGMiAd5F8tRYpBZqk7uS5iNppepHD8gIlEa3g8xyvXeCswNr65HMpCQ/exec';
 
 function serverConfigPlugin(): Plugin {
-  const sendConfig = (
+  const sendConfig = async (
     req: { url?: string },
     res: { setHeader: (k: string, v: string) => void; end: (b: string) => void },
     next: () => void
   ) => {
-    if (req.url && req.url.split('?')[0] === '/api/server-config') {
+    const rawPath = req.url ? req.url.split('?')[0] : '';
+    if (rawPath === '/api/server-config') {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.end(
         JSON.stringify({
           appName: 'AHA MATH LAB',
-          version: '1.9.0',
+          version: '1.9.1',
           port: 9510,
           preconnected: Boolean(DEFAULT_GAS_URL),
           gasUrl: DEFAULT_GAS_URL,
@@ -38,16 +39,82 @@ function serverConfigPlugin(): Plugin {
       );
       return;
     }
+
+    if (rawPath === '/api/health') {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ status: 'ok', port: 9510 }));
+      return;
+    }
+
+    if (rawPath === '/api/resolve-url') {
+      const urlObj = new URL(req.url || '', 'http://localhost');
+      const target = String(urlObj.searchParams.get('url') || '').trim();
+      if (!target) {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ success: false, message: 'Parameter url diperlukan.' }));
+        return;
+      }
+
+      let clean = target;
+      if (!/^https?:\/\//i.test(clean)) {
+        clean = 'https://' + clean;
+      }
+
+      try {
+        const resp = await fetch(clean, {
+          method: 'GET',
+          redirect: 'follow',
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AHA-MATH-LAB/1.9.1',
+          },
+        });
+        const resolved = resp.url || clean;
+        const sheetMatch = resolved.match(/\/d\/([a-zA-Z0-9-_]+)/);
+        const isGas = resolved.includes('script.google.com') || resolved.includes('/exec');
+        const isSheet = resolved.includes('docs.google.com/spreadsheets') || Boolean(sheetMatch);
+
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(
+          JSON.stringify({
+            success: true,
+            originalUrl: target,
+            resolvedUrl: resolved,
+            isShortlink: target.toLowerCase() !== resolved.toLowerCase(),
+            isGas,
+            isSheet,
+            spreadsheetId: sheetMatch ? sheetMatch[1] : null,
+            message: 'URL berhasil diurai.',
+          })
+        );
+        return;
+      } catch (err) {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(
+          JSON.stringify({
+            success: false,
+            originalUrl: target,
+            resolvedUrl: clean,
+            message: 'Tidak dapat mengikuti redirect: ' + (err instanceof Error ? err.message : String(err)),
+          })
+        );
+        return;
+      }
+    }
+
     next();
   };
 
   return {
     name: 'aha-server-config-endpoint',
     configureServer(server) {
-      server.middlewares.use(sendConfig);
+      server.middlewares.use((req, res, next) => {
+        void sendConfig(req, res, next);
+      });
     },
     configurePreviewServer(server) {
-      server.middlewares.use(sendConfig);
+      server.middlewares.use((req, res, next) => {
+        void sendConfig(req, res, next);
+      });
     },
   };
 }

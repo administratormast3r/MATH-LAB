@@ -524,14 +524,14 @@ export function exportRoleGuideAndDocsPdf(
     margin: { left: margin, right: margin },
     head: [['Komponen Sistem', 'Konfigurasi & Keterangan']],
     body: [
-      ['Versi Aplikasi', `${APP_VERSION} (AHA MATH LAB · Lisensi Per-Lab + Bulk 50 Lisensi)`],
+      ['Versi Aplikasi', `${APP_VERSION} (AHA MATH LAB · Lisensi Per-Lab, Shortlink s.id, Port 9510 & Upload Excel)`],
       ['Pembuat & Pengembang', 'Dominicus Ponco Wibowo, S.Pd & Antonius Seno Pratomo, S.Kom'],
       ['Urutan Menu Navigasi', 'Lisensi -> Pengguna -> LAB -> Log -> Database -> Panduan'],
       ['Pojok Kanan Atas', 'Menu Informasi Pengguna (Profil Akun, Reset Password, Tema, Keluar)'],
-      ['Server Lokal Port 9510', 'npm run dev:local (Vite 9510) / npm run build && npm run start:local (Express Port 9510)'],
-      ['Database & Code.gs', `Tersedia di menu Database (${spreadsheetUrl || DEFAULT_SPREADSHEET_URL})`],
+      ['Server Lokal Port 9510', 'Dual-Stack http://localhost:9510 & http://127.0.0.1:9510 + Launcher .bat 1-klik'],
+      ['Database & Code.gs', `Mendukung Pemendek Link (s.id/bit.ly) · ${spreadsheetUrl || DEFAULT_SPREADSHEET_URL}`],
       ['Web App Apps Script (/exec)', gasUrl || DEFAULT_GAS_URL],
-      ['Menu LAB (9 Suite VBA)', 'GEO_LAB, MATRIX_LAB, FUNCTION_LAB, ALGEBRA_LAB, POLYNOM_LAB, CALCULUS_LAB, TRIGONO_LAB, VECTOR_LAB, STATPROB_LAB (45 Sheet Berumus)'],
+      ['Menu LAB (9 Suite + Upload Excel)', '9 Suite VBA Matematika + Tab Upload Excel Kustom (Otomatis Pasang Dashboard, Tombol Kembali & Sheet Lisensi VeryHidden)'],
       ['Keamanan Workbook (.xlsm)', 'Sheet kontrol VeryHidden & Protected + Mode Edit Admin memakai Username & Password Admin/Super Admin'],
     ],
     styles: { fontSize: 7.8, cellPadding: 2.1, textColor: [30, 41, 59], overflow: 'linebreak' },
@@ -657,9 +657,10 @@ export function exportRoleGuideAndDocsPdf(
   const steps = [
     '• Halaman Lisensi (Bulk / Import & Tambah Lisensi): Tombol Bulk / Import (maks. 50) dan + Tambah Lisensi berada di toolbar halaman Lisensi bersama filter 9 Modul LAB serta toggle aktif/nonaktif tiap LAB pada kartu maupun tabel.',
     '• Menu Informasi Pengguna (Pojok Kanan Atas): Menampilkan profil akun (username, role, mode, waktu login), Reset Password mandiri (Admin & Super Admin), pengaturan tema, dan tombol Keluar.',
-    '• Urutan Menu, Database & Template Excel (.xlsx): Navigasi tersusun Lisensi -> Pengguna -> LAB -> Log -> Database -> Panduan. Kolom Allowed_Labs (kolom ke-10), aksi sync_push 4 tab penuh, backfillAllowedLabs_, toggle_license_lab, change_own_password, serta Template Kosong & Backup Database (.xlsx 10 kolom + Referensi_LAB) tersedia di menu Database & Code.gs v1.9.0.',
+    '• Menu LAB (9 Suite & Upload Excel Interaktif): Unduh 9 workbook siap pakai atau unggah file Excel Anda sendiri (.xlsx, .xlsm, .xls) untuk otomatis disuntikkan sheet Dashboard modern, tombol kembali di setiap sheet, sheet lisensi VeryHidden & generator .xlsm.',
+    '• Database & Pemendek Link (s.id/bit.ly): Masukkan shortlink (s.id/xyz) dan sistem otomatis mengurainya ke Google Spreadsheet atau Google Apps Script asli untuk mencegah error 302 redirect.',
     '• Edit File Excel .xlsm dengan Akun Admin: Klik tombol Mode Edit Admin di Excel .xlsm (atau ketik ADMIN) lalu masukkan Username & Password akun Admin atau Super Admin untuk membuka sheet kontrol tersembunyi & melepas proteksi seluruh sel.',
-    '• Jalankan Lokal Port 9510: Jalankan "npm run dev:local" atau "npm run build && npm run start:local" untuk mengakses AHA MATH LAB di http://localhost:9510.',
+    '• Jalankan Server Lokal Port 9510: Klik file Jalankan_Server_Lokal_Port_9510.bat atau ketik "npm run build && npm run start:local" untuk mengakses di http://localhost:9510 dan http://127.0.0.1:9510.',
   ];
 
   doc.setFont('helvetica', 'normal');

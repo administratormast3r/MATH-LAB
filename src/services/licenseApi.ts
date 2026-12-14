@@ -446,6 +446,10 @@ function seedDemoData(): {
   return { licenses, logs, users, settings };
 }
 
+export function resetDemoDatabase() {
+  return seedDemoData();
+}
+
 function getDemoStore() {
   try {
     const rawL = localStorage.getItem(STORAGE_KEYS.DEMO_LICENSES);
@@ -480,16 +484,130 @@ function saveDemoStore(data: {
   localStorage.setItem(STORAGE_KEYS.DEMO_SETTINGS, JSON.stringify(data.settings));
 }
 
-export function resetDemoDatabase(): void {
-  seedDemoData();
+export function normalizeInputUrl(raw: string): string {
+  let s = String(raw || '').trim();
+  if (!s) return '';
+  if (!/^https?:\/\//i.test(s)) {
+    s = 'https://' + s;
+  }
+  return s;
+}
+
+export function isShortlinkUrl(url: string): boolean {
+  if (!url) return false;
+  const s = url.toLowerCase().trim();
+  const shortDomains = [
+    's.id/',
+    'bit.ly/',
+    'tinyurl.com/',
+    'cutt.ly/',
+    't.co/',
+    'shorturl.at/',
+    'is.gd/',
+    'linkr.bio/',
+    'rebrand.ly/',
+    'bl.ink/',
+    'v.gd/',
+    'rb.gy/',
+  ];
+  if (shortDomains.some((d) => s.includes(d))) return true;
+  if (
+    !s.includes('docs.google.com') &&
+    !s.includes('script.google.com') &&
+    !s.includes('googleusercontent.com')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export async function resolveShortlinkUrl(inputUrl: string): Promise<{
+  originalUrl: string;
+  resolvedUrl: string;
+  isShortlink: boolean;
+  spreadsheetId?: string | null;
+  isGas?: boolean;
+  isSheet?: boolean;
+}> {
+  const clean = normalizeInputUrl(inputUrl);
+  if (!clean) {
+    return { originalUrl: '', resolvedUrl: '', isShortlink: false };
+  }
+
+  // 1. Coba melalui backend endpoint /api/resolve-url
+  try {
+    const res = await fetch(`/api/resolve-url?url=${encodeURIComponent(clean)}`, {
+      cache: 'no-store',
+    });
+    if (res.ok) {
+      const data = (await res.json()) as {
+        success?: boolean;
+        resolvedUrl?: string;
+        isShortlink?: boolean;
+        spreadsheetId?: string;
+        isGas?: boolean;
+        isSheet?: boolean;
+      };
+      if (data && data.resolvedUrl) {
+        return {
+          originalUrl: clean,
+          resolvedUrl: data.resolvedUrl,
+          isShortlink: Boolean(data.isShortlink),
+          spreadsheetId: data.spreadsheetId,
+          isGas: data.isGas,
+          isSheet: data.isSheet,
+        };
+      }
+    }
+  } catch {
+    // Fallback jika API proxy belum merespon
+  }
+
+  const matchId = clean.match(/\/d\/([a-zA-Z0-9-_]+)/);
+  return {
+    originalUrl: clean,
+    resolvedUrl: clean,
+    isShortlink: isShortlinkUrl(clean),
+    spreadsheetId: matchId ? matchId[1] : null,
+    isGas: clean.includes('script.google.com') || clean.includes('/exec'),
+    isSheet: clean.includes('docs.google.com/spreadsheets') || Boolean(matchId),
+  };
 }
 
 async function postToGas<T>(gasUrl: string, payload: Record<string, unknown>): Promise<T> {
-  if (!gasUrl || !gasUrl.startsWith('https://')) {
+  let targetUrl = normalizeInputUrl(gasUrl);
+  if (!targetUrl) {
     throw new Error('URL Web App Google Apps Script tidak valid. Pastikan diawali https://');
   }
 
-  const response = await fetch(gasUrl, {
+  // Jika input adalah pemendek link (misal s.id/xyz), urai terlebih dahulu agar POST tidak berubah jadi GET oleh redirect 302
+  if (isShortlinkUrl(targetUrl)) {
+    try {
+      const resolved = await resolveShortlinkUrl(targetUrl);
+      if (resolved.resolvedUrl && /^https?:\/\//i.test(resolved.resolvedUrl)) {
+        targetUrl = resolved.resolvedUrl;
+      }
+    } catch {
+      // Tetap lanjutkan dengan targetUrl asli
+    }
+  }
+
+  // Jika payload memiliki spreadsheet_url yang merupakan shortlink, urai ke link asli Google Sheets
+  if (payload && typeof payload === 'object' && payload.spreadsheet_url) {
+    const rawSheet = String(payload.spreadsheet_url).trim();
+    if (isShortlinkUrl(rawSheet)) {
+      try {
+        const resolvedSheet = await resolveShortlinkUrl(rawSheet);
+        if (resolvedSheet.resolvedUrl) {
+          payload.spreadsheet_url = resolvedSheet.resolvedUrl;
+        }
+      } catch {
+        // Lanjutkan
+      }
+    }
+  }
+
+  const response = await fetch(targetUrl, {
     method: 'POST',
     mode: 'cors',
     redirect: 'follow',

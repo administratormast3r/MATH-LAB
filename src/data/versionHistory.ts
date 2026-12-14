@@ -5,9 +5,21 @@ export interface VersionEntry {
   changes: string[];
 }
 
-export const APP_VERSION = 'v1.9.0';
+export const APP_VERSION = 'v1.9.1';
 
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: 'v1.9.1',
+    date: '2026-12-13',
+    title:
+      'Dukungan Pemendek Link (s.id/bit.ly), Perbaikan & Launcher Server Port 9510 Lokal, serta Upload Excel Interaktif di Menu LAB',
+    changes: [
+      'Menambahkan dukungan pemendek link (s.id, bit.ly, tinyurl.com, cutt.ly, dll.) pada Link Database Google Spreadsheet dan URL Web App Apps Script (/exec) lengkap dengan auto-resolve HTTP redirect follower agar pengiriman data metode POST tidak terpotong menjadi GET.',
+      'Menyempurnakan konfigurasi server lokal port 9510 dengan dual-stack listening (localhost & 127.0.0.1), kartu pengujian ping kesehatan server di halaman Database, panduan troubleshooting pemetaan IPv6 Windows, serta launcher batch 1-klik Jalankan_Server_Lokal_Port_9510.bat.',
+      'Menambahkan fitur "Upload Excel Anda & Terapkan VBA" pada menu LAB: pengguna dapat mengunggah file Excel interaktif (.xlsx, .xlsm, .xls) milik mereka sendiri; sistem otomatis menganalisis seluruh sheet, menyuntikkan sheet Dashboard modern ber-hyperlink, menyisipkan tombol kembali di setiap sheet, menyematkan sheet kontrol lisensi tersembunyi (VeryHidden) & proteksi password, serta menghasilkan skrip VBA (.bas) dan generator .XLSM (.vbs) otomatis.',
+      'Memperbarui Google Apps Script (Code.gs v1.9.1) dengan pelacak redirect pada extractSpreadsheetId_, serta sinkronisasi Buku Panduan, galeri tangkapan layar, ekspor PDF, dan README.md.',
+    ],
+  },
   {
     version: 'v1.9.0',
     date: '2026-12-13',

@@ -5,6 +5,7 @@ import {
   Database,
   DownloadCloud,
   FileCode2,
+  FileSpreadsheet,
   KeyRound,
   Layers,
   Lock,
@@ -401,6 +402,73 @@ const SCREENSHOTS: ScreenshotItem[] = [
               </span>
               <span className="rounded bg-indigo-600 px-1.5 py-0.5 font-semibold text-white">
                 Mode Edit Admin
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    ),
+  },
+  {
+    id: 'custom-excel',
+    number: 'Gambar 7',
+    title: 'Upload Excel Interaktif & Terapkan VBA (Menu LAB)',
+    caption:
+      'Menganalisis lembar kerja file Excel (.xlsx/.xlsm) Anda, menyuntikkan Dashboard interaktif ber-hyperlink & tombol kembali, menyematkan sheet lisensi VeryHidden, serta membuat file .xlsm dan script VBA secara otomatis.',
+    renderPreview: (large) => (
+      <div
+        className={`overflow-hidden rounded-lg border border-slate-700 bg-slate-900 text-white ${
+          large ? 'text-xs' : 'text-[10px]'
+        }`}
+      >
+        <div className="flex items-center justify-between border-b border-slate-800 bg-slate-950 px-3 py-2">
+          <div className="flex items-center gap-1.5 font-bold">
+            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-400" />
+            <span>Upload Excel Anda &amp; Terapkan Script VBA</span>
+          </div>
+          <span className="rounded bg-blue-900/80 px-2 py-0.5 text-[9px] font-semibold text-blue-300">
+            BARU
+          </span>
+        </div>
+        <div className="space-y-2 p-3 text-slate-900">
+          <div className="rounded-md border-2 border-dashed border-emerald-300 bg-emerald-50/70 p-3 text-center dark:border-emerald-800 dark:bg-emerald-950/40">
+            <UploadCloud className="mx-auto h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+            <p className="mt-1 font-bold text-emerald-900 dark:text-emerald-200">
+              Drag &amp; drop atau pilih file Excel interaktif Anda (.xlsx, .xlsm, .xls)
+            </p>
+            <p className="text-[9px] text-slate-500 dark:text-slate-400">
+              Sistem otomatis mendeteksi sheet dan membuatkan Dashboard navigasi
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2 text-[9px]">
+            <div className="rounded border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900">
+              <span className="font-bold text-slate-900 dark:text-white">Lembar Kerja Terdeteksi:</span>
+              <div className="mt-1 space-y-0.5 text-slate-600 dark:text-slate-300">
+                <div>&bull; Sheet1: Bank Soal Interaktif</div>
+                <div>&bull; Sheet2: Simulasi Grafik</div>
+                <div>&bull; Sheet3: Kalkulator Rumus</div>
+              </div>
+            </div>
+            <div className="rounded border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900">
+              <span className="font-bold text-slate-900 dark:text-white">Otomatis Diinjeksikan:</span>
+              <div className="mt-1 space-y-0.5 text-emerald-700 dark:text-emerald-400">
+                <div>&check; Sheet Dashboard modern</div>
+                <div>&check; Tombol Kembali ke Dashboard</div>
+                <div>&check; Sheet lisensi xlSheetVeryHidden</div>
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-1.5 text-[8.5px] dark:border-slate-800 dark:bg-slate-950">
+            <span className="font-semibold text-slate-700 dark:text-slate-200">Unduh Hasil:</span>
+            <div className="flex gap-1">
+              <span className="rounded bg-emerald-700 px-1.5 py-0.5 font-semibold text-white">
+                Excel Starter (.xlsx)
+              </span>
+              <span className="rounded bg-blue-700 px-1.5 py-0.5 font-semibold text-white">
+                Generator .XLSM (.vbs)
+              </span>
+              <span className="rounded bg-purple-700 px-1.5 py-0.5 font-semibold text-white">
+                Script VBA (.bas)
               </span>
             </div>
           </div>

@@ -24,9 +24,12 @@ export function buildCodeGsScript(spreadsheetUrl?: string): string {
   return `/**
  * ============================================================================
  * AHA MATH LAB - Google Apps Script Backend (Code.gs)
- * @version 1.9.0
+ * @version 1.9.1
  *
  * Riwayat Versi Code.gs:
+ * - v1.9.1 : Dukungan tautan pemendek link (s.id, bit.ly, dll.) pada parameter
+ *            spreadsheet_url via UrlFetchApp followRedirects, kompatibilitas
+ *            penuh dengan server lokal port 9510 dual-stack & builder Excel kustom.
  * - v1.9.0 : Tambah kolom Allowed_Labs (kolom ke-10) pada sheet Lisensi untuk
  *            mengaktifkan/menonaktifkan lisensi per-Lab (GEO, MATRIX, FUNCTION,
  *            ALGEBRA, POLYNOM, CALCULUS, TRIGONO, VECTOR, STATPROB LAB), tambah
@@ -128,26 +131,52 @@ var HEADERS = {
 };
 
 /**
- * Menambahkan menu di Google Sheets secara aman.
- * Tidak akan error bila dijalankan dari Apps Script Editor atau konteks Web App.
+ * Catatan: Fungsi onOpen(e) dihapus agar Google Apps Script Editor tidak menampilkan
+ * peringatan "Mencoba menjalankan onOpen, namun tidak dapat disimpan" saat penyalinan kode.
+ * Menu Setup Database dapat dijalankan langsung dengan mengeksekusi fungsi setupDatabase.
  */
-function onOpen(e) {
-  try {
-    var ui = SpreadsheetApp.getUi();
-    ui.createMenu('AHA MATH LAB')
-      .addItem('Setup / Sinkronisasi Database', 'setupDatabase')
-      .addToUi();
-  } catch (err) {
-    Logger.log('onOpen dilewati (bukan konteks UI Spreadsheet): ' + err.message);
-  }
-}
 
 function extractSpreadsheetId_(urlOrId) {
   var raw = String(urlOrId || '').trim();
   if (!raw) return '';
-  var match = raw.match(/\\/d\\/([a-zA-Z0-9-_]+)/);
-  if (match && match[1]) return match[1];
+  
+  // Jika berupa ID murni minimal 20 karakter
   if (/^[a-zA-Z0-9-_]{20,}$/.test(raw)) return raw;
+
+  // Cari posisi /d/ di dalam URL
+  var dPos = raw.indexOf('/d/');
+  if (dPos !== -1) {
+    var sub = raw.substring(dPos + 3);
+    var slashPos = sub.indexOf('/');
+    var idPart = slashPos !== -1 ? sub.substring(0, slashPos) : sub;
+    if (idPart && idPart.length >= 20) {
+      return idPart;
+    }
+  }
+
+  // Jika menggunakan pemendek link (s.id, bit.ly, dll.)
+  if (raw.indexOf('http://') === 0 || raw.indexOf('https://') === 0 || raw.indexOf('.') !== -1) {
+    try {
+      var normUrl = (raw.indexOf('http://') === 0 || raw.indexOf('https://') === 0) ? raw : 'https://' + raw;
+      var resp = UrlFetchApp.fetch(normUrl, { followRedirects: true, muteHttpExceptions: true });
+      var text = resp.getContentText();
+      var finalUrl = resp.getResponseCode() === 200 ? normUrl : '';
+      
+      // Cari /d/ pada teks atau URL hasil fetch
+      var foundPos = text.indexOf('/spreadsheets/d/');
+      if (foundPos !== -1) {
+        var subText = text.substring(foundPos + 16);
+        var endPos = subText.indexOf('/');
+        var extractedId = endPos !== -1 ? subText.substring(0, endPos) : subText.substring(0, 44);
+        if (extractedId && extractedId.length >= 20) {
+          return extractedId;
+        }
+      }
+    } catch (eShort) {
+      Logger.log('extractSpreadsheetId_ shortlink resolving: ' + eShort.message);
+    }
+  }
+
   return '';
 }
 
