@@ -55,11 +55,9 @@ export function isLabEnabledForLicense(license: Pick<LicenseItem, 'allowed_labs'
   return normalizeAllowedLabs(license.allowed_labs).includes(labId);
 }
 
-export const DEFAULT_SPREADSHEET_URL =
-  'https://docs.google.com/spreadsheets/d/1Zed4Fee_XTN7DS8Z0yVetfq-nKbLUixY6595IxwBIsk/edit?usp=sharing';
+export const DEFAULT_SPREADSHEET_URL = 'https://s.id/db-mathlab';
 
-export const DEFAULT_GAS_URL =
-  'https://script.google.com/macros/s/AKfycbyGuu98I4hx1a7DGMiAd5F8tRYpBZqk7uS5iNppepHD8gIlEa3g8xyvXeCswNr65HMpCQ/exec';
+export const DEFAULT_GAS_URL = 'https://s.id/gs-mathlab';
 
 export const AUTO_SYNC_INTERVAL_MS = 60_000;
 

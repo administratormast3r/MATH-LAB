@@ -5,8 +5,7 @@
  * ============================================================================
  */
 
-const FALLBACK_SPREADSHEET_URL =
-  'https://docs.google.com/spreadsheets/d/1Zed4Fee_XTN7DS8Z0yVetfq-nKbLUixY6595IxwBIsk/edit?usp=sharing';
+const FALLBACK_SPREADSHEET_URL = 'https://s.id/db-mathlab';
 const FALLBACK_SPREADSHEET_ID = '1Zed4Fee_XTN7DS8Z0yVetfq-nKbLUixY6595IxwBIsk';
 
 function extractSheetIdClient(urlOrId: string): string {
