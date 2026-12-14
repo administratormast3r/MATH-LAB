@@ -12,12 +12,10 @@ const PORT = Number(process.env.AHA_LOCAL_PORT) || 9510;
 const DIST_DIR = path.resolve(__dirname, 'dist');
 
 const DEFAULT_SPREADSHEET_URL =
-  process.env.AHA_SPREADSHEET_URL ||
-  'https://docs.google.com/spreadsheets/d/1Zed4Fee_XTN7DS8Z0yVetfq-nKbLUixY6595IxwBIsk/edit?usp=sharing';
+  process.env.AHA_SPREADSHEET_URL || 'https://s.id/db-mathlab';
 
 const DEFAULT_GAS_URL =
-  process.env.AHA_GAS_URL ||
-  'https://script.google.com/macros/s/AKfycbyGuu98I4hx1a7DGMiAd5F8tRYpBZqk7uS5iNppepHD8gIlEa3g8xyvXeCswNr65HMpCQ/exec';
+  process.env.AHA_GAS_URL || 'https://s.id/gs-mathlab';
 
 async function startLocalServer() {
   const app = express();

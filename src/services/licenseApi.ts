@@ -57,7 +57,8 @@ export function isLabEnabledForLicense(license: Pick<LicenseItem, 'allowed_labs'
 
 export const DEFAULT_SPREADSHEET_URL = 'https://s.id/db-mathlab';
 
-export const DEFAULT_GAS_URL = 'https://s.id/gs-mathlab';
+export const DEFAULT_GAS_URL =
+  'https://script.google.com/macros/s/AKfycbw38a7cO133fQDKfRxf6fMr0kM1bhAPk0f5GNss66sP2iPRvlsOllH5mv-ECCKdQ14xNA/exec';
 
 export const AUTO_SYNC_INTERVAL_MS = 60_000;
 
