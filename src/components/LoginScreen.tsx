@@ -615,7 +615,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   htmlFor="username"
                   className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
                 >
-                  Username
+                  Username / Email
                 </label>
                 <input
                   id="username"
@@ -624,7 +624,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   autoComplete="username"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Masukkan username"
+                  placeholder="Masukkan username atau email"
                   className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>

@@ -5,9 +5,20 @@ export interface VersionEntry {
   changes: string[];
 }
 
-export const APP_VERSION = 'v1.9.1';
+export const APP_VERSION = 'v1.9.2';
 
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: 'v1.9.2',
+    date: '2026-12-13',
+    title:
+      'Dukungan Username Berbasis Email & Enkripsi Password Aman (SHA-256) di Database Google Sheets',
+    changes: [
+      'Menambahkan dukungan login menggunakan Username atau Alamat Email pada halaman login dan manajemen pengguna.',
+      'Menerapkan enkripsi hashing SHA-256 (serta pelindung fallback Base64/Salt) pada password di sisi klien dan server Google Apps Script (Code.gs v1.9.2), memastikan password di dalam database Google Spreadsheet tersimpan dalam bentuk kode terenkripsi dan tidak terlihat secara teks biasa (plain text).',
+      'Memperbarui Code.gs v1.9.2 dan fungsi migrasi otomatis agar kredensial bawaan maupun baru otomatis ter-hash dengan aman.',
+    ],
+  },
   {
     version: 'v1.9.1',
     date: '2026-12-13',

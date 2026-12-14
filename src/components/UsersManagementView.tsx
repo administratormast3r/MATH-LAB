@@ -333,7 +333,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
               htmlFor="usr-username"
               className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
             >
-              Username
+              Username / Email
             </label>
             <input
               id="usr-username"
@@ -341,7 +341,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
               required
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="contoh: operator1"
+              placeholder="contoh: operator1@sma.belajar.id"
               className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
             />
           </div>
@@ -428,7 +428,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari username atau role..."
+                  placeholder="Cari username, email atau role..."
                   className="min-h-[40px] w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-9 pr-3 text-xs text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>
@@ -449,7 +449,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 transition-colors duration-200 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-slate-200">
                 <tr>
-                  <th className="px-5 py-3">Username</th>
+                  <th className="px-5 py-3">Username / Email</th>
                   <th className="px-5 py-3">Role Akses</th>
                   <th className="px-5 py-3 text-right">
                     Aksi (Login / Reset Password / Edit / Hapus)
