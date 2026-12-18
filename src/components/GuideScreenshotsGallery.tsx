@@ -39,7 +39,7 @@ const SCREENSHOTS: ScreenshotItem[] = [
       >
         <div className="flex items-center justify-between border-b border-slate-800 bg-slate-950 px-3 py-2">
           <div className="flex items-center gap-1.5 font-bold">
-            <ShieldCheck className="h-3.5 w-3.5 text-blue-400" />
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
             <span>AHA MATH LAB</span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -56,17 +56,17 @@ const SCREENSHOTS: ScreenshotItem[] = [
           </div>
         </div>
         <div className="grid grid-cols-12 gap-2.5 p-3">
-          <div className="col-span-5 rounded-md border border-slate-700 bg-slate-800/80 p-2.5">
-            <div className="h-10 rounded bg-gradient-to-br from-blue-800 via-slate-800 to-teal-800" />
+          <div className="col-span-5 rounded-md border border-emerald-800 bg-[#062117] p-2.5">
+            <div className="h-10 rounded bg-gradient-to-br from-[#064E3B] via-[#065F46] to-teal-700" />
             <p className="mt-2 font-bold text-white">AHA MATH LAB License Control</p>
-            <p className="mt-1 text-[9px] text-slate-300">
+            <p className="mt-1 text-[9px] text-emerald-100/80">
               2 Slot / Lisensi · Role Super Admin &amp; Admin · Sync 1 Menit
             </p>
           </div>
           <div className="col-span-7 rounded-md bg-white p-2.5 text-slate-900">
             <div className="flex items-center justify-between">
               <span className="font-bold text-slate-900">Masuk Dashboard AHA MATH LAB</span>
-              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] text-slate-500">
+              <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[9px] text-emerald-800">
                 DB / GS
               </span>
             </div>
@@ -78,7 +78,7 @@ const SCREENSHOTS: ScreenshotItem[] = [
                 Password: ••••••••
               </div>
               <div className="flex gap-1.5 pt-1">
-                <span className="flex-1 rounded bg-blue-700 py-1 text-center font-semibold text-white">
+                <span className="flex-1 rounded bg-[#064E3B] py-1 text-center font-semibold text-white">
                   Masuk Dashboard
                 </span>
                 <span className="rounded border border-slate-300 px-2 py-1 font-semibold text-slate-700">
@@ -103,13 +103,13 @@ const SCREENSHOTS: ScreenshotItem[] = [
           large ? 'text-xs' : 'text-[10px]'
         }`}
       >
-        <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex items-center justify-between gap-2 border-b border-emerald-200 bg-white px-3 py-2 dark:border-emerald-800 dark:bg-[#062117]">
           <div className="flex items-center gap-1.5 font-bold">
-            <ShieldCheck className="h-3.5 w-3.5 text-blue-700" />
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-800 dark:text-emerald-400" />
             <span>AHA MATH LAB</span>
           </div>
           <div className="hidden items-center gap-2 text-[9px] font-semibold text-slate-600 sm:flex dark:text-slate-300">
-            <span className="text-blue-700 underline dark:text-blue-400">Lisensi</span>
+            <span className="text-emerald-800 underline dark:text-emerald-300">Lisensi</span>
             <span>Pengguna</span>
             <span>LAB</span>
             <span>Log</span>
@@ -117,7 +117,7 @@ const SCREENSHOTS: ScreenshotItem[] = [
             <span>Panduan</span>
           </div>
           <div className="flex items-center gap-1">
-            <span className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[9px] font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+            <span className="rounded border border-emerald-200 bg-white px-2 py-0.5 text-[9px] font-semibold text-slate-800 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-slate-100">
               Informasi Pengguna ▾
             </span>
           </div>
@@ -132,47 +132,47 @@ const SCREENSHOTS: ScreenshotItem[] = [
             ].map(([lbl, val]) => (
               <div
                 key={lbl}
-                className="rounded border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-800 dark:bg-slate-900"
+                className="rounded border border-emerald-200 bg-white px-2 py-1.5 dark:border-emerald-800 dark:bg-[#062117]"
               >
                 <p className="text-[8.5px] text-slate-500">{lbl}</p>
                 <p className="font-mono font-bold text-slate-900 dark:text-white">{val}</p>
               </div>
             ))}
           </div>
-          <div className="flex items-center justify-between rounded border border-slate-200 bg-white px-2 py-1 text-[8.5px] dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center justify-between rounded border border-emerald-200 bg-white px-2 py-1 text-[8.5px] dark:border-emerald-800 dark:bg-[#062117]">
             <span className="text-slate-500">Filter Status &amp; Modul LAB</span>
             <div className="flex gap-1">
-              <span className="rounded border border-blue-300 bg-blue-50 px-1.5 py-0.5 font-semibold text-blue-800">
+              <span className="rounded border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-900">
                 Bulk / Import
               </span>
-              <span className="rounded bg-blue-700 px-1.5 py-0.5 font-semibold text-white">
+              <span className="rounded bg-[#064E3B] px-1.5 py-0.5 font-semibold text-white">
                 + Tambah Lisensi
               </span>
             </div>
           </div>
           <div className="grid grid-cols-12 gap-2">
-            <div className="col-span-5 rounded border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900">
+            <div className="col-span-5 rounded border border-emerald-200 bg-white p-2 dark:border-emerald-800 dark:bg-[#062117]">
               <p className="text-[8.5px] font-bold">Tren Aktivasi Bulanan</p>
               <div className="mt-2 flex h-10 items-end gap-1">
                 {[35, 55, 45, 75, 65, 95].map((h, i) => (
                   <div
                     key={i}
-                    className="flex-1 rounded-t bg-blue-600/85"
+                    className="flex-1 rounded-t bg-emerald-700/85"
                     style={{ height: `${h}%` }}
                   />
                 ))}
               </div>
             </div>
-            <div className="col-span-7 overflow-hidden rounded border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900">
+            <div className="col-span-7 overflow-hidden rounded border border-emerald-200 bg-white p-2 dark:border-emerald-800 dark:bg-[#062117]">
               <p className="text-[8.5px] font-bold">Daftar Lisensi &amp; Akses 9 LAB</p>
               <div className="mt-1.5 space-y-1 font-mono text-[8px]">
-                <div className="flex items-center justify-between rounded bg-slate-50 px-1.5 py-1 dark:bg-slate-800">
+                <div className="flex items-center justify-between rounded bg-[#F2F7F4] px-1.5 py-1 dark:bg-[#031A12]">
                   <span className="font-bold">AHA-9F2K-88Q1</span>
                   <span className="text-emerald-700 dark:text-emerald-400">GEO MTX CLC · 2/2</span>
                 </div>
-                <div className="flex items-center justify-between rounded bg-slate-50 px-1.5 py-1 dark:bg-slate-800">
+                <div className="flex items-center justify-between rounded bg-[#F2F7F4] px-1.5 py-1 dark:bg-[#031A12]">
                   <span className="font-bold">AHA-4M7P-21X9</span>
-                  <span className="text-blue-700 dark:text-blue-400">Semua 9 LAB · 1/2</span>
+                  <span className="text-emerald-800 dark:text-emerald-300">Semua 9 LAB · 1/2</span>
                 </div>
               </div>
             </div>
@@ -195,22 +195,22 @@ const SCREENSHOTS: ScreenshotItem[] = [
       >
         <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-950">
           <span className="flex items-center gap-1.5 font-bold">
-            <Layers className="h-3.5 w-3.5 text-blue-700" />
+            <Layers className="h-3.5 w-3.5 text-emerald-800 dark:text-emerald-400" />
             Bulk Generator &amp; Import CSV/Excel (Maks. 50)
           </span>
           <span className="font-mono text-[9px] text-slate-500">Langkah 2/3 · Pratinjau</span>
         </div>
         <div className="space-y-2 p-2.5">
-          <div className="grid grid-cols-2 gap-1.5 rounded bg-slate-100 p-1 text-[9px] font-semibold dark:bg-slate-800">
-            <span className="rounded bg-white py-1 text-center text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white">
+          <div className="grid grid-cols-2 gap-1.5 rounded bg-emerald-50 p-1 text-[9px] font-semibold dark:bg-[#031A12]">
+            <span className="rounded bg-white py-1 text-center text-emerald-950 shadow-xs dark:bg-[#0B3526] dark:text-emerald-100">
               Bulk Generator (1–50 Kode)
             </span>
             <span className="py-1 text-center text-slate-500">
               Import CSV / Excel (.xlsx/.csv)
             </span>
           </div>
-          <div className="overflow-hidden rounded border border-slate-200 dark:border-slate-800">
-            <div className="grid grid-cols-4 bg-slate-100 px-2 py-1 text-[8.5px] font-bold dark:bg-slate-800">
+          <div className="overflow-hidden rounded border border-emerald-200 dark:border-emerald-800">
+            <div className="grid grid-cols-4 bg-emerald-50 px-2 py-1 text-[8.5px] font-bold dark:bg-[#092C1F]">
               <span>Kode Lisensi</span>
               <span>Nama Klien</span>
               <span>Modul LAB</span>
@@ -223,17 +223,17 @@ const SCREENSHOTS: ScreenshotItem[] = [
             ].map(([k, n, labs, ok]) => (
               <div
                 key={k}
-                className="grid grid-cols-4 border-t border-slate-100 px-2 py-1 text-[8.5px] dark:border-slate-800"
+                className="grid grid-cols-4 border-t border-emerald-100 px-2 py-1 text-[8.5px] dark:border-emerald-900/70"
               >
                 <span className="font-mono font-semibold">{k}</span>
                 <span className="truncate">{n}</span>
-                <span className="font-mono text-blue-700 dark:text-blue-400">{labs}</span>
+                <span className="font-mono text-emerald-800 dark:text-emerald-300">{labs}</span>
                 <span className="font-semibold text-emerald-700 dark:text-emerald-400">{ok}</span>
               </div>
             ))}
           </div>
           <div className="flex justify-end">
-            <span className="rounded bg-blue-700 px-2.5 py-1 text-[9px] font-semibold text-white">
+            <span className="rounded bg-[#064E3B] px-2.5 py-1 text-[9px] font-semibold text-white">
               Simpan 50 Lisensi ke Database
             </span>
           </div>
@@ -255,7 +255,7 @@ const SCREENSHOTS: ScreenshotItem[] = [
       >
         <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-950">
           <span className="flex items-center gap-1.5 font-bold">
-            <KeyRound className="h-3.5 w-3.5 text-blue-700" />
+            <KeyRound className="h-3.5 w-3.5 text-emerald-800 dark:text-emerald-400" />
             Manajemen Pengguna &amp; Pengaturan Hak Akses Role
           </span>
         </div>
@@ -268,14 +268,14 @@ const SCREENSHOTS: ScreenshotItem[] = [
             ].map(([u, r]) => (
               <div
                 key={u}
-                className="flex items-center justify-between rounded border border-slate-200 px-2 py-1 text-[8.5px] dark:border-slate-800"
+                className="flex items-center justify-between rounded border border-emerald-200 px-2 py-1 text-[8.5px] dark:border-emerald-800"
               >
                 <div>
                   <span className="font-mono font-bold">{u}</span>
                   <span className="ml-1.5 text-slate-500">· {r}</span>
                 </div>
                 <div className="flex gap-1">
-                  <span className="rounded bg-blue-50 px-1.5 py-0.5 font-semibold text-blue-700">
+                  <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-800">
                     Login
                   </span>
                   <span className="rounded bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800">
@@ -318,7 +318,7 @@ const SCREENSHOTS: ScreenshotItem[] = [
       >
         <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-950">
           <span className="flex items-center gap-1.5 font-bold">
-            <Database className="h-3.5 w-3.5 text-blue-700" />
+            <Database className="h-3.5 w-3.5 text-emerald-800 dark:text-emerald-400" />
             Database Google Sheets &amp; Script Code.gs ({APP_VERSION})
           </span>
         </div>
@@ -326,20 +326,20 @@ const SCREENSHOTS: ScreenshotItem[] = [
           <div className="rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[8.5px] font-semibold text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/60 dark:text-emerald-200">
             Database Server Terkoneksi Otomatis · Auto-Sync Setiap 1 Menit
           </div>
-          <div className="rounded border border-slate-200 p-2 dark:border-slate-800">
+          <div className="rounded border border-emerald-200 p-2 dark:border-emerald-800">
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1 text-[9px] font-bold">
-                <FileCode2 className="h-3.5 w-3.5 text-blue-700" />
+                <FileCode2 className="h-3.5 w-3.5 text-emerald-800 dark:text-emerald-400" />
                 Code.gs ({APP_VERSION}) · AHA MATH LAB Backend
               </span>
               <div className="flex gap-1 text-[8.5px]">
-                <span className="rounded border border-slate-300 px-1.5 py-0.5">Unduh Code.gs</span>
-                <span className="rounded bg-blue-700 px-1.5 py-0.5 font-semibold text-white">
+                <span className="rounded border border-emerald-200 px-1.5 py-0.5">Unduh Code.gs</span>
+                <span className="rounded bg-[#064E3B] px-1.5 py-0.5 font-semibold text-white">
                   Salin Code.gs
                 </span>
               </div>
             </div>
-            <div className="mt-1.5 rounded bg-slate-950 p-2 font-mono text-[8px] text-emerald-300">
+            <div className="mt-1.5 rounded bg-[#031A12] p-2 font-mono text-[8px] text-emerald-300">
               function doGet(e) &#123; ... bulk_add_licenses / sync_push / verify ... &#125;
             </div>
           </div>
@@ -383,24 +383,24 @@ const SCREENSHOTS: ScreenshotItem[] = [
                 key={name}
                 className={`rounded border px-1.5 py-1 text-center ${
                   i === 0
-                    ? 'border-blue-700 bg-blue-50 text-blue-900 dark:bg-blue-950 dark:text-blue-200'
-                    : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                    ? 'border-emerald-700 bg-emerald-50 text-emerald-950 dark:bg-emerald-900/60 dark:text-emerald-100'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-slate-200'
                 }`}
               >
                 {name}
               </span>
             ))}
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-1.5 text-[8.5px] dark:border-slate-800 dark:bg-slate-950">
+          <div className="flex flex-wrap items-center justify-between gap-1 rounded border border-emerald-200 bg-[#F2F7F4] px-2 py-1.5 text-[8.5px] dark:border-emerald-800 dark:bg-[#031A12]">
             <span className="font-semibold">Unduh Workbook &amp; Macro:</span>
             <div className="flex gap-1">
               <span className="rounded bg-emerald-700 px-1.5 py-0.5 font-semibold text-white">
                 Excel (.xls)
               </span>
-              <span className="rounded bg-blue-700 px-1.5 py-0.5 font-semibold text-white">
+              <span className="rounded bg-[#064E3B] px-1.5 py-0.5 font-semibold text-white">
                 .XLSM (.vbs)
               </span>
-              <span className="rounded bg-indigo-600 px-1.5 py-0.5 font-semibold text-white">
+              <span className="rounded bg-teal-700 px-1.5 py-0.5 font-semibold text-white">
                 Mode Edit Admin
               </span>
             </div>
@@ -417,16 +417,16 @@ const SCREENSHOTS: ScreenshotItem[] = [
       'Menganalisis lembar kerja file Excel (.xlsx/.xlsm) Anda, menyuntikkan Dashboard interaktif ber-hyperlink & tombol kembali, menyematkan sheet lisensi VeryHidden, serta membuat file .xlsm dan script VBA secara otomatis.',
     renderPreview: (large) => (
       <div
-        className={`overflow-hidden rounded-lg border border-slate-700 bg-slate-900 text-white ${
+        className={`overflow-hidden rounded-lg border border-emerald-800 bg-[#062117] text-white ${
           large ? 'text-xs' : 'text-[10px]'
         }`}
       >
-        <div className="flex items-center justify-between border-b border-slate-800 bg-slate-950 px-3 py-2">
+        <div className="flex items-center justify-between border-b border-emerald-900 bg-[#031A12] px-3 py-2">
           <div className="flex items-center gap-1.5 font-bold">
             <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-400" />
             <span>Upload Excel Anda &amp; Terapkan Script VBA</span>
           </div>
-          <span className="rounded bg-blue-900/80 px-2 py-0.5 text-[9px] font-semibold text-blue-300">
+          <span className="rounded bg-emerald-900/90 px-2 py-0.5 text-[9px] font-semibold text-emerald-200">
             BARU
           </span>
         </div>
@@ -441,7 +441,7 @@ const SCREENSHOTS: ScreenshotItem[] = [
             </p>
           </div>
           <div className="grid grid-cols-2 gap-2 text-[9px]">
-            <div className="rounded border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900">
+            <div className="rounded border border-emerald-200 bg-white p-2 dark:border-emerald-800 dark:bg-[#062117]">
               <span className="font-bold text-slate-900 dark:text-white">Lembar Kerja Terdeteksi:</span>
               <div className="mt-1 space-y-0.5 text-slate-600 dark:text-slate-300">
                 <div>&bull; Sheet1: Bank Soal Interaktif</div>
@@ -449,7 +449,7 @@ const SCREENSHOTS: ScreenshotItem[] = [
                 <div>&bull; Sheet3: Kalkulator Rumus</div>
               </div>
             </div>
-            <div className="rounded border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900">
+            <div className="rounded border border-emerald-200 bg-white p-2 dark:border-emerald-800 dark:bg-[#062117]">
               <span className="font-bold text-slate-900 dark:text-white">Otomatis Diinjeksikan:</span>
               <div className="mt-1 space-y-0.5 text-emerald-700 dark:text-emerald-400">
                 <div>&check; Sheet Dashboard modern</div>
@@ -458,16 +458,16 @@ const SCREENSHOTS: ScreenshotItem[] = [
               </div>
             </div>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-1.5 text-[8.5px] dark:border-slate-800 dark:bg-slate-950">
+          <div className="flex flex-wrap items-center justify-between gap-1 rounded border border-emerald-200 bg-[#F2F7F4] px-2 py-1.5 text-[8.5px] dark:border-emerald-800 dark:bg-[#031A12]">
             <span className="font-semibold text-slate-700 dark:text-slate-200">Unduh Hasil:</span>
             <div className="flex gap-1">
               <span className="rounded bg-emerald-700 px-1.5 py-0.5 font-semibold text-white">
                 Excel Starter (.xlsx)
               </span>
-              <span className="rounded bg-blue-700 px-1.5 py-0.5 font-semibold text-white">
+              <span className="rounded bg-[#064E3B] px-1.5 py-0.5 font-semibold text-white">
                 Generator .XLSM (.vbs)
               </span>
-              <span className="rounded bg-purple-700 px-1.5 py-0.5 font-semibold text-white">
+              <span className="rounded bg-teal-700 px-1.5 py-0.5 font-semibold text-white">
                 Script VBA (.bas)
               </span>
             </div>
@@ -482,10 +482,10 @@ export const GuideScreenshotsGallery: React.FC = () => {
   const [zoomed, setZoomed] = useState<ScreenshotItem | null>(null);
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 dark:border-slate-700/80 dark:bg-slate-900/95">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 dark:border-slate-800">
+    <section className="rounded-xl border border-emerald-200/90 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 dark:border-emerald-800/80 dark:bg-[#062117]/95">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-100 pb-4 dark:border-emerald-900/70">
         <div className="flex items-center gap-2.5">
-          <Camera className="h-5 w-5 text-blue-700 dark:text-blue-400" />
+          <Camera className="h-5 w-5 text-emerald-800 dark:text-emerald-400" />
           <div>
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
               Tangkapan Layar Antarmuka Aplikasi (AHA MATH LAB {APP_VERSION})
@@ -501,17 +501,17 @@ export const GuideScreenshotsGallery: React.FC = () => {
         {SCREENSHOTS.map((shot) => (
           <article
             key={shot.id}
-            className="flex flex-col justify-between overflow-hidden rounded-xl border border-slate-200 bg-slate-50/70 transition-colors hover:border-blue-300 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-blue-700"
+            className="flex flex-col justify-between overflow-hidden rounded-xl border border-emerald-200/80 bg-[#F2F7F4] transition-colors hover:border-emerald-400 dark:border-emerald-800/70 dark:bg-[#031A12] dark:hover:border-emerald-600"
           >
             <div className="p-3">
               <div className="flex items-center justify-between gap-2 pb-2">
-                <span className="font-mono text-[11px] font-bold text-blue-700 dark:text-blue-400">
+                <span className="font-mono text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
                   {shot.number}
                 </span>
                 <button
                   type="button"
                   onClick={() => setZoomed(shot)}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
                 >
                   <Maximize2 className="h-3 w-3" />
                   <span>Perbesar</span>
@@ -534,7 +534,7 @@ export const GuideScreenshotsGallery: React.FC = () => {
               </div>
             </div>
 
-            <div className="border-t border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
+            <div className="border-t border-emerald-100 bg-white px-4 py-3 dark:border-emerald-900/70 dark:bg-[#062117]">
               <h4 className="text-xs font-bold text-slate-900 dark:text-white">{shot.title}</h4>
               <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
                 {shot.caption}
@@ -545,11 +545,11 @@ export const GuideScreenshotsGallery: React.FC = () => {
       </div>
 
       {zoomed && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900">
-            <div className="flex items-center justify-between gap-4 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#031A12]/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-3xl overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-2xl dark:border-emerald-800 dark:bg-[#062117]">
+            <div className="flex items-center justify-between gap-4 border-b border-emerald-100 px-5 py-3.5 dark:border-emerald-900/70">
               <div>
-                <span className="font-mono text-xs font-bold text-blue-700 dark:text-blue-400">
+                <span className="font-mono text-xs font-bold text-emerald-800 dark:text-emerald-300">
                   {zoomed.number}
                 </span>
                 <h4 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -560,13 +560,13 @@ export const GuideScreenshotsGallery: React.FC = () => {
                 type="button"
                 onClick={() => setZoomed(null)}
                 aria-label="Tutup pratinjau tangkapan layar"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="bg-slate-100 p-5 dark:bg-slate-950">{zoomed.renderPreview(true)}</div>
-            <div className="border-t border-slate-200 px-5 py-3 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300">
+            <div className="bg-[#F2F7F4] p-5 dark:bg-[#031A12]">{zoomed.renderPreview(true)}</div>
+            <div className="border-t border-emerald-100 px-5 py-3 text-xs text-slate-600 dark:border-emerald-900/70 dark:text-slate-300">
               {zoomed.caption}
             </div>
           </div>

@@ -198,10 +198,10 @@ export const CustomExcelLabUploader: React.FC<CustomExcelLabUploaderProps> = ({ 
   };
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white/95 p-5 backdrop-blur-md transition-colors duration-200 sm:p-6 dark:border-slate-700/80 dark:bg-slate-900/95">
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4 dark:border-slate-800">
+    <div className="rounded-xl border border-emerald-200/90 bg-white/95 p-5 backdrop-blur-md transition-colors duration-200 sm:p-6 dark:border-emerald-800/80 dark:bg-[#062117]/95">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-emerald-100 pb-4 dark:border-emerald-900/70">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-blue-700 dark:text-blue-400">
+          <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
             <Sparkles className="h-4 w-4" />
             <span>Fitur Otomatisasi Modul LAB Interaktif Pengguna</span>
           </div>
@@ -221,7 +221,7 @@ export const CustomExcelLabUploader: React.FC<CustomExcelLabUploaderProps> = ({ 
           onDragOver={(e) => e.preventDefault()}
           onDrop={handleDrop}
           onClick={() => fileInputRef.current?.click()}
-          className="group flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-blue-300 bg-blue-50/40 p-6 text-center transition-colors hover:border-blue-500 hover:bg-blue-50/70 dark:border-blue-800/70 dark:bg-blue-950/20 dark:hover:border-blue-600 dark:hover:bg-blue-950/40 sm:p-8"
+          className="group flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-emerald-300 bg-emerald-50/40 p-6 text-center transition-colors hover:border-emerald-600 hover:bg-emerald-50/80 dark:border-emerald-700/80 dark:bg-emerald-950/30 dark:hover:border-emerald-500 dark:hover:bg-emerald-950/50 sm:p-8"
         >
           <input
             ref={fileInputRef}
@@ -233,7 +233,7 @@ export const CustomExcelLabUploader: React.FC<CustomExcelLabUploaderProps> = ({ 
             }}
             className="hidden"
           />
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-100 text-blue-700 transition-transform group-hover:scale-105 dark:bg-blue-900/50 dark:text-blue-300">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-800 transition-transform group-hover:scale-105 dark:bg-emerald-900/60 dark:text-emerald-300">
             <FileUp className="h-7 w-7" />
           </div>
           <p className="mt-3 text-sm font-bold text-slate-900 dark:text-white">
@@ -256,10 +256,10 @@ export const CustomExcelLabUploader: React.FC<CustomExcelLabUploaderProps> = ({ 
 
       {/* Bagian Analisis Sheet & Kustomisasi */}
       {analysis && (
-        <div className="mt-6 space-y-5 rounded-xl border border-slate-200 bg-slate-50/70 p-4 transition-colors sm:p-5 dark:border-slate-800 dark:bg-slate-950/60">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-slate-800">
+        <div className="mt-6 space-y-5 rounded-xl border border-emerald-200/80 bg-[#F2F7F4] p-4 transition-colors sm:p-5 dark:border-emerald-800/80 dark:bg-[#031A12]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-200/70 pb-3 dark:border-emerald-900/70">
             <div>
-              <p className="text-xs font-semibold text-blue-700 dark:text-blue-400">
+              <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
                 File Berhasil Terbaca
               </p>
               <h4 className="font-bold text-slate-900 dark:text-white">
@@ -290,7 +290,7 @@ export const CustomExcelLabUploader: React.FC<CustomExcelLabUploaderProps> = ({ 
                 value={labTitle}
                 onChange={(e) => setLabTitle(e.target.value)}
                 placeholder="Contoh: Media Belajar Aljabar & Fungsi"
-                className="mt-1 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                className="mt-1 min-h-[42px] w-full rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#062117] dark:text-white"
               />
             </div>
             <div>
@@ -302,7 +302,7 @@ export const CustomExcelLabUploader: React.FC<CustomExcelLabUploaderProps> = ({ 
                 value={labId}
                 onChange={(e) => setLabId(e.target.value.toUpperCase())}
                 placeholder="Contoh: MY_MATH_LAB"
-                className="mt-1 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs font-semibold text-slate-900 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                className="mt-1 min-h-[42px] w-full rounded-lg border border-emerald-200 bg-white px-3 py-2 font-mono text-xs font-semibold text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#062117] dark:text-white"
               />
             </div>
           </div>
@@ -317,7 +317,7 @@ export const CustomExcelLabUploader: React.FC<CustomExcelLabUploaderProps> = ({ 
                 value={dashboardName}
                 onChange={(e) => setDashboardName(e.target.value)}
                 placeholder="Dashboard"
-                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-emerald-200 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#062117] dark:text-white"
               />
             </div>
             <div>
@@ -329,7 +329,7 @@ export const CustomExcelLabUploader: React.FC<CustomExcelLabUploaderProps> = ({ 
                 value={controlName}
                 onChange={(e) => setControlName(e.target.value)}
                 placeholder="AHA_MATH_LAB"
-                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-emerald-200 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#062117] dark:text-white"
               />
             </div>
           </div>
@@ -344,7 +344,7 @@ export const CustomExcelLabUploader: React.FC<CustomExcelLabUploaderProps> = ({ 
                 <button
                   type="button"
                   onClick={selectAllSheets}
-                  className="font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                  className="font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
                 >
                   Pilih Semua
                 </button>
@@ -369,15 +369,15 @@ export const CustomExcelLabUploader: React.FC<CustomExcelLabUploaderProps> = ({ 
                     onClick={() => toggleSelectSheet(s)}
                     className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
                       isChecked
-                        ? 'border-blue-600 bg-blue-50 text-blue-900 font-semibold dark:border-blue-500 dark:bg-blue-950/70 dark:text-blue-200'
-                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                        ? 'border-emerald-700 bg-emerald-50 text-emerald-950 font-semibold dark:border-emerald-500 dark:bg-emerald-900/60 dark:text-emerald-100'
+                        : 'border-emerald-200 bg-white text-slate-700 hover:bg-emerald-50/40 dark:border-emerald-800 dark:bg-[#062117] dark:text-slate-300'
                     }`}
                   >
                     <div
                       className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
                         isChecked
-                          ? 'border-blue-700 bg-blue-700 text-white'
-                          : 'border-slate-400 bg-white dark:border-slate-600 dark:bg-slate-800'
+                          ? 'border-emerald-700 bg-[#064E3B] text-white'
+                          : 'border-slate-400 bg-white dark:border-emerald-700 dark:bg-[#031A12]'
                       }`}
                     >
                       {isChecked && <Check className="h-3 w-3 stroke-[3]" />}
@@ -395,7 +395,7 @@ export const CustomExcelLabUploader: React.FC<CustomExcelLabUploaderProps> = ({ 
               id="cb-back-buttons"
               checked={includeBackButtons}
               onChange={(e) => setIncludeBackButtons(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+              className="h-4 w-4 rounded border-emerald-300 text-emerald-800 focus:ring-emerald-600"
             />
             <label htmlFor="cb-back-buttons" className="text-xs text-slate-700 dark:text-slate-300">
               Sematkan tombol tautan <strong>&quot;⬅ Kembali ke Dashboard&quot;</strong> di sel atas setiap sheet pilihan.
@@ -406,7 +406,7 @@ export const CustomExcelLabUploader: React.FC<CustomExcelLabUploaderProps> = ({ 
             <button
               type="button"
               onClick={handleProcessGeneration}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-800 whitespace-nowrap"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#064E3B] px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#065F46] whitespace-nowrap"
             >
               <Wand2 className="h-4 w-4" />
               <span>Terapkan Dashboard &amp; Buat Skrip VBA Khusus</span>
@@ -443,7 +443,7 @@ export const CustomExcelLabUploader: React.FC<CustomExcelLabUploaderProps> = ({ 
             <button
               type="button"
               onClick={handleDownloadVbsBuilder}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-blue-300 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-900 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200 whitespace-nowrap"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-teal-300 bg-teal-50 px-4 py-2 text-xs font-semibold text-teal-900 hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-200 whitespace-nowrap"
             >
               <Wand2 className="h-4 w-4" />
               <span>Generator .XLSM Otomatis (.vbs)</span>
@@ -498,7 +498,7 @@ export const CustomExcelLabUploader: React.FC<CustomExcelLabUploaderProps> = ({ 
           </div>
 
           {showCodePreview && (
-            <pre className="mt-4 max-h-[440px] overflow-auto rounded-xl border border-slate-300 bg-slate-950 p-4 font-mono text-xs text-slate-100 dark:border-slate-800">
+            <pre className="mt-4 max-h-[440px] overflow-auto rounded-xl border border-emerald-200 bg-[#031A12] p-4 font-mono text-xs text-emerald-50 dark:border-emerald-800">
               {generatedVba}
             </pre>
           )}

@@ -1,6 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
+import type { IncomingMessage, ServerResponse } from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import type { Plugin } from 'vite';
@@ -17,41 +18,302 @@ const DEFAULT_GAS_URL =
   process.env.AHA_GAS_URL ||
   'https://script.google.com/macros/s/AKfycbyGuu98I4hx1a7DGMiAd5F8tRYpBZqk7uS5iNppepHD8gIlEa3g8xyvXeCswNr65HMpCQ/exec';
 
+const ORDERS_DATA_DIR = path.resolve(__dirname, '.aha-data');
+const ORDERS_DATA_FILE = path.join(ORDERS_DATA_DIR, 'orders.json');
+
+interface StoredOrder {
+  order_id: string;
+  nama_pembeli: string;
+  email_pembeli: string;
+  no_whatsapp: string;
+  instansi: string;
+  paket_id: string;
+  paket_nama: string;
+  durasi_hari: string;
+  allowed_labs: string[];
+  total_harga: number;
+  metode_pembayaran: string;
+  status: string;
+  nama_pengirim: string;
+  referensi_pembayaran: string;
+  catatan_pembeli: string;
+  waktu_dibuat: string;
+  waktu_bayar: string;
+  waktu_konfirmasi: string;
+  dikonfirmasi_oleh: string;
+  catatan_admin: string;
+  license_key: string;
+}
+
+function readStoredOrders(): StoredOrder[] {
+  try {
+    if (!fs.existsSync(ORDERS_DATA_FILE)) return [];
+    const raw = fs.readFileSync(ORDERS_DATA_FILE, 'utf-8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as StoredOrder[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredOrders(orders: StoredOrder[]): void {
+  fs.mkdirSync(ORDERS_DATA_DIR, { recursive: true });
+  fs.writeFileSync(ORDERS_DATA_FILE, JSON.stringify(orders, null, 2), 'utf-8');
+}
+
+function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
+  res.statusCode = statusCode;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.end(JSON.stringify(data));
+}
+
+function readJsonBody<T = Record<string, unknown>>(req: IncomingMessage): Promise<T> {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += String(chunk);
+    });
+    req.on('end', () => {
+      if (!raw.trim()) {
+        resolve({} as T);
+        return;
+      }
+      try {
+        resolve(JSON.parse(raw) as T);
+      } catch (err) {
+        reject(err);
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function formatNow(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
 function serverConfigPlugin(): Plugin {
-  const sendConfig = async (
-    req: { url?: string },
-    res: { setHeader: (k: string, v: string) => void; end: (b: string) => void },
-    next: () => void
-  ) => {
-    const rawPath = req.url ? req.url.split('?')[0] : '';
+  const sendConfig = async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+    const rawUrl = req.url || '';
+    const rawPath = rawUrl.split('?')[0];
+    const method = (req.method || 'GET').toUpperCase();
+
     if (rawPath === '/api/server-config') {
-      res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(
-        JSON.stringify({
-          appName: 'AHA MATH LAB',
-          version: '1.9.1',
-          port: 9510,
-          preconnected: Boolean(DEFAULT_GAS_URL),
-          gasUrl: DEFAULT_GAS_URL,
-          spreadsheetUrl: DEFAULT_SPREADSHEET_URL,
-          autoSyncIntervalMs: 60000,
-        })
-      );
+      sendJson(res, 200, {
+        appName: 'AHA MATH LAB',
+        version: '1.9.2',
+        port: Number(process.env.AHA_LOCAL_PORT) || 9510,
+        preconnected: Boolean(DEFAULT_GAS_URL),
+        gasUrl: DEFAULT_GAS_URL,
+        spreadsheetUrl: DEFAULT_SPREADSHEET_URL,
+        autoSyncIntervalMs: 60000,
+      });
       return;
     }
 
     if (rawPath === '/api/health') {
-      res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(JSON.stringify({ status: 'ok', port: 9510 }));
+      sendJson(res, 200, { status: 'ok', port: Number(process.env.AHA_LOCAL_PORT) || 9510 });
       return;
     }
 
+    if (rawPath === '/api/orders') {
+      if (method === 'GET') {
+        const urlObj = new URL(rawUrl, 'http://localhost');
+        const query = String(urlObj.searchParams.get('q') || '').trim().toLowerCase();
+        const orders = readStoredOrders();
+        const filtered = query
+          ? orders.filter(
+              (o) =>
+                o.order_id.toLowerCase() === query ||
+                o.email_pembeli.toLowerCase() === query ||
+                o.no_whatsapp.replace(/\D/g, '') === query.replace(/\D/g, '')
+            )
+          : orders;
+        sendJson(res, 200, { success: true, orders: filtered });
+        return;
+      }
+
+      if (method === 'POST') {
+        try {
+          const body = await readJsonBody<Partial<StoredOrder>>(req);
+          const orders = readStoredOrders();
+          const now = formatNow();
+          const orderId =
+            String(body.order_id || '').trim() ||
+            `ORD-${now.slice(0, 10).replace(/-/g, '')}-${Math.random()
+              .toString(36)
+              .slice(2, 6)
+              .toUpperCase()}`;
+
+          const existingIdx = orders.findIndex((o) => o.order_id === orderId);
+          const newOrder: StoredOrder = {
+            order_id: orderId,
+            nama_pembeli: String(body.nama_pembeli || '').trim(),
+            email_pembeli: String(body.email_pembeli || '').trim(),
+            no_whatsapp: String(body.no_whatsapp || '').trim(),
+            instansi: String(body.instansi || '').trim(),
+            paket_id: String(body.paket_id || 'starter_3'),
+            paket_nama: String(body.paket_nama || 'Paket Pilihan'),
+            durasi_hari: String(body.durasi_hari ?? '365'),
+            allowed_labs: Array.isArray(body.allowed_labs) ? body.allowed_labs : [],
+            total_harga: Number(body.total_harga || 0),
+            metode_pembayaran: String(body.metode_pembayaran || 'Transfer Bank BCA'),
+            status: String(body.status || 'Menunggu Pembayaran'),
+            nama_pengirim: String(body.nama_pengirim || '').trim(),
+            referensi_pembayaran: String(body.referensi_pembayaran || '').trim(),
+            catatan_pembeli: String(body.catatan_pembeli || '').trim(),
+            waktu_dibuat: String(body.waktu_dibuat || now),
+            waktu_bayar: String(body.waktu_bayar || ''),
+            waktu_konfirmasi: String(body.waktu_konfirmasi || ''),
+            dikonfirmasi_oleh: String(body.dikonfirmasi_oleh || ''),
+            catatan_admin: String(body.catatan_admin || ''),
+            license_key: String(body.license_key || ''),
+          };
+
+          if (existingIdx >= 0) {
+            orders[existingIdx] = newOrder;
+          } else {
+            orders.unshift(newOrder);
+          }
+          writeStoredOrders(orders);
+          sendJson(res, 200, { success: true, order: newOrder });
+          return;
+        } catch (err) {
+          sendJson(res, 400, {
+            success: false,
+            message: err instanceof Error ? err.message : 'Payload pesanan tidak valid.',
+          });
+          return;
+        }
+      }
+
+      if (method === 'DELETE') {
+        const urlObj = new URL(rawUrl, 'http://localhost');
+        const orderId = String(urlObj.searchParams.get('order_id') || '').trim();
+        const orders = readStoredOrders().filter((o) => o.order_id !== orderId);
+        writeStoredOrders(orders);
+        sendJson(res, 200, { success: true });
+        return;
+      }
+    }
+
+    if (rawPath === '/api/orders/pay' && method === 'POST') {
+      try {
+        const body = await readJsonBody<{
+          order_id?: string;
+          metode_pembayaran?: string;
+          nama_pengirim?: string;
+          referensi_pembayaran?: string;
+          catatan_pembeli?: string;
+        }>(req);
+        const orderId = String(body.order_id || '').trim();
+        const orders = readStoredOrders();
+        const idx = orders.findIndex((o) => o.order_id === orderId);
+        if (idx < 0) {
+          sendJson(res, 404, { success: false, message: 'Pesanan tidak ditemukan.' });
+          return;
+        }
+        orders[idx] = {
+          ...orders[idx],
+          metode_pembayaran: body.metode_pembayaran || orders[idx].metode_pembayaran,
+          nama_pengirim: String(body.nama_pengirim || '').trim(),
+          referensi_pembayaran: String(body.referensi_pembayaran || '').trim(),
+          catatan_pembeli:
+            body.catatan_pembeli !== undefined
+              ? String(body.catatan_pembeli).trim()
+              : orders[idx].catatan_pembeli,
+          status: 'Menunggu Konfirmasi Admin',
+          waktu_bayar: formatNow(),
+        };
+        writeStoredOrders(orders);
+        sendJson(res, 200, { success: true, order: orders[idx] });
+        return;
+      } catch (err) {
+        sendJson(res, 400, {
+          success: false,
+          message: err instanceof Error ? err.message : 'Gagal menyimpan pembayaran.',
+        });
+        return;
+      }
+    }
+
+    if (rawPath === '/api/orders/confirm' && method === 'POST') {
+      try {
+        const body = await readJsonBody<{
+          order_id?: string;
+          license_key?: string;
+          dikonfirmasi_oleh?: string;
+          catatan_admin?: string;
+        }>(req);
+        const orderId = String(body.order_id || '').trim();
+        const orders = readStoredOrders();
+        const idx = orders.findIndex((o) => o.order_id === orderId);
+        if (idx < 0) {
+          sendJson(res, 404, { success: false, message: 'Pesanan tidak ditemukan.' });
+          return;
+        }
+        orders[idx] = {
+          ...orders[idx],
+          status: 'Dikonfirmasi',
+          license_key: String(body.license_key || '').trim().toUpperCase(),
+          dikonfirmasi_oleh: String(body.dikonfirmasi_oleh || 'Admin').trim(),
+          catatan_admin: String(body.catatan_admin || '').trim(),
+          waktu_konfirmasi: formatNow(),
+        };
+        writeStoredOrders(orders);
+        sendJson(res, 200, { success: true, order: orders[idx] });
+        return;
+      } catch (err) {
+        sendJson(res, 400, {
+          success: false,
+          message: err instanceof Error ? err.message : 'Gagal mengonfirmasi pesanan.',
+        });
+        return;
+      }
+    }
+
+    if (rawPath === '/api/orders/reject' && method === 'POST') {
+      try {
+        const body = await readJsonBody<{
+          order_id?: string;
+          dikonfirmasi_oleh?: string;
+          catatan_admin?: string;
+        }>(req);
+        const orderId = String(body.order_id || '').trim();
+        const orders = readStoredOrders();
+        const idx = orders.findIndex((o) => o.order_id === orderId);
+        if (idx < 0) {
+          sendJson(res, 404, { success: false, message: 'Pesanan tidak ditemukan.' });
+          return;
+        }
+        orders[idx] = {
+          ...orders[idx],
+          status: 'Ditolak',
+          dikonfirmasi_oleh: String(body.dikonfirmasi_oleh || 'Admin').trim(),
+          catatan_admin: String(body.catatan_admin || '').trim(),
+          waktu_konfirmasi: formatNow(),
+        };
+        writeStoredOrders(orders);
+        sendJson(res, 200, { success: true, order: orders[idx] });
+        return;
+      } catch (err) {
+        sendJson(res, 400, {
+          success: false,
+          message: err instanceof Error ? err.message : 'Gagal menolak pesanan.',
+        });
+        return;
+      }
+    }
+
     if (rawPath === '/api/resolve-url') {
-      const urlObj = new URL(req.url || '', 'http://localhost');
+      const urlObj = new URL(rawUrl, 'http://localhost');
       const target = String(urlObj.searchParams.get('url') || '').trim();
       if (!target) {
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.end(JSON.stringify({ success: false, message: 'Parameter url diperlukan.' }));
+        sendJson(res, 200, { success: false, message: 'Parameter url diperlukan.' });
         return;
       }
 
@@ -65,7 +327,7 @@ function serverConfigPlugin(): Plugin {
           method: 'GET',
           redirect: 'follow',
           headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AHA-MATH-LAB/1.9.1',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AHA-MATH-LAB/1.9.2',
           },
         });
         const resolved = resp.url || clean;
@@ -73,30 +335,26 @@ function serverConfigPlugin(): Plugin {
         const isGas = resolved.includes('script.google.com') || resolved.includes('/exec');
         const isSheet = resolved.includes('docs.google.com/spreadsheets') || Boolean(sheetMatch);
 
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.end(
-          JSON.stringify({
-            success: true,
-            originalUrl: target,
-            resolvedUrl: resolved,
-            isShortlink: target.toLowerCase() !== resolved.toLowerCase(),
-            isGas,
-            isSheet,
-            spreadsheetId: sheetMatch ? sheetMatch[1] : null,
-            message: 'URL berhasil diurai.',
-          })
-        );
+        sendJson(res, 200, {
+          success: true,
+          originalUrl: target,
+          resolvedUrl: resolved,
+          isShortlink: target.toLowerCase() !== resolved.toLowerCase(),
+          isGas,
+          isSheet,
+          spreadsheetId: sheetMatch ? sheetMatch[1] : null,
+          message: 'URL berhasil diurai.',
+        });
         return;
       } catch (err) {
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.end(
-          JSON.stringify({
-            success: false,
-            originalUrl: target,
-            resolvedUrl: clean,
-            message: 'Tidak dapat mengikuti redirect: ' + (err instanceof Error ? err.message : String(err)),
-          })
-        );
+        sendJson(res, 200, {
+          success: false,
+          originalUrl: target,
+          resolvedUrl: clean,
+          message:
+            'Tidak dapat mengikuti redirect: ' +
+            (err instanceof Error ? err.message : String(err)),
+        });
         return;
       }
     }
@@ -154,6 +412,9 @@ export default defineConfig(() => {
       host: '0.0.0.0',
     },
     server: {
+      host: '0.0.0.0',
+      port: Number(process.env.AHA_LOCAL_PORT || process.env.PORT) || 9510,
+      allowedHosts: true as const,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',

@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="112" fill="#0F172A"/>
+  <rect width="512" height="512" rx="112" fill="#031A12"/>
   <rect x="24" y="24" width="464" height="464" rx="92" fill="url(#bgGrad)"/>
-  <path d="M256 96L392 148V248C392 337.8 334.1 418.4 256 444C177.9 418.4 120 337.8 120 248V148L256 96Z" fill="#0F172A" fill-opacity="0.35" stroke="#93C5FD" stroke-width="18" stroke-linejoin="round"/>
+  <path d="M256 96L392 148V248C392 337.8 334.1 418.4 256 444C177.9 418.4 120 337.8 120 248V148L256 96Z" fill="#031A12" fill-opacity="0.4" stroke="#6EE7B7" stroke-width="18" stroke-linejoin="round"/>
   <circle cx="256" cy="226" r="42" fill="#FFFFFF"/>
   <path d="M238 258H274L282 344H230L238 258Z" fill="#FFFFFF"/>
-  <circle cx="256" cy="226" r="18" fill="#1D4ED8"/>
+  <circle cx="256" cy="226" r="18" fill="#064E3B"/>
   <defs>
     <linearGradient id="bgGrad" x1="40" y1="32" x2="472" y2="480" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#1D4ED8"/>
-      <stop offset="1" stop-color="#0F172A"/>
+      <stop stop-color="#065F46"/>
+      <stop offset="1" stop-color="#031A12"/>
     </linearGradient>
   </defs>
 </svg>

@@ -371,9 +371,9 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       {/* Pengaturan Koneksi Database Google Sheets */}
-      <section className="rounded-xl border border-slate-200 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 dark:border-slate-700/80 dark:bg-slate-900/95">
+      <section className="rounded-xl border border-emerald-200/90 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 dark:border-emerald-800/80 dark:bg-[#062117]/95">
         <div className="flex items-center gap-2.5">
-          <Database className="h-5 w-5 text-blue-700 dark:text-blue-400" />
+          <Database className="h-5 w-5 text-emerald-800 dark:text-emerald-400" />
           <h2 className="text-base font-bold text-slate-900 dark:text-white">
             Pengaturan Database Google Sheets
           </h2>
@@ -411,7 +411,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
                     type="button"
                     onClick={handleResolveSheetUrl}
                     disabled={resolvingSheet}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
                   >
                     <Link2 className="h-3 w-3" />
                     <span>{resolvingSheet ? 'Mengurai...' : 'Urai Shortlink'}</span>
@@ -421,7 +421,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
                   href={safeSheetHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
                 >
                   <span>Buka Sheets</span>
                   <ExternalLink className="h-3 w-3" />
@@ -434,11 +434,11 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
               value={sheetInput}
               onChange={(e) => setSheetInput(e.target.value)}
               placeholder="Contoh: https://s.id/ahamath-db atau docs.google.com/spreadsheets/d/..."
-              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 font-mono text-xs text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-emerald-200 bg-white px-3.5 py-2 font-mono text-xs text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-slate-100 dark:placeholder:text-slate-500"
             />
             {isSheetShortlink && (
-              <div className="mt-1.5 flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-medium text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-200">
-                <Link2 className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+              <div className="mt-1.5 flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200">
+                <Link2 className="h-3 w-3 text-emerald-700 dark:text-emerald-400" />
                 <span>Terdeteksi tautan pemendek link (s.id/bit.ly). Sistem otomatis mengurai ke URL Google Spreadsheet resmi saat disimpan.</span>
               </div>
             )}
@@ -460,7 +460,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
                   type="button"
                   onClick={handleResolveGasUrl}
                   disabled={resolvingGas}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
                 >
                   <Link2 className="h-3 w-3" />
                   <span>{resolvingGas ? 'Mengurai...' : 'Urai Shortlink'}</span>
@@ -473,11 +473,11 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
               placeholder="Contoh: https://s.id/ahamath-gas atau script.google.com/macros/s/.../exec"
-              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 font-mono text-xs text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-emerald-200 bg-white px-3.5 py-2 font-mono text-xs text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-slate-100 dark:placeholder:text-slate-500"
             />
             {isGasShortlink && (
-              <div className="mt-1.5 flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-medium text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-200">
-                <Link2 className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+              <div className="mt-1.5 flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200">
+                <Link2 className="h-3 w-3 text-emerald-700 dark:text-emerald-400" />
                 <span>Terdeteksi shortlink Apps Script. Otomatis diurai ke endpoint /exec tujuan untuk mencegah error 302 redirect.</span>
               </div>
             )}
@@ -489,7 +489,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
           <div className="flex flex-wrap gap-2.5">
             <button
               type="submit"
-              className="min-h-[44px] rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap"
+              className="min-h-[44px] rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] whitespace-nowrap"
             >
               Simpan Pengaturan Koneksi
             </button>
@@ -543,7 +543,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
             <button
               type="button"
               onClick={downloadEmptyExcelDatabaseTemplate}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-900 transition-colors hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200 dark:hover:bg-blue-900/60 whitespace-nowrap"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-950 transition-colors hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200 dark:hover:bg-emerald-900/60 whitespace-nowrap"
             >
               <FileSpreadsheet className="h-4 w-4" />
               <span>Template Kosong Excel (.xlsx)</span>
@@ -608,9 +608,9 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
       </section>
 
       {/* Pengaturan Lama Masa Berlaku Lisensi */}
-      <section className="rounded-xl border border-slate-200 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 dark:border-slate-700/80 dark:bg-slate-900/95">
+      <section className="rounded-xl border border-emerald-200/90 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 dark:border-emerald-800/80 dark:bg-[#062117]/95">
         <div className="flex items-center gap-2.5">
-          <CalendarClock className="h-5 w-5 text-blue-700 dark:text-blue-400" />
+          <CalendarClock className="h-5 w-5 text-emerald-800 dark:text-emerald-400" />
           <h2 className="text-base font-bold text-slate-900 dark:text-white">
             Pengaturan Lama Masa Berlaku Lisensi
           </h2>
@@ -628,8 +628,8 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
                 onClick={() => setValidityInput(preset.value)}
                 className={`min-h-[44px] rounded-lg border px-3.5 py-2 text-left text-xs font-semibold transition-colors duration-200 ${
                   validityInput === preset.value
-                    ? 'border-blue-700 bg-blue-50 text-blue-900 dark:border-blue-500 dark:bg-blue-950/80 dark:text-blue-200'
-                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+                    ? 'border-emerald-700 bg-emerald-50 text-emerald-950 dark:border-emerald-500 dark:bg-emerald-900/60 dark:text-emerald-100'
+                    : 'border-emerald-200 bg-white text-slate-700 hover:bg-emerald-50/50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-slate-200 dark:hover:bg-emerald-900/60'
                 }`}
               >
                 {preset.label}
@@ -652,14 +652,14 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
               value={validityInput}
               onChange={(e) => setValidityInput(e.target.value)}
               placeholder="Contoh: 365"
-              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 font-mono text-sm text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-emerald-200 bg-white px-3.5 py-2 font-mono text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-slate-100 dark:placeholder:text-slate-500"
             />
           </div>
 
           <button
             type="submit"
             disabled={savingValidity}
-            className="min-h-[44px] rounded-lg bg-blue-700 px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-60"
+            className="min-h-[44px] rounded-lg bg-[#064E3B] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] disabled:opacity-60"
           >
             {savingValidity ? 'Menyimpan...' : 'Simpan Pengaturan Masa Berlaku'}
           </button>
@@ -667,8 +667,8 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
       </section>
 
       {/* Pengujian & Panduan Akses Server Lokal Port 9510 */}
-      <section className="rounded-xl border border-slate-200 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 lg:col-span-2 dark:border-slate-700/80 dark:bg-slate-900/95">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4 dark:border-slate-800">
+      <section className="rounded-xl border border-emerald-200/90 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 lg:col-span-2 dark:border-emerald-800/80 dark:bg-[#062117]/95">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-emerald-100 pb-4 dark:border-emerald-900/70">
           <div>
             <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
               <Server className="h-3.5 w-3.5" />
@@ -750,15 +750,15 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
         )}
 
         <div className="mt-4 grid gap-4 md:grid-cols-3">
-          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+          <div className="rounded-xl border border-emerald-200/80 bg-[#F2F7F4] p-4 dark:border-emerald-800/70 dark:bg-[#031A12]">
             <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-100 text-[11px] font-bold text-blue-800 dark:bg-blue-900 dark:text-blue-200">1</span>
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 text-[11px] font-bold text-emerald-900 dark:bg-emerald-900 dark:text-emerald-200">1</span>
               <span className="text-xs">Masalah IPv6 Windows</span>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
               Di beberapa instalasi Windows, browser memetakan <span className="font-mono">localhost</span> ke alamat IPv6 <span className="font-mono">::1</span>. Jika tidak bisa dibuka, buka langsung alamat IP angka:
             </p>
-            <div className="mt-2.5 rounded-lg border border-slate-200 bg-white p-2 font-mono text-[11px] font-semibold text-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-blue-400">
+            <div className="mt-2.5 rounded-lg border border-emerald-200 bg-white p-2 font-mono text-[11px] font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-300">
               http://127.0.0.1:9510
             </div>
           </div>
@@ -798,17 +798,17 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
       </section>
 
       {/* Google Apps Script Backend (Code.gs) Dipindahkan ke Halaman Database */}
-      <section className="rounded-xl border border-slate-200 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 lg:col-span-2 dark:border-slate-700/80 dark:bg-slate-900/95">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4 dark:border-slate-800">
+      <section className="rounded-xl border border-emerald-200/90 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 lg:col-span-2 dark:border-emerald-800/80 dark:bg-[#062117]/95">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-emerald-100 pb-4 dark:border-emerald-900/70">
           <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-blue-700 dark:text-blue-400">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
               <Lock className="h-3.5 w-3.5" />
               <span>Backend Database · Google Apps Script</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono text-slate-600 dark:text-slate-300">{APP_VERSION}</span>
             </div>
             <h2 className="mt-1 flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
-              <FileCode2 className="h-5 w-5 text-blue-700 dark:text-blue-400" />
+              <FileCode2 className="h-5 w-5 text-emerald-800 dark:text-emerald-400" />
               <span>Script Google Apps Script (Code.gs)</span>
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
@@ -852,12 +852,12 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
           </div>
         ) : (
           <>
-            <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed text-slate-700 dark:border-slate-700/80 dark:bg-slate-950/90 dark:text-slate-300">
+            <div className="mt-4 rounded-xl border border-emerald-200/80 bg-[#F2F7F4] p-4 text-xs leading-relaxed text-slate-700 dark:border-emerald-800/80 dark:bg-[#031A12] dark:text-slate-300">
               <ol className="space-y-1.5">
                 <li>
                   <strong>1. Link Database Tertanam Otomatis:</strong>{' '}
                   <span className="font-mono">Code.gs</span> ({APP_VERSION}) sudah menyertakan URL &amp; ID Google Spreadsheet database Anda (
-                  <span className="font-mono break-all text-blue-700 dark:text-blue-400">
+                  <span className="font-mono break-all text-emerald-800 dark:text-emerald-300">
                     {activeSheetForScript}
                   </span>
                   ).
@@ -928,7 +928,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
                     setCopiedCodeGs(true);
                     setTimeout(() => setCopiedCodeGs(false), 2000);
                   }}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] whitespace-nowrap"
                 >
                   {copiedCodeGs ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                   <span>{copiedCodeGs ? 'Code.gs Tersalin' : 'Salin Code.gs'}</span>
@@ -937,18 +937,18 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
             </div>
 
             {codeGsPrefs.showCode ? (
-              <pre className="mt-3 max-h-[420px] overflow-auto rounded-xl border border-slate-200 bg-slate-950 p-4 font-mono text-xs leading-relaxed text-slate-100 dark:border-slate-700/80">
+              <pre className="mt-3 max-h-[420px] overflow-auto rounded-xl border border-emerald-200 bg-[#031A12] p-4 font-mono text-xs leading-relaxed text-emerald-50 dark:border-emerald-800/80">
                 {codeGsSource}
               </pre>
             ) : (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-400">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-emerald-300 bg-[#F2F7F4] px-4 py-3 text-xs text-slate-600 dark:border-emerald-800 dark:bg-[#031A12] dark:text-slate-300">
                 <span>
                   Kode sumber <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">Code.gs</span> sedang disembunyikan. Klik <strong>Salin Code.gs</strong>, <strong>Unduh Code.gs</strong>, atau <strong>Tampilkan Script</strong>.
                 </span>
                 <button
                   type="button"
                   onClick={() => setCodeGsPrefs((p) => ({ ...p, showCode: true }))}
-                  className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                  className="inline-flex items-center gap-1 font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
                 >
                   <Eye className="h-3.5 w-3.5" />
                   <span>Tampilkan</span>

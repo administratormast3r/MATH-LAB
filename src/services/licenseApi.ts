@@ -8,6 +8,10 @@ import {
   type DashboardData,
   type LabId,
   type LicenseItem,
+  type OrderStatus,
+  type PaymentMethod,
+  type PurchaseOrder,
+  type PurchasePackageId,
   type RolePermissionsMap,
   type UserRole,
   type UserSession,
@@ -75,12 +79,14 @@ const STORAGE_KEYS = {
   EXPLICIT_DEMO: 'aha_explicit_demo',
   LAST_SYNC_AT: 'aha_last_sync_at',
   THEME: 'aha_theme_mode',
+  ORDERS: 'aha_orders_db',
 } as const;
 
 export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
   'Super Admin': {
     tabs: {
       licenses: true,
+      orders: true,
       logs: true,
       users: true,
       scripts: true,
@@ -97,11 +103,13 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
       can_export_pdf: true,
       can_clear_logs: true,
       can_test_api: true,
+      can_confirm_order: true,
     },
   },
   Admin: {
     tabs: {
       licenses: true,
+      orders: true,
       logs: true,
       users: false,
       scripts: false,
@@ -118,6 +126,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
       can_export_pdf: true,
       can_clear_logs: true,
       can_test_api: true,
+      can_confirm_order: true,
     },
   },
 };
@@ -128,6 +137,7 @@ export function sanitizeRolePermissions(input?: Partial<RolePermissionsMap> | nu
     const incoming = input?.[role];
     const tabs = {
       licenses: incoming?.tabs?.licenses ?? def.tabs.licenses,
+      orders: incoming?.tabs?.orders ?? def.tabs.orders,
       logs: incoming?.tabs?.logs ?? def.tabs.logs,
       users: incoming?.tabs?.users ?? def.tabs.users,
       scripts: incoming?.tabs?.scripts ?? def.tabs.scripts,
@@ -149,6 +159,7 @@ export function sanitizeRolePermissions(input?: Partial<RolePermissionsMap> | nu
       can_export_pdf: incoming?.actions?.can_export_pdf ?? def.actions.can_export_pdf,
       can_clear_logs: incoming?.actions?.can_clear_logs ?? def.actions.can_clear_logs,
       can_test_api: incoming?.actions?.can_test_api ?? def.actions.can_test_api,
+      can_confirm_order: incoming?.actions?.can_confirm_order ?? def.actions.can_confirm_order,
     };
     return { tabs, actions };
   };
@@ -2097,3 +2108,472 @@ export function exportLicensesToCsv(licenses: LicenseItem[]): void {
 
   triggerDownload(csvContent, `Export_Lisensi_AHA_MATH_LAB_${formatTodayDate()}.csv`, 'text/csv;charset=utf-8;');
 }
+
+// ============================================================================
+// Manajemen Pembelian Lisensi, Pembayaran & Konfirmasi Admin
+// ============================================================================
+
+function normalizeOrderRecord(raw: Partial<PurchaseOrder>): PurchaseOrder {
+  const validStatuses: OrderStatus[] = [
+    'Menunggu Pembayaran',
+    'Menunggu Konfirmasi Admin',
+    'Dikonfirmasi',
+    'Ditolak',
+  ];
+  const status = validStatuses.includes(raw.status as OrderStatus)
+    ? (raw.status as OrderStatus)
+    : 'Menunggu Pembayaran';
+
+  return {
+    order_id: String(raw.order_id || '').trim(),
+    nama_pembeli: String(raw.nama_pembeli || '').trim(),
+    email_pembeli: String(raw.email_pembeli || '').trim(),
+    no_whatsapp: String(raw.no_whatsapp || '').trim(),
+    instansi: String(raw.instansi || '').trim(),
+    paket_id: (raw.paket_id || 'starter_3') as PurchasePackageId,
+    paket_nama: String(raw.paket_nama || 'Paket Pilihan').trim(),
+    durasi_hari: String(raw.durasi_hari ?? '365'),
+    allowed_labs: normalizeAllowedLabs(raw.allowed_labs),
+    total_harga: Number(raw.total_harga || 0),
+    metode_pembayaran: (raw.metode_pembayaran || 'Transfer Bank BCA') as PaymentMethod,
+    status,
+    nama_pengirim: String(raw.nama_pengirim || '').trim(),
+    referensi_pembayaran: String(raw.referensi_pembayaran || '').trim(),
+    catatan_pembeli: String(raw.catatan_pembeli || '').trim(),
+    waktu_dibuat: String(raw.waktu_dibuat || formatNowTimestamp()),
+    waktu_bayar: String(raw.waktu_bayar || ''),
+    waktu_konfirmasi: String(raw.waktu_konfirmasi || ''),
+    dikonfirmasi_oleh: String(raw.dikonfirmasi_oleh || '').trim(),
+    catatan_admin: String(raw.catatan_admin || '').trim(),
+    license_key: String(raw.license_key || '').trim().toUpperCase(),
+  };
+}
+
+function getLocalOrders(): PurchaseOrder[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.ORDERS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Partial<PurchaseOrder>[];
+    return Array.isArray(parsed) ? parsed.map(normalizeOrderRecord) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalOrders(orders: PurchaseOrder[]): void {
+  localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(orders));
+}
+
+function upsertLocalOrder(order: PurchaseOrder): PurchaseOrder[] {
+  const existing = getLocalOrders();
+  const idx = existing.findIndex((o) => o.order_id === order.order_id);
+  const next = [...existing];
+  if (idx >= 0) {
+    next[idx] = order;
+  } else {
+    next.unshift(order);
+  }
+  saveLocalOrders(next);
+  return next;
+}
+
+function mergeOrderLists(primary: PurchaseOrder[], secondary: PurchaseOrder[]): PurchaseOrder[] {
+  const byId = new Map<string, PurchaseOrder>();
+  for (const o of secondary) {
+    if (o.order_id) byId.set(o.order_id, normalizeOrderRecord(o));
+  }
+  for (const o of primary) {
+    if (o.order_id) byId.set(o.order_id, normalizeOrderRecord(o));
+  }
+  return Array.from(byId.values()).sort((a, b) =>
+    b.waktu_dibuat.localeCompare(a.waktu_dibuat)
+  );
+}
+
+async function tryGasOrderAction<T>(
+  gasUrl: string,
+  payload: Record<string, unknown>
+): Promise<T | null> {
+  const cleanGas = gasUrl.trim();
+  if (!cleanGas) return null;
+  try {
+    const res = await postToGas<T & { success?: boolean; message?: string }>(cleanGas, payload);
+    if (
+      res &&
+      res.success === false &&
+      String(res.message || '').toLowerCase().includes('action tidak valid')
+    ) {
+      return null;
+    }
+    return res;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchOrders(
+  mode: 'gas' | 'demo',
+  gasUrl: string
+): Promise<PurchaseOrder[]> {
+  let serverOrders: PurchaseOrder[] = [];
+  try {
+    const resp = await fetch('/api/orders', { cache: 'no-store' });
+    if (resp.ok) {
+      const data = (await resp.json()) as { success?: boolean; orders?: Partial<PurchaseOrder>[] };
+      if (data.success && Array.isArray(data.orders)) {
+        serverOrders = data.orders.map(normalizeOrderRecord);
+      }
+    }
+  } catch {
+    // Gunakan cache lokal jika server API belum tersedia
+  }
+
+  let gasOrders: PurchaseOrder[] = [];
+  if (mode === 'gas' && gasUrl.trim()) {
+    const gasRes = await tryGasOrderAction<{ success: boolean; orders?: Partial<PurchaseOrder>[] }>(
+      gasUrl,
+      {
+        action: 'get_orders',
+        spreadsheet_url: getSavedSpreadsheetUrl(),
+      }
+    );
+    if (gasRes?.success && Array.isArray(gasRes.orders)) {
+      gasOrders = gasRes.orders.map(normalizeOrderRecord);
+    }
+  }
+
+  const localOrders = getLocalOrders();
+  const merged = mergeOrderLists(
+    mergeOrderLists(gasOrders, serverOrders),
+    localOrders
+  );
+  saveLocalOrders(merged);
+  return merged;
+}
+
+export async function lookupBuyerOrders(
+  query: string,
+  mode: 'gas' | 'demo' = 'gas',
+  gasUrl: string = getSavedGasUrl()
+): Promise<PurchaseOrder[]> {
+  const q = query.trim().toLowerCase();
+  const all = await fetchOrders(mode, gasUrl);
+  if (!q) return all.slice(0, 5);
+  const qDigits = q.replace(/\D/g, '');
+  return all.filter(
+    (o) =>
+      o.order_id.toLowerCase() === q ||
+      o.order_id.toLowerCase().includes(q) ||
+      o.email_pembeli.toLowerCase() === q ||
+      (qDigits.length >= 6 && o.no_whatsapp.replace(/\D/g, '').includes(qDigits))
+  );
+}
+
+export async function createPurchaseOrder(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  payload: {
+    nama_pembeli: string;
+    email_pembeli: string;
+    no_whatsapp: string;
+    instansi?: string;
+    paket_id: PurchasePackageId;
+    paket_nama: string;
+    durasi_hari: string;
+    allowed_labs: LabId[];
+    total_harga: number;
+    metode_pembayaran: PaymentMethod;
+    catatan_pembeli?: string;
+  }
+): Promise<{ success: boolean; order: PurchaseOrder; message: string }> {
+  const now = formatNowTimestamp();
+  const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+  const orderId = `ORD-${now.slice(0, 10).replace(/-/g, '')}-${rand}`;
+
+  let order = normalizeOrderRecord({
+    order_id: orderId,
+    nama_pembeli: payload.nama_pembeli,
+    email_pembeli: payload.email_pembeli,
+    no_whatsapp: payload.no_whatsapp,
+    instansi: payload.instansi || '',
+    paket_id: payload.paket_id,
+    paket_nama: payload.paket_nama,
+    durasi_hari: payload.durasi_hari,
+    allowed_labs: payload.allowed_labs,
+    total_harga: payload.total_harga,
+    metode_pembayaran: payload.metode_pembayaran,
+    status: 'Menunggu Pembayaran',
+    nama_pengirim: '',
+    referensi_pembayaran: '',
+    catatan_pembeli: payload.catatan_pembeli || '',
+    waktu_dibuat: now,
+    waktu_bayar: '',
+    waktu_konfirmasi: '',
+    dikonfirmasi_oleh: '',
+    catatan_admin: '',
+    license_key: '',
+  });
+
+  try {
+    const resp = await fetch('/api/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(order),
+    });
+    if (resp.ok) {
+      const data = (await resp.json()) as { success?: boolean; order?: Partial<PurchaseOrder> };
+      if (data.success && data.order) {
+        order = normalizeOrderRecord(data.order);
+      }
+    }
+  } catch {
+    // Tetap simpan ke localStorage
+  }
+
+  if (mode === 'gas' && gasUrl.trim()) {
+    await tryGasOrderAction(gasUrl, {
+      action: 'create_order',
+      spreadsheet_url: getSavedSpreadsheetUrl(),
+      ...order,
+      allowed_labs: serializeAllowedLabs(order.allowed_labs),
+    });
+  }
+
+  upsertLocalOrder(order);
+  return {
+    success: true,
+    order,
+    message: `Pesanan ${order.order_id} tersimpan di database. Silakan selesaikan pembayaran.`,
+  };
+}
+
+export async function submitOrderPayment(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  payload: {
+    order_id: string;
+    metode_pembayaran: PaymentMethod;
+    nama_pengirim: string;
+    referensi_pembayaran: string;
+    catatan_pembeli?: string;
+  }
+): Promise<{ success: boolean; order: PurchaseOrder; message: string }> {
+  const existing = getLocalOrders().find((o) => o.order_id === payload.order_id);
+  const now = formatNowTimestamp();
+
+  let updatedOrder: PurchaseOrder | null = existing
+    ? normalizeOrderRecord({
+        ...existing,
+        metode_pembayaran: payload.metode_pembayaran,
+        nama_pengirim: payload.nama_pengirim,
+        referensi_pembayaran: payload.referensi_pembayaran,
+        catatan_pembeli: payload.catatan_pembeli ?? existing.catatan_pembeli,
+        status: 'Menunggu Konfirmasi Admin',
+        waktu_bayar: now,
+      })
+    : null;
+
+  try {
+    const resp = await fetch('/api/orders/pay', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (resp.ok) {
+      const data = (await resp.json()) as { success?: boolean; order?: Partial<PurchaseOrder> };
+      if (data.success && data.order) {
+        updatedOrder = normalizeOrderRecord(data.order);
+      }
+    }
+  } catch {
+    // Fallback local
+  }
+
+  if (!updatedOrder) {
+    throw new Error('Pesanan tidak ditemukan di database.');
+  }
+
+  if (mode === 'gas' && gasUrl.trim()) {
+    await tryGasOrderAction(gasUrl, {
+      action: 'submit_payment',
+      spreadsheet_url: getSavedSpreadsheetUrl(),
+      order_id: updatedOrder.order_id,
+      metode_pembayaran: updatedOrder.metode_pembayaran,
+      nama_pengirim: updatedOrder.nama_pengirim,
+      referensi_pembayaran: updatedOrder.referensi_pembayaran,
+      catatan_pembeli: updatedOrder.catatan_pembeli,
+      waktu_bayar: updatedOrder.waktu_bayar,
+    });
+  }
+
+  upsertLocalOrder(updatedOrder);
+  return {
+    success: true,
+    order: updatedOrder,
+    message:
+      'Konfirmasi pembayaran diterima & disimpan ke database. Menunggu konfirmasi dari Admin.',
+  };
+}
+
+export async function confirmOrderByAdmin(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  payload: {
+    order: PurchaseOrder;
+    adminUsername: string;
+    catatan_admin?: string;
+    customLicenseKey?: string;
+  }
+): Promise<{ success: boolean; order: PurchaseOrder; licenseKey: string; message: string }> {
+  const newKey = (payload.customLicenseKey || generateLicenseKey()).trim().toUpperCase();
+  const clientLabel = payload.order.instansi
+    ? `${payload.order.nama_pembeli} (${payload.order.instansi})`
+    : payload.order.nama_pembeli;
+  const expiredDate = addDaysToToday(payload.order.durasi_hari);
+
+  const addRes = await addLicense(mode, gasUrl, {
+    license_key: newKey,
+    nama_klien: clientLabel,
+    expired_date: expiredDate,
+    allowed_labs: payload.order.allowed_labs,
+  });
+
+  if (!addRes.success) {
+    throw new Error(addRes.message || 'Gagal menerbitkan kode lisensi baru.');
+  }
+
+  const now = formatNowTimestamp();
+  let confirmedOrder = normalizeOrderRecord({
+    ...payload.order,
+    status: 'Dikonfirmasi',
+    license_key: newKey,
+    dikonfirmasi_oleh: payload.adminUsername,
+    catatan_admin: payload.catatan_admin || 'Pembayaran terverifikasi, lisensi aktif.',
+    waktu_konfirmasi: now,
+  });
+
+  try {
+    const resp = await fetch('/api/orders/confirm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        order_id: payload.order.order_id,
+        license_key: newKey,
+        dikonfirmasi_oleh: payload.adminUsername,
+        catatan_admin: confirmedOrder.catatan_admin,
+      }),
+    });
+    if (resp.ok) {
+      const data = (await resp.json()) as { success?: boolean; order?: Partial<PurchaseOrder> };
+      if (data.success && data.order) {
+        confirmedOrder = normalizeOrderRecord(data.order);
+      }
+    }
+  } catch {
+    // Tetap update cache lokal
+  }
+
+  if (mode === 'gas' && gasUrl.trim()) {
+    await tryGasOrderAction(gasUrl, {
+      action: 'confirm_order',
+      spreadsheet_url: getSavedSpreadsheetUrl(),
+      order_id: confirmedOrder.order_id,
+      license_key: newKey,
+      dikonfirmasi_oleh: payload.adminUsername,
+      catatan_admin: confirmedOrder.catatan_admin,
+      waktu_konfirmasi: confirmedOrder.waktu_konfirmasi,
+    });
+  }
+
+  upsertLocalOrder(confirmedOrder);
+  return {
+    success: true,
+    order: confirmedOrder,
+    licenseKey: newKey,
+    message: `Pembelian ${confirmedOrder.order_id} dikonfirmasi. Lisensi ${newKey} aktif.`,
+  };
+}
+
+export async function rejectOrderByAdmin(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  payload: {
+    order: PurchaseOrder;
+    adminUsername: string;
+    catatan_admin: string;
+  }
+): Promise<{ success: boolean; order: PurchaseOrder; message: string }> {
+  const now = formatNowTimestamp();
+  let rejectedOrder = normalizeOrderRecord({
+    ...payload.order,
+    status: 'Ditolak',
+    dikonfirmasi_oleh: payload.adminUsername,
+    catatan_admin: payload.catatan_admin.trim() || 'Pembayaran tidak ditemukan atau belum sesuai.',
+    waktu_konfirmasi: now,
+  });
+
+  try {
+    const resp = await fetch('/api/orders/reject', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        order_id: payload.order.order_id,
+        dikonfirmasi_oleh: payload.adminUsername,
+        catatan_admin: rejectedOrder.catatan_admin,
+      }),
+    });
+    if (resp.ok) {
+      const data = (await resp.json()) as { success?: boolean; order?: Partial<PurchaseOrder> };
+      if (data.success && data.order) {
+        rejectedOrder = normalizeOrderRecord(data.order);
+      }
+    }
+  } catch {
+    // Tetap simpan ke cache lokal
+  }
+
+  if (mode === 'gas' && gasUrl.trim()) {
+    await tryGasOrderAction(gasUrl, {
+      action: 'reject_order',
+      spreadsheet_url: getSavedSpreadsheetUrl(),
+      order_id: rejectedOrder.order_id,
+      dikonfirmasi_oleh: payload.adminUsername,
+      catatan_admin: rejectedOrder.catatan_admin,
+      waktu_konfirmasi: rejectedOrder.waktu_konfirmasi,
+    });
+  }
+
+  upsertLocalOrder(rejectedOrder);
+  return {
+    success: true,
+    order: rejectedOrder,
+    message: `Pesanan ${rejectedOrder.order_id} ditolak.`,
+  };
+}
+
+export async function deleteOrderByAdmin(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  orderId: string
+): Promise<{ success: boolean; message: string }> {
+  try {
+    await fetch(`/api/orders?order_id=${encodeURIComponent(orderId)}`, {
+      method: 'DELETE',
+    });
+  } catch {
+    // Abaikan jika server lokal tidak aktif
+  }
+
+  if (mode === 'gas' && gasUrl.trim()) {
+    await tryGasOrderAction(gasUrl, {
+      action: 'delete_order',
+      spreadsheet_url: getSavedSpreadsheetUrl(),
+      order_id: orderId,
+    });
+  }
+
+  const next = getLocalOrders().filter((o) => o.order_id !== orderId);
+  saveLocalOrders(next);
+  return { success: true, message: `Pesanan ${orderId} dihapus.` };
+}
+

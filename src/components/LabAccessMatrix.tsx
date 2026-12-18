@@ -39,7 +39,7 @@ export const LabSelectorGrid: React.FC<LabSelectorGridProps> = ({
             type="button"
             disabled={disabled || allActive}
             onClick={() => onChange([...ALL_LAB_IDS])}
-            className="min-h-[28px] rounded-md border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            className="min-h-[28px] rounded-md border border-emerald-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-emerald-900 transition-colors hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-200 dark:hover:bg-emerald-900"
           >
             Semua (9)
           </button>
@@ -47,7 +47,7 @@ export const LabSelectorGrid: React.FC<LabSelectorGridProps> = ({
             type="button"
             disabled={disabled || value.length === 0}
             onClick={() => onChange([])}
-            className="min-h-[28px] rounded-md border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+            className="min-h-[28px] rounded-md border border-emerald-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600 transition-colors hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-200/80 dark:hover:bg-emerald-900"
           >
             Kosongkan
           </button>
@@ -104,7 +104,7 @@ export const InlineLabStrip: React.FC<InlineLabStripProps> = ({
   const activeSet = new Set(normalized);
 
   return (
-    <div className="mt-3 rounded-lg border border-slate-200/90 bg-slate-50/75 p-2.5 dark:border-slate-800 dark:bg-slate-950/60">
+    <div className="mt-3 rounded-lg border border-emerald-200/80 bg-[#F2F7F4] p-2.5 dark:border-emerald-800/70 dark:bg-[#031A12]">
       <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px]">
         <span className="font-semibold text-slate-700 dark:text-slate-300">
           Akses Modul LAB

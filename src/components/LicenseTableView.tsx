@@ -68,7 +68,7 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
-        <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 transition-colors duration-200 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-slate-200">
+        <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 transition-colors duration-200 dark:border-emerald-800 dark:bg-[#031A12]/70 dark:text-emerald-100">
           <tr>
             {showCheckbox && (
               <th className="w-10 px-4 py-3">
@@ -77,7 +77,7 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
                   checked={allSelectedOnPage}
                   onChange={(e) => onToggleSelectPage(pageKeys, e.target.checked)}
                   aria-label="Pilih semua baris di halaman ini"
-                  className="h-4 w-4 cursor-pointer rounded border-slate-300 text-blue-700 focus:ring-blue-600 dark:border-slate-600 dark:bg-slate-800"
+                  className="h-4 w-4 cursor-pointer rounded border-slate-300 text-emerald-800 focus:ring-emerald-700 dark:border-emerald-700 dark:bg-[#031A12]"
                 />
               </th>
             )}
@@ -90,7 +90,7 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
             <th className="px-4 py-3 text-right">Aksi</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-200 transition-colors duration-200 dark:divide-slate-800/90">
+        <tbody className="divide-y divide-slate-200 transition-colors duration-200 dark:divide-emerald-800/70">
           {items.map((item) => {
             const isBusy = busyKey === item.license_key;
             const isActive = item.status === 'Aktif';
@@ -102,8 +102,8 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
                 key={item.license_key}
                 className={`transition-colors duration-200 ${
                   isSelected
-                    ? 'bg-blue-50/70 dark:bg-blue-950/45'
-                    : 'hover:bg-slate-50/90 dark:hover:bg-slate-800/60'
+                    ? 'bg-emerald-50/70 dark:bg-emerald-900/40'
+                    : 'hover:bg-emerald-50/50 dark:hover:bg-emerald-900/30'
                 }`}
               >
                 {showCheckbox && (
@@ -113,7 +113,7 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
                       checked={isSelected}
                       onChange={() => onToggleSelect(item.license_key)}
                       aria-label={`Pilih ${item.license_key}`}
-                      className="h-4 w-4 cursor-pointer rounded border-slate-300 text-blue-700 focus:ring-blue-600 dark:border-slate-600 dark:bg-slate-800"
+                      className="h-4 w-4 cursor-pointer rounded border-slate-300 text-emerald-800 focus:ring-emerald-700 dark:border-emerald-700 dark:bg-[#031A12]"
                     />
                   </td>
                 )}
@@ -127,7 +127,7 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
                       type="button"
                       onClick={() => handleCopy(item.license_key)}
                       title="Salin kode lisensi"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-slate-800"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-emerald-800 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
                     >
                       {copiedKey === item.license_key ? (
                         <Check className="h-3.5 w-3.5" />
@@ -214,7 +214,7 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
                             disabled={isBusy}
                             onClick={() => onResetSlot(item.license_key, '1')}
                             title="Reset Slot 1"
-                            className="text-blue-700 hover:underline dark:text-blue-400"
+                            className="text-emerald-800 hover:underline dark:text-emerald-300"
                           >
                             Reset
                           </button>
@@ -228,7 +228,7 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
                             disabled={isBusy}
                             onClick={() => onResetSlot(item.license_key, '2')}
                             title="Reset Slot 2"
-                            className="text-blue-700 hover:underline dark:text-blue-400"
+                            className="text-emerald-800 hover:underline dark:text-emerald-300"
                           >
                             Reset
                           </button>
@@ -238,7 +238,7 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
                   </div>
                 </td>
 
-                <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
+                <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[11px] text-slate-500 tabular-nums dark:text-emerald-200/70">
                   {item.last_seen || '-'}
                 </td>
 
@@ -250,7 +250,7 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
                         onClick={() => onPrintPdf(item)}
                         title="Print PDF Lisensi"
                         aria-label={`Print PDF ${item.license_key}`}
-                        className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md border border-slate-200 text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                        className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md border border-slate-200 text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-800 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
                       >
                         <Printer className="h-3.5 w-3.5" />
                       </button>

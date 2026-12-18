@@ -16,6 +16,7 @@ import {
   RotateCcw,
   Settings2,
   ShieldCheck,
+  ShoppingBag,
   Sun,
   Link2,
   UploadCloud,
@@ -43,6 +44,7 @@ import {
 } from '../services/licenseApi';
 import { exportRoleGuideAndDocsPdf } from '../services/pdfExport';
 import type { UserRole, UserSession } from '../types/license';
+import { PurchaseFlowView } from './PurchaseFlowView';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface LoginScreenProps {
@@ -62,6 +64,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [showAboutModal, setShowAboutModal] = useState(false);
+  const [showPurchaseView, setShowPurchaseView] = useState(false);
 
   // Pengaturan Database & GS tersembunyi di halaman login
   const [showHiddenSettings, setShowHiddenSettings] = useState(false);
@@ -420,7 +423,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="relative min-h-screen overflow-hidden bg-[#031A12] text-slate-900 dark:text-emerald-50">
       <img
         src={bgImage}
         alt=""
@@ -430,7 +433,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-slate-950/70 backdrop-blur-[2px] dark:bg-slate-950/80"
+        className="pointer-events-none fixed inset-0 bg-[#031A12]/80 backdrop-blur-[2px] dark:bg-[#02120C]/88"
       />
 
       <div
@@ -441,7 +444,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       >
         <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
           <div className="flex items-center gap-2.5 text-white">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-700 text-white shadow-sm">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-800 text-white shadow-sm ring-1 ring-emerald-400/30">
               <ShieldCheck className="h-5 w-5" />
             </div>
             <span className="text-lg font-bold tracking-tight whitespace-nowrap shrink-0">
@@ -450,6 +453,18 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowPurchaseView((prev) => !prev)}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                showPurchaseView
+                  ? 'border-emerald-300 bg-white text-emerald-950 hover:bg-emerald-50'
+                  : 'border-emerald-400/40 bg-emerald-800 text-white hover:bg-emerald-700'
+              }`}
+            >
+              <ShoppingBag className="h-4 w-4" />
+              <span>{showPurchaseView ? 'Kembali ke Login' : 'Beli Lisensi'}</span>
+            </button>
             {renderConnectionBadge()}
             <button
               type="button"
@@ -460,7 +475,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/20 bg-white/10 text-white backdrop-blur-md transition-colors hover:bg-white/20 disabled:opacity-50"
             >
               <UploadCloud
-                className={`h-4 w-4 ${syncActionBusy === 'push' ? 'animate-pulse text-blue-300' : ''}`}
+                className={`h-4 w-4 ${syncActionBusy === 'push' ? 'animate-pulse text-emerald-300' : ''}`}
               />
             </button>
             <button
@@ -521,21 +536,27 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           </div>
         )}
 
+        {showPurchaseView ? (
+          <PurchaseFlowView
+            dbMode={dbStatus === 'connected' ? 'gas' : 'demo'}
+            onBackToLogin={() => setShowPurchaseView(false)}
+          />
+        ) : (
         <main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-8 px-4 py-6 sm:px-6 lg:grid-cols-12 lg:py-10">
           {/* Panel Showcase Kiri */}
-          <section className="overflow-hidden rounded-2xl border border-white/15 bg-slate-900/75 text-white shadow-2xl backdrop-blur-xl lg:col-span-5">
-            <div className="relative h-48 w-full bg-slate-900">
+          <section className="overflow-hidden rounded-2xl border border-emerald-400/20 bg-[#052419]/85 text-white shadow-2xl backdrop-blur-xl lg:col-span-5">
+            <div className="relative h-48 w-full bg-[#031A12]">
               <img
                 src={showcaseImg}
                 alt="Visualisasi geometris AHA MATH LAB"
                 referrerPolicy="no-referrer"
                 className="h-full w-full object-cover"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/35 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#052419] via-[#052419]/40 to-transparent" />
             </div>
 
             <div className="p-6 sm:p-7">
-              <p className="text-xs font-semibold text-blue-300">
+              <p className="text-xs font-semibold text-emerald-300">
                 Manajemen Lisensi &amp; Aktivasi Perangkat · <span className="font-mono">{APP_VERSION}</span>
               </p>
               <h1
@@ -544,23 +565,32 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               >
                 AHA MATH LAB License Control
               </h1>
-              <p className="mt-3 text-sm leading-relaxed text-slate-300">
-                Pantau kode lisensi, batasi aktivasi maksimal 2 perangkat per lisensi, kelola hak akses Super Admin &amp; Admin, dan cetak sertifikat PDF langsung dari dashboard.
+              <p className="mt-3 text-sm leading-relaxed text-emerald-100/80">
+                Pantau kode lisensi, batasi aktivasi maksimal 2 perangkat per lisensi, kelola pembelian &amp; konfirmasi pembayaran admin, dan cetak sertifikat PDF langsung dari dashboard.
               </p>
 
-              <dl className="mt-6 space-y-2.5 border-t border-white/15 pt-4 text-xs">
+              <button
+                type="button"
+                onClick={() => setShowPurchaseView(true)}
+                className="mt-5 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg border border-emerald-400/40 bg-emerald-800/80 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
+              >
+                <ShoppingBag className="h-4 w-4" />
+                <span>Beli Lisensi / Cek Status Pembayaran</span>
+              </button>
+
+              <dl className="mt-5 space-y-2.5 border-t border-white/15 pt-4 text-xs">
                 <div className="flex items-baseline justify-between gap-4">
-                  <dt className="text-slate-400">Batas Perangkat</dt>
+                  <dt className="text-emerald-200/70">Batas Perangkat</dt>
                   <dd className="font-mono font-semibold text-white tabular-nums">
                     2 Slot / Lisensi
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-4">
-                  <dt className="text-slate-400">Role Pengguna</dt>
+                  <dt className="text-emerald-200/70">Role Pengguna</dt>
                   <dd className="font-semibold text-white">Super Admin &amp; Admin</dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-4">
-                  <dt className="text-slate-400">Status Database</dt>
+                  <dt className="text-emerald-200/70">Status Database</dt>
                   <dd
                     className={`font-semibold ${
                       dbStatus === 'connected'
@@ -569,7 +599,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                         ? 'text-red-300'
                         : dbStatus === 'demo'
                         ? 'text-amber-300'
-                        : 'text-slate-200'
+                        : 'text-emerald-100'
                     }`}
                   >
                     {dbStatus === 'checking' && 'Memeriksa koneksi...'}
@@ -583,10 +613,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           </section>
 
           {/* Panel Form Login Kanan — Default Hanya Username & Password, Setting DB & GS Disembunyikan */}
-          <section className="rounded-2xl border border-slate-200/80 bg-white/95 p-6 shadow-2xl backdrop-blur-xl transition-colors duration-200 sm:p-8 lg:col-span-7 dark:border-slate-700/80 dark:bg-slate-900/95">
+          <section className="rounded-2xl border border-emerald-900/15 bg-white/95 p-6 shadow-2xl backdrop-blur-xl transition-colors duration-200 sm:p-8 lg:col-span-7 dark:border-emerald-800/70 dark:bg-[#062117]/95">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <KeyRound className="h-5 w-5 text-blue-700 dark:text-blue-400" />
+                <KeyRound className="h-5 w-5 text-emerald-800 dark:text-emerald-400" />
                 <h2 className="text-lg font-bold text-slate-900 dark:text-white">
                   Masuk Dashboard AHA MATH LAB
                 </h2>
@@ -601,8 +631,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 title="Pengaturan Database & GS"
                 className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors ${
                   showHiddenSettings
-                    ? 'border-blue-600 bg-blue-50 text-blue-700 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
-                    : 'border-transparent text-slate-400 hover:border-slate-200 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:border-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
+                    ? 'border-emerald-700 bg-emerald-50 text-emerald-800 dark:border-emerald-500 dark:bg-emerald-950/60 dark:text-emerald-300'
+                    : 'border-transparent text-slate-400 hover:border-slate-200 hover:bg-slate-100 hover:text-slate-700 dark:text-emerald-300/60 dark:hover:border-emerald-800 dark:hover:bg-emerald-900/50 dark:hover:text-emerald-200'
                 }`}
               >
                 <Settings2 className="h-4 w-4" />
@@ -613,7 +643,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               <div>
                 <label
                   htmlFor="username"
-                  className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                  className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
                 >
                   Username / Email
                 </label>
@@ -625,14 +655,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="Masukkan username atau email"
-                  className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                  className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-50 dark:placeholder:text-emerald-200/40"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="password"
-                  className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                  className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
                 >
                   Password
                 </label>
@@ -645,13 +675,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Masukkan password"
-                    className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-3.5 pr-11 text-sm text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                    className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-3.5 pr-11 text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-50 dark:placeholder:text-emerald-200/40"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
-                    className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                    className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-emerald-300/70 dark:hover:text-emerald-100"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -671,7 +701,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 <button
                   type="submit"
                   disabled={loading}
-                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-60"
+                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-900 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 disabled:opacity-60 dark:bg-emerald-700 dark:hover:bg-emerald-600"
                 >
                   <KeyRound className="h-4 w-4" />
                   <span>{loading ? 'Memverifikasi...' : 'Masuk'}</span>
@@ -681,7 +711,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   disabled={loading}
                   onClick={() => void handleLocalLogin()}
                   title="Masuk menggunakan database lokal di browser (tanpa menunggu Google Sheets)"
-                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-5 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:bg-slate-800"
+                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-5 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-100 disabled:opacity-60 dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-100 dark:hover:bg-emerald-900/70"
                 >
                   <HardDrive className="h-4 w-4 text-amber-600 dark:text-amber-400" />
                   <span>Masuk Lokal</span>
@@ -691,16 +721,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
             {/* Panel Tersembunyi: Setting Database & GS (hanya tampil saat tombol pengaturan ditekan) */}
             {showHiddenSettings && (
-              <div className="mt-6 space-y-4 rounded-xl border border-slate-200 bg-slate-50/90 p-4 text-xs transition-all duration-200 dark:border-slate-700 dark:bg-slate-950/80">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+              <div className="mt-6 space-y-4 rounded-xl border border-slate-200 bg-slate-50/90 p-4 text-xs transition-all duration-200 dark:border-emerald-800 dark:bg-emerald-950/80">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-emerald-900">
                   <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
-                    <Database className="h-4 w-4 text-blue-700 dark:text-blue-400" />
+                    <Database className="h-4 w-4 text-emerald-800 dark:text-emerald-400" />
                     <span>Pengaturan Database &amp; Google Apps Script</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setShowHiddenSettings(false)}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 dark:text-emerald-300/70 dark:hover:bg-emerald-900 dark:hover:text-emerald-100"
                   >
                     <X className="h-3.5 w-3.5" />
                     <span>Sembunyikan</span>
@@ -716,7 +746,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       ? 'border-red-200 bg-red-50 text-red-900 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-200'
                       : dbStatus === 'demo'
                       ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200'
-                      : 'border-slate-200 bg-white text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+                      : 'border-slate-200 bg-white text-slate-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-100'
                   }`}
                 >
                   <div className="space-y-0.5">
@@ -748,7 +778,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="login-sheet-url"
-                      className="block font-semibold text-slate-700 dark:text-slate-200"
+                      className="block font-semibold text-slate-700 dark:text-emerald-100"
                     >
                       Link Database Google Spreadsheet
                     </label>
@@ -757,7 +787,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                         href={spreadsheetUrlInput.trim()}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
                       >
                         <span>Buka Sheet</span>
                         <ExternalLink className="h-3 w-3" />
@@ -770,10 +800,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     value={spreadsheetUrlInput}
                     onChange={(e) => setSpreadsheetUrlInput(e.target.value)}
                     placeholder="https://docs.google.com/spreadsheets/d/... atau https://s.id/..."
-                    className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-[11px] text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-[11px] text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-50"
                   />
                   {isShortlinkUrl(spreadsheetUrlInput.trim()) && (
-                    <p className="mt-1 flex items-center gap-1 text-[10px] text-blue-600 dark:text-blue-400">
+                    <p className="mt-1 flex items-center gap-1 text-[10px] text-emerald-700 dark:text-emerald-300">
                       <Link2 className="h-3 w-3" />
                       <span>Shortlink (s.id/bit.ly) terdeteksi. Otomatis diurai saat diuji.</span>
                     </p>
@@ -783,7 +813,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 <div>
                   <label
                     htmlFor="login-gas-url"
-                    className="block font-semibold text-slate-700 dark:text-slate-200"
+                    className="block font-semibold text-slate-700 dark:text-emerald-100"
                   >
                     URL Web App Google Apps Script (GS /exec)
                   </label>
@@ -793,10 +823,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     value={gasUrlInput}
                     onChange={(e) => setGasUrlInput(e.target.value)}
                     placeholder="https://script.google.com/macros/s/.../exec atau https://s.id/..."
-                    className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-[11px] text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-[11px] text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-50"
                   />
                   {isShortlinkUrl(gasUrlInput.trim()) && (
-                    <p className="mt-1 flex items-center gap-1 text-[10px] text-blue-600 dark:text-blue-400">
+                    <p className="mt-1 flex items-center gap-1 text-[10px] text-emerald-700 dark:text-emerald-300">
                       <Link2 className="h-3 w-3" />
                       <span>Shortlink Web App terdeteksi. Otomatis diurai ke endpoint /exec.</span>
                     </p>
@@ -819,7 +849,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleSaveAndTestConnection()}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 font-semibold text-white hover:bg-blue-800"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-emerald-900 px-3.5 py-2 font-semibold text-white hover:bg-emerald-800 dark:bg-emerald-700"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     <span>Simpan &amp; Uji Koneksi</span>
@@ -828,7 +858,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     type="button"
                     disabled={syncingDb}
                     onClick={() => void handleSyncDatabase()}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100 dark:hover:bg-emerald-900"
                   >
                     <RefreshCw className={`h-3.5 w-3.5 ${syncingDb ? 'animate-spin' : ''}`} />
                     <span>{syncingDb ? 'Menyelaraskan...' : 'Sinkronkan Sheet'}</span>
@@ -836,7 +866,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleResetDefaults()}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100 dark:hover:bg-emerald-900"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     <span>Default</span>
@@ -854,12 +884,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             )}
           </section>
         </main>
+        )}
       </div>
 
       {showAboutModal && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-sm transition-opacity duration-200 sm:items-center sm:p-4">
-          <div className="w-full max-w-lg rounded-t-2xl border border-slate-200 bg-white p-6 shadow-2xl transition-colors duration-200 sm:rounded-2xl dark:border-slate-700/90 dark:bg-slate-900 dark:text-slate-100">
-            <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-4 dark:border-slate-800">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#031A12]/80 p-0 backdrop-blur-sm transition-opacity duration-200 sm:items-center sm:p-4">
+          <div className="w-full max-w-lg rounded-t-2xl border border-slate-200 bg-white p-6 shadow-2xl transition-colors duration-200 sm:rounded-2xl dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-50">
+            <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-4 dark:border-emerald-900">
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
                 Tentang Aplikasi AHA MATH LAB
               </h2>
@@ -867,23 +898,23 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 type="button"
                 onClick={() => setShowAboutModal(false)}
                 aria-label="Tutup modal"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 dark:text-emerald-300 dark:hover:bg-emerald-900"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="mt-4 space-y-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+            <div className="mt-4 space-y-3 text-sm leading-relaxed text-slate-600 dark:text-emerald-100/80">
               <p>
                 <strong>AHA MATH LAB ({APP_VERSION})</strong> adalah aplikasi kontrol aktivasi lisensi berbasis PWA dan Google Sheets untuk 9 suite praktikum matematika berbasis Excel VBA (<strong>GEO_LAB</strong>, <strong>MATRIX_LAB</strong>, <strong>FUNCTION_LAB</strong>, <strong>ALGEBRA_LAB</strong>, <strong>POLYNOM_LAB</strong>, <strong>CALCULUS_LAB</strong>, <strong>TRIGONO_LAB</strong>, <strong>VECTOR_LAB</strong>, dan <strong>STATPROB_LAB</strong>).
               </p>
               <p>
-                Setiap lisensi dapat diatur aktif/nonaktif per modul LAB, mendukung maksimal 2 perangkat aktif, Bulk Generator &amp; Import CSV hingga 50 kode, sinkronisasi otomatis setiap 1 menit, serta pengaturan hak akses role <strong>Super Admin</strong> &amp; <strong>Admin</strong>.
+                Mendukung pembelian lisensi langsung oleh pengguna, konfirmasi pembayaran oleh Admin, pembatasan maksimal 2 perangkat aktif, Bulk Generator &amp; Import CSV hingga 50 kode, serta pengaturan hak akses role <strong>Super Admin</strong> &amp; <strong>Admin</strong>.
               </p>
-              <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 text-xs dark:border-blue-900/60 dark:bg-blue-950/40">
-                <p className="font-bold text-blue-800 dark:text-blue-300">
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 text-xs dark:border-emerald-800 dark:bg-emerald-950/60">
+                <p className="font-bold text-emerald-900 dark:text-emerald-300">
                   Pembuat &amp; Pengembang Aplikasi
                 </p>
-                <ul className="mt-1.5 space-y-1 text-slate-800 dark:text-slate-200">
+                <ul className="mt-1.5 space-y-1 text-slate-800 dark:text-emerald-100">
                   <li>
                     &bull; <strong>Dominicus Ponco Wibowo, S.Pd</strong>
                   </li>
@@ -903,7 +934,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     gasUrlInput
                   )
                 }
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-semibold text-blue-800 hover:bg-blue-100 dark:border-blue-900/60 dark:bg-blue-950/60 dark:text-blue-200 dark:hover:bg-blue-950"
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200 dark:hover:bg-emerald-900"
               >
                 <FileDown className="h-4 w-4" />
                 <span>Download Panduan (PDF)</span>
@@ -911,7 +942,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               <button
                 type="button"
                 onClick={() => setShowAboutModal(false)}
-                className="min-h-[44px] flex-1 rounded-lg bg-blue-700 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
+                className="min-h-[44px] flex-1 rounded-lg bg-emerald-900 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 dark:bg-emerald-700"
               >
                 Tutup
               </button>
@@ -926,10 +957,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           aria-modal="true"
           aria-busy="true"
           aria-labelledby="login-pushing-db-title"
-          className="fixed inset-0 z-[100] flex cursor-wait select-none items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-[100] flex cursor-wait select-none items-center justify-center bg-[#031A12]/85 p-4 backdrop-blur-md"
         >
-          <div className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-2xl dark:border-slate-700 dark:bg-slate-900">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-700 dark:bg-blue-950/80 dark:text-blue-400">
+          <div className="w-full max-w-md rounded-2xl border border-emerald-200/80 bg-white p-6 text-center shadow-2xl dark:border-emerald-800 dark:bg-[#062117]">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-400">
               <Loader2 className="h-7 w-7 animate-spin" />
             </div>
             <h2
@@ -938,10 +969,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             >
               Sedang Mengirim Data ke Database...
             </h2>
-            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-emerald-100/80">
               Seluruh aksi dan formulir dikunci sementara hingga pengiriman data ke Google Sheets selesai agar integritas database tetap terjaga.
             </p>
-            <div className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50/80 px-3.5 py-2.5 text-[11px] font-semibold text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/50 dark:text-blue-200">
+            <div className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5 text-[11px] font-semibold text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
               <UploadCloud className="h-4 w-4 shrink-0 animate-pulse" />
               <span>Mohon tunggu dan jangan tutup halaman ini</span>
             </div>

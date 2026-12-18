@@ -28,6 +28,7 @@ export const RoleGuideAndAboutView: React.FC<RoleGuideAndAboutViewProps> = ({
   const formatAllowedTabs = (perms: RolePermissionsMap['Admin']) => {
     const labels: { key: keyof RolePermissionsMap['Admin']['tabs']; label: string }[] = [
       { key: 'licenses', label: 'Lisensi' },
+      { key: 'orders', label: 'Pembelian' },
       { key: 'users', label: 'Pengguna' },
       { key: 'scripts', label: 'LAB' },
       { key: 'logs', label: 'Log' },
@@ -45,18 +46,18 @@ export const RoleGuideAndAboutView: React.FC<RoleGuideAndAboutViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Tentang Aplikasi AHA MATH LAB */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white/95 backdrop-blur-md transition-colors duration-200 dark:border-slate-700/80 dark:bg-slate-900/95">
+      <section className="overflow-hidden rounded-2xl border border-emerald-200/90 bg-white/95 backdrop-blur-md transition-colors duration-200 dark:border-emerald-800/80 dark:bg-[#062117]/95">
         <div className="grid items-stretch lg:grid-cols-12">
-          <div className="relative min-h-[240px] bg-slate-900 lg:col-span-5">
+          <div className="relative min-h-[240px] bg-[#031A12] lg:col-span-5">
             <img
               src={showcaseImg}
               alt="Ilustrasi geometris AHA MATH LAB"
               referrerPolicy="no-referrer"
               className="h-full w-full object-cover"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#031A12]/95 via-[#031A12]/40 to-transparent" />
             <div className="absolute bottom-4 left-5 right-5 text-white">
-              <p className="text-xs font-semibold text-blue-300">
+              <p className="text-xs font-semibold text-emerald-300">
                 Sistem Manajemen &amp; Proteksi Lisensi · {APP_VERSION}
               </p>
               <h2 className="mt-0.5 text-xl font-bold tracking-tight">AHA MATH LAB</h2>
@@ -69,7 +70,7 @@ export const RoleGuideAndAboutView: React.FC<RoleGuideAndAboutViewProps> = ({
 
           <div className="flex flex-col justify-center p-6 sm:p-8 lg:col-span-7">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-blue-700 dark:text-blue-400">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
                 <Info className="h-4 w-4" />
                 <span>Tentang Aplikasi AHA MATH LAB</span>
                 <span aria-hidden="true">·</span>
@@ -81,7 +82,7 @@ export const RoleGuideAndAboutView: React.FC<RoleGuideAndAboutViewProps> = ({
                 onClick={() =>
                   exportRoleGuideAndDocsPdf(rolePermissions, spreadsheetUrl, gasUrl)
                 }
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap"
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#064E3B] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] whitespace-nowrap"
               >
                 <FileDown className="h-4 w-4" />
                 <span>Download Panduan &amp; Tangkapan Layar (PDF)</span>
@@ -96,12 +97,12 @@ export const RoleGuideAndAboutView: React.FC<RoleGuideAndAboutViewProps> = ({
             </p>
 
             {/* Kartu Pembuat & Pengembang */}
-            <div className="mt-4 rounded-xl border border-blue-200/80 bg-blue-50/70 p-4 dark:border-blue-900/60 dark:bg-blue-950/35">
-              <p className="text-xs font-bold uppercase tracking-wider text-blue-800 dark:text-blue-300">
+            <div className="mt-4 rounded-xl border border-emerald-200/80 bg-[#F2F7F4] p-4 dark:border-emerald-800/70 dark:bg-[#031A12]">
+              <p className="text-xs font-bold uppercase tracking-wider text-emerald-900 dark:text-emerald-300">
                 Pembuat &amp; Pengembang Aplikasi
               </p>
               <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
-                <div className="rounded-lg border border-blue-200/70 bg-white px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900">
+                <div className="rounded-lg border border-emerald-200/80 bg-white px-3.5 py-2.5 dark:border-emerald-800/70 dark:bg-[#062117]">
                   <p className="text-xs font-bold text-slate-900 dark:text-white">
                     Dominicus Ponco Wibowo, S.Pd
                   </p>
@@ -109,7 +110,7 @@ export const RoleGuideAndAboutView: React.FC<RoleGuideAndAboutViewProps> = ({
                     Pembuat Konsep, Kurikulum &amp; Modul Matematika AHA MATH LAB
                   </p>
                 </div>
-                <div className="rounded-lg border border-blue-200/70 bg-white px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900">
+                <div className="rounded-lg border border-emerald-200/80 bg-white px-3.5 py-2.5 dark:border-emerald-800/70 dark:bg-[#062117]">
                   <p className="text-xs font-bold text-slate-900 dark:text-white">
                     Antonius Seno Pratomo, S.Kom
                   </p>
@@ -120,10 +121,10 @@ export const RoleGuideAndAboutView: React.FC<RoleGuideAndAboutViewProps> = ({
               </div>
             </div>
 
-            <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-slate-200 pt-4 text-xs sm:grid-cols-4 dark:border-slate-800">
+            <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-emerald-100 pt-4 text-xs sm:grid-cols-4 dark:border-emerald-900/70">
               <div>
                 <dt className="text-slate-500 dark:text-slate-400">Versi Rilis</dt>
-                <dd className="mt-0.5 font-mono font-bold text-blue-700 dark:text-blue-400">
+                <dd className="mt-0.5 font-mono font-bold text-emerald-800 dark:text-emerald-300">
                   {APP_VERSION}
                 </dd>
               </div>
@@ -156,9 +157,9 @@ export const RoleGuideAndAboutView: React.FC<RoleGuideAndAboutViewProps> = ({
       {/* Buku Panduan Setiap Role */}
       <section className="grid gap-6 lg:grid-cols-2">
         {/* Panduan Role Super Admin */}
-        <article className="rounded-xl border border-slate-200 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 dark:border-slate-700/80 dark:bg-slate-900/95">
-          <div className="flex items-center gap-2.5 border-b border-slate-200 pb-4 dark:border-slate-800">
-            <Shield className="h-5 w-5 text-blue-700 dark:text-blue-400" />
+        <article className="rounded-xl border border-emerald-200/90 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 dark:border-emerald-800/80 dark:bg-[#062117]/95">
+          <div className="flex items-center gap-2.5 border-b border-emerald-100 pb-4 dark:border-emerald-900/70">
+            <Shield className="h-5 w-5 text-emerald-800 dark:text-emerald-400" />
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 Buku Panduan Role: Super Admin
@@ -189,8 +190,8 @@ export const RoleGuideAndAboutView: React.FC<RoleGuideAndAboutViewProps> = ({
         </article>
 
         {/* Panduan Role Admin */}
-        <article className="rounded-xl border border-slate-200 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 dark:border-slate-700/80 dark:bg-slate-900/95">
-          <div className="flex items-center gap-2.5 border-b border-slate-200 pb-4 dark:border-slate-800">
+        <article className="rounded-xl border border-emerald-200/90 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 dark:border-emerald-800/80 dark:bg-[#062117]/95">
+          <div className="flex items-center gap-2.5 border-b border-emerald-100 pb-4 dark:border-emerald-900/70">
             <UserCheck className="h-5 w-5 text-emerald-700 dark:text-emerald-400" />
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
@@ -227,10 +228,10 @@ export const RoleGuideAndAboutView: React.FC<RoleGuideAndAboutViewProps> = ({
       </section>
 
       {/* Riwayat Versi & Pembaruan (Changelog) */}
-      <section className="rounded-xl border border-slate-200 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 dark:border-slate-700/80 dark:bg-slate-900/95">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 dark:border-slate-800">
+      <section className="rounded-xl border border-emerald-200/90 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 dark:border-emerald-800/80 dark:bg-[#062117]/95">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-100 pb-4 dark:border-emerald-900/70">
           <div className="flex items-center gap-2.5">
-            <History className="h-5 w-5 text-blue-700 dark:text-blue-400" />
+            <History className="h-5 w-5 text-emerald-800 dark:text-emerald-400" />
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 Riwayat Versi &amp; Catatan Perubahan Aplikasi
@@ -243,21 +244,21 @@ export const RoleGuideAndAboutView: React.FC<RoleGuideAndAboutViewProps> = ({
           <button
             type="button"
             onClick={() => exportRoleGuideAndDocsPdf(rolePermissions, spreadsheetUrl, gasUrl)}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-100 dark:border-blue-900/60 dark:bg-blue-950/60 dark:text-blue-200"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-200"
           >
             <FileDown className="h-3.5 w-3.5" />
             <span>Ekspor Panduan PDF</span>
           </button>
         </div>
 
-        <div className="mt-4 divide-y divide-slate-200 dark:divide-slate-800">
+        <div className="mt-4 divide-y divide-emerald-100 dark:divide-emerald-900/70">
           {VERSION_HISTORY.map((entry, idx) => (
             <div key={entry.version} className="py-4 first:pt-1 last:pb-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span
                   className={`font-mono text-xs font-bold ${
                     idx === 0
-                      ? 'text-blue-700 dark:text-blue-400'
+                      ? 'text-emerald-800 dark:text-emerald-300'
                       : 'text-slate-800 dark:text-slate-200'
                   }`}
                 >

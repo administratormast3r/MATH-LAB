@@ -33,7 +33,7 @@ function addDocumentHeader(
   subtitle: string
 ): number {
   const pageWidth = doc.internal.pageSize.getWidth();
-  doc.setFillColor(15, 23, 42); // Slate-900
+  doc.setFillColor(6, 78, 59); // Dark Green #064E3B
   doc.rect(0, 0, pageWidth, 26, 'F');
 
   doc.setTextColor(255, 255, 255);
@@ -43,7 +43,7 @@ function addDocumentHeader(
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
-  doc.setTextColor(147, 197, 253); // Blue-300
+  doc.setTextColor(167, 243, 208); // Emerald-200
   doc.text(title, 14, 18);
 
   doc.setTextColor(203, 213, 225);
@@ -71,7 +71,7 @@ function drawPdfScreenshotCard(
   doc.roundedRect(x, y, w, h, 2, 2, 'FD');
 
   // Header window kecil
-  doc.setFillColor(15, 23, 42);
+  doc.setFillColor(6, 78, 59);
   doc.rect(x, y, w, 7, 'F');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7);
@@ -83,9 +83,9 @@ function drawPdfScreenshotCard(
   const bw = w - 6;
 
   if (variant === 'login') {
-    doc.setFillColor(30, 41, 59);
+    doc.setFillColor(3, 26, 18);
     doc.roundedRect(bx, by, bw * 0.42, 24, 1, 1, 'F');
-    doc.setTextColor(147, 197, 253);
+    doc.setTextColor(110, 231, 183);
     doc.setFontSize(6.5);
     doc.text('AHA MATH LAB', bx + 2, by + 6);
     doc.setTextColor(226, 232, 240);
@@ -104,7 +104,7 @@ function drawPdfScreenshotCard(
     doc.setFillColor(241, 245, 249);
     doc.rect(bx + bw * 0.45 + 2, by + 7, bw * 0.55 - 4, 4, 'F');
     doc.rect(bx + bw * 0.45 + 2, by + 12.5, bw * 0.55 - 4, 4, 'F');
-    doc.setFillColor(29, 78, 216);
+    doc.setFillColor(6, 78, 59);
     doc.rect(bx + bw * 0.45 + 2, by + 18, bw * 0.34, 4.5, 'F');
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(5);
@@ -125,7 +125,7 @@ function drawPdfScreenshotCard(
     doc.setFillColor(255, 255, 255);
     doc.rect(bx, by + 8, bw * 0.4, 16, 'FD');
     [4, 7, 6, 10, 8, 12].forEach((barH, idx) => {
-      doc.setFillColor(37, 99, 235);
+      doc.setFillColor(6, 95, 70);
       doc.rect(bx + 2.5 + idx * 4.5, by + 22 - barH, 3, barH, 'F');
     });
     doc.setFillColor(255, 255, 255);
@@ -137,11 +137,11 @@ function drawPdfScreenshotCard(
     doc.text('AHA-4M7P-21X9  [Aktif 1/2]', bx + bw * 0.43 + 2, by + 18);
     doc.text('AHA-7C1D-33R4  [Aktif 0/2]', bx + bw * 0.43 + 2, by + 22.5);
   } else if (variant === 'bulk') {
-    doc.setFillColor(239, 246, 255);
+    doc.setFillColor(236, 253, 245);
     doc.rect(bx, by, bw, 5, 'F');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(6);
-    doc.setTextColor(29, 78, 216);
+    doc.setTextColor(6, 78, 59);
     doc.text('Bulk Generator (1-50)  |  Import CSV / Excel (.xlsx)', bx + 2, by + 3.5);
     doc.setFillColor(255, 255, 255);
     doc.setDrawColor(203, 213, 225);
@@ -210,15 +210,15 @@ function drawPdfScreenshotCard(
     labs.forEach((name, idx) => {
       const col = idx % 3;
       const row = Math.floor(idx / 3);
-      doc.setFillColor(idx === 0 ? 239 : 255, idx === 0 ? 246 : 255, idx === 0 ? 255 : 255);
-      doc.setDrawColor(idx === 0 ? 29 : 203, idx === 0 ? 78 : 213, idx === 0 ? 216 : 225);
+      doc.setFillColor(idx === 0 ? 236 : 255, idx === 0 ? 253 : 255, idx === 0 ? 245 : 255);
+      doc.setDrawColor(idx === 0 ? 6 : 203, idx === 0 ? 78 : 213, idx === 0 ? 59 : 225);
       doc.rect(bx + col * (cw + 1.5), by + row * 6, cw, 5, 'FD');
       doc.setFont('courier', 'bold');
       doc.setFontSize(5);
       doc.setTextColor(15, 23, 42);
       doc.text(name, bx + col * (cw + 1.5) + 1.5, by + row * 6 + 3.5);
     });
-    doc.setFillColor(29, 78, 216);
+    doc.setFillColor(6, 78, 59);
     doc.rect(bx, by + 19, bw * 0.48, 5, 'F');
     doc.setFillColor(15, 118, 110);
     doc.rect(bx + bw * 0.52, by + 19, bw * 0.48, 5, 'F');
@@ -300,7 +300,7 @@ export function exportLicensesReportPdf(
       textColor: [30, 41, 59],
     },
     headStyles: {
-      fillColor: [29, 78, 216],
+      fillColor: [6, 78, 59],
       textColor: [255, 255, 255],
       fontStyle: 'bold',
     },
@@ -390,13 +390,13 @@ function drawLicenseCardPage(doc: jsPDF, item: LicenseItem): void {
 
   let y = yAfterHeader + 4;
 
-  doc.setFillColor(239, 246, 255);
-  doc.setDrawColor(147, 197, 253);
+  doc.setFillColor(236, 253, 245);
+  doc.setDrawColor(110, 231, 183);
   doc.roundedRect(margin, y, contentWidth, 30, 3, 3, 'FD');
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
-  doc.setTextColor(29, 78, 216);
+  doc.setTextColor(6, 78, 59);
   doc.text('KODE LISENSI RESMI AHA MATH LAB', pageWidth / 2, y + 9, { align: 'center' });
 
   doc.setFont('courier', 'bold');
@@ -535,7 +535,7 @@ export function exportRoleGuideAndDocsPdf(
       ['Keamanan Workbook (.xlsm)', 'Sheet kontrol VeryHidden & Protected + Mode Edit Admin memakai Username & Password Admin/Super Admin'],
     ],
     styles: { fontSize: 7.8, cellPadding: 2.1, textColor: [30, 41, 59], overflow: 'linebreak' },
-    headStyles: { fillColor: [29, 78, 216], textColor: [255, 255, 255], fontStyle: 'bold' },
+    headStyles: { fillColor: [6, 78, 59], textColor: [255, 255, 255], fontStyle: 'bold' },
     columnStyles: { 0: { cellWidth: 46, fontStyle: 'bold', fillColor: [248, 250, 252] } },
   });
 
@@ -557,6 +557,7 @@ export function exportRoleGuideAndDocsPdf(
     head: [['Menu / Fitur Operasi', 'Super Admin', 'Admin']],
     body: [
       ['Menu Lisensi, Filter Lab, Grafik & Bulk Import', yn(sa.tabs.licenses), yn(ad.tabs.licenses)],
+      ['Menu Pembelian User & Konfirmasi Pembayaran', yn(sa.tabs.orders), yn(ad.tabs.orders)],
       ['Menu Manajemen Pengguna & Hak Akses', yn(sa.tabs.users), yn(ad.tabs.users)],
       ['Menu LAB (9 Suite Excel & Script VBA)', yn(sa.tabs.scripts), yn(ad.tabs.scripts)],
       ['Menu Riwayat Log Aktivitas (di antara LAB & Database)', yn(sa.tabs.logs), yn(ad.tabs.logs)],
@@ -568,12 +569,13 @@ export function exportRoleGuideAndDocsPdf(
       ['Reset Slot Perangkat (1/2/Semua)', yn(sa.actions.can_reset_slot), yn(ad.actions.can_reset_slot)],
       ['Hapus Lisensi', yn(sa.actions.can_delete_license), yn(ad.actions.can_delete_license)],
       ['Aksi Massal (Bulk CRUD & Bulk Print)', yn(sa.actions.can_bulk_action), yn(ad.actions.can_bulk_action)],
+      ['Konfirmasi / Tolak Pembelian & Terbitkan Lisensi', yn(sa.actions.can_confirm_order), yn(ad.actions.can_confirm_order)],
       ['Ekspor & Cetak Dokumen PDF', yn(sa.actions.can_export_pdf), yn(ad.actions.can_export_pdf)],
       ['Hapus Log Aktivitas', yn(sa.actions.can_clear_logs), yn(ad.actions.can_clear_logs)],
       ['Simulasi Test Verify API (Per-Lab)', yn(sa.actions.can_test_api), yn(ad.actions.can_test_api)],
     ],
     styles: { fontSize: 8, cellPadding: 2.1, textColor: [30, 41, 59] },
-    headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontStyle: 'bold' },
+    headStyles: { fillColor: [6, 78, 59], textColor: [255, 255, 255], fontStyle: 'bold' },
     columnStyles: {
       1: { cellWidth: 32, halign: 'center', fontStyle: 'bold' },
       2: { cellWidth: 32, halign: 'center', fontStyle: 'bold' },

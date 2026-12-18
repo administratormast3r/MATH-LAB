@@ -96,16 +96,16 @@ export const ActivationTrendChart: React.FC<ActivationTrendChartProps> = ({
     );
   }, [chartData]);
 
-  const gridColor = isDark ? '#1e293b' : '#e2e8f0';
-  const axisTextColor = isDark ? '#94a3b8' : '#64748b';
-  const validStroke = isDark ? '#34d399' : '#059669';
+  const gridColor = isDark ? '#064e3b' : '#d1fae5';
+  const axisTextColor = isDark ? '#6ee7b7' : '#475569';
+  const validStroke = isDark ? '#34d399' : '#065f46';
   const rejectedStroke = isDark ? '#fb7185' : '#e11d48';
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white/95 p-4 backdrop-blur-md transition-colors duration-200 sm:p-5 dark:border-slate-700/80 dark:bg-slate-900/95">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3.5 dark:border-slate-800">
+    <section className="rounded-xl border border-emerald-200/90 bg-white/95 p-4 backdrop-blur-md transition-colors duration-200 sm:p-5 dark:border-emerald-800/80 dark:bg-[#062117]/95">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-100 pb-3.5 dark:border-emerald-900/70">
         <div className="flex items-start gap-2.5">
-          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-400">
+          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">
             <BarChart3 className="h-4 w-4" />
           </div>
           <div>
@@ -130,7 +130,7 @@ export const ActivationTrendChart: React.FC<ActivationTrendChartProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 transition-colors duration-200 dark:bg-slate-800">
+          <div className="flex items-center gap-1 rounded-lg bg-emerald-50 p-1 transition-colors duration-200 dark:bg-[#031A12]">
             {([6, 12] as const).map((months) => (
               <button
                 key={months}
@@ -138,8 +138,8 @@ export const ActivationTrendChart: React.FC<ActivationTrendChartProps> = ({
                 onClick={() => setRangeMonths(months)}
                 className={`min-h-[32px] rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                   rangeMonths === months
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                    ? 'bg-white text-emerald-950 shadow-xs dark:bg-[#0B3526] dark:text-emerald-100'
+                    : 'text-slate-600 hover:text-emerald-900 dark:text-emerald-200/75 dark:hover:text-white'
                 }`}
               >
                 {months} Bulan
@@ -184,7 +184,7 @@ export const ActivationTrendChart: React.FC<ActivationTrendChartProps> = ({
                 const row = payload[0]?.payload as MonthlyPoint | undefined;
                 if (!row) return null;
                 return (
-                  <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs shadow-lg dark:border-slate-700 dark:bg-slate-900">
+                  <div className="rounded-lg border border-emerald-200 bg-white px-3.5 py-2.5 text-xs shadow-lg dark:border-emerald-800 dark:bg-[#062117]">
                     <p className="font-bold text-slate-900 dark:text-white">{label}</p>
                     <div className="mt-1.5 space-y-1 font-mono tabular-nums">
                       <p className="text-emerald-700 dark:text-emerald-400">

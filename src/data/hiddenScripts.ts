@@ -75,7 +75,7 @@ var ALL_LAB_IDS_ = [
 
 var DEFAULT_ROLE_PERMISSIONS_JSON_ = JSON.stringify({
   'Super Admin': {
-    tabs: { licenses: true, logs: true, users: true, scripts: true, database: true, guide: true },
+    tabs: { licenses: true, orders: true, logs: true, users: true, scripts: true, database: true, guide: true },
     actions: {
       can_add_license: true,
       can_edit_license: true,
@@ -85,11 +85,12 @@ var DEFAULT_ROLE_PERMISSIONS_JSON_ = JSON.stringify({
       can_bulk_action: true,
       can_export_pdf: true,
       can_clear_logs: true,
-      can_test_api: true
+      can_test_api: true,
+      can_confirm_order: true
     }
   },
   'Admin': {
-    tabs: { licenses: true, logs: true, users: false, scripts: false, database: false, guide: true },
+    tabs: { licenses: true, orders: true, logs: true, users: false, scripts: false, database: false, guide: true },
     actions: {
       can_add_license: true,
       can_edit_license: true,
@@ -99,7 +100,8 @@ var DEFAULT_ROLE_PERMISSIONS_JSON_ = JSON.stringify({
       can_bulk_action: true,
       can_export_pdf: true,
       can_clear_logs: true,
-      can_test_api: true
+      can_test_api: true,
+      can_confirm_order: true
     }
   }
 });
@@ -108,7 +110,8 @@ var SHEET_NAMES = {
   LISENSI: 'Lisensi',
   LOG: 'Log_Aktivitas',
   ADMIN: 'Admin',
-  PENGATURAN: 'Pengaturan'
+  PENGATURAN: 'Pengaturan',
+  PEMBELIAN: 'Pembelian'
 };
 
 var HEADERS = {
@@ -126,7 +129,30 @@ var HEADERS = {
   ],
   LOG: ['Waktu', 'License_Key', 'Device_ID', 'Device_Name', 'Hasil'],
   ADMIN: ['Username', 'Password', 'Role'],
-  PENGATURAN: ['Key', 'Value']
+  PENGATURAN: ['Key', 'Value'],
+  PEMBELIAN: [
+    'Order_ID',
+    'Nama_Pembeli',
+    'Email_Pembeli',
+    'No_WhatsApp',
+    'Instansi',
+    'Paket_ID',
+    'Paket_Nama',
+    'Durasi_Hari',
+    'Allowed_Labs',
+    'Total_Harga',
+    'Metode_Pembayaran',
+    'Status',
+    'Nama_Pengirim',
+    'Referensi_Pembayaran',
+    'Catatan_Pembeli',
+    'Waktu_Dibuat',
+    'Waktu_Bayar',
+    'Waktu_Konfirmasi',
+    'Dikonfirmasi_Oleh',
+    'Catatan_Admin',
+    'License_Key'
+  ]
 };
 
 /**
@@ -310,13 +336,17 @@ function setupDatabase(params) {
   ensureDefaultSettings_(settingsSheet, customUrl || DEFAULT_SPREADSHEET_URL);
   applyColumnWidths_(settingsSheet, [190, 480]);
 
+  var pembelianSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PEMBELIAN, HEADERS.PEMBELIAN);
+  pembelianSheet.getRange('A:U').setNumberFormat('@');
+  applyColumnWidths_(pembelianSheet, [155, 175, 185, 130, 160, 110, 195, 95, 240, 110, 160, 190, 155, 165, 190, 155, 155, 155, 130, 200, 145]);
+
   return {
     success: true,
-    version: '1.9.0',
+    version: '1.9.2',
     spreadsheet_id: ss.getId(),
     spreadsheet_name: ss.getName(),
     backfilled_rows: backfilled,
-    message: 'Struktur database 4 tab AHA MATH LAB v1.9.0 (termasuk Allowed_Labs & role_permissions) siap digunakan.'
+    message: 'Struktur database 5 tab AHA MATH LAB v1.9.2 (termasuk Pembelian, Allowed_Labs & role_permissions) siap digunakan.'
   };
 }
 
@@ -466,6 +496,24 @@ function handleRequest_(params) {
         break;
       case 'sync_push':
         result = handleSyncPush_(params);
+        break;
+      case 'get_orders':
+        result = handleGetOrders_();
+        break;
+      case 'create_order':
+        result = handleCreateOrder_(params);
+        break;
+      case 'submit_payment':
+        result = handleSubmitPayment_(params);
+        break;
+      case 'confirm_order':
+        result = handleConfirmOrder_(params);
+        break;
+      case 'reject_order':
+        result = handleRejectOrder_(params);
+        break;
+      case 'delete_order':
+        result = handleDeleteOrder_(params);
         break;
       case 'setup_database':
         result = setupDatabase(params);
@@ -1614,6 +1662,145 @@ function handleSyncPush_(params) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function handleGetOrders_() {
+  var ss = getTargetSpreadsheet_();
+  var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PEMBELIAN, HEADERS.PEMBELIAN);
+  var orders = [];
+  var lastRow = sheet.getLastRow();
+  if (lastRow >= 2) {
+    var rows = sheet.getRange(2, 1, lastRow - 1, 21).getValues();
+    for (var i = rows.length - 1; i >= 0; i--) {
+      var r = rows[i];
+      var oid = String(r[0] || '').trim();
+      if (!oid) continue;
+      orders.push({
+        order_id: oid,
+        nama_pembeli: String(r[1] || ''),
+        email_pembeli: String(r[2] || ''),
+        no_whatsapp: String(r[3] || ''),
+        instansi: String(r[4] || ''),
+        paket_id: String(r[5] || 'starter_3'),
+        paket_nama: String(r[6] || ''),
+        durasi_hari: String(r[7] || ''),
+        allowed_labs: parseAllowedLabsList_(r[8]),
+        total_harga: Number(r[9] || 0),
+        metode_pembayaran: String(r[10] || 'Transfer Bank BCA'),
+        status: String(r[11] || 'Menunggu Pembayaran'),
+        nama_pengirim: String(r[12] || ''),
+        referensi_pembayaran: String(r[13] || ''),
+        catatan_pembeli: String(r[14] || ''),
+        waktu_dibuat: String(r[15] || ''),
+        waktu_bayar: String(r[16] || ''),
+        waktu_konfirmasi: String(r[17] || ''),
+        dikonfirmasi_oleh: String(r[18] || ''),
+        catatan_admin: String(r[19] || ''),
+        license_key: String(r[20] || '')
+      });
+    }
+  }
+  return { success: true, orders: orders };
+}
+
+function handleCreateOrder_(params) {
+  var ss = getTargetSpreadsheet_();
+  var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PEMBELIAN, HEADERS.PEMBELIAN);
+  var oid = String(params.order_id || '').trim();
+  if (!oid) return { success: false, message: 'Order_ID wajib diisi.' };
+  var nowStr = String(params.waktu_dibuat || formatTimestamp_(ss, new Date()));
+  var rowVals = [
+    oid,
+    String(params.nama_pembeli || ''),
+    String(params.email_pembeli || ''),
+    String(params.no_whatsapp || ''),
+    String(params.instansi || ''),
+    String(params.paket_id || 'starter_3'),
+    String(params.paket_nama || ''),
+    String(params.durasi_hari || ''),
+    serializeAllowedLabsVal_(params.allowed_labs),
+    String(params.total_harga || 0),
+    String(params.metode_pembayaran || ''),
+    String(params.status || 'Menunggu Pembayaran'),
+    String(params.nama_pengirim || ''),
+    String(params.referensi_pembayaran || ''),
+    String(params.catatan_pembeli || ''),
+    nowStr,
+    String(params.waktu_bayar || ''),
+    String(params.waktu_konfirmasi || ''),
+    String(params.dikonfirmasi_oleh || ''),
+    String(params.catatan_admin || ''),
+    String(params.license_key || '')
+  ];
+  sheet.appendRow(rowVals);
+  return { success: true, message: 'Pesanan tersimpan di Google Sheets.' };
+}
+
+function findOrderRow_(sheet, orderId) {
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return -1;
+  var ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+  for (var i = 0; i < ids.length; i++) {
+    if (String(ids[i][0] || '').trim() === orderId) return i + 2;
+  }
+  return -1;
+}
+
+function handleSubmitPayment_(params) {
+  var ss = getTargetSpreadsheet_();
+  var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PEMBELIAN, HEADERS.PEMBELIAN);
+  var oid = String(params.order_id || '').trim();
+  var rowIdx = findOrderRow_(sheet, oid);
+  if (rowIdx === -1) return { success: false, message: 'Order tidak ditemukan.' };
+  var nowStr = String(params.waktu_bayar || formatTimestamp_(ss, new Date()));
+  sheet.getRange(rowIdx, 11).setValue(String(params.metode_pembayaran || ''));
+  sheet.getRange(rowIdx, 12).setValue('Menunggu Konfirmasi Admin');
+  sheet.getRange(rowIdx, 13).setValue(String(params.nama_pengirim || ''));
+  sheet.getRange(rowIdx, 14).setValue(String(params.referensi_pembayaran || ''));
+  if (params.catatan_pembeli !== undefined) {
+    sheet.getRange(rowIdx, 15).setValue(String(params.catatan_pembeli || ''));
+  }
+  sheet.getRange(rowIdx, 17).setValue(nowStr);
+  return { success: true, message: 'Pembayaran disimpan, menunggu konfirmasi admin.' };
+}
+
+function handleConfirmOrder_(params) {
+  var ss = getTargetSpreadsheet_();
+  var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PEMBELIAN, HEADERS.PEMBELIAN);
+  var oid = String(params.order_id || '').trim();
+  var rowIdx = findOrderRow_(sheet, oid);
+  if (rowIdx === -1) return { success: false, message: 'Order tidak ditemukan.' };
+  var nowStr = String(params.waktu_konfirmasi || formatTimestamp_(ss, new Date()));
+  sheet.getRange(rowIdx, 12).setValue('Dikonfirmasi');
+  sheet.getRange(rowIdx, 18).setValue(nowStr);
+  sheet.getRange(rowIdx, 19).setValue(String(params.dikonfirmasi_oleh || 'Admin'));
+  sheet.getRange(rowIdx, 20).setValue(String(params.catatan_admin || ''));
+  sheet.getRange(rowIdx, 21).setValue(String(params.license_key || ''));
+  return { success: true, message: 'Order dikonfirmasi oleh admin.' };
+}
+
+function handleRejectOrder_(params) {
+  var ss = getTargetSpreadsheet_();
+  var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PEMBELIAN, HEADERS.PEMBELIAN);
+  var oid = String(params.order_id || '').trim();
+  var rowIdx = findOrderRow_(sheet, oid);
+  if (rowIdx === -1) return { success: false, message: 'Order tidak ditemukan.' };
+  var nowStr = String(params.waktu_konfirmasi || formatTimestamp_(ss, new Date()));
+  sheet.getRange(rowIdx, 12).setValue('Ditolak');
+  sheet.getRange(rowIdx, 18).setValue(nowStr);
+  sheet.getRange(rowIdx, 19).setValue(String(params.dikonfirmasi_oleh || 'Admin'));
+  sheet.getRange(rowIdx, 20).setValue(String(params.catatan_admin || ''));
+  return { success: true, message: 'Order ditolak oleh admin.' };
+}
+
+function handleDeleteOrder_(params) {
+  var ss = getTargetSpreadsheet_();
+  var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PEMBELIAN, HEADERS.PEMBELIAN);
+  var oid = String(params.order_id || '').trim();
+  var rowIdx = findOrderRow_(sheet, oid);
+  if (rowIdx === -1) return { success: false, message: 'Order tidak ditemukan.' };
+  sheet.deleteRow(rowIdx);
+  return { success: true, message: 'Order dihapus.' };
 }
 
 function upsertSetting_(settingsSheet, keyName, val) {

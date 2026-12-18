@@ -522,13 +522,13 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
   const allSelected = draftRows.length > 0 && draftRows.every((r) => r.selected);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-sm transition-opacity duration-200 sm:items-center sm:p-4">
-      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col rounded-t-2xl border border-slate-200 bg-white shadow-2xl transition-colors duration-200 sm:rounded-2xl dark:border-slate-700/90 dark:bg-slate-900 dark:text-slate-100">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#031A12]/80 p-0 backdrop-blur-sm transition-opacity duration-200 sm:items-center sm:p-4">
+      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col rounded-t-2xl border border-emerald-200 bg-white shadow-2xl transition-colors duration-200 sm:rounded-2xl dark:border-emerald-800/90 dark:bg-[#062117] dark:text-slate-100">
         {/* Header */}
-        <div className="flex items-center justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
+        <div className="flex items-center justify-between gap-4 border-b border-emerald-100 px-6 py-4 dark:border-emerald-900/70">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <Layers className="h-5 w-5 text-blue-700 dark:text-blue-400" />
+              <Layers className="h-5 w-5 text-emerald-800 dark:text-emerald-400" />
               <h2 className="truncate text-base font-bold text-slate-900 dark:text-white">
                 Bulk Generator &amp; Import CSV / Excel (Maks. 50 Lisensi)
               </h2>
@@ -543,7 +543,7 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Tutup modal"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-900/50 dark:hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
@@ -554,7 +554,7 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
           {step === 'setup' && (
             <div className="space-y-5">
               {/* Switcher Mode */}
-              <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+              <div className="grid grid-cols-2 gap-2 rounded-xl bg-emerald-50 p-1 dark:bg-[#031A12]">
                 <button
                   type="button"
                   onClick={() => {
@@ -563,11 +563,11 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                   }}
                   className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
                     mode === 'generator'
-                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                      ? 'bg-white text-emerald-950 shadow-xs dark:bg-[#0B3526] dark:text-emerald-100'
+                      : 'text-slate-600 hover:text-emerald-900 dark:text-emerald-200/75'
                   }`}
                 >
-                  <Sparkles className="h-4 w-4 text-blue-700 dark:text-blue-400" />
+                  <Sparkles className="h-4 w-4 text-emerald-800 dark:text-emerald-400" />
                   <span>Bulk Generator (1–50 Kode)</span>
                 </button>
                 <button
@@ -578,8 +578,8 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                   }}
                   className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
                     mode === 'import'
-                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                      ? 'bg-white text-emerald-950 shadow-xs dark:bg-[#0B3526] dark:text-emerald-100'
+                      : 'text-slate-600 hover:text-emerald-900 dark:text-emerald-200/75'
                   }`}
                 >
                   <FileSpreadsheet className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
@@ -600,8 +600,8 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                           onClick={() => setClientInputMode('prefix')}
                           className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
                             clientInputMode === 'prefix'
-                              ? 'border-blue-700 bg-blue-50 text-blue-900 dark:border-blue-500 dark:bg-blue-950/70 dark:text-blue-200'
-                              : 'border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                              ? 'border-emerald-700 bg-emerald-50 text-emerald-950 dark:border-emerald-500 dark:bg-emerald-900/60 dark:text-emerald-100'
+                              : 'border-emerald-200 bg-white text-slate-700 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-slate-200'
                           }`}
                         >
                           Prefix + Nomor
@@ -611,8 +611,8 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                           onClick={() => setClientInputMode('list')}
                           className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
                             clientInputMode === 'list'
-                              ? 'border-blue-700 bg-blue-50 text-blue-900 dark:border-blue-500 dark:bg-blue-950/70 dark:text-blue-200'
-                              : 'border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                              ? 'border-emerald-700 bg-emerald-50 text-emerald-950 dark:border-emerald-500 dark:bg-emerald-900/60 dark:text-emerald-100'
+                              : 'border-emerald-200 bg-white text-slate-700 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-slate-200'
                           }`}
                         >
                           Daftar Per Baris
@@ -636,7 +636,7 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                           setKeyPrefix(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
                         }
                         placeholder="AHA"
-                        className="mt-1.5 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 font-mono text-sm font-bold text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                        className="mt-1.5 min-h-[40px] w-full rounded-lg border border-emerald-200 bg-white px-3.5 py-2 font-mono text-sm font-bold text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-slate-100"
                       />
                     </div>
                   </div>
@@ -672,8 +672,8 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                                 onClick={() => setQuantity(preset)}
                                 className={`min-h-[36px] rounded-md border px-2.5 py-1 font-mono text-xs font-semibold ${
                                   quantity === preset
-                                    ? 'border-blue-700 bg-blue-50 text-blue-800 dark:border-blue-500 dark:bg-blue-950/70 dark:text-blue-200'
-                                    : 'border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                                    ? 'border-emerald-700 bg-emerald-50 text-emerald-950 dark:border-emerald-500 dark:bg-emerald-900/60 dark:text-emerald-100'
+                                    : 'border-emerald-200 bg-white text-slate-700 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-slate-200'
                                 }`}
                               >
                                 {preset}
@@ -696,7 +696,7 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                           value={clientPrefix}
                           onChange={(e) => setClientPrefix(e.target.value)}
                           placeholder="Contoh: SMA Negeri Nusantara"
-                          className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                          className="mt-1.5 min-h-[42px] w-full rounded-lg border border-emerald-200 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-slate-100"
                         />
                       </div>
                     </div>
@@ -727,7 +727,7 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                         placeholder={
                           'SMA Negeri 1 Jakarta\nSMA Negeri 2 Bandung\nBimbel Geo Cerdas'
                         }
-                        className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                        className="mt-1.5 w-full rounded-lg border border-emerald-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-slate-100"
                       />
                     </div>
                   )}
@@ -763,8 +763,8 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-blue-300 bg-blue-50/40 px-4 py-6 text-center dark:border-blue-800/70 dark:bg-blue-950/20">
-                    <Upload className="h-7 w-7 text-blue-700 dark:text-blue-400" />
+                  <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/40 px-4 py-6 text-center dark:border-emerald-700/80 dark:bg-emerald-950/30">
+                    <Upload className="h-7 w-7 text-emerald-800 dark:text-emerald-400" />
                     <p className="mt-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
                       {fileName
                         ? `File terpilih: ${fileName} (${totalRowsInFile} baris terdeteksi)`
@@ -783,7 +783,7 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="mt-3 inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+                      className="mt-3 inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#065F46]"
                     >
                       <FileSpreadsheet className="h-4 w-4" />
                       <span>{fileName ? 'Ganti File' : 'Pilih File CSV / Excel'}</span>
@@ -941,8 +941,8 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                             onClick={() => setDefaultExpiry(val)}
                             className={`min-h-[32px] rounded-md border px-2 py-1 text-[11px] font-semibold ${
                               defaultExpiry === val
-                                ? 'border-blue-700 bg-blue-50 text-blue-800 dark:border-blue-500 dark:bg-blue-950/80 dark:text-blue-200'
-                                : 'border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                                ? 'border-emerald-700 bg-emerald-50 text-emerald-950 dark:border-emerald-500 dark:bg-emerald-900/60 dark:text-emerald-100'
+                                : 'border-emerald-200 bg-white text-slate-700 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-slate-200'
                             }`}
                           >
                             {d.label}
@@ -994,7 +994,7 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="font-semibold text-slate-800 dark:text-slate-200">
                     Siap Disimpan:{' '}
-                    <strong className="font-mono text-blue-700 dark:text-blue-400">
+                    <strong className="font-mono text-emerald-800 dark:text-emerald-300">
                       {summaryStats.selectedValid}
                     </strong>{' '}
                     / {draftRows.length} baris
@@ -1023,9 +1023,9 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                 )}
               </div>
 
-              <div className="max-h-[420px] overflow-auto rounded-xl border border-slate-200 dark:border-slate-800">
+              <div className="max-h-[420px] overflow-auto rounded-xl border border-emerald-200 dark:border-emerald-800">
                 <table className="w-full text-left text-xs">
-                  <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-200">
+                  <thead className="sticky top-0 z-10 border-b border-emerald-200 bg-emerald-50 text-emerald-950 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100">
                     <tr>
                       <th className="px-3 py-2.5">
                         <input
@@ -1037,7 +1037,7 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                             )
                           }
                           aria-label="Pilih semua baris"
-                          className="h-4 w-4 rounded border-slate-300 text-blue-700"
+                          className="h-4 w-4 rounded border-emerald-300 text-emerald-800"
                         />
                       </th>
                       <th className="px-3 py-2.5">#</th>
@@ -1073,7 +1073,7 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                                   updateRowField(row.id, 'selected', e.target.checked)
                                 }
                                 aria-label={`Pilih baris ${idx + 1}`}
-                                className="h-4 w-4 rounded border-slate-300 text-blue-700"
+                                className="h-4 w-4 rounded border-emerald-300 text-emerald-800"
                               />
                             </td>
                             <td className="px-3 py-2 font-mono text-slate-500">{idx + 1}</td>
@@ -1154,7 +1154,7 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                                   rowLabs.length === LAB_CATALOG.length
                                     ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
                                     : rowLabs.length > 0
-                                    ? 'border-blue-300 bg-blue-50 text-blue-900 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200'
+                                    ? 'border-teal-300 bg-teal-50 text-teal-900 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-200'
                                     : 'border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200'
                                 }`}
                               >
@@ -1269,7 +1269,7 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                 onClick={
                   mode === 'generator' ? handleBuildGeneratorPreview : handleBuildImportPreview
                 }
-                className="min-h-[42px] rounded-lg bg-blue-700 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+                className="min-h-[42px] rounded-lg bg-[#064E3B] px-5 py-2 text-xs font-semibold text-white hover:bg-[#065F46]"
               >
                 Lanjut ke Pratinjau &amp; Validasi &rarr;
               </button>
@@ -1284,7 +1284,7 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                   setErrorMsg('');
                   setStep('setup');
                 }}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-4 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 <span>Kembali</span>
@@ -1293,7 +1293,7 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                 type="button"
                 disabled={submitting || summaryStats.selectedValid === 0}
                 onClick={() => void handleSaveBatch()}
-                className="min-h-[42px] rounded-lg bg-blue-700 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                className="min-h-[42px] rounded-lg bg-[#064E3B] px-5 py-2 text-xs font-semibold text-white hover:bg-[#065F46] disabled:opacity-50"
               >
                 {submitting
                   ? 'Menyimpan ke Database...'
@@ -1306,7 +1306,7 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="ml-auto min-h-[42px] rounded-lg bg-blue-700 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+              className="ml-auto min-h-[42px] rounded-lg bg-[#064E3B] px-5 py-2 text-xs font-semibold text-white hover:bg-[#065F46]"
             >
               Selesai &amp; Tutup
             </button>

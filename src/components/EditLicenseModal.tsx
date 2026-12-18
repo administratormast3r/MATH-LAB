@@ -72,14 +72,14 @@ export const EditLicenseModal: React.FC<EditLicenseModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-sm transition-opacity duration-200 sm:items-center sm:p-4">
-      <div className="flex max-h-[92vh] w-full max-w-lg flex-col rounded-t-2xl border border-slate-200 bg-white shadow-2xl transition-colors duration-200 sm:rounded-2xl dark:border-slate-700/90 dark:bg-slate-900 dark:text-slate-100">
-        <div className="flex items-center justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#031A12]/75 p-0 backdrop-blur-sm transition-opacity duration-200 sm:items-center sm:p-4">
+      <div className="flex max-h-[92vh] w-full max-w-lg flex-col rounded-t-2xl border border-slate-200 bg-white shadow-2xl transition-colors duration-200 sm:rounded-2xl dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-50">
+        <div className="flex items-center justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-emerald-800">
           <div className="min-w-0">
             <h2 className="truncate text-base font-bold text-slate-900 dark:text-white">
               Edit Data Lisensi
             </h2>
-            <p className="truncate font-mono text-xs text-slate-500 dark:text-slate-300">
+            <p className="truncate font-mono text-xs text-slate-500 dark:text-emerald-200/80">
               {item.license_key}
             </p>
           </div>
@@ -87,7 +87,7 @@ export const EditLicenseModal: React.FC<EditLicenseModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Tutup modal"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 dark:text-emerald-200/70 dark:hover:bg-emerald-900/60 dark:hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
@@ -97,7 +97,7 @@ export const EditLicenseModal: React.FC<EditLicenseModalProps> = ({
           <div>
             <label
               htmlFor="edit-client-name"
-              className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+              className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
             >
               Nama Klien / Sekolah / Pengguna
             </label>
@@ -107,14 +107,14 @@ export const EditLicenseModal: React.FC<EditLicenseModalProps> = ({
               required
               value={namaKlien}
               onChange={(e) => setNamaKlien(e.target.value)}
-              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
             />
           </div>
 
           <div>
             <label
               htmlFor="edit-license-status"
-              className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+              className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
             >
               Status Lisensi
             </label>
@@ -122,7 +122,7 @@ export const EditLicenseModal: React.FC<EditLicenseModalProps> = ({
               id="edit-license-status"
               value={status}
               onChange={(e) => setStatus(e.target.value as LicenseStatus)}
-              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
             >
               <option value="Aktif">Aktif</option>
               <option value="Nonaktif">Nonaktif</option>
@@ -132,7 +132,7 @@ export const EditLicenseModal: React.FC<EditLicenseModalProps> = ({
           <div>
             <label
               htmlFor="edit-license-expiry"
-              className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+              className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
             >
               Masa Berlaku (Kosongkan jika Selamanya)
             </label>
@@ -146,8 +146,8 @@ export const EditLicenseModal: React.FC<EditLicenseModalProps> = ({
                     onClick={() => setExpiredDate(target)}
                     className={`min-h-[34px] rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${
                       expiredDate === target
-                        ? 'border-blue-700 bg-blue-50 text-blue-800 dark:border-blue-500 dark:bg-blue-950/80 dark:text-blue-200'
-                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+                        ? 'border-[#064E3B] bg-emerald-50 text-emerald-900 dark:border-emerald-400 dark:bg-emerald-900/60 dark:text-emerald-200'
+                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/40'
                     }`}
                   >
                     {p.label}
@@ -160,11 +160,11 @@ export const EditLicenseModal: React.FC<EditLicenseModalProps> = ({
               type="date"
               value={expiredDate}
               onChange={(e) => setExpiredDate(e.target.value)}
-              className="mt-2 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 font-mono text-sm text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              className="mt-2 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 font-mono text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
             />
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 dark:border-slate-800 dark:bg-slate-950/60">
+          <div className="rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 dark:border-emerald-800 dark:bg-[#031A12]/60">
             <LabSelectorGrid value={allowedLabs} onChange={setAllowedLabs} />
           </div>
 
@@ -178,14 +178,14 @@ export const EditLicenseModal: React.FC<EditLicenseModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[44px] flex-1 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+              className="min-h-[44px] flex-1 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/60"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="min-h-[44px] flex-1 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-60"
+              className="min-h-[44px] flex-1 rounded-lg bg-[#064E3B] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#065F46] disabled:opacity-60"
             >
               {saving ? 'Menyimpan...' : 'Simpan Perubahan'}
             </button>

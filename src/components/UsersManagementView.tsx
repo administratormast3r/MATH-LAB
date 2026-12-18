@@ -56,6 +56,7 @@ interface UsersManagementViewProps {
 
 const TAB_PERMISSION_ITEMS: { key: keyof RoleTabPermissions; label: string; desc: string }[] = [
   { key: 'licenses', label: 'Menu Lisensi & Grafik', desc: 'Dashboard kode lisensi, filter Lab & statistik bulanan' },
+  { key: 'orders', label: 'Menu Pembelian & Konfirmasi', desc: 'Daftar pesanan pembelian lisensi & konfirmasi pembayaran oleh admin' },
   { key: 'users', label: 'Menu Pengguna & Hak Akses', desc: 'CRUD akun & pengaturan akses role' },
   { key: 'scripts', label: 'Menu LAB (9 Modul VBA Matematika)', desc: 'Script VBA, file .xls & .xlsm untuk GEO, MATRIX, FUNCTION, ALGEBRA, POLYNOM, CALCULUS, TRIGONO, VECTOR & STATPROB LAB' },
   { key: 'logs', label: 'Menu Log Aktivitas', desc: 'Riwayat verifikasi perangkat & modul LAB masuk' },
@@ -70,6 +71,7 @@ const ACTION_PERMISSION_ITEMS: { key: keyof RoleActionPermissions; label: string
   { key: 'can_reset_slot', label: 'Reset Slot Perangkat' },
   { key: 'can_delete_license', label: 'Hapus Lisensi' },
   { key: 'can_bulk_action', label: 'Aksi Massal (Bulk)' },
+  { key: 'can_confirm_order', label: 'Konfirmasi Pembelian User' },
   { key: 'can_export_pdf', label: 'Cetak & Ekspor PDF' },
   { key: 'can_clear_logs', label: 'Hapus Log Aktivitas' },
   { key: 'can_test_api', label: 'Simulasi Test API' },
@@ -316,14 +318,14 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
     <div className="space-y-6">
     <div className="grid gap-6 lg:grid-cols-12">
       {/* Form Tambah Pengguna (Create — Super Admin Only) */}
-      <section className="rounded-xl border border-slate-200 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 lg:col-span-4 dark:border-slate-700/80 dark:bg-slate-900/95">
+      <section className="rounded-xl border border-slate-200 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 lg:col-span-4 dark:border-emerald-800/80 dark:bg-[#062117]/95">
         <div className="flex items-center gap-2.5">
-          <UserPlus className="h-5 w-5 text-blue-700 dark:text-blue-400" />
+          <UserPlus className="h-5 w-5 text-emerald-800 dark:text-emerald-300" />
           <h2 className="text-base font-bold text-slate-900 dark:text-white">
             Tambah Pengguna Baru
           </h2>
         </div>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-1 text-xs text-slate-500 dark:text-emerald-200/70">
           Khusus Super Admin: buat akun Super Admin atau Admin pengelola lisensi.
         </p>
 
@@ -331,7 +333,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
           <div>
             <label
               htmlFor="usr-username"
-              className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+              className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
             >
               Username / Email
             </label>
@@ -342,14 +344,14 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="contoh: operator1@sma.belajar.id"
-              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white dark:placeholder:text-emerald-200/40"
             />
           </div>
 
           <div>
             <label
               htmlFor="usr-password"
-              className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+              className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
             >
               Password
             </label>
@@ -361,13 +363,13 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Minimal 6 karakter"
-                className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2 pl-3.5 pr-11 text-sm text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2 pl-3.5 pr-11 text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white dark:placeholder:text-emerald-200/40"
               />
               <button
                 type="button"
                 onClick={() => setShowPass((p) => !p)}
                 aria-label={showPass ? 'Sembunyikan password' : 'Tampilkan password'}
-                className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-emerald-200/70 dark:hover:text-white"
               >
                 {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -377,7 +379,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
           <div>
             <label
               htmlFor="usr-role"
-              className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+              className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
             >
               Role Pengguna
             </label>
@@ -385,7 +387,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
               id="usr-role"
               value={role}
               onChange={(e) => setRole(e.target.value as UserRole)}
-              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
             >
               <option value="Admin">Admin (Kelola Kode Lisensi Saja)</option>
               <option value="Super Admin">Super Admin (Akses Penuh + Script)</option>
@@ -401,7 +403,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
           <button
             type="submit"
             disabled={submitting}
-            className="min-h-[44px] w-full rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-60"
+            className="min-h-[44px] w-full rounded-lg bg-[#064E3B] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#065F46] disabled:opacity-60"
           >
             {submitting ? 'Menyimpan...' : 'Tambahkan Pengguna'}
           </button>
@@ -409,14 +411,14 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       </section>
 
       {/* Tabel Daftar Pengguna dengan CRUD, Login & Reset Password */}
-      <section className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white/95 backdrop-blur-md transition-colors duration-200 lg:col-span-8 dark:border-slate-700/80 dark:bg-slate-900/95">
+      <section className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white/95 backdrop-blur-md transition-colors duration-200 lg:col-span-8 dark:border-emerald-800/80 dark:bg-[#062117]/95">
         <div>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-5 dark:border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-5 dark:border-emerald-800">
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
                 Daftar Pengguna Sistem (CRUD)
               </h2>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-emerald-200/70">
                 Tambah, cari, login cepat, reset password, edit data/role, atau hapus pengguna.
               </p>
             </div>
@@ -429,7 +431,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Cari username, email atau role..."
-                  className="min-h-[40px] w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-9 pr-3 text-xs text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                  className="min-h-[40px] w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-9 pr-3 text-xs text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white dark:placeholder:text-emerald-200/40"
                 />
               </div>
 
@@ -437,7 +439,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                 type="button"
                 onClick={onGoToLogin}
                 title="Keluar dan buka halaman Login"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800 transition-colors hover:bg-blue-100 dark:border-blue-900/60 dark:bg-blue-950/60 dark:text-blue-200 dark:hover:bg-blue-900/60 whitespace-nowrap"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-200 dark:hover:bg-emerald-800/60 whitespace-nowrap"
               >
                 <LogIn className="h-3.5 w-3.5" />
                 <span>Halaman Login</span>
@@ -447,7 +449,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 transition-colors duration-200 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-slate-200">
+              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 transition-colors duration-200 dark:border-emerald-800 dark:bg-[#031A12]/70 dark:text-emerald-100">
                 <tr>
                   <th className="px-5 py-3">Username / Email</th>
                   <th className="px-5 py-3">Role Akses</th>
@@ -456,12 +458,12 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 transition-colors duration-200 dark:divide-slate-800/90">
+              <tbody className="divide-y divide-slate-200 transition-colors duration-200 dark:divide-emerald-800/70">
                 {paginatedUsers.length === 0 ? (
                   <tr>
                     <td
                       colSpan={3}
-                      className="px-5 py-8 text-center text-xs text-slate-500 dark:text-slate-400"
+                      className="px-5 py-8 text-center text-xs text-slate-500 dark:text-emerald-200/70"
                     >
                       Tidak ada pengguna yang sesuai dengan pencarian.
                     </td>
@@ -475,12 +477,12 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                     return (
                       <tr
                         key={usr.username}
-                        className="transition-colors duration-200 hover:bg-slate-50/80 dark:hover:bg-slate-800/60"
+                        className="transition-colors duration-200 hover:bg-emerald-50/50 dark:hover:bg-emerald-900/30"
                       >
                         <td className="px-5 py-3.5 font-mono text-xs font-semibold text-slate-900 dark:text-white">
                           {usr.username}
                           {isSelf && (
-                            <span className="ml-2 font-sans text-[11px] font-medium text-blue-700 dark:text-blue-400">
+                            <span className="ml-2 font-sans text-[11px] font-medium text-emerald-800 dark:text-emerald-300">
                               (Aktif)
                             </span>
                           )}
@@ -489,8 +491,8 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                           <span
                             className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
                               isSuper
-                                ? 'text-blue-700 dark:text-blue-400'
-                                : 'text-slate-700 dark:text-slate-300'
+                                ? 'text-emerald-800 dark:text-emerald-300'
+                                : 'text-slate-700 dark:text-emerald-100/80'
                             }`}
                           >
                             {isSuper ? (
@@ -661,7 +663,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setResetPassValue(generateTempPassword())}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-100 dark:border-blue-900/60 dark:bg-blue-950/60 dark:text-blue-200 dark:hover:bg-blue-900/60"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-200 dark:hover:bg-emerald-800/60"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>Generate Password Acak</span>
@@ -671,7 +673,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
               <div>
                 <label
                   htmlFor="reset-usr-password"
-                  className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                  className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
                 >
                   Password Baru
                 </label>
@@ -683,7 +685,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                     value={resetPassValue}
                     onChange={(e) => setResetPassValue(e.target.value)}
                     placeholder="Masukkan password baru"
-                    className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2 pl-3.5 pr-20 font-mono text-sm text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2 pl-3.5 pr-20 font-mono text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
                   />
                   <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center">
                     <button
@@ -773,101 +775,101 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                 >
                   Username
                 </label>
-                <input
-                  id="edit-usr-name"
-                  type="text"
-                  required
-                  value={editUsername}
-                  onChange={(e) => setEditUsername(e.target.value)}
-                  className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="edit-usr-password"
-                  className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
-                >
-                  Password Baru (Kosongkan jika tidak diubah)
-                </label>
-                <div className="relative mt-1.5">
                   <input
-                    id="edit-usr-password"
-                    type={showEditPass ? 'text' : 'password'}
-                    value={editPassword}
-                    onChange={(e) => setEditPassword(e.target.value)}
-                    placeholder="Isi hanya jika ingin ganti password"
-                    className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2 pl-3.5 pr-11 text-sm text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                    id="edit-usr-name"
+                    type="text"
+                    required
+                    value={editUsername}
+                    onChange={(e) => setEditUsername(e.target.value)}
+                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
                   />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="edit-usr-password"
+                    className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
+                  >
+                    Password Baru (Kosongkan jika tidak diubah)
+                  </label>
+                  <div className="relative mt-1.5">
+                    <input
+                      id="edit-usr-password"
+                      type={showEditPass ? 'text' : 'password'}
+                      value={editPassword}
+                      onChange={(e) => setEditPassword(e.target.value)}
+                      placeholder="Isi hanya jika ingin ganti password"
+                      className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2 pl-3.5 pr-11 text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white dark:placeholder:text-emerald-200/40"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowEditPass((p) => !p)}
+                      aria-label={showEditPass ? 'Sembunyikan password' : 'Tampilkan password'}
+                      className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-emerald-200/70 dark:hover:text-white"
+                    >
+                      {showEditPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="edit-usr-role"
+                    className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
+                  >
+                    Role Pengguna
+                  </label>
+                  <select
+                    id="edit-usr-role"
+                    disabled={editingUser.username === currentUsername}
+                    value={editRole}
+                    onChange={(e) => setEditRole(e.target.value as UserRole)}
+                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 disabled:opacity-60 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
+                  >
+                    <option value="Admin">Admin (Kelola Kode Lisensi Saja)</option>
+                    <option value="Super Admin">Super Admin (Akses Penuh + Script)</option>
+                  </select>
+                </div>
+
+                {editError && (
+                  <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800 dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-200">
+                    {editError}
+                  </div>
+                )}
+
+                <div className="flex gap-2.5 pt-2">
                   <button
                     type="button"
-                    onClick={() => setShowEditPass((p) => !p)}
-                    aria-label={showEditPass ? 'Sembunyikan password' : 'Tampilkan password'}
-                    className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                    onClick={() => setEditingUser(null)}
+                    className="min-h-[44px] flex-1 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/60"
                   >
-                    {showEditPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={editSubmitting}
+                    className="min-h-[44px] flex-1 rounded-lg bg-[#064E3B] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#065F46] disabled:opacity-60"
+                  >
+                    {editSubmitting ? 'Menyimpan...' : 'Simpan Perubahan'}
                   </button>
                 </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="edit-usr-role"
-                  className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
-                >
-                  Role Pengguna
-                </label>
-                <select
-                  id="edit-usr-role"
-                  disabled={editingUser.username === currentUsername}
-                  value={editRole}
-                  onChange={(e) => setEditRole(e.target.value as UserRole)}
-                  className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                >
-                  <option value="Admin">Admin (Kelola Kode Lisensi Saja)</option>
-                  <option value="Super Admin">Super Admin (Akses Penuh + Script)</option>
-                </select>
-              </div>
-
-              {editError && (
-                <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800 dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-200">
-                  {editError}
-                </div>
-              )}
-
-              <div className="flex gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingUser(null)}
-                  className="min-h-[44px] flex-1 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={editSubmitting}
-                  className="min-h-[44px] flex-1 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-60"
-                >
-                  {editSubmitting ? 'Menyimpan...' : 'Simpan Perubahan'}
-                </button>
-              </div>
-            </form>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        )}
     </div>
 
     {/* Pengaturan Hak Akses Setiap Role (Super Admin & Admin) */}
-    <section className="rounded-xl border border-slate-200 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 dark:border-slate-700/80 dark:bg-slate-900/95">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 dark:border-slate-800">
+    <section className="rounded-xl border border-slate-200 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 dark:border-emerald-800/80 dark:bg-[#062117]/95">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 dark:border-emerald-800">
         <div>
           <div className="flex items-center gap-2">
-            <SlidersHorizontal className="h-5 w-5 text-blue-700 dark:text-blue-400" />
+            <SlidersHorizontal className="h-5 w-5 text-emerald-800 dark:text-emerald-300" />
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
               Pengaturan Hak Akses Setiap Role (Super Admin &amp; Admin)
             </h2>
           </div>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-xs text-slate-500 dark:text-emerald-200/70">
             Atur menu tab dan tindakan operasional apa saja yang boleh diakses oleh masing-masing role secara langsung.
           </p>
         </div>
@@ -877,7 +879,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
             type="button"
             disabled={savingPerms}
             onClick={() => void handleResetPermissionsDefault()}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/60"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>Reset Default</span>
@@ -887,7 +889,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
             type="button"
             disabled={savingPerms}
             onClick={() => void handleSavePermissions()}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-60"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] disabled:opacity-60"
           >
             <Check className="h-4 w-4" />
             <span>{savingPerms ? 'Menyimpan...' : 'Simpan Hak Akses'}</span>
@@ -944,7 +946,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                             ? 'Dikunci aktif untuk Super Admin agar manajemen akses tetap tersedia'
                             : undefined
                         }
-                        className="h-4 w-4 cursor-pointer rounded border-slate-300 text-blue-700 focus:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-600 dark:bg-slate-800"
+                        className="h-4 w-4 cursor-pointer rounded border-slate-300 text-emerald-800 focus:ring-emerald-700 disabled:cursor-not-allowed disabled:opacity-60 dark:border-emerald-700 dark:bg-[#031A12]"
                       />
                     </td>
                     <td className="px-3 py-2.5 text-center">
@@ -953,7 +955,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                         checked={permDraft.Admin.tabs[item.key]}
                         onChange={() => handleToggleTabPerm('Admin', item.key)}
                         aria-label={`Admin akses ${item.label}`}
-                        className="h-4 w-4 cursor-pointer rounded border-slate-300 text-emerald-700 focus:ring-emerald-600 dark:border-slate-600 dark:bg-slate-800"
+                        className="h-4 w-4 cursor-pointer rounded border-slate-300 text-emerald-700 focus:ring-emerald-600 dark:border-emerald-700 dark:bg-[#031A12]"
                       />
                     </td>
                   </tr>
@@ -964,23 +966,23 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
         </div>
 
         {/* Tabel Akses Tindakan Operasional */}
-        <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
-          <div className="border-b border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-800/70">
+        <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-emerald-800">
+          <div className="border-b border-slate-200 bg-slate-50 px-4 py-3 dark:border-emerald-800 dark:bg-[#031A12]/70">
             <h3 className="text-xs font-bold text-slate-900 dark:text-white">
               Akses Operasi CRUD, Cetak PDF &amp; Log
             </h3>
           </div>
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-200 bg-slate-50/60 text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+            <thead className="border-b border-slate-200 bg-slate-50/60 text-slate-600 dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-200">
               <tr>
                 <th className="px-4 py-2.5">Tindakan / Fitur</th>
                 <th className="px-3 py-2.5 text-center">Super Admin</th>
                 <th className="px-3 py-2.5 text-center">Admin</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+            <tbody className="divide-y divide-slate-200 dark:divide-emerald-800/70">
               {ACTION_PERMISSION_ITEMS.map((item) => (
-                <tr key={item.key} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                <tr key={item.key} className="hover:bg-emerald-50/50 dark:hover:bg-emerald-900/30">
                   <td className="px-4 py-2.5 font-semibold text-slate-900 dark:text-white">
                     {item.label}
                   </td>
@@ -990,7 +992,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                       checked={permDraft['Super Admin'].actions[item.key]}
                       onChange={() => handleToggleActionPerm('Super Admin', item.key)}
                       aria-label={`Super Admin izin ${item.label}`}
-                      className="h-4 w-4 cursor-pointer rounded border-slate-300 text-blue-700 focus:ring-blue-600 dark:border-slate-600 dark:bg-slate-800"
+                      className="h-4 w-4 cursor-pointer rounded border-slate-300 text-emerald-800 focus:ring-emerald-700 dark:border-emerald-700 dark:bg-[#031A12]"
                     />
                   </td>
                   <td className="px-3 py-2.5 text-center">

@@ -25,6 +25,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  ShoppingBag,
   Sun,
   Table2,
   UploadCloud,
@@ -42,11 +43,14 @@ import {
   bulkLicensesAction,
   changeOwnPassword,
   clearActivityLogs,
+  confirmOrderByAdmin,
   DEFAULT_GAS_URL,
   deleteActivityLogItem,
   deleteAppUser,
   deleteLicense,
+  deleteOrderByAdmin,
   fetchDashboardData,
+  fetchOrders,
   formatTodayDate,
   getLastSyncTimestamp,
   getSavedGasUrl,
@@ -55,6 +59,7 @@ import {
   isLabEnabledForLicense,
   pullDataFromDatabase,
   pushDataToDatabase,
+  rejectOrderByAdmin,
   resetConnectionDefaults,
   resetLicenseSlot,
   saveGasUrl,
@@ -87,6 +92,7 @@ import {
   type LicenseItem,
   type LicenseStatus,
   type LicenseViewMode,
+  type PurchaseOrder,
   type RolePermissionsMap,
   type UserRole,
   type UserSession,
@@ -99,6 +105,7 @@ import { DatabaseSettingsView } from './DatabaseSettingsView';
 import { EditLicenseModal } from './EditLicenseModal';
 import { LicenseCard } from './LicenseCard';
 import { LicenseTableView } from './LicenseTableView';
+import { OrdersManagementView } from './OrdersManagementView';
 import { PaginationBar } from './PaginationBar';
 import { PWAInstallButton } from './PWAInstallButton';
 import { RoleGuideAndAboutView } from './RoleGuideAndAboutView';
@@ -136,6 +143,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [licenses, setLicenses] = useState<LicenseItem[]>([]);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [users, setUsers] = useState<AppUser[]>([]);
+  const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [rolePermissions, setRolePermissions] = useState<RolePermissionsMap>(() =>
     getSavedRolePermissions()
   );
@@ -259,15 +267,14 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     setErrorBanner('');
     setDbStatus(session.mode === 'gas' ? 'checking' : 'demo');
     try {
-      const data = await fetchDashboardData(
-        session.mode,
-        gasUrl,
-        session.username,
-        session.role
-      );
+      const [data, fetchedOrders] = await Promise.all([
+        fetchDashboardData(session.mode, gasUrl, session.username, session.role),
+        fetchOrders(session.mode, gasUrl).catch(() => [] as PurchaseOrder[]),
+      ]);
       setLicenses(data.licenses);
       setLogs(data.logs);
       setUsers(data.users);
+      setOrders(fetchedOrders);
       setSettings(data.settings);
       if (data.settings.role_permissions) {
         setRolePermissions(saveRolePermissionsLocal(data.settings.role_permissions));
@@ -335,7 +342,15 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   useEffect(() => {
     if (!tabPerms[activeTab]) {
-      const order: ActiveTab[] = ['licenses', 'users', 'scripts', 'logs', 'database', 'guide'];
+      const order: ActiveTab[] = [
+        'licenses',
+        'orders',
+        'users',
+        'scripts',
+        'logs',
+        'database',
+        'guide',
+      ];
       const fallback = order.find((tab) => tabPerms[tab]) || 'licenses';
       setActiveTab(fallback);
     }
@@ -653,6 +668,49 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     await loadDashboard();
   };
 
+  const refreshOrders = useCallback(async () => {
+    const fresh = await fetchOrders(session.mode, gasUrl);
+    setOrders(fresh);
+  }, [session.mode, gasUrl]);
+
+  const handleConfirmOrder = async (order: PurchaseOrder, catatanAdmin: string) => {
+    try {
+      const res = await confirmOrderByAdmin(session.mode, gasUrl, {
+        order,
+        adminUsername: session.username,
+        catatan_admin: catatanAdmin,
+      });
+      showToast(res.message);
+      await loadDashboard();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Gagal mengonfirmasi pembelian.');
+    }
+  };
+
+  const handleRejectOrder = async (order: PurchaseOrder, catatanAdmin: string) => {
+    try {
+      const res = await rejectOrderByAdmin(session.mode, gasUrl, {
+        order,
+        adminUsername: session.username,
+        catatan_admin: catatanAdmin,
+      });
+      showToast(res.message);
+      await refreshOrders();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Gagal menolak pembelian.');
+    }
+  };
+
+  const handleDeleteOrder = async (orderId: string) => {
+    try {
+      const res = await deleteOrderByAdmin(session.mode, gasUrl, orderId);
+      showToast(res.message);
+      await refreshOrders();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Gagal menghapus pesanan.');
+    }
+  };
+
   const handleSaveConnection = (payload: { gasUrl: string; spreadsheetUrl: string }) => {
     setGasUrl(payload.gasUrl);
     saveGasUrl(payload.gasUrl);
@@ -835,8 +893,18 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     }
   };
 
+  const pendingOrderCount = useMemo(
+    () => orders.filter((o) => o.status === 'Menunggu Konfirmasi Admin').length,
+    [orders]
+  );
+
   const navItems: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
     { id: 'licenses', label: 'Lisensi', icon: <KeyRound className="h-4 w-4" /> },
+    {
+      id: 'orders',
+      label: pendingOrderCount > 0 ? `Pembelian (${pendingOrderCount})` : 'Pembelian',
+      icon: <ShoppingBag className="h-4 w-4" />,
+    },
     { id: 'users', label: 'Pengguna', icon: <Users className="h-4 w-4" /> },
     { id: 'scripts', label: 'LAB', icon: <Code2 className="h-4 w-4" /> },
     { id: 'logs', label: 'Log', icon: <Activity className="h-4 w-4" /> },
@@ -914,7 +982,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="relative min-h-screen bg-slate-100 pb-20 text-slate-900 md:pb-10 dark:bg-slate-950 dark:text-slate-100">
+      <div className="relative min-h-screen bg-[#F2F7F4] pb-20 text-slate-900 md:pb-10 dark:bg-[#031A12] dark:text-emerald-50">
         <img
           src={bgImage}
           alt=""
@@ -924,7 +992,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed inset-0 bg-slate-100/88 backdrop-blur-[2px] dark:bg-slate-950/88"
+          className="pointer-events-none fixed inset-0 bg-[#F2F7F4]/90 backdrop-blur-[2px] dark:bg-[#031A12]/90"
         />
 
         <div
@@ -932,12 +1000,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           className={`relative z-10 ${isPushingData ? 'pointer-events-none select-none' : ''}`}
         >
           {/* Top Bar Contract + Status Koneksi + Kirim & Tarik Data */}
-          <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90">
+          <header className="sticky top-0 z-30 border-b border-emerald-900/15 bg-white/90 backdrop-blur-md dark:border-emerald-800/70 dark:bg-[#062117]/95">
             <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
               {/* Zona 1: Brand Wordmark + Status Koneksi + Ikon Kirim/Tarik Database */}
               <div className="flex items-center gap-2 whitespace-nowrap shrink-0">
                 <div className="flex items-center gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-700 text-white">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#064E3B] text-white">
                     <ShieldCheck className="h-4 w-4" />
                   </div>
                   <span className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
@@ -952,10 +1020,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                     onClick={() => void handlePushToDatabase()}
                     title="Kirim Data ke Database Google Sheets (Push)"
                     aria-label="Kirim Data ke Database"
-                    className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-blue-600 dark:hover:bg-blue-950/50 dark:hover:text-blue-300"
+                    className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:border-emerald-700/40 hover:bg-emerald-50 hover:text-emerald-900 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:border-emerald-500 dark:hover:bg-emerald-900/60 dark:hover:text-emerald-200"
                   >
                     <UploadCloud
-                      className={`h-4 w-4 ${syncBusy === 'push' ? 'animate-pulse text-blue-600' : ''}`}
+                      className={`h-4 w-4 ${syncBusy === 'push' ? 'animate-pulse text-emerald-700 dark:text-emerald-400' : ''}`}
                     />
                   </button>
                   <button
@@ -964,11 +1032,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                     onClick={() => void handlePullFromDatabase()}
                     title="Tarik Data terbaru dari Database Google Sheets (Pull)"
                     aria-label="Tarik Data dari Database"
-                    className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-emerald-600 dark:hover:bg-emerald-950/50 dark:hover:text-emerald-300"
+                    className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:border-emerald-700/40 hover:bg-emerald-50 hover:text-emerald-900 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:border-emerald-500 dark:hover:bg-emerald-900/60 dark:hover:text-emerald-200"
                   >
                     <DownloadCloud
                       className={`h-4 w-4 ${
-                        syncBusy === 'pull' ? 'animate-pulse text-emerald-600' : ''
+                        syncBusy === 'pull' ? 'animate-pulse text-emerald-700 dark:text-emerald-400' : ''
                       }`}
                     />
                   </button>
@@ -984,8 +1052,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                     onClick={() => setActiveTab(nav.id)}
                     className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
                       activeTab === nav.id
-                        ? 'font-semibold text-blue-700 underline decoration-2 underline-offset-8 dark:text-blue-400'
-                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                        ? 'font-semibold text-emerald-900 underline decoration-emerald-700 decoration-2 underline-offset-8 dark:text-emerald-300 dark:decoration-emerald-400'
+                        : 'text-slate-600 hover:text-emerald-900 dark:text-emerald-200/70 dark:hover:text-white'
                     }`}
                   >
                     {nav.label}
@@ -1002,9 +1070,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                     onClick={() => setShowUserMenu((prev) => !prev)}
                     aria-expanded={showUserMenu}
                     aria-haspopup="menu"
-                    className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:border-blue-300 hover:bg-blue-50/70 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-blue-600 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:border-emerald-700/40 hover:bg-emerald-50/70 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-50 dark:hover:border-emerald-500 dark:hover:bg-emerald-900/60 whitespace-nowrap shrink-0"
                   >
-                    <UserCircle2 className="h-4 w-4 text-blue-700 dark:text-blue-400" />
+                    <UserCircle2 className="h-4 w-4 text-emerald-800 dark:text-emerald-300" />
                     <span className="hidden sm:inline">Informasi Pengguna</span>
                     <span className="sm:hidden">{session.username}</span>
                     <ChevronDown
@@ -1017,17 +1085,17 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   {showUserMenu && (
                     <div
                       role="menu"
-                      className="absolute right-0 z-50 mt-2 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900"
+                      className="absolute right-0 z-50 mt-2 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-emerald-800 dark:bg-[#062117]"
                     >
-                      <div className="border-b border-slate-200 bg-slate-50/90 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/70">
-                        <p className="text-[11px] font-semibold text-blue-700 dark:text-blue-400">
+                      <div className="border-b border-slate-200 bg-emerald-50/60 px-4 py-3 dark:border-emerald-800 dark:bg-[#031A12]/80">
+                        <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
                           Informasi Profil Akun
                         </p>
                         <div className="mt-1.5 flex items-center justify-between gap-2">
                           <span className="font-mono text-sm font-bold text-slate-900 dark:text-white">
                             {session.username}
                           </span>
-                          <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800 dark:border-blue-800 dark:bg-blue-950/70 dark:text-blue-200">
+                          <span className="rounded-md border border-emerald-300 bg-emerald-100/70 px-2 py-0.5 text-[11px] font-semibold text-emerald-900 dark:border-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-200">
                             {session.role}
                           </span>
                         </div>
@@ -1057,9 +1125,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                             setConfirmPwInput('');
                             setShowResetOwnPwModal(true);
                           }}
-                          className="flex min-h-[40px] w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-800 dark:text-slate-200 dark:hover:bg-slate-800"
+                          className="flex min-h-[40px] w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-900 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
                         >
-                          <Lock className="h-4 w-4 text-blue-700 dark:text-blue-400" />
+                          <Lock className="h-4 w-4 text-emerald-800 dark:text-emerald-300" />
                           <span>Reset Password Akun</span>
                         </button>
 
@@ -1069,7 +1137,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                           onClick={() => {
                             onToggleTheme();
                           }}
-                          className="flex min-h-[40px] w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                          className="flex min-h-[40px] w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
                         >
                           <span className="flex items-center gap-2.5">
                             {theme === 'dark' ? (
@@ -1079,12 +1147,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                             )}
                             <span>Tampilan: {theme === 'dark' ? 'Mode Gelap' : 'Mode Terang'}</span>
                           </span>
-                          <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-400">
+                          <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
                             Ubah
                           </span>
                         </button>
 
-                        <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
+                        <div className="my-1 border-t border-slate-200 dark:border-emerald-800" />
 
                         <button
                           type="button"
@@ -1108,13 +1176,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
           <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
             {/* Bar Info Sesi */}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-emerald-200/80">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                <span className="font-semibold text-slate-900 dark:text-white">
                   {session.username} ({session.role})
                 </span>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono text-blue-700 dark:text-blue-400">{APP_VERSION}</span>
+                <span className="font-mono text-emerald-800 dark:text-emerald-300">{APP_VERSION}</span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono tabular-nums">
                   Masa Berlaku Default:{' '}
@@ -1125,7 +1193,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 {session.mode === 'gas' && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="text-emerald-700 dark:text-emerald-400">
+                    <span className="text-emerald-800 dark:text-emerald-300">
                       Auto-Sync 1 Menit{lastSyncAt ? ` (${lastSyncAt.slice(11)})` : ''}
                     </span>
                   </>
@@ -1140,7 +1208,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       setVerifyInitialKey('');
                       setShowVerifyModal(true);
                     }}
-                    className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                    className="inline-flex items-center gap-1 font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
                   >
                     <Play className="h-3.5 w-3.5" />
                     <span>Test API (Per-Lab)</span>
@@ -1176,7 +1244,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 {
                   label: 'Lisensi Aktif',
                   value: stats.active,
-                  colorClass: 'text-emerald-700 dark:text-emerald-400',
+                  colorClass: 'text-emerald-800 dark:text-emerald-300',
                 },
                 {
                   label: 'Lisensi Penuh (2/2)',
@@ -1186,7 +1254,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 {
                   label: 'Akses Hari Ini',
                   value: stats.todayAccess,
-                  colorClass: 'text-blue-700 dark:text-blue-400',
+                  colorClass: 'text-emerald-900 dark:text-emerald-200',
                 },
               ].map((stat, idx) => (
                 <motion.div
@@ -1198,7 +1266,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                     delay: idx * 0.04,
                     ease: [0.16, 1, 0.3, 1],
                   }}
-                  className="rounded-xl border border-slate-200 bg-white/95 p-4 backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md sm:p-5 dark:border-slate-700/80 dark:bg-slate-900/95 dark:hover:border-blue-600"
+                  className="rounded-xl border border-slate-200 bg-white/95 p-4 backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-700/40 hover:shadow-md sm:p-5 dark:border-emerald-800/80 dark:bg-[#062117]/95 dark:hover:border-emerald-500"
                 >
                   <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                     {stat.label}
@@ -1217,7 +1285,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               <section className="space-y-4">
                 <ActivationTrendChart licenses={licenses} logs={logs} theme={theme} />
 
-                <div className="space-y-3 rounded-xl border border-slate-200 bg-white/95 p-4 backdrop-blur-md transition-colors duration-200 dark:border-slate-700/80 dark:bg-slate-900/95">
+                <div className="space-y-3 rounded-xl border border-slate-200 bg-white/95 p-4 backdrop-blur-md transition-colors duration-200 dark:border-emerald-800/80 dark:bg-[#062117]/95">
                   <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                     <div className="relative flex-1">
                       <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -1226,7 +1294,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Cari nama klien, kode lisensi, atau hardware ID..."
-                        className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 transition-colors duration-200 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                        className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white dark:placeholder:text-emerald-200/40"
                       />
                     </div>
 
@@ -1237,7 +1305,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                             type="button"
                             onClick={() => setShowBulkModal(true)}
                             title="Buat hingga 50 kode lisensi atau impor dari file CSV / Excel"
-                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-800 transition-colors hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200 dark:hover:bg-blue-900/60 whitespace-nowrap shrink-0"
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-200 dark:hover:bg-emerald-800/60 whitespace-nowrap shrink-0"
                           >
                             <Layers className="h-4 w-4" />
                             <span>Bulk / Import</span>
@@ -1245,7 +1313,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                           <button
                             type="button"
                             onClick={() => setShowAddModal(true)}
-                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.98] whitespace-nowrap shrink-0"
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-[#065F46] active:scale-[0.98] whitespace-nowrap shrink-0"
                           >
                             <Plus className="h-4 w-4" />
                             <span>Tambah Lisensi</span>
@@ -1258,7 +1326,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                           type="button"
                           disabled={filteredLicenses.length === 0}
                           onClick={() => exportLicensesReportPdf(filteredLicenses)}
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-900 transition-colors hover:bg-blue-100 disabled:opacity-50 dark:border-blue-900/60 dark:bg-blue-950/50 dark:text-blue-200 whitespace-nowrap"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200 whitespace-nowrap"
                         >
                           <FileDown className="h-3.5 w-3.5" />
                           <span>Ekspor PDF</span>
@@ -1269,7 +1337,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                         type="button"
                         onClick={loadDashboard}
                         disabled={loading}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 whitespace-nowrap"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 whitespace-nowrap"
                       >
                         <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
                         <span>Refresh</span>
@@ -1277,9 +1345,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-emerald-800/80">
                     <div className="flex flex-wrap items-center gap-2">
-                      <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
+                      <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-[#031A12]">
                         {(
                           [
                             { id: 'all', label: 'Semua Status' },
@@ -1294,8 +1362,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                             onClick={() => setFilter(tab.id)}
                             className={`min-h-[36px] rounded-md px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                               filter === tab.id
-                                ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white'
-                                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                                ? 'bg-white text-emerald-950 shadow-xs dark:bg-[#0B3526] dark:text-white'
+                                : 'text-slate-600 hover:text-slate-900 dark:text-emerald-200/70'
                             }`}
                           >
                             {tab.label}
@@ -1307,7 +1375,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                         aria-label="Filter berdasarkan modul LAB aktif"
                         value={labFilter}
                         onChange={(e) => setLabFilter(e.target.value as 'all' | LabId)}
-                        className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                        className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
                       >
                         <option value="all">Semua 9 Modul LAB</option>
                         {LAB_CATALOG.map((lab) => (
@@ -1318,15 +1386,15 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       </select>
                     </div>
 
-                    <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
+                    <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-[#031A12]">
                       <button
                         type="button"
                         onClick={() => setViewMode('grid')}
                         aria-label="Tampilan Grid"
                         className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                           viewMode === 'grid'
-                            ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white'
-                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                            ? 'bg-white text-emerald-950 shadow-xs dark:bg-[#0B3526] dark:text-white'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-emerald-200/70'
                         }`}
                       >
                         <LayoutGrid className="h-3.5 w-3.5" />
@@ -1338,8 +1406,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                         aria-label="Tampilan Tabel"
                         className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                           viewMode === 'table'
-                            ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white'
-                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                            ? 'bg-white text-emerald-950 shadow-xs dark:bg-[#0B3526] dark:text-white'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-emerald-200/70'
                         }`}
                       >
                         <Table2 className="h-3.5 w-3.5" />
@@ -1352,13 +1420,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 {/* Bar Pemilihan & Bulk Print / Bulk CRUD */}
                 {filteredLicenses.length > 0 &&
                   (actionPerms.can_bulk_action || actionPerms.can_export_pdf) && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95">
-                      <label className="inline-flex cursor-pointer items-center gap-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 backdrop-blur-md dark:border-emerald-800/80 dark:bg-[#062117]/95">
+                      <label className="inline-flex cursor-pointer items-center gap-2.5 text-xs font-semibold text-slate-700 dark:text-emerald-100">
                         <input
                           type="checkbox"
                           checked={allOnPageSelected}
                           onChange={(e) => toggleSelectPage(pageKeys, e.target.checked)}
-                          className="h-4 w-4 cursor-pointer rounded border-slate-300 text-blue-700 focus:ring-blue-600 dark:border-slate-600 dark:bg-slate-800"
+                          className="h-4 w-4 cursor-pointer rounded border-slate-300 text-emerald-800 focus:ring-emerald-700 dark:border-emerald-700 dark:bg-[#031A12]"
                         />
                         <span>Pilih halaman ini ({selectedKeys.size} dipilih)</span>
                       </label>
@@ -1369,7 +1437,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                             <button
                               type="button"
                               onClick={() => printBulkLicensesPdf(selectedItems)}
-                              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 whitespace-nowrap"
+                              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#065F46] whitespace-nowrap"
                             >
                               <Printer className="h-3.5 w-3.5" />
                               <span>Bulk Print PDF ({selectedItems.length})</span>
@@ -1460,13 +1528,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                     {[1, 2, 3].map((n) => (
                       <div
                         key={n}
-                        className="h-64 animate-pulse rounded-xl border border-slate-200 bg-white/90 p-5 dark:border-slate-800 dark:bg-slate-900/90"
+                        className="h-64 animate-pulse rounded-xl border border-slate-200 bg-white/90 p-5 dark:border-emerald-800/80 dark:bg-[#062117]/90"
                       />
                     ))}
                   </div>
                 ) : filteredLicenses.length === 0 ? (
-                  <div className="rounded-xl border border-slate-200 bg-white/95 p-10 text-center backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95">
-                    <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  <div className="rounded-xl border border-slate-200 bg-white/95 p-10 text-center backdrop-blur-md dark:border-emerald-800/80 dark:bg-[#062117]/95">
+                    <p className="text-sm font-medium text-slate-700 dark:text-emerald-100">
                       Tidak ada kode lisensi yang sesuai dengan pencarian atau filter.
                     </p>
                     {actionPerms.can_add_license && (
@@ -1474,7 +1542,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                         <button
                           type="button"
                           onClick={() => setShowBulkModal(true)}
-                          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200"
+                          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-200"
                         >
                           <Layers className="h-4 w-4" />
                           <span>Bulk / Import CSV</span>
@@ -1482,7 +1550,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                         <button
                           type="button"
                           onClick={() => setShowAddModal(true)}
-                          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+                          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#065F46]"
                         >
                           <Plus className="h-4 w-4" />
                           <span>Buat Lisensi Pertama</span>
@@ -1553,6 +1621,19 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   </div>
                 )}
               </section>
+            )}
+
+            {/* Tab 1B: Manajemen Pembelian & Konfirmasi Admin */}
+            {activeTab === 'orders' && tabPerms.orders && (
+              <OrdersManagementView
+                orders={orders}
+                loading={loading}
+                canConfirmOrder={actionPerms.can_confirm_order}
+                onRefresh={refreshOrders}
+                onConfirmOrder={handleConfirmOrder}
+                onRejectOrder={handleRejectOrder}
+                onDeleteOrder={handleDeleteOrder}
+              />
             )}
 
             {/* Tab 2: Riwayat Log Aktivitas */}
@@ -1627,7 +1708,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         {/* Bottom Tab Navigation Mobile */}
         <nav
           aria-label="Navigasi utama mobile"
-          className="fixed bottom-0 left-0 right-0 z-40 flex h-14 items-center justify-around border-t border-slate-200 bg-white/95 backdrop-blur-md pb-safe md:hidden dark:border-slate-800 dark:bg-slate-900/95"
+          className="fixed bottom-0 left-0 right-0 z-40 flex h-14 items-center justify-around border-t border-slate-200 bg-white/95 backdrop-blur-md pb-safe md:hidden dark:border-emerald-800 dark:bg-[#062117]/95"
         >
           {visibleNavItems.map((nav) => (
             <button
@@ -1636,8 +1717,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               onClick={() => setActiveTab(nav.id)}
               className={`flex h-full flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
                 activeTab === nav.id
-                  ? 'font-semibold text-blue-700 dark:text-blue-400'
-                  : 'text-slate-500 dark:text-slate-400'
+                  ? 'font-semibold text-emerald-900 dark:text-emerald-300'
+                  : 'text-slate-500 dark:text-emerald-200/70'
               }`}
             >
               {nav.icon}
@@ -1650,7 +1731,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         {toastMessage && (
           <div
             role="status"
-            className="fixed bottom-16 right-4 z-50 rounded-lg border border-slate-700 bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-lg md:bottom-5"
+            className="fixed bottom-16 right-4 z-50 rounded-lg border border-emerald-700 bg-[#064E3B] px-4 py-2.5 text-xs font-semibold text-white shadow-lg md:bottom-5"
           >
             {toastMessage}
           </div>
@@ -1689,21 +1770,21 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         />
 
         {showResetOwnPwModal && (
-          <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-sm transition-opacity duration-200 sm:items-center sm:p-4">
-            <div className="w-full max-w-md rounded-t-2xl border border-slate-200 bg-white p-6 shadow-2xl sm:rounded-2xl dark:border-slate-700/90 dark:bg-slate-900 dark:text-slate-100">
-              <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-4 dark:border-slate-800">
+          <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#031A12]/75 p-0 backdrop-blur-sm transition-opacity duration-200 sm:items-center sm:p-4">
+            <div className="w-full max-w-md rounded-t-2xl border border-slate-200 bg-white p-6 shadow-2xl sm:rounded-2xl dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-50">
+              <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-4 dark:border-emerald-800">
                 <div>
                   <h2 className="text-base font-bold text-slate-900 dark:text-white">
                     Reset Password Akun
                   </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-300">
+                  <p className="text-xs text-slate-500 dark:text-emerald-200/80">
                     Akun aktif: <span className="font-mono font-semibold">{session.username}</span> ({session.role})
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowResetOwnPwModal(false)}
-                  className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                  className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:text-emerald-200 dark:hover:bg-emerald-900/60"
                 >
                   Tutup
                 </button>
@@ -1713,7 +1794,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 <div>
                   <label
                     htmlFor="own-old-pw"
-                    className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                    className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
                   >
                     Password Lama
                   </label>
@@ -1725,13 +1806,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       value={oldPwInput}
                       onChange={(e) => setOldPwInput(e.target.value)}
                       placeholder="Masukkan password saat ini"
-                      className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2 pl-3.5 pr-11 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2 pl-3.5 pr-11 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
                     />
                     <button
                       type="button"
                       onClick={() => setShowOldPw((prev) => !prev)}
                       aria-label="Lihat password lama"
-                      className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                      className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-emerald-200"
                     >
                       {showOldPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -1741,7 +1822,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 <div>
                   <label
                     htmlFor="own-new-pw"
-                    className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                    className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
                   >
                     Password Baru (Minimal 4 Karakter)
                   </label>
@@ -1753,13 +1834,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       value={newPwInput}
                       onChange={(e) => setNewPwInput(e.target.value)}
                       placeholder="Masukkan password baru"
-                      className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2 pl-3.5 pr-11 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2 pl-3.5 pr-11 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
                     />
                     <button
                       type="button"
                       onClick={() => setShowNewPw((prev) => !prev)}
                       aria-label="Lihat password baru"
-                      className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                      className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-emerald-200"
                     >
                       {showNewPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -1769,7 +1850,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 <div>
                   <label
                     htmlFor="own-confirm-pw"
-                    className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                    className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
                   >
                     Konfirmasi Password Baru
                   </label>
@@ -1780,7 +1861,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                     value={confirmPwInput}
                     onChange={(e) => setConfirmPwInput(e.target.value)}
                     placeholder="Ketik ulang password baru"
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
                   />
                 </div>
 
@@ -1794,14 +1875,14 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowResetOwnPwModal(false)}
-                    className="min-h-[44px] flex-1 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                    className="min-h-[44px] flex-1 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
                     disabled={resetPwBusy}
-                    className="min-h-[44px] flex-1 rounded-lg bg-blue-700 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+                    className="min-h-[44px] flex-1 rounded-lg bg-[#064E3B] text-sm font-semibold text-white hover:bg-[#065F46] disabled:opacity-60"
                   >
                     {resetPwBusy ? 'Menyimpan...' : 'Simpan Password'}
                   </button>
@@ -1817,10 +1898,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             aria-modal="true"
             aria-busy="true"
             aria-labelledby="pushing-db-title"
-            className="fixed inset-0 z-[100] flex cursor-wait select-none items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md"
+            className="fixed inset-0 z-[100] flex cursor-wait select-none items-center justify-center bg-[#031A12]/80 p-4 backdrop-blur-md"
           >
-            <div className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-2xl dark:border-slate-700 dark:bg-slate-900">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-700 dark:bg-blue-950/80 dark:text-blue-400">
+            <div className="w-full max-w-md rounded-2xl border border-emerald-800/30 bg-white p-6 text-center shadow-2xl dark:border-emerald-700 dark:bg-[#062117]">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-800 dark:bg-emerald-900/70 dark:text-emerald-300">
                 <Loader2 className="h-7 w-7 animate-spin" />
               </div>
               <h2
@@ -1829,10 +1910,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               >
                 Sedang Mengirim Data ke Database...
               </h2>
-              <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-emerald-100/80">
                 Seluruh tombol, formulir, dan navigasi dikunci sementara hingga proses pengiriman data ke Google Sheets selesai agar integritas database tetap terjaga.
               </p>
-              <div className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50/80 px-3.5 py-2.5 text-[11px] font-semibold text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/50 dark:text-blue-200">
+              <div className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5 text-[11px] font-semibold text-emerald-900 dark:border-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-200">
                 <UploadCloud className="h-4 w-4 shrink-0 animate-pulse" />
                 <span>Mohon tunggu dan jangan tutup halaman ini</span>
               </div>
