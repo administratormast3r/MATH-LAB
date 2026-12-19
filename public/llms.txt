@@ -1,44 +1,30 @@
 # AHA MATH LAB
 
-> Platform manajemen lisensi, pembelian tahunan, dan aktivasi perangkat (maksimal 2 perangkat per kode) untuk 9 suite praktikum matematika interaktif berbasis Excel VBA dan Google Sheets.
+> Platform manajemen lisensi, pembelian tahunan, dan kontrol aktivasi perangkat (maksimal 2 perangkat per kode) untuk 9 suite praktikum matematika interaktif berbasis Excel VBA dan Google Sheets.
 
-## Ringkasan Produk
-- Nama: AHA MATH LAB (License Control)
-- Jenis: Progressive Web App (PWA) & Server Node.js/Express terhubung Google Apps Script & Google Sheets
-- Batas Aktivasi: Maksimal 2 perangkat aktif per kode lisensi
-- Role Pengguna: Super Admin & Admin
-- Alur Pembelian: Pilih modul satuan atau paket bundling, pilih durasi tahunan (1/2/3 tahun), kirim konfirmasi pembayaran, lalu Admin memverifikasi dan menerbitkan kode lisensi.
+Nominal harga dihitung per bulan (mulai Rp 37.500/modul/bulan untuk pembelian satuan), namun transaksi pembelian dan perpanjangan wajib dilakukan per tahun (kelipatan 12 bulan: 1, 2, atau 3 tahun) dengan verifikasi pembayaran oleh Admin sebelum kode lisensi diaktifkan.
 
-## 9 Modul LAB Matematika
-- GEO_LAB — Geometri
-- MATRIX_LAB — Matriks
-- FUNCTION_LAB — Fungsi & Grafik
-- ALGEBRA_LAB — Aljabar
-- POLYNOM_LAB — Polinomial
-- CALCULUS_LAB — Kalkulus
-- TRIGONO_LAB — Trigonometri
-- VECTOR_LAB — Vektor
-- STATPROB_LAB — Statistika & Peluang
+## Halaman Utama & Informasi
 
-## Paket Harga (Hitungan Per Bulan, Pembelian Wajib Per Tahun)
-- Beli Satuan (1–8 modul): Rp 37.500 / modul / bulan (Rp 450.000 / modul / tahun)
-- Paket Pilihan (3 modul LAB): Rp 95.000 / bulan (Rp 1.140.000 / tahun)
-- Paket Bundling (5 modul LAB): Rp 150.000 / bulan (Rp 1.800.000 / tahun)
-- Paket Full Suite (semua 9 modul LAB): Rp 245.000 / bulan (Rp 2.940.000 / tahun)
+- [Beranda](/): Akses login dashboard admin (Super Admin & Admin), formulir pembelian lisensi satuan atau bundling, serta cek status pembayaran pesanan.
+- [Tentang Kami](/about): Profil AHA MATH LAB, daftar lengkap 9 modul LAB matematika (GEO_LAB, MATRIX_LAB, FUNCTION_LAB, ALGEBRA_LAB, POLYNOM_LAB, CALCULUS_LAB, TRIGONO_LAB, VECTOR_LAB, STATPROB_LAB), dan tim pengembang (Dominicus Ponco Wibowo, S.Pd & Antonius Seno Pratomo, S.Kom).
+- [Kontak & Dukungan](/contact): Saluran resmi dukungan teknis, bantuan aktivasi perangkat, dan pelaporan kendala dalam Bahasa Indonesia.
 
-## Pengembang
-- Dominicus Ponco Wibowo, S.Pd
-- Antonius Seno Pratomo, S.Kom
-- Repository Resmi: https://github.com/administratormast3r/MATH-LAB
+## Paket & Harga Tahunan
 
-## Halaman Informasi & Kebijakan
-- [Beranda](/)
-- [Tentang Kami](/about)
-- [Kontak & Dukungan](/contact)
-- [Kebijakan Privasi](/privacy)
-- [Syarat & Ketentuan](/terms)
+- [Beli Satuan (1-8 Modul)](/): Rp 37.500 per modul per bulan, ditagih tahunan Rp 450.000 per modul per tahun (maksimal 2 perangkat aktif per lisensi).
+- [Paket Pilihan (3 Modul LAB)](/): Rp 95.000 per bulan, ditagih tahunan Rp 1.140.000 per tahun (hemat Rp 210.000 per tahun dari harga satuan).
+- [Paket Bundling (5 Modul LAB)](/): Rp 150.000 per bulan, ditagih tahunan Rp 1.800.000 per tahun (hemat 1 modul penuh per tahun).
+- [Paket Full Suite (9 Modul LAB)](/): Rp 245.000 per bulan, ditagih tahunan Rp 2.940.000 per tahun (seluruh 9 modul aktif lengkap).
 
-## Antarmuka Agen & Metadata
-- [MCP Server Card](/.well-known/mcp/server-card.json)
-- [Sitemap XML](/sitemap.xml)
-- [Robots.txt](/robots.txt)
+## Kebijakan & Legal
+
+- [Kebijakan Privasi](/privacy): Penjelasan pengelolaan data pembeli, kode lisensi, dan batas aktivasi perangkat yang disimpan di Google Sheets melalui Google Apps Script.
+- [Syarat & Ketentuan](/terms): Aturan pembelian tahunan, proses konfirmasi pembayaran Admin, dan batas penggunaan maksimal 2 perangkat per kode lisensi.
+
+## Optional
+
+- [MCP Server Card](/.well-known/mcp/server-card.json): Metadata JSON read-only mengenai kemampuan agen AI dan tool WebMCP AHA MATH LAB.
+- [Sitemap XML](/sitemap.xml): Peta URL publik AHA MATH LAB dalam format XML.
+- [Robots.txt](/robots.txt): Aturan akses crawler dan direktif Content-Signal.
+- [Repository GitHub](https://github.com/administratormast3r/MATH-LAB): Kode sumber resmi dan kanal pelaporan isu teknis AHA MATH LAB.

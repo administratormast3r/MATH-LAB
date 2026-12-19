@@ -296,6 +296,48 @@ async function startLocalServer() {
       .replace(/\]\(\/\)/g, `](${baseUrl}/)`);
   };
 
+  const enrichJsonLdWithBaseUrl = (html, baseUrl) => {
+    const orgId = `${baseUrl}/#organization`;
+    const siteId = `${baseUrl}/#website`;
+    const logoUrl = `${baseUrl}/pwa-512x512.png`;
+    return html.replace(
+      /(<script\s+type="application\/ld\+json">)([\s\S]*?)(<\/script>)/i,
+      (full, openTag, rawJson, closeTag) => {
+        try {
+          const data = JSON.parse(rawJson);
+          const enrichOrg = (org) => {
+            if (!org || org['@type'] !== 'Organization') return;
+            org['@id'] = orgId;
+            org.url = `${baseUrl}/`;
+            org.logo = { '@type': 'ImageObject', url: logoUrl };
+            org.foundingDate = org.foundingDate || '2026';
+            org.areaServed = org.areaServed || { '@type': 'Country', name: 'Indonesia' };
+          };
+          if (Array.isArray(data['@graph'])) {
+            for (const node of data['@graph']) {
+              if (node['@type'] === 'Organization') {
+                enrichOrg(node);
+              } else if (node['@type'] === 'WebSite') {
+                node['@id'] = siteId;
+                node.url = `${baseUrl}/`;
+                node.publisher = { '@id': orgId };
+              } else if (node['@type'] === 'SoftwareApplication') {
+                node.url = `${baseUrl}/`;
+                node.publisher = { '@id': orgId };
+              }
+            }
+          } else if (data.mainEntity && data.mainEntity['@type'] === 'Organization') {
+            enrichOrg(data.mainEntity);
+            data.url = `${baseUrl}/`;
+          }
+          return `${openTag}\n${JSON.stringify(data, null, 2)}\n    ${closeTag}`;
+        } catch {
+          return full;
+        }
+      }
+    );
+  };
+
   const sendHtmlWithCanonical = (res, htmlPath, baseUrl, canonicalPath, statusCode = 200) => {
     let html = fs.readFileSync(htmlPath, 'utf-8');
     const canonical = `${baseUrl}${canonicalPath}`;
@@ -304,6 +346,7 @@ async function startLocalServer() {
     } else {
       html = html.replace('</head>', `  <link rel="canonical" href="${canonical}" />\n  </head>`);
     }
+    html = enrichJsonLdWithBaseUrl(html, baseUrl);
     setDiscoverabilityHeaders(res, baseUrl, canonicalPath);
     res.status(statusCode).type('html').send(html);
   };

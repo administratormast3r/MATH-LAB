@@ -31,8 +31,26 @@
         "@graph": [
           {
             "@type": "Organization",
+            "@id": "https://github.com/administratormast3r/MATH-LAB#organization",
             "name": "AHA MATH LAB",
-            "description": "Platform manajemen lisensi, pembelian tahunan, dan kontrol aktivasi perangkat untuk 9 suite praktikum matematika berbasis Excel VBA.",
+            "alternateName": "AHA MATH LAB License Control",
+            "url": "https://github.com/administratormast3r/MATH-LAB",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://raw.githubusercontent.com/administratormast3r/MATH-LAB/main/public/pwa-512x512.png"
+            },
+            "description": "Platform manajemen lisensi, pembelian tahunan, dan kontrol aktivasi perangkat (maksimal 2 perangkat per kode) untuk 9 suite praktikum matematika berbasis Excel VBA dan Google Sheets.",
+            "foundingDate": "2026",
+            "areaServed": {
+              "@type": "Country",
+              "name": "Indonesia"
+            },
+            "knowsAbout": [
+              "Mathematics Education",
+              "Excel VBA",
+              "Software License Management",
+              "Google Apps Script"
+            ],
             "sameAs": [
               "https://github.com/administratormast3r/MATH-LAB"
             ],
@@ -40,17 +58,25 @@
               { "@type": "Person", "name": "Dominicus Ponco Wibowo, S.Pd" },
               { "@type": "Person", "name": "Antonius Seno Pratomo, S.Kom" }
             ],
-            "contactPoint": {
-              "@type": "ContactPoint",
-              "contactType": "customer support",
-              "availableLanguage": ["Indonesian"],
-              "url": "https://github.com/administratormast3r/MATH-LAB/issues"
-            }
+            "contactPoint": [
+              {
+                "@type": "ContactPoint",
+                "contactType": "customer support",
+                "availableLanguage": ["id", "Indonesian"],
+                "areaServed": "ID",
+                "url": "https://github.com/administratormast3r/MATH-LAB/issues"
+              }
+            ]
           },
           {
             "@type": "WebSite",
+            "@id": "https://github.com/administratormast3r/MATH-LAB#website",
             "name": "AHA MATH LAB",
-            "inLanguage": "id-ID"
+            "url": "https://github.com/administratormast3r/MATH-LAB",
+            "inLanguage": "id-ID",
+            "publisher": {
+              "@id": "https://github.com/administratormast3r/MATH-LAB#organization"
+            }
           },
           {
             "@type": "SoftwareApplication",
@@ -58,6 +84,9 @@
             "applicationCategory": "EducationalApplication",
             "operatingSystem": "All",
             "description": "Aplikasi PWA untuk memantau, mengelola, menjual secara tahunan, dan membatasi aktivasi lisensi 9 modul matematika interaktif (maksimal 2 perangkat per kode).",
+            "publisher": {
+              "@id": "https://github.com/administratormast3r/MATH-LAB#organization"
+            },
             "offers": [
               {
                 "@type": "Offer",

@@ -20,7 +20,8 @@ export function registerWebMcpTools(): void {
   if (typeof window === 'undefined') return;
 
   // Sinkronisasi URL canonical secara dinamis untuk SPA
-  const canonicalUrl = `${window.location.origin}${window.location.pathname}`;
+  const origin = window.location.origin;
+  const canonicalUrl = `${origin}${window.location.pathname}`;
   let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
   if (!canonicalLink) {
     canonicalLink = document.createElement('link');
@@ -28,6 +29,37 @@ export function registerWebMcpTools(): void {
     document.head.appendChild(canonicalLink);
   }
   canonicalLink.href = canonicalUrl;
+
+  // Pastikan URL Organization/WebSite di JSON-LD sesuai origin aktif
+  const jsonLdScript = document.querySelector('script[type="application/ld+json"]');
+  if (jsonLdScript?.textContent) {
+    try {
+      const data = JSON.parse(jsonLdScript.textContent) as {
+        '@graph'?: Array<Record<string, unknown>>;
+      };
+      if (Array.isArray(data['@graph'])) {
+        const orgId = `${origin}/#organization`;
+        const siteId = `${origin}/#website`;
+        for (const node of data['@graph']) {
+          if (node['@type'] === 'Organization') {
+            node['@id'] = orgId;
+            node.url = `${origin}/`;
+            node.logo = { '@type': 'ImageObject', url: `${origin}/pwa-512x512.png` };
+          } else if (node['@type'] === 'WebSite') {
+            node['@id'] = siteId;
+            node.url = `${origin}/`;
+            node.publisher = { '@id': orgId };
+          } else if (node['@type'] === 'SoftwareApplication') {
+            node.url = `${origin}/`;
+            node.publisher = { '@id': orgId };
+          }
+        }
+        jsonLdScript.textContent = JSON.stringify(data);
+      }
+    } catch {
+      // Abaikan jika JSON-LD tidak dapat diparse
+    }
+  }
 
   const tools: WebMcpToolDefinition[] = [
     {
