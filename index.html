@@ -145,6 +145,32 @@
           </ul>
         </section>
         <section>
+          <h2>Kalkulator Estimasi Biaya Tahunan</h2>
+          <form
+            action="/"
+            method="get"
+            toolname="calculate_license_price"
+            tooldescription="Hitung estimasi total biaya lisensi tahunan AHA MATH LAB (nominal per bulan, pembelian wajib per tahun)."
+          >
+            <label for="init-package">Paket</label>
+            <select id="init-package" name="packageId">
+              <option value="satuan_1">Beli Satuan (Rp 37.500/modul/bln)</option>
+              <option value="starter_3">Paket Pilihan 3 Modul (Rp 95.000/bln)</option>
+              <option value="bundling_5">Paket Bundling 5 Modul (Rp 150.000/bln)</option>
+              <option value="full_9">Paket Full Suite 9 Modul (Rp 245.000/bln)</option>
+            </select>
+            <label for="init-years">Durasi (Tahun)</label>
+            <select id="init-years" name="years">
+              <option value="1">1 Tahun (12 Bulan)</option>
+              <option value="2">2 Tahun (24 Bulan)</option>
+              <option value="3">3 Tahun (36 Bulan)</option>
+            </select>
+            <label for="init-labs">Jumlah Modul</label>
+            <input id="init-labs" name="labCount" type="number" min="1" max="9" value="1" />
+            <button type="submit">Hitung Estimasi</button>
+          </form>
+        </section>
+        <section>
           <h2>9 Modul LAB Matematika</h2>
           <p>GEO_LAB (Geometri), MATRIX_LAB (Matriks), FUNCTION_LAB (Fungsi), ALGEBRA_LAB (Aljabar), POLYNOM_LAB (Polinomial), CALCULUS_LAB (Kalkulus), TRIGONO_LAB (Trigonometri), VECTOR_LAB (Vektor), dan STATPROB_LAB (Statistika &amp; Peluang).</p>
         </section>

@@ -43,7 +43,14 @@ import {
   syncDatabaseStructure,
 } from '../services/licenseApi';
 import { exportRoleGuideAndDocsPdf } from '../services/pdfExport';
-import type { UserRole, UserSession } from '../types/license';
+import {
+  calculateMonthlyRate,
+  calculatePurchasePrice,
+  PURCHASE_PACKAGES,
+  type PurchasePackageId,
+  type UserRole,
+  type UserSession,
+} from '../types/license';
 import { PurchaseFlowView } from './PurchaseFlowView';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -65,6 +72,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [error, setError] = useState('');
   const [showAboutModal, setShowAboutModal] = useState(false);
   const [showPurchaseView, setShowPurchaseView] = useState(false);
+
+  // Kalkulator estimasi harga tahunan (deklaratif WebMCP)
+  const [calcPackageId, setCalcPackageId] = useState<PurchasePackageId>('satuan_1');
+  const [calcYears, setCalcYears] = useState<1 | 2 | 3>(1);
+  const [calcLabCount, setCalcLabCount] = useState<number>(1);
+  const [calcResult, setCalcResult] = useState<string>('');
 
   // Pengaturan Database & GS tersembunyi di halaman login
   const [showHiddenSettings, setShowHiddenSettings] = useState(false);
@@ -884,6 +897,104 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             )}
           </section>
         </main>
+        )}
+
+        {!showPurchaseView && (
+          <section className="mx-auto mt-6 w-full max-w-6xl px-4 sm:px-6">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const pkg =
+                  PURCHASE_PACKAGES.find((p) => p.id === calcPackageId) || PURCHASE_PACKAGES[0];
+                const labs = Math.min(pkg.maxLabs, Math.max(pkg.minLabs, calcLabCount));
+                const monthly = calculateMonthlyRate(pkg, labs);
+                const total = calculatePurchasePrice(pkg, calcYears, labs);
+                const fmt = (n: number) =>
+                  new Intl.NumberFormat('id-ID', {
+                    style: 'currency',
+                    currency: 'IDR',
+                    maximumFractionDigits: 0,
+                  }).format(n);
+                setCalcResult(
+                  `${pkg.nama} · ${fmt(monthly)}/bln × ${calcYears * 12} bln = ${fmt(total)}`
+                );
+              }}
+              {...({
+                toolname: 'calculate_license_price',
+                tooldescription:
+                  'Hitung estimasi total biaya lisensi tahunan AHA MATH LAB (nominal per bulan, pembelian wajib per tahun).',
+              } as Record<string, string>)}
+              className="flex flex-col gap-3 rounded-xl border border-emerald-400/20 bg-[#052419]/85 p-4 text-xs text-emerald-50 backdrop-blur-xl sm:flex-row sm:flex-wrap sm:items-end"
+            >
+              <div className="min-w-[180px] flex-1">
+                <label htmlFor="calc-package" className="block font-semibold text-emerald-200">
+                  Estimasi Paket Lisensi
+                </label>
+                <select
+                  id="calc-package"
+                  name="packageId"
+                  value={calcPackageId}
+                  onChange={(e) => {
+                    const nextId = e.target.value as PurchasePackageId;
+                    setCalcPackageId(nextId);
+                    const nextPkg = PURCHASE_PACKAGES.find((p) => p.id === nextId);
+                    if (nextPkg) {
+                      setCalcLabCount(nextPkg.pricingMode === 'per_module' ? 1 : nextPkg.maxLabs);
+                    }
+                  }}
+                  className="mt-1 min-h-[38px] w-full rounded-lg border border-emerald-700/70 bg-[#031A12] px-2.5 py-1.5 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                >
+                  {PURCHASE_PACKAGES.map((pkg) => (
+                    <option key={pkg.id} value={pkg.id}>
+                      {pkg.nama}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="w-full sm:w-36">
+                <label htmlFor="calc-years" className="block font-semibold text-emerald-200">
+                  Periode (Tahun)
+                </label>
+                <select
+                  id="calc-years"
+                  name="years"
+                  value={calcYears}
+                  onChange={(e) => setCalcYears(Number(e.target.value) as 1 | 2 | 3)}
+                  className="mt-1 min-h-[38px] w-full rounded-lg border border-emerald-700/70 bg-[#031A12] px-2.5 py-1.5 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                >
+                  <option value={1}>1 Tahun (12 Bln)</option>
+                  <option value={2}>2 Tahun (24 Bln)</option>
+                  <option value={3}>3 Tahun (36 Bln)</option>
+                </select>
+              </div>
+              <div className="w-full sm:w-28">
+                <label htmlFor="calc-labs" className="block font-semibold text-emerald-200">
+                  Jumlah Modul
+                </label>
+                <input
+                  id="calc-labs"
+                  name="labCount"
+                  type="number"
+                  min={1}
+                  max={9}
+                  value={calcLabCount}
+                  onChange={(e) => setCalcLabCount(Math.max(1, Math.min(9, Number(e.target.value) || 1)))}
+                  className="mt-1 min-h-[38px] w-full rounded-lg border border-emerald-700/70 bg-[#031A12] px-2.5 py-1.5 font-mono text-xs text-white focus:border-emerald-400 focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                className="min-h-[38px] rounded-lg bg-emerald-700 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-600"
+              >
+                Hitung Biaya
+              </button>
+              {calcResult && (
+                <p className="w-full font-mono text-xs font-semibold text-emerald-200">
+                  {calcResult}
+                </p>
+              )}
+            </form>
+          </section>
         )}
 
         <footer className="mx-auto mt-6 flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 border-t border-white/15 px-4 pt-4 pb-2 text-xs text-emerald-100/80 sm:px-6">

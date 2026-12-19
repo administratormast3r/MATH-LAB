@@ -802,7 +802,8 @@ export async function bootstrapServerDatabaseConnection(): Promise<{
 
   try {
     const resp = await fetch('/api/server-config', { cache: 'no-store' });
-    if (resp.ok) {
+    const contentType = resp.headers.get('content-type') || '';
+    if (resp.ok && contentType.includes('application/json')) {
       const cfg = (await resp.json()) as {
         gasUrl?: string;
         spreadsheetUrl?: string;
