@@ -2,6 +2,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { registerWebMcpTools } from './services/webMcp.ts';
+
+registerWebMcpTools();
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

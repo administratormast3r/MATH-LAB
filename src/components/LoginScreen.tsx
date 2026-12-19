@@ -885,6 +885,27 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           </section>
         </main>
         )}
+
+        <footer className="mx-auto mt-6 flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 border-t border-white/15 px-4 pt-4 pb-2 text-xs text-emerald-100/80 sm:px-6">
+          <p>&copy; 2026 AHA MATH LAB · Manajemen Lisensi &amp; Aktivasi Perangkat</p>
+          <nav aria-label="Informasi dan kebijakan" className="flex flex-wrap items-center gap-4">
+            <a href="/about" className="hover:text-white hover:underline">
+              Tentang Kami
+            </a>
+            <a href="/contact" className="hover:text-white hover:underline">
+              Kontak
+            </a>
+            <a href="/privacy" className="hover:text-white hover:underline">
+              Kebijakan Privasi
+            </a>
+            <a href="/terms" className="hover:text-white hover:underline">
+              Syarat &amp; Ketentuan
+            </a>
+            <a href="/llms.txt" className="hover:text-white hover:underline">
+              llms.txt
+            </a>
+          </nav>
+        </footer>
       </div>
 
       {showAboutModal && (

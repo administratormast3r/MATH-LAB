@@ -1,0 +1,44 @@
+# AHA MATH LAB
+
+> Platform manajemen lisensi, pembelian tahunan, dan aktivasi perangkat (maksimal 2 perangkat per kode) untuk 9 suite praktikum matematika interaktif berbasis Excel VBA dan Google Sheets.
+
+## Ringkasan Produk
+- Nama: AHA MATH LAB (License Control)
+- Jenis: Progressive Web App (PWA) & Server Node.js/Express terhubung Google Apps Script & Google Sheets
+- Batas Aktivasi: Maksimal 2 perangkat aktif per kode lisensi
+- Role Pengguna: Super Admin & Admin
+- Alur Pembelian: Pilih modul satuan atau paket bundling, pilih durasi tahunan (1/2/3 tahun), kirim konfirmasi pembayaran, lalu Admin memverifikasi dan menerbitkan kode lisensi.
+
+## 9 Modul LAB Matematika
+- GEO_LAB — Geometri
+- MATRIX_LAB — Matriks
+- FUNCTION_LAB — Fungsi & Grafik
+- ALGEBRA_LAB — Aljabar
+- POLYNOM_LAB — Polinomial
+- CALCULUS_LAB — Kalkulus
+- TRIGONO_LAB — Trigonometri
+- VECTOR_LAB — Vektor
+- STATPROB_LAB — Statistika & Peluang
+
+## Paket Harga (Hitungan Per Bulan, Pembelian Wajib Per Tahun)
+- Beli Satuan (1–8 modul): Rp 37.500 / modul / bulan (Rp 450.000 / modul / tahun)
+- Paket Pilihan (3 modul LAB): Rp 95.000 / bulan (Rp 1.140.000 / tahun)
+- Paket Bundling (5 modul LAB): Rp 150.000 / bulan (Rp 1.800.000 / tahun)
+- Paket Full Suite (semua 9 modul LAB): Rp 245.000 / bulan (Rp 2.940.000 / tahun)
+
+## Pengembang
+- Dominicus Ponco Wibowo, S.Pd
+- Antonius Seno Pratomo, S.Kom
+- Repository Resmi: https://github.com/administratormast3r/MATH-LAB
+
+## Halaman Informasi & Kebijakan
+- [Beranda](/)
+- [Tentang Kami](/about)
+- [Kontak & Dukungan](/contact)
+- [Kebijakan Privasi](/privacy)
+- [Syarat & Ketentuan](/terms)
+
+## Antarmuka Agen & Metadata
+- [MCP Server Card](/.well-known/mcp/server-card.json)
+- [Sitemap XML](/sitemap.xml)
+- [Robots.txt](/robots.txt)

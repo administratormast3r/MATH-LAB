@@ -245,10 +245,190 @@ async function startLocalServer() {
     res.json({ status: 'ok', port: PORT, timestamp: new Date().toISOString() });
   });
 
-  if (fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
-    app.use(express.static(DIST_DIR));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(DIST_DIR, 'index.html'));
+  // Unknown API routes return real 404 JSON
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ success: false, error: 'Endpoint API tidak ditemukan.' });
+  });
+
+  const PUBLIC_DIR = path.resolve(__dirname, 'public');
+  const resolveAssetFile = (relativePath) => {
+    const inDist = path.join(DIST_DIR, relativePath);
+    if (fs.existsSync(inDist)) return inDist;
+    const inPublic = path.join(PUBLIC_DIR, relativePath);
+    if (fs.existsSync(inPublic)) return inPublic;
+    return null;
+  };
+
+  const getBaseUrl = (req) => {
+    if (process.env.APP_URL) return process.env.APP_URL.replace(/\/+$/, '');
+    const rawProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim().toLowerCase();
+    const proto = rawProto === 'https' ? 'https' : 'http';
+    const rawHost = String(req.headers['x-forwarded-host'] || req.get('host') || `localhost:${PORT}`).split(',')[0].trim();
+    const safeHost = /^[a-zA-Z0-9.-]+(?::\d{1,5})?$/.test(rawHost) ? rawHost : `localhost:${PORT}`;
+    return `${proto}://${safeHost}`;
+  };
+
+  const wantsMarkdown = (req) => {
+    if (String(req.query.format || '').toLowerCase() === 'md') return true;
+    const accept = String(req.headers.accept || '').toLowerCase();
+    return accept.includes('text/markdown') || accept.includes('text/x-markdown');
+  };
+
+  const setDiscoverabilityHeaders = (res, baseUrl, canonicalPath) => {
+    const canonical = `${baseUrl}${canonicalPath}`;
+    res.setHeader('Vary', 'Accept');
+    res.setHeader(
+      'Link',
+      [
+        `<${canonical}>; rel="canonical"`,
+        `<${baseUrl}/sitemap.xml>; rel="sitemap"; type="application/xml"`,
+        `<${baseUrl}/llms.txt>; rel="describedby"; type="text/plain"`,
+        `<${baseUrl}/.well-known/mcp/server-card.json>; rel="service-desc"; type="application/json"`,
+      ].join(', ')
+    );
+  };
+
+  const getLlmsMarkdown = (baseUrl) => {
+    const file = resolveAssetFile('llms.txt');
+    const raw = file ? fs.readFileSync(file, 'utf-8') : '# AHA MATH LAB\n';
+    return raw
+      .replace(/\]\(\/([^)]+)\)/g, `](${baseUrl}/$1)`)
+      .replace(/\]\(\/\)/g, `](${baseUrl}/)`);
+  };
+
+  const sendHtmlWithCanonical = (res, htmlPath, baseUrl, canonicalPath, statusCode = 200) => {
+    let html = fs.readFileSync(htmlPath, 'utf-8');
+    const canonical = `${baseUrl}${canonicalPath}`;
+    if (html.includes('rel="canonical"')) {
+      html = html.replace(/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i, `<link rel="canonical" href="${canonical}" />`);
+    } else {
+      html = html.replace('</head>', `  <link rel="canonical" href="${canonical}" />\n  </head>`);
+    }
+    setDiscoverabilityHeaders(res, baseUrl, canonicalPath);
+    res.status(statusCode).type('html').send(html);
+  };
+
+  // Discoverability & AI Agent endpoints
+  app.get('/robots.txt', (req, res) => {
+    const baseUrl = getBaseUrl(req);
+    const body = [
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /api/',
+      '',
+      'Content-Signal: search=yes, ai-input=yes, ai-train=no',
+      '',
+      `Sitemap: ${baseUrl}/sitemap.xml`,
+      '',
+    ].join('\n');
+    res.type('text/plain; charset=utf-8').send(body);
+  });
+
+  app.get('/sitemap.xml', (req, res) => {
+    const baseUrl = getBaseUrl(req);
+    const pages = [
+      { path: '/', freq: 'weekly', priority: '1.0' },
+      { path: '/about', freq: 'monthly', priority: '0.8' },
+      { path: '/contact', freq: 'monthly', priority: '0.8' },
+      { path: '/privacy', freq: 'yearly', priority: '0.5' },
+      { path: '/terms', freq: 'yearly', priority: '0.5' },
+      { path: '/llms.txt', freq: 'monthly', priority: '0.6' },
+    ];
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages
+      .map(
+        (p) =>
+          `  <url>\n    <loc>${baseUrl}${p.path}</loc>\n    <lastmod>2026-12-19</lastmod>\n    <changefreq>${p.freq}</changefreq>\n    <priority>${p.priority}</priority>\n  </url>`
+      )
+      .join('\n')}\n</urlset>\n`;
+    res.type('application/xml; charset=utf-8').send(xml);
+  });
+
+  app.get('/llms.txt', (req, res) => {
+    const baseUrl = getBaseUrl(req);
+    res.type('text/plain; charset=utf-8').send(getLlmsMarkdown(baseUrl));
+  });
+
+  app.get('/.well-known/mcp/server-card.json', (req, res) => {
+    const baseUrl = getBaseUrl(req);
+    const cardPath = resolveAssetFile(path.join('.well-known', 'mcp', 'server-card.json'));
+    const card = cardPath
+      ? JSON.parse(fs.readFileSync(cardPath, 'utf-8'))
+      : { serverInfo: { name: 'aha-math-lab', version: '1.9.2' } };
+    card.transport = { type: 'webmcp', endpoint: `${baseUrl}/` };
+    card.documentationUrl = `${baseUrl}/llms.txt`;
+    card.contactUrl = `${baseUrl}/contact`;
+    res.type('application/json; charset=utf-8').json(card);
+  });
+
+  // Trust & Legal pages (with Markdown negotiation)
+  const staticPages = [
+    {
+      route: '/about',
+      file: 'about.html',
+      md: (base) => `# Tentang AHA MATH LAB\n\nPlatform manajemen lisensi, pembelian tahunan, dan kontrol aktivasi perangkat (maks. 2 perangkat per kode) untuk 9 suite praktikum matematika berbasis Excel VBA.\n\n## Tim Pengembang\n- Dominicus Ponco Wibowo, S.Pd\n- Antonius Seno Pratomo, S.Kom\n\n[Beranda](${base}/) | [Kontak](${base}/contact)\n`,
+    },
+    {
+      route: '/contact',
+      file: 'contact.html',
+      md: (base) => `# Kontak & Dukungan AHA MATH LAB\n\n- Cek status pesanan & pembelian: ${base}/\n- Dukungan teknis: https://github.com/administratormast3r/MATH-LAB/issues\n- Repository: https://github.com/administratormast3r/MATH-LAB\n\nTim pengelola: Dominicus Ponco Wibowo, S.Pd & Antonius Seno Pratomo, S.Kom.\n`,
+    },
+    {
+      route: '/privacy',
+      file: 'privacy.html',
+      md: (base) => `# Kebijakan Privasi — AHA MATH LAB\n\nAHA MATH LAB hanya menyimpan data yang diperlukan untuk verifikasi pembayaran, penerbitan kode lisensi, pembatasan maksimal 2 perangkat aktif, dan pencatatan log aktivitas pada Google Sheets milik pengelola.\n\nUntuk pertanyaan privasi, kunjungi [Kontak](${base}/contact).\n`,
+    },
+    {
+      route: '/terms',
+      file: 'terms.html',
+      md: (base) => `# Syarat & Ketentuan — AHA MATH LAB\n\n- Harga dihitung per bulan (mulai Rp 37.500/modul/bulan), pembelian wajib per tahun (1, 2, atau 3 tahun).\n- Pembayaran wajib diverifikasi dan dikonfirmasi oleh Admin sebelum kode lisensi aktif.\n- Setiap kode lisensi berlaku maksimal untuk 2 perangkat aktif bersamaan.\n\nInformasi lebih lanjut: [Kontak](${base}/contact).\n`,
+    },
+  ];
+
+  for (const page of staticPages) {
+    app.get([page.route, `${page.route}.html`], (req, res) => {
+      const baseUrl = getBaseUrl(req);
+      if (wantsMarkdown(req)) {
+        setDiscoverabilityHeaders(res, baseUrl, page.route);
+        return res.type('text/markdown; charset=utf-8').send(page.md(baseUrl));
+      }
+      const htmlPath = resolveAssetFile(page.file);
+      if (!htmlPath) {
+        return res.status(404).type('text/plain').send('Halaman tidak ditemukan.');
+      }
+      return sendHtmlWithCanonical(res, htmlPath, baseUrl, page.route, 200);
+    });
+  }
+
+  const distIndexPath = path.join(DIST_DIR, 'index.html');
+  if (fs.existsSync(distIndexPath)) {
+    // Homepage with Markdown negotiation, Link headers, and dynamic canonical
+    app.get(['/', '/index.html'], (req, res) => {
+      const baseUrl = getBaseUrl(req);
+      if (wantsMarkdown(req)) {
+        setDiscoverabilityHeaders(res, baseUrl, '/');
+        return res.type('text/markdown; charset=utf-8').send(getLlmsMarkdown(baseUrl));
+      }
+      return sendHtmlWithCanonical(res, distIndexPath, baseUrl, '/', 200);
+    });
+
+    app.use(express.static(DIST_DIR, { index: false }));
+
+    // Real HTTP 404 for unknown routes (no soft-404 index.html fallback)
+    app.use((req, res) => {
+      const baseUrl = getBaseUrl(req);
+      if (wantsMarkdown(req)) {
+        return res
+          .status(404)
+          .type('text/markdown; charset=utf-8')
+          .send(`# 404 — Halaman Tidak Ditemukan\n\nAlamat halaman yang Anda minta tidak tersedia. Kembali ke [Beranda](${baseUrl}/).\n`);
+      }
+      setDiscoverabilityHeaders(res, baseUrl, '/');
+      return res
+        .status(404)
+        .type('html')
+        .send(
+          `<!doctype html><html lang="id"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>404 — Halaman Tidak Ditemukan | AHA MATH LAB</title></head><body style="margin:0;font-family:system-ui,-apple-system,sans-serif;background:#F2F7F4;color:#0F172A;display:grid;min-height:100vh;place-items:center;padding:1.5rem"><main style="max-width:460px;background:#fff;padding:2rem;border-radius:14px;border:1px solid #D1FAE5;text-align:center"><h1 style="color:#064E3B;margin-top:0">404 — Halaman Tidak Ditemukan</h1><p>Alamat halaman yang Anda buka tidak tersedia di AHA MATH LAB.</p><nav style="margin-top:1.25rem;display:flex;gap:1rem;justify-content:center;flex-wrap:wrap"><a href="/" style="color:#064E3B;font-weight:700">Beranda</a><a href="/about" style="color:#065F46">Tentang</a><a href="/contact" style="color:#065F46">Kontak</a></nav></main></body></html>`
+        );
     });
   } else {
     // Fallback otomatis ke Vite dev middleware jika folder dist/ belum dibuild

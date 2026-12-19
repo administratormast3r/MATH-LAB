@@ -2,18 +2,31 @@
   RewriteEngine On
   RewriteBase /
 
-  # Jangan arahkan file atau folder yang benar-benar ada
+  # Arahkan halaman trust & legal ke file HTML statis masing-masing
+  RewriteRule ^(about|contact|privacy|terms)/?$ /$1.html [L]
+
+  # Izinkan file/folder yang benar-benar ada (termasuk .well-known, robots.txt, sitemap.xml, llms.txt)
   RewriteCond %{REQUEST_FILENAME} -f [OR]
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^ - [L]
 
-  # Arahkan seluruh rute SPA ke index.html
-  RewriteRule ^ /index.html [L]
+  # Jangan buat soft-404: biarkan Apache mengembalikan status HTTP 404 asli untuk rute tak dikenal
+</IfModule>
+
+<IfModule mod_mime.c>
+  AddType application/json .json
+  AddType text/plain .txt
+  AddType application/xml .xml
 </IfModule>
 
 <IfModule mod_headers.c>
-  # Pastikan index.html dan service worker selalu mengambil versi terbaru
-  <FilesMatch "^(index\.html|sw\.js|manifest\.json)$">
+  # Pastikan index.html, service worker, dan file penemuan selalu mengambil versi terbaru
+  <FilesMatch "^(index\.html|sw\.js|manifest\.json|robots\.txt|sitemap\.xml|llms\.txt)$">
     Header set Cache-Control "no-cache, no-store, must-revalidate"
+  </FilesMatch>
+  <FilesMatch "\.(html)$">
+    Header add Link "</sitemap.xml>; rel=\"sitemap\"; type=\"application/xml\""
+    Header add Link "</llms.txt>; rel=\"describedby\"; type=\"text/plain\""
+    Header add Link "</.well-known/mcp/server-card.json>; rel=\"service-desc\"; type=\"application/json\""
   </FilesMatch>
 </IfModule>

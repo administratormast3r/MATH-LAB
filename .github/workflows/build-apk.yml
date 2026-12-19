@@ -1,0 +1,81 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Build AHA MATH LAB APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build aplikasi web (dist/)
+        run: npm run build
+
+      - name: Install Capacitor Android
+        run: npm install --no-save --no-audit --no-fund @capacitor/core@7.6.11 @capacitor/cli@7.6.11 @capacitor/android@7.6.11
+
+      - name: Siapkan konfigurasi Capacitor & project Android
+        run: |
+          if [ ! -f capacitor.config.json ]; then
+            cat <<'EOF' > capacitor.config.json
+          {
+            "appId": "com.ahamathlab.app",
+            "appName": "AHA MATH LAB",
+            "webDir": "dist",
+            "android": {
+              "allowMixedContent": true
+            }
+          }
+          EOF
+          fi
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Build file APK (Debug)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Siapkan file APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk AHA-MATH-LAB.apk
+
+      - name: Upload artifact APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AHA-MATH-LAB-APK
+          path: AHA-MATH-LAB.apk
+          retention-days: 30
+          if-no-files-found: error
