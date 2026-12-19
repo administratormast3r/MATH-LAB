@@ -7,8 +7,8 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Port default 9510 untuk akses server lokal
-const PORT = Number(process.env.AHA_LOCAL_PORT) || 9510;
+// Gunakan PORT dari host (mis. Hostinger Node.js App), fallback ke AHA_LOCAL_PORT atau 9510 lokal
+const PORT = Number(process.env.PORT) || Number(process.env.AHA_LOCAL_PORT) || 9510;
 const DIST_DIR = path.resolve(__dirname, 'dist');
 const ORDERS_DATA_DIR = path.resolve(__dirname, '.aha-data');
 const ORDERS_DATA_FILE = path.join(ORDERS_DATA_DIR, 'orders.json');

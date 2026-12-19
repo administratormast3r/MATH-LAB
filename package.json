@@ -9,6 +9,7 @@
     "build": "vite build",
     "preview": "vite preview --port=9510 --host=0.0.0.0 --strictPort",
     "preview:local": "npm run build && vite preview --port=9510 --host=0.0.0.0 --strictPort",
+    "start": "node local-server.mjs",
     "start:local": "node local-server.mjs",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"
