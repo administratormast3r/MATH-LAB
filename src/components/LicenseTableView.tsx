@@ -10,8 +10,10 @@ import {
   RotateCcw,
   Trash2,
 } from 'lucide-react';
-import { LAB_CATALOG, type LabId, type LicenseItem, type RoleActionPermissions } from '../types/license';
+import { type LabId, type LicenseItem, type RoleActionPermissions } from '../types/license';
+import { SELLABLE_MODULES } from '../data/productCatalog';
 import { normalizeAllowedLabs } from '../services/licenseApi';
+import { parseSellableModuleCodes } from './LabAccessMatrix';
 
 interface LicenseTableViewProps {
   items: LicenseItem[];
@@ -22,6 +24,7 @@ interface LicenseTableViewProps {
   onToggleSelectPage: (keys: string[], checked: boolean) => void;
   onToggleStatus: (key: string) => Promise<void>;
   onToggleLab?: (key: string, labId: LabId, enabled: boolean) => Promise<void>;
+  onToggleModuleCode?: (key: string, moduleCode: string, enabled: boolean) => Promise<void>;
   onResetSlot: (key: string, slot: '1' | '2' | 'all') => Promise<void>;
   onDelete: (key: string) => Promise<void>;
   onEditLicense: (item: LicenseItem) => void;
@@ -38,6 +41,7 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
   onToggleSelectPage,
   onToggleStatus,
   onToggleLab,
+  onToggleModuleCode,
   onResetSlot,
   onDelete,
   onEditLicense,
@@ -164,28 +168,40 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
 
                 <td className="px-4 py-3.5">
                   {(() => {
-                    const activeLabs = new Set(normalizeAllowedLabs(item.allowed_labs));
+                    const activeCodes = new Set(
+                      parseSellableModuleCodes(
+                        item.kode_modul,
+                        item.license_key,
+                        normalizeAllowedLabs(item.allowed_labs)
+                      )
+                    );
                     const allowSwitch = canEdit || canToggleStatus;
+                    const canInteract = allowSwitch && Boolean(onToggleModuleCode || onToggleLab);
                     return (
-                      <div className="grid w-40 grid-cols-3 gap-1">
-                        {LAB_CATALOG.map((lab) => {
-                          const on = activeLabs.has(lab.id);
+                      <div className="flex w-44 flex-col gap-1">
+                        {SELLABLE_MODULES.map((mod) => {
+                          const on = activeCodes.has(mod.code);
+                          const handleClick = () => {
+                            if (onToggleModuleCode) {
+                              void onToggleModuleCode(item.license_key, mod.code, !on);
+                            } else if (onToggleLab && mod.labMapping[0]) {
+                              void onToggleLab(item.license_key, mod.labMapping[0], !on);
+                            }
+                          };
                           return (
                             <button
-                              key={lab.id}
+                              key={mod.code}
                               type="button"
-                              disabled={isBusy || !allowSwitch || !onToggleLab}
-                              onClick={() =>
-                                onToggleLab && void onToggleLab(item.license_key, lab.id, !on)
-                              }
-                              title={`${lab.title}: ${on ? 'Aktif' : 'Nonaktif'}`}
-                              className={`rounded border px-1 py-0.5 font-mono text-[10px] font-bold transition-colors disabled:cursor-default ${
+                              disabled={isBusy || !canInteract}
+                              onClick={handleClick}
+                              title={`${mod.legacyLabel}: ${on ? 'Aktif' : 'Nonaktif'}`}
+                              className={`inline-flex items-center justify-between gap-1 rounded border px-2 py-0.5 text-left text-[10px] font-semibold transition-colors disabled:cursor-default ${
                                 on
                                   ? 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
                                   : 'border-slate-200 bg-white text-slate-400 line-through dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500'
                               }`}
                             >
-                              {lab.shortLabel}
+                              <span className="truncate">{mod.name}</span>
                             </button>
                           );
                         })}

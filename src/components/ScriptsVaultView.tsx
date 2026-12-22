@@ -3,19 +3,31 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Code2,
   Compass,
   Copy,
   Download,
   Eye,
   EyeOff,
   FileSpreadsheet,
+  FolderOpen,
   Lock,
   Maximize2,
   Minimize2,
+  Search,
+  ShieldAlert,
   Sigma,
   TableProperties,
   Wand2,
 } from 'lucide-react';
+import {
+  buildCatalogSheetEntries,
+  buildCatalogSheetVbaScript,
+  downloadCatalogSheetBas,
+  downloadCatalogSheetVbsBuilder,
+  downloadCatalogSheetXlsx,
+  type CatalogSheetEntry,
+} from '../data/catalogSheetGenerator';
 import {
   buildGeoLabVbaScript,
   downloadGeoLabAutoXlsmBuilderVbs,
@@ -29,17 +41,19 @@ import {
   EXTRA_LAB_IDS,
   type ExtraLabId,
 } from '../data/mathLabsSuite';
+import { MODULE_CATALOG_GROUPS } from '../data/productCatalog';
 import { APP_VERSION } from '../data/versionHistory';
-
+import { useSiteConfig } from '../services/siteConfig';
 import { CustomExcelLabUploader } from './CustomExcelLabUploader';
 
 interface ScriptsVaultViewProps {
   gasUrl: string;
+  canDownloadSheets?: boolean;
 }
 
-type LabId = 'GEO_LAB' | ExtraLabId;
+type LegacyLabId = 'GEO_LAB' | ExtraLabId;
 
-const ALL_LAB_TABS: { id: LabId; label: string; sub: string }[] = [
+const LEGACY_LAB_TABS: { id: LegacyLabId; label: string; sub: string }[] = [
   { id: 'GEO_LAB', label: 'GEO_LAB', sub: 'Transformasi Geometri' },
   { id: 'MATRIX_LAB', label: 'MATRIX_LAB', sub: 'Matriks & Cramer' },
   { id: 'FUNCTION_LAB', label: 'FUNCTION_LAB', sub: 'Fungsi, Invers & Log' },
@@ -61,9 +75,7 @@ interface LabVisibilityPrefs {
 function readLabPrefs(): LabVisibilityPrefs {
   try {
     const raw = localStorage.getItem(STORAGE_LAB_PREFS);
-    if (!raw) {
-      return { panelMinimized: false, showCode: false };
-    }
+    if (!raw) return { panelMinimized: false, showCode: false };
     const parsed = JSON.parse(raw) as Partial<LabVisibilityPrefs>;
     return {
       panelMinimized: Boolean(parsed.panelMinimized),
@@ -74,16 +86,71 @@ function readLabPrefs(): LabVisibilityPrefs {
   }
 }
 
-export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({ gasUrl }) => {
-  const [vaultTab, setVaultTab] = useState<'catalog' | 'custom_upload'>('catalog');
-  const [activeLab, setActiveLab] = useState<LabId>('GEO_LAB');
-  const [copied, setCopied] = useState(false);
+export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
+  gasUrl,
+  canDownloadSheets = true,
+}) => {
+  const [vaultTab, setVaultTab] = useState<'sheets4' | 'custom_upload' | 'legacy9'>('sheets4');
+
+  const siteConfig = useSiteConfig();
+  const liveGroups = useMemo(
+    () =>
+      Array.isArray(siteConfig.catalogGroups) && siteConfig.catalogGroups.length > 0
+        ? siteConfig.catalogGroups
+        : MODULE_CATALOG_GROUPS,
+    [siteConfig.catalogGroups]
+  );
+  const liveSheetEntries = useMemo(
+    () => buildCatalogSheetEntries(liveGroups),
+    [liveGroups]
+  );
+
+  // State tab 1: Katalog Lab (Sheet satuan + VBA)
+  const [selectedGroupId, setSelectedGroupId] = useState<string>('geo-lab');
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [previewEntry, setPreviewEntry] = useState<CatalogSheetEntry>(
+    () => liveSheetEntries[0]
+  );
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [showSheetCode, setShowSheetCode] = useState(false);
+
+  // State tab 3: Arsip Suite 9 Lab Lama
+  const [activeLab, setActiveLab] = useState<LegacyLabId>('GEO_LAB');
+  const [copiedLegacy, setCopiedLegacy] = useState(false);
   const [prefs, setPrefs] = useState<LabVisibilityPrefs>(() => readLabPrefs());
 
   useEffect(() => {
     localStorage.setItem(STORAGE_LAB_PREFS, JSON.stringify(prefs));
   }, [prefs]);
 
+  const activeGroup = useMemo(
+    () => liveGroups.find((g) => g.id === selectedGroupId) || liveGroups[0],
+    [liveGroups, selectedGroupId]
+  );
+
+  const filteredEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return liveSheetEntries.filter((entry) => {
+      if (entry.groupId !== activeGroup.id) return false;
+      if (selectedCategoryId !== 'all' && entry.categoryId !== selectedCategoryId) return false;
+      if (!q) return true;
+      return (
+        entry.canonicalName.toLowerCase().includes(q) ||
+        entry.excelTabName.toLowerCase().includes(q) ||
+        entry.moduleName.toLowerCase().includes(q) ||
+        (entry.subTopicLabel || '').toLowerCase().includes(q) ||
+        entry.categoryName.toLowerCase().includes(q)
+      );
+    });
+  }, [liveSheetEntries, activeGroup.id, selectedCategoryId, searchQuery]);
+
+  const previewVbaCode = useMemo(
+    () => buildCatalogSheetVbaScript(previewEntry, gasUrl),
+    [previewEntry, gasUrl]
+  );
+
+  // Legacy 9 Lab memo
   const geoVbaCode = useMemo(() => buildGeoLabVbaScript(gasUrl), [gasUrl]);
   const extraVbaMap = useMemo(() => {
     const map = {} as Record<ExtraLabId, string>;
@@ -95,68 +162,51 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({ gasUrl }) =>
 
   const isGeo = activeLab === 'GEO_LAB';
   const activeExtra = !isGeo ? EXTRA_LABS[activeLab] : null;
-  const displayedCode = isGeo ? geoVbaCode : extraVbaMap[activeLab];
-  const currentBasFilename = isGeo
+  const displayedLegacyCode = isGeo ? geoVbaCode : extraVbaMap[activeLab];
+  const currentLegacyBasFilename = isGeo
     ? 'AHA_MATH_LAB_GEO_LAB.bas'
     : activeExtra!.basFilename;
 
-  const toggleShowCode = () => {
-    setPrefs((prev) => ({ ...prev, showCode: !prev.showCode }));
+  const handleCopySheetVba = async (entry: CatalogSheetEntry) => {
+    const code = buildCatalogSheetVbaScript(entry, gasUrl);
+    await navigator.clipboard.writeText(code);
+    setCopiedId(entry.id);
+    setTimeout(() => setCopiedId(null), 1800);
   };
 
-  const togglePanelMinimized = () => {
-    setPrefs((prev) => ({ ...prev, panelMinimized: !prev.panelMinimized }));
+  const handleCopyLegacy = async () => {
+    await navigator.clipboard.writeText(displayedLegacyCode);
+    setCopiedLegacy(true);
+    setTimeout(() => setCopiedLegacy(false), 2000);
   };
 
-  const handleCopy = async () => {
-    await navigator.clipboard.writeText(displayedCode);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const handleDownloadBas = () => {
-    const blob = new Blob([displayedCode], { type: 'text/plain;charset=utf-8' });
+  const handleDownloadLegacyBas = () => {
+    const blob = new Blob([displayedLegacyCode], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = currentBasFilename;
+    a.download = currentLegacyBasFilename;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
 
-  const handleDownloadXls = () => {
-    if (isGeo) {
-      downloadGeoLabExcelStarterWithVba(gasUrl);
-    } else {
-      downloadExtraLabExcelStarterWithVba(activeLab, gasUrl);
-    }
-  };
-
-  const handleDownloadVbs = () => {
-    if (isGeo) {
-      downloadGeoLabAutoXlsmBuilderVbs(gasUrl);
-    } else {
-      downloadExtraLabAutoXlsmBuilderVbs(activeLab, gasUrl);
-    }
-  };
-
   return (
     <section className="space-y-6">
-      {/* Sub-Navigasi Menu LAB: 9 Modul Bawaan vs Upload File Excel Sendiri */}
+      {/* Sub-Navigasi Menu Modul Lab */}
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200/90 bg-white/95 p-2 backdrop-blur-md dark:border-emerald-800/80 dark:bg-[#062117]/95">
         <button
           type="button"
-          onClick={() => setVaultTab('catalog')}
+          onClick={() => setVaultTab('sheets4')}
           className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
-            vaultTab === 'catalog'
+            vaultTab === 'sheets4'
               ? 'bg-[#064E3B] text-white shadow-xs'
               : 'bg-emerald-50 text-emerald-900 hover:bg-emerald-100 dark:bg-[#092C1F] dark:text-emerald-200 dark:hover:bg-emerald-900'
           }`}
         >
-          <Sigma className="h-4 w-4" />
-          <span>9 Modul Spesialis Matematika</span>
+          <FileSpreadsheet className="h-4 w-4" />
+          <span>Katalog 4 Lab (Sheet Satuan + VBA)</span>
         </button>
 
         <button
@@ -170,46 +220,356 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({ gasUrl }) =>
         >
           <Wand2 className="h-4 w-4 text-amber-400" />
           <span>Upload Excel Anda &amp; Terapkan VBA</span>
-          <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
-            BARU
-          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setVaultTab('legacy9')}
+          className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
+            vaultTab === 'legacy9'
+              ? 'bg-[#064E3B] text-white shadow-xs'
+              : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#092C1F] dark:text-emerald-200/80 dark:hover:bg-emerald-900'
+          }`}
+        >
+          <Sigma className="h-4 w-4" />
+          <span>Suite 9 Lab Lama (Arsip)</span>
         </button>
       </div>
 
-      {vaultTab === 'custom_upload' ? (
-        <CustomExcelLabUploader gasUrl={gasUrl} />
-      ) : (
+      {!canDownloadSheets && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 dark:border-amber-700/80 dark:bg-amber-950/40 dark:text-amber-100">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
+          <div>
+            <p className="font-bold">Akses Download Sheet &amp; VBA Dibatasi</p>
+            <p className="mt-0.5 opacity-90">
+              Role akun Anda saat ini hanya dapat melihat daftar struktur modul. Hubungi Super Admin untuk mengaktifkan izin <strong>Download Sheet &amp; VBA Modul</strong> pada menu Pengguna &amp; Hak Akses.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 1: KATALOG 4 LAB (SHEET SATUAN + VBA) */}
+      {vaultTab === 'sheets4' && (
+        <div className="space-y-6">
+          <div className="rounded-xl border border-emerald-200/90 bg-white/95 p-5 backdrop-blur-md sm:p-6 dark:border-emerald-800/80 dark:bg-[#062117]/95">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-emerald-100 pb-4 dark:border-emerald-900/70">
+              <div>
+                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>Generator Sheet Satuan Siap Isi + VBA</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono text-slate-600 dark:text-slate-300">{APP_VERSION}</span>
+                </div>
+                <h2 className="mt-1 text-lg font-bold text-slate-900 dark:text-white">
+                  Download Sheet per Sub-Sub-Menu (GEO, MATRIX, STAT, QUIZ LAB)
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-emerald-200/70">
+                  Unduh hanya sheet satuannya (<span className="font-mono">.xlsx</span>) dengan nama kanonik seperti{' '}
+                  <span className="font-mono font-semibold text-emerald-800 dark:text-emerald-300">
+                    AHA_GEO-LAB_FUNC_TRANSFORMASI-FUNGSI
+                  </span>{' '}
+                  siap diisi konten matematika Anda sendiri, lengkap dengan kode VBA (<span className="font-mono">.bas</span>) &amp; builder otomatis (<span className="font-mono">.vbs</span>).
+                </p>
+              </div>
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-900 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-200">
+                {liveSheetEntries.length} Sheet Tersedia
+              </div>
+            </div>
+
+            {/* Pilihan Lab Utama */}
+            <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {liveGroups.map((group) => {
+                const selected = activeGroup.id === group.id;
+                const count = liveSheetEntries.filter((e) => e.groupId === group.id).length;
+                return (
+                  <button
+                    key={group.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedGroupId(group.id);
+                      setSelectedCategoryId('all');
+                      const first = liveSheetEntries.find((e) => e.groupId === group.id);
+                      if (first) setPreviewEntry(first);
+                    }}
+                    className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors ${
+                      selected
+                        ? 'border-emerald-700 bg-emerald-50 text-emerald-950 shadow-xs dark:border-emerald-400 dark:bg-emerald-900/50 dark:text-white'
+                        : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:border-emerald-300 hover:bg-white dark:border-emerald-800/70 dark:bg-[#031A12] dark:text-emerald-100/80'
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-xs font-extrabold">
+                        <FolderOpen className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                        <span>{group.shortTitle}</span>
+                      </span>
+                      <span className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700 dark:bg-[#062117] dark:text-emerald-200">
+                        {count}
+                      </span>
+                    </div>
+                    <span className="mt-1.5">
+                      {group.status === 'available' ? (
+                        <span className="inline-flex rounded-full bg-emerald-200/80 px-2 py-0.5 text-[10px] font-bold text-emerald-950 dark:bg-emerald-800/70 dark:text-emerald-100">
+                          Ada Modul Siap
+                        </span>
+                      ) : (
+                        <span className="inline-flex rounded-full border border-amber-400 bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900 dark:border-amber-600 dark:bg-amber-900/50 dark:text-amber-200">
+                          Dalam Proses Pengembangan
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Filter Kategori & Pencarian */}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategoryId('all')}
+                  className={`min-h-[34px] rounded-full px-3 text-xs font-semibold transition-colors ${
+                    selectedCategoryId === 'all'
+                      ? 'bg-[#064E3B] text-white'
+                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-200'
+                  }`}
+                >
+                  Semua ({activeGroup.shortTitle})
+                </button>
+                {activeGroup.categories.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSelectedCategoryId(cat.id)}
+                    className={`min-h-[34px] rounded-full px-3 text-xs font-semibold transition-colors ${
+                      selectedCategoryId === cat.id
+                        ? 'bg-[#064E3B] text-white'
+                        : 'border border-slate-200 bg-white text-slate-700 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-200'
+                    }`}
+                  >
+                    {cat.name}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative w-full sm:w-64">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari nama sheet kanonik..."
+                  className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-9 pr-3 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
+                />
+              </div>
+            </div>
+
+            {/* Tabel Sheet Satuan */}
+            <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200 dark:border-emerald-800">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-700 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-100">
+                  <tr>
+                    <th className="px-4 py-3">Modul / Sub-Sub-Menu</th>
+                    <th className="px-4 py-3">Nama File Kanonik &amp; Tab Excel (&le; 31 kar.)</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Unduh Sheet + VBA</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-emerald-800/70">
+                  {filteredEntries.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-4 py-8 text-center text-slate-500 dark:text-emerald-200/70">
+                        Tidak ada sheet yang cocok dengan pencarian Anda.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredEntries.map((entry) => {
+                      const isSub = entry.level === 'subtopic';
+                      const isPreview = previewEntry.id === entry.id;
+                      return (
+                        <tr
+                          key={entry.id}
+                          className={`transition-colors ${
+                            isPreview
+                              ? 'bg-emerald-50/70 dark:bg-emerald-900/30'
+                              : 'hover:bg-slate-50/80 dark:hover:bg-emerald-900/20'
+                          }`}
+                        >
+                          <td className="px-4 py-3">
+                            <div className={isSub ? 'pl-4 border-l-2 border-emerald-400 dark:border-emerald-600' : ''}>
+                              <p className="font-bold text-slate-900 dark:text-white">
+                                {isSub ? entry.subTopicLabel : entry.moduleName}
+                              </p>
+                              <p className="text-[11px] text-slate-500 dark:text-emerald-200/60">
+                                {entry.categoryName} · {isSub ? `Sub dari ${entry.moduleName}` : 'Sheet Induk Modul'}
+                              </p>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <p className="font-mono text-[11px] font-bold text-emerald-900 dark:text-emerald-200">
+                              {entry.canonicalName}
+                            </p>
+                            <p className="font-mono text-[10px] text-slate-500 dark:text-emerald-200/60">
+                              Tab Excel: <span className="font-semibold">{entry.excelTabName}</span> ({entry.excelTabName.length}/31)
+                            </p>
+                          </td>
+                          <td className="px-4 py-3">
+                            {entry.status === 'available' ? (
+                              <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-200">
+                                Siap Diisi
+                              </span>
+                            ) : (
+                              <span className="inline-flex rounded-full border border-amber-400 bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-900 dark:border-amber-600 dark:bg-amber-900/50 dark:text-amber-200">
+                                Dalam Proses Pengembangan
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                disabled={!canDownloadSheets}
+                                onClick={() => downloadCatalogSheetXlsx(entry, gasUrl)}
+                                title="Download file Excel satuan (.xlsx) siap diisi"
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#064E3B] px-2.5 text-[11px] font-semibold text-white hover:bg-[#065F46] disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                <FileSpreadsheet className="h-3.5 w-3.5" />
+                                <span>.xlsx</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={!canDownloadSheets}
+                                onClick={() => downloadCatalogSheetBas(entry, gasUrl)}
+                                title="Download skrip VBA (.bas)"
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200"
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                                <span>.bas</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={!canDownloadSheets}
+                                onClick={() => downloadCatalogSheetVbsBuilder(entry, gasUrl)}
+                                title="Download Generator .XLSM otomatis untuk Windows (.vbs)"
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-teal-300 bg-teal-50 px-2.5 text-[11px] font-semibold text-teal-900 hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-teal-700 dark:bg-teal-950/60 dark:text-teal-200"
+                              >
+                                <Wand2 className="h-3.5 w-3.5" />
+                                <span>.vbs</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPreviewEntry(entry);
+                                  setShowSheetCode(true);
+                                }}
+                                title="Lihat kode VBA sheet ini"
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
+                              >
+                                <Code2 className="h-3.5 w-3.5" />
+                                <span>Kode</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => void handleCopySheetVba(entry)}
+                                title="Salin kode VBA"
+                                className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
+                              >
+                                {copiedId === entry.id ? (
+                                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                                ) : (
+                                  <Copy className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Pratinjau Kode VBA Sheet Terpilih */}
+            <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50/80 p-4 dark:border-emerald-800/80 dark:bg-[#031A12]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-mono text-xs font-bold text-slate-900 dark:text-white">
+                    {previewEntry.canonicalName}.bas
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-emerald-200/70">
+                    Tab Excel: <span className="font-mono">{previewEntry.excelTabName}</span> · Dilengkapi verifikasi lisensi maks. 2 perangkat &amp; Mode Edit Admin.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowSheetCode((v) => !v)}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
+                  >
+                    {showSheetCode ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    <span>{showSheetCode ? 'Sembunyikan' : 'Lihat Kode VBA'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopySheetVba(previewEntry)}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-3 text-xs font-semibold text-white hover:bg-[#065F46]"
+                  >
+                    {copiedId === previewEntry.id ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                    <span>{copiedId === previewEntry.id ? 'Tersalin' : 'Salin VBA'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {showSheetCode && (
+                <pre className="mt-3 max-h-[380px] overflow-auto rounded-xl border border-emerald-800/60 bg-[#02120C] p-4 font-mono text-[11px] leading-relaxed text-emerald-50">
+                  {previewVbaCode}
+                </pre>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: UPLOAD EXCEL SENDIRI */}
+      {vaultTab === 'custom_upload' && <CustomExcelLabUploader gasUrl={gasUrl} />}
+
+      {/* TAB 3: ARSIP SUITE 9 LAB LAMA */}
+      {vaultTab === 'legacy9' && (
         <div className="rounded-xl border border-emerald-200/90 bg-white/95 p-5 backdrop-blur-md transition-colors duration-200 sm:p-6 dark:border-emerald-800/80 dark:bg-[#062117]/95">
-          {/* Header Menu LAB */}
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-emerald-100 pb-4 dark:border-emerald-900/70">
             <div>
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
-                <Lock className="h-3.5 w-3.5" />
-                <span>Menu LAB Terproteksi · 9 Modul Spesialis Matematika</span>
+                <TableProperties className="h-3.5 w-3.5" />
+                <span>Arsip Suite 9 Lab Lama</span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono text-slate-600 dark:text-slate-300">{APP_VERSION}</span>
               </div>
               <h2 className="mt-1 text-lg font-bold text-slate-900 dark:text-white">
-                AHA MATH LAB — Generator Excel &amp; Script VBA (9 Suite LAB)
+                Generator Excel &amp; Script VBA (9 Suite LAB Legacy)
               </h2>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Pilih salah satu dari 9 modul LAB (<strong>GEO_LAB</strong>, <strong>MATRIX_LAB</strong>,{' '}
-                <strong>FUNCTION_LAB</strong>, <strong>ALGEBRA_LAB</strong>, <strong>POLYNOM_LAB</strong>,{' '}
-                <strong>CALCULUS_LAB</strong>, <strong>TRIGONO_LAB</strong>, <strong>VECTOR_LAB</strong>,{' '}
-                <strong>STATPROB_LAB</strong>) untuk mengunduh file Excel (.xls), generator .XLSM (.vbs), atau skrip .bas.
+                Dipertahankan sebagai arsip agar seluruh workbook 9 lab generasi sebelumnya tetap dapat diunduh kapan saja.
               </p>
             </div>
 
             <button
               type="button"
-              onClick={togglePanelMinimized}
-              aria-expanded={!prefs.panelMinimized}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
+              onClick={() => setPrefs((p) => ({ ...p, panelMinimized: !p.panelMinimized }))}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               {prefs.panelMinimized ? (
                 <>
                   <Maximize2 className="h-3.5 w-3.5" />
-                  <span>Tampilkan Panel LAB</span>
+                  <span>Tampilkan Panel</span>
                 </>
               ) : (
                 <>
@@ -220,446 +580,115 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({ gasUrl }) =>
             </button>
           </div>
 
-          {prefs.panelMinimized ? (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50/90 px-4 py-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-300">
-              <span>
-                Panel script 9 modul <strong>AHA MATH LAB</strong> sedang disembunyikan (minimized).
-              </span>
-              <button
-                type="button"
-                onClick={() => setPrefs((p) => ({ ...p, panelMinimized: false }))}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              >
-                <Sigma className="h-3.5 w-3.5" />
-                <span>Buka 9 Modul LAB</span>
-              </button>
-            </div>
-          ) : (
+          {!prefs.panelMinimized && (
             <>
-              {/* Selector Grid 9 Modul LAB */}
               <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-              {ALL_LAB_TABS.map((tab) => {
-                const selected = activeLab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveLab(tab.id);
-                      setCopied(false);
-                    }}
-                    className={`flex flex-col items-start rounded-xl border px-3 py-2.5 text-left transition-colors ${
-                      selected
-                        ? 'border-emerald-700 bg-emerald-50 text-emerald-950 shadow-xs dark:border-emerald-500 dark:bg-emerald-900/60 dark:text-emerald-100'
-                        : 'border-emerald-200/80 bg-[#F2F7F4] text-slate-700 hover:border-emerald-300 hover:bg-white dark:border-emerald-800/70 dark:bg-[#031A12] dark:text-slate-300 dark:hover:bg-[#092C1F]'
-                    }`}
-                  >
-                    <span className="flex items-center gap-1.5 font-mono text-xs font-bold">
-                      {tab.id === 'GEO_LAB' ? (
-                        <Compass className="h-3.5 w-3.5 shrink-0 text-teal-600 dark:text-teal-400" />
-                      ) : (
-                        <Sigma className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
-                      )}
-                      <span className="truncate">{tab.label}</span>
-                    </span>
-                    <span className="mt-0.5 line-clamp-1 text-[11px] opacity-80">{tab.sub}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Instruksi Pemasangan Ringkas */}
-            <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed text-slate-700 transition-colors duration-200 dark:border-slate-700/80 dark:bg-slate-950/90 dark:text-slate-300">
-              {isGeo ? (
-                <ol className="space-y-1.5">
-                  <li>
-                    <strong>1. File Excel GEO_LAB Macro-Enabled Otomatis (.XLSM):</strong> Klik{' '}
-                    <span className="font-semibold">Generator .XLSM GEO_LAB (.vbs)</span> untuk menghasilkan{' '}
-                    <span className="font-mono">AHA_GEO_LAB_Protected.xlsm</span> dengan sheet kontrol{' '}
-                    <span className="font-mono">AHA_GEO_LAB</span> tersembunyi (<span className="font-mono">VeryHidden</span> &amp; terproteksi) serta sheet utama <span className="font-mono">Dashboard</span>. Admin dapat memakai <span className="font-semibold">Mode Edit Admin</span> (login akun AHA MATH LAB) untuk membuka &amp; mengedit seluruh sheet maupun menu.
-                  </li>
-                  <li>
-                    <strong>2. 5 Sheet Transformasi Geometri + Sub-Modul Lengkap:</strong> Workbook berisi{' '}
-                    <span className="font-mono">1_Transformasi_Titik</span>, <span className="font-mono">2_Translasi_Fungsi</span>,{' '}
-                    <span className="font-mono">3_Refleksi_Fungsi</span> (5 sub-modul: <span className="font-mono">x=h</span>,{' '}
-                    <span className="font-mono">y=k</span>, <span className="font-mono">(0,0)</span>, <span className="font-mono">x=y</span>,{' '}
-                    <span className="font-mono">x=-y</span>), <span className="font-mono">4_Dilatasi_Fungsi</span>, dan{' '}
-                    <span className="font-mono">5_Rotasi_Fungsi</span> (5 sub-modul: sudut <span className="font-mono">θ</span>,{' '}
-                    <span className="font-mono">90°</span>, <span className="font-mono">180°</span>, <span className="font-mono">270°</span>,{' '}
-                    <span className="font-mono">-90°</span>).
-                  </li>
-                  <li>
-                    <strong>3. Cara Manual:</strong> Tekan <span className="font-mono font-semibold">Alt + F11</span> di Excel &rarr;{' '}
-                    <span className="font-mono font-semibold">Insert &gt; Module</span> &rarr; tempel kode VBA{' '}
-                    <span className="font-mono">{currentBasFilename}</span> di bawah.
-                  </li>
-                </ol>
-              ) : (
-                <ol className="space-y-1.5">
-                  <li>
-                    <strong>1. File Excel {activeExtra!.shortName} Macro-Enabled (.XLSM):</strong> Klik{' '}
-                    <span className="font-semibold">Generator .XLSM {activeExtra!.shortName} (.vbs)</span> untuk menghasilkan{' '}
-                    <span className="font-mono">{activeExtra!.xlsmFilename}</span> dengan sheet kontrol{' '}
-                    <span className="font-mono">{activeExtra!.controlSheet}</span> tersembunyi (<span className="font-mono">VeryHidden</span> &amp; terproteksi) serta sheet utama <span className="font-mono">Dashboard</span> dan fitur{' '}
-                    <span className="font-semibold">Mode Edit Admin</span> (Username &amp; Password akun AHA MATH LAB).
-                  </li>
-                  <li>
-                    <strong>2. 5 Sheet Berumus Otomatis ({activeExtra!.shortName}):</strong>{' '}
-                    {activeExtra!.modules.map((m, idx) => (
-                      <React.Fragment key={m.sheetName}>
-                        {idx > 0 && ', '}
-                        <span className="font-mono">{m.sheetName}</span>
-                      </React.Fragment>
-                    ))}
-                    . Seluruh sheet memiliki sel input biru muda dan sel hasil berumus Excel otomatis.
-                  </li>
-                  <li>
-                    <strong>3. Cara Manual:</strong> Tekan <span className="font-mono font-semibold">Alt + F11</span> di Excel &rarr;{' '}
-                    <span className="font-mono font-semibold">Insert &gt; Module</span> &rarr; tempel kode VBA{' '}
-                    <span className="font-mono">{currentBasFilename}</span> di bawah.
-                  </li>
-                </ol>
-              )}
-            </div>
-
-            {/* Pratinjau Tampilan Dashboard Workbook Excel */}
-            {isGeo ? (
-              <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700/80 dark:bg-slate-950">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200">
-                  <div className="flex items-center gap-2">
-                    <Compass className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-                    <span>Pratinjau Workbook Excel: GEO_LAB ({APP_VERSION})</span>
-                  </div>
-                  <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-                    <Lock className="h-3 w-3" />
-                    <span>Sheet AHA_GEO_LAB: VeryHidden &amp; Protected</span>
-                  </span>
-                </div>
-
-                <div className="overflow-x-auto p-3">
-                  <div className="min-w-[600px] overflow-hidden rounded-lg border border-slate-200 bg-slate-100 text-xs dark:border-slate-800 dark:bg-slate-900/70">
-                    <div className="flex items-center justify-between gap-3 bg-slate-900 px-4 py-2.5 text-white">
-                      <div>
-                        <p className="font-bold">
-                          AHA MATH LAB :: GEO_LAB — Transformasi Geometri Interaktif ({APP_VERSION})
-                        </p>
-                        <p className="text-[10px] text-teal-300">
-                          5 Modul Transformasi Geometri · 5 Sub-Modul Refleksi &amp; 5 Sub-Modul Rotasi
-                        </p>
-                      </div>
-                      <div className="rounded bg-emerald-700 px-2.5 py-1 font-mono text-[10px] font-bold text-white">
-                        LISENSI AKTIF · AHA-XXXX
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-12 gap-3 p-3">
-                      <div className="col-span-4 space-y-2">
-                        <div className="overflow-hidden rounded border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
-                          <div className="bg-slate-800 px-2.5 py-1.5 text-[10px] font-bold text-white">
-                            5 SHEET GEO_LAB
-                          </div>
-                          <ul className="divide-y divide-slate-100 text-[11px] font-semibold text-teal-700 dark:divide-slate-800 dark:text-teal-400">
-                            <li className="px-2.5 py-1">1. TRANSFORMASI TITIK</li>
-                            <li className="px-2.5 py-1">2. TRANSLASI FUNGSI</li>
-                            <li className="px-2.5 py-1">3. REFLEKSI FUNGSI (5 Sub)</li>
-                            <li className="px-2.5 py-1">4. DILATASI FUNGSI</li>
-                            <li className="px-2.5 py-1">5. ROTASI FUNGSI (5 Sub)</li>
-                          </ul>
-                        </div>
-
-                        <div className="overflow-hidden rounded border border-slate-200 bg-white p-2 text-[10px] dark:border-slate-700 dark:bg-slate-900">
-                          <p className="font-bold text-slate-900 dark:text-white">
-                            Sub-Modul Refleksi &amp; Rotasi:
-                          </p>
-                          <p className="mt-1 text-slate-600 dark:text-slate-300">
-                            Refleksi: <span className="font-mono">x=h, y=k, (0,0), x=y, x=-y</span>
-                          </p>
-                          <p className="mt-0.5 text-slate-600 dark:text-slate-300">
-                            Rotasi: <span className="font-mono">θ, 90°, 180°, 270°, -90°</span>
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="col-span-8 space-y-2.5">
-                        <div className="grid grid-cols-3 gap-2 text-[10px]">
-                          {[
-                            {
-                              title: '1. TRANSFORMASI TITIK',
-                              sheet: '1_Transformasi_Titik',
-                              sub: 'Translasi, Refleksi, Dilatasi, Rotasi titik P(x, y)',
-                            },
-                            {
-                              title: '2. TRANSLASI FUNGSI',
-                              sheet: '2_Translasi_Fungsi',
-                              sub: 'Pergeseran kurva y = ax² + bx + c oleh T(p, q)',
-                            },
-                            {
-                              title: '3. REFLEKSI FUNGSI',
-                              sheet: '3_Refleksi_Fungsi',
-                              sub: 'Sub: x=h, y=k, (0,0), x=y, dan x=-y',
-                            },
-                            {
-                              title: '4. DILATASI FUNGSI',
-                              sheet: '4_Dilatasi_Fungsi',
-                              sub: 'Faktor skala k pada pusat O(0,0) & P(p,q)',
-                            },
-                            {
-                              title: '5. ROTASI FUNGSI',
-                              sheet: '5_Rotasi_Fungsi',
-                              sub: 'Sub: sudut θ, 90°, 180°, 270°, dan -90°',
-                            },
-                          ].map((mod) => (
-                            <div
-                              key={mod.sheet}
-                              className="flex flex-col justify-between rounded border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900"
-                            >
-                              <div>
-                                <p className="font-bold text-slate-900 dark:text-white">{mod.title}</p>
-                                <p className="mt-0.5 font-mono text-[9px] text-slate-500 dark:text-slate-400">
-                                  {mod.sheet}
-                                </p>
-                                <p className="mt-1 text-[9.5px] text-slate-600 dark:text-slate-300">
-                                  {mod.sub}
-                                </p>
-                              </div>
-                              <span className="mt-1.5 rounded bg-teal-700 px-2 py-0.5 text-center font-semibold text-white">
-                                Buka Modul &rarr;
-                              </span>
-                            </div>
-                          ))}
-                          <div className="flex flex-col justify-between rounded border border-slate-300 bg-slate-50 p-2 dark:border-slate-700 dark:bg-slate-800/80">
-                            <p className="font-bold text-slate-900 dark:text-white">Keamanan Lisensi</p>
-                            <p className="mt-0.5 text-[9px] text-slate-500 dark:text-slate-400">
-                              AHA_GEO_LAB VeryHidden
-                            </p>
-                            <span className="mt-1.5 rounded bg-slate-900 px-2 py-0.5 text-center font-semibold text-white">
-                              Verifikasi Ulang
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-4 gap-2 rounded border border-slate-200 bg-white p-2 text-[9.5px] dark:border-slate-700 dark:bg-slate-900">
-                          <span className="flex items-center rounded bg-slate-800 px-2 py-1 font-bold text-white">
-                            KONTROL ADMIN (.XLSM)
-                          </span>
-                          <span className="flex items-center justify-center rounded bg-indigo-600 px-2 py-1 text-center font-semibold text-white">
-                            Mode Edit Admin
-                          </span>
-                          <span className="flex items-center justify-center rounded bg-teal-700 px-2 py-1 text-center font-semibold text-white">
-                            Edit Menu / Sheet
-                          </span>
-                          <span className="flex items-center justify-center rounded bg-slate-600 px-2 py-1 text-center font-semibold text-white">
-                            Kunci Mode User
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                {LEGACY_LAB_TABS.map((tab) => {
+                  const selected = activeLab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveLab(tab.id);
+                        setCopiedLegacy(false);
+                      }}
+                      className={`flex flex-col items-start rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                        selected
+                          ? 'border-emerald-700 bg-emerald-50 text-emerald-950 shadow-xs dark:border-emerald-500 dark:bg-emerald-900/60 dark:text-emerald-100'
+                          : 'border-emerald-200/80 bg-[#F2F7F4] text-slate-700 hover:border-emerald-300 hover:bg-white dark:border-emerald-800/70 dark:bg-[#031A12] dark:text-slate-300'
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5 font-mono text-xs font-bold">
+                        {tab.id === 'GEO_LAB' ? (
+                          <Compass className="h-3.5 w-3.5 shrink-0 text-teal-600 dark:text-teal-400" />
+                        ) : (
+                          <Sigma className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                        )}
+                        <span className="truncate">{tab.label}</span>
+                      </span>
+                      <span className="mt-0.5 line-clamp-1 text-[11px] opacity-80">{tab.sub}</span>
+                    </button>
+                  );
+                })}
               </div>
-            ) : (
-              <div className="mt-4 overflow-hidden rounded-xl border border-emerald-200/80 bg-white dark:border-emerald-800/80 dark:bg-[#031A12]">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-100 bg-[#F2F7F4] px-4 py-2.5 text-xs font-semibold text-slate-700 dark:border-emerald-900/70 dark:bg-[#062117] dark:text-slate-200">
-                  <div className="flex items-center gap-2">
-                    <TableProperties className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
-                    <span>
-                      Pratinjau Workbook Excel: {activeExtra!.shortName} ({APP_VERSION})
-                    </span>
-                  </div>
-                  <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-                    <Lock className="h-3 w-3" />
-                    <span>Sheet {activeExtra!.controlSheet}: VeryHidden &amp; Protected</span>
-                  </span>
-                </div>
 
-                <div className="overflow-x-auto p-3">
-                  <div className="min-w-[600px] overflow-hidden rounded-lg border border-emerald-200 bg-[#F2F7F4] text-xs dark:border-emerald-800 dark:bg-[#062117]/70">
-                    <div className="flex items-center justify-between gap-3 bg-[#064E3B] px-4 py-2.5 text-white">
-                      <div>
-                        <p className="font-bold">
-                          AHA MATH LAB :: {activeExtra!.fullTitle} ({APP_VERSION})
-                        </p>
-                        <p className="text-[10px] text-emerald-200">{activeExtra!.tagline}</p>
-                      </div>
-                      <div className="rounded bg-emerald-700 px-2.5 py-1 font-mono text-[10px] font-bold text-white">
-                        LISENSI AKTIF · AHA-XXXX
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-12 gap-3 p-3">
-                      <div className="col-span-4 space-y-2">
-                        <div className="overflow-hidden rounded border border-emerald-200 bg-white dark:border-emerald-800 dark:bg-[#062117]">
-                          <div className="bg-[#065F46] px-2.5 py-1.5 text-[10px] font-bold text-white">
-                            5 SHEET {activeExtra!.shortName}
-                          </div>
-                          <ul className="divide-y divide-emerald-100 text-[11px] font-semibold text-emerald-800 dark:divide-emerald-900/70 dark:text-emerald-300">
-                            {activeExtra!.modules.map((m) => (
-                              <li key={m.sheetName} className="px-2.5 py-1">
-                                {m.title}
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-
-                        <div className="overflow-hidden rounded border border-slate-200 bg-white p-2 text-[10px] dark:border-slate-700 dark:bg-slate-900">
-                          <p className="font-bold text-slate-900 dark:text-white">
-                            Struktur Sel Sheet:
-                          </p>
-                          <p className="mt-1 text-slate-600 dark:text-slate-300">
-                            Input Biru Muda = parameter soal bebas diubah; Output Hijau = rumus Excel otomatis.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="col-span-8 space-y-2.5">
-                        <div className="grid grid-cols-3 gap-2 text-[10px]">
-                          {activeExtra!.modules.map((mod) => (
-                            <div
-                              key={mod.sheetName}
-                              className="flex flex-col justify-between rounded border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900"
-                            >
-                              <div>
-                                <p className="font-bold text-slate-900 dark:text-white">{mod.title}</p>
-                                <p className="mt-0.5 font-mono text-[9px] text-slate-500 dark:text-slate-400">
-                                  {mod.sheetName}
-                                </p>
-                                <p className="mt-1 text-[9.5px] text-slate-600 dark:text-slate-300">
-                                  {mod.shortDesc}
-                                </p>
-                              </div>
-                              <span
-                                className="mt-1.5 rounded px-2 py-0.5 text-center font-semibold text-white"
-                                style={{ backgroundColor: activeExtra!.accentHex }}
-                              >
-                                Buka Modul &rarr;
-                              </span>
-                            </div>
-                          ))}
-                          <div className="flex flex-col justify-between rounded border border-slate-300 bg-slate-50 p-2 dark:border-slate-700 dark:bg-slate-800/80">
-                            <p className="font-bold text-slate-900 dark:text-white">Keamanan Lisensi</p>
-                            <p className="mt-0.5 text-[9px] text-slate-500 dark:text-slate-400">
-                              {activeExtra!.controlSheet} VeryHidden
-                            </p>
-                            <span className="mt-1.5 rounded bg-slate-900 px-2 py-0.5 text-center font-semibold text-white">
-                              Verifikasi Ulang
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-4 gap-2 rounded border border-slate-200 bg-white p-2 text-[9.5px] dark:border-slate-700 dark:bg-slate-900">
-                          <span className="flex items-center rounded bg-slate-800 px-2 py-1 font-bold text-white">
-                            KONTROL ADMIN (.XLSM)
-                          </span>
-                          <span className="flex items-center justify-center rounded bg-indigo-600 px-2 py-1 text-center font-semibold text-white">
-                            Mode Edit Admin
-                          </span>
-                          <span className="flex items-center justify-center rounded bg-teal-700 px-2 py-1 text-center font-semibold text-white">
-                            Edit Menu / Sheet
-                          </span>
-                          <span className="flex items-center justify-center rounded bg-slate-600 px-2 py-1 text-center font-semibold text-white">
-                            Kunci Mode User
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Tombol Unduh Excel, Generator XLSM, .bas & Salin Script */}
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5">
-              <span className="font-mono text-xs font-semibold text-slate-600 dark:text-slate-300">
-                {currentBasFilename} ({activeLab} · {APP_VERSION})
-              </span>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleDownloadXls}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200 dark:hover:bg-emerald-900/70 whitespace-nowrap"
-                >
-                  <FileSpreadsheet className="h-4 w-4" />
-                  <span>Download Excel {activeLab} (.xls)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleDownloadVbs}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs font-semibold text-teal-900 transition-colors hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-950/70 dark:text-teal-200 dark:hover:bg-teal-900/70 whitespace-nowrap"
-                >
-                  <Wand2 className="h-4 w-4" />
-                  <span>Generator .XLSM {activeLab} (.vbs)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={toggleShowCode}
-                  aria-expanded={prefs.showCode}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900 whitespace-nowrap"
-                >
-                  {prefs.showCode ? (
-                    <>
-                      <EyeOff className="h-4 w-4" />
-                      <span>Sembunyikan Script</span>
-                      <ChevronUp className="h-3.5 w-3.5" />
-                    </>
-                  ) : (
-                    <>
-                      <Eye className="h-4 w-4" />
-                      <span>Tampilkan Script</span>
-                      <ChevronDown className="h-3.5 w-3.5" />
-                    </>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleDownloadBas}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900 whitespace-nowrap"
-                >
-                  <Download className="h-4 w-4" />
-                  <span>Unduh .bas</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleCopy}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] whitespace-nowrap"
-                >
-                  {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                  <span>{copied ? 'Kode Tersalin' : 'Salin Script'}</span>
-                </button>
-              </div>
-            </div>
-
-            {prefs.showCode ? (
-              <pre className="mt-3 max-h-[480px] overflow-auto rounded-xl border border-emerald-200 bg-[#031A12] p-4 font-mono text-xs leading-relaxed text-emerald-50 dark:border-emerald-800/80">
-                {displayedCode}
-              </pre>
-            ) : (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-emerald-300 bg-[#F2F7F4] px-4 py-3 text-xs text-slate-600 dark:border-emerald-800 dark:bg-[#031A12] dark:text-slate-300">
-                <span>
-                  Kode sumber{' '}
-                  <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
-                    {currentBasFilename}
-                  </span>{' '}
-                  disembunyikan (minimized). Anda tetap dapat langsung menyalin atau mengunduhnya,
-                  atau klik <strong>Tampilkan Script</strong> untuk melihat isi kode.
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5">
+                <span className="font-mono text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  {currentLegacyBasFilename}
                 </span>
-                <button
-                  type="button"
-                  onClick={toggleShowCode}
-                  className="inline-flex items-center gap-1 font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
-                >
-                  <Eye className="h-3.5 w-3.5" />
-                  <span>Tampilkan</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={!canDownloadSheets}
+                    onClick={() =>
+                      isGeo
+                        ? downloadGeoLabExcelStarterWithVba(gasUrl)
+                        : downloadExtraLabExcelStarterWithVba(activeLab, gasUrl)
+                    }
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200"
+                  >
+                    <FileSpreadsheet className="h-4 w-4" />
+                    <span>Download Excel (.xls)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!canDownloadSheets}
+                    onClick={() =>
+                      isGeo
+                        ? downloadGeoLabAutoXlsmBuilderVbs(gasUrl)
+                        : downloadExtraLabAutoXlsmBuilderVbs(activeLab, gasUrl)
+                    }
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs font-semibold text-teal-900 hover:bg-teal-100 disabled:opacity-50 dark:border-teal-800 dark:bg-teal-950/70 dark:text-teal-200"
+                  >
+                    <Wand2 className="h-4 w-4" />
+                    <span>Generator .XLSM (.vbs)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setPrefs((p) => ({ ...p, showCode: !p.showCode }))}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
+                  >
+                    {prefs.showCode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    <span>{prefs.showCode ? 'Sembunyikan Script' : 'Tampilkan Script'}</span>
+                    {prefs.showCode ? (
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!canDownloadSheets}
+                    onClick={handleDownloadLegacyBas}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>Unduh .bas</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyLegacy()}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#065F46]"
+                  >
+                    {copiedLegacy ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                    <span>{copiedLegacy ? 'Kode Tersalin' : 'Salin Script'}</span>
+                  </button>
+                </div>
               </div>
-            )}
-          </>
-        )}
-      </div>
+
+              {prefs.showCode && (
+                <pre className="mt-3 max-h-[440px] overflow-auto rounded-xl border border-emerald-200 bg-[#031A12] p-4 font-mono text-xs leading-relaxed text-emerald-50 dark:border-emerald-800/80">
+                  {displayedLegacyCode}
+                </pre>
+              )}
+            </>
+          )}
+        </div>
       )}
     </section>
   );

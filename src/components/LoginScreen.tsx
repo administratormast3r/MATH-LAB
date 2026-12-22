@@ -13,11 +13,11 @@ import {
   KeyRound,
   Link2,
   Loader2,
+  Mail,
   Moon,
   RefreshCw,
   RotateCcw,
   Settings2,
-  ShieldCheck,
   ShoppingBag,
   Sun,
   UploadCloud,
@@ -42,14 +42,27 @@ import {
 } from '../services/licenseApi';
 import { exportRoleGuideAndDocsPdf } from '../services/pdfExport';
 import {
-  calculateMonthlyRate,
-  calculatePurchasePrice,
   type LabId,
   type PurchasePackageId,
   type UserRole,
   type UserSession,
 } from '../types/license';
-import { getAccentPalette, useSiteConfig } from '../services/siteConfig';
+import {
+  OFFICIAL_ADMIN_EMAIL,
+  OFFICIAL_BANK_BCA,
+  OFFICIAL_SLOGAN,
+  PRICE_PER_MODULE_PER_YEAR,
+  calculateModuleTotalPrice,
+  getLiveSellableModules,
+} from '../data/productCatalog';
+import {
+  DEFAULT_SHOWCASE_IMAGE_URL,
+  getAccentPalette,
+  useSiteConfig,
+  type InfoPagesConfig,
+} from '../services/siteConfig';
+import { BrandLogo } from './BrandLogo';
+import { ModuleCatalogBrowser } from './ModuleCatalogBrowser';
 import { PurchaseFlowView } from './PurchaseFlowView';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -219,22 +232,38 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 }) => {
   const siteConfig = useSiteConfig();
   const accent = getAccentPalette(siteConfig.accentTheme);
-  const activePackages = siteConfig.packages;
-  const activePaymentMethods = siteConfig.paymentMethods;
-  const satuanPkg = activePackages.find((p) => p.id === 'satuan_1') || activePackages[0];
+  const pricePerYear = siteConfig.packages[0]?.hargaTahunan || PRICE_PER_MODULE_PER_YEAR;
+  const enabledPaymentMethods =
+    siteConfig.paymentMethods.filter((m) => m.enabled !== false).length > 0
+      ? siteConfig.paymentMethods.filter((m) => m.enabled !== false)
+      : [
+          {
+            id: 'Transfer Bank BCA' as const,
+            tipe: 'Bank' as const,
+            nomorTujuan: OFFICIAL_BANK_BCA.nomorTujuan,
+            atasNama: OFFICIAL_BANK_BCA.atasNama,
+            instruksi: OFFICIAL_BANK_BCA.instruksi,
+            enabled: true,
+          },
+        ];
+  const liveSellableModules = getLiveSellableModules(siteConfig.catalogGroups);
+  const adminEmail = siteConfig.adminEmail || OFFICIAL_ADMIN_EMAIL;
+  const slogan = siteConfig.slogan || OFFICIAL_SLOGAN;
 
   // Status tampilan toko & modal login tersembunyi
   const [showPurchaseView, setShowPurchaseView] = useState(false);
   const [purchasePreset, setPurchasePreset] = useState<{
     packageId: PurchasePackageId;
     labs?: LabId[];
+    moduleCodes?: string[];
     subView: 'buy' | 'status';
-  }>({ packageId: 'satuan_1', subView: 'buy' });
+  }>({ packageId: 'satuan_1', moduleCodes: ['AHA111'], subView: 'buy' });
 
   const [showAdminLoginModal, setShowAdminLoginModal] = useState<boolean>(() =>
     shouldOpenAdminFromUrl()
   );
   const [showAboutModal, setShowAboutModal] = useState(false);
+  const [activeInfoPage, setActiveInfoPage] = useState<keyof InfoPagesConfig | null>(null);
 
   // State login admin (hanya muncul di dalam modal tersembunyi)
   const [username, setUsername] = useState('');
@@ -244,9 +273,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [error, setError] = useState('');
 
   // Kalkulator estimasi harga tahunan (deklaratif WebMCP)
-  const [calcPackageId, setCalcPackageId] = useState<PurchasePackageId>('satuan_1');
-  const [calcYears, setCalcYears] = useState<1 | 2 | 3>(1);
-  const [calcLabCount, setCalcLabCount] = useState<number>(1);
+  const [calcYears, setCalcYears] = useState<number>(1);
+  const [calcModuleCount, setCalcModuleCount] = useState<number>(1);
   const [calcResult, setCalcResult] = useState<string>('');
 
   // Pengaturan Database & GS tersembunyi di dalam modal login admin
@@ -302,26 +330,30 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  // Tutup modal login dengan Escape
+  // Tutup modal login/info dengan Escape
   useEffect(() => {
-    if (!showAdminLoginModal) return;
+    if (!showAdminLoginModal && !activeInfoPage && !showAboutModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !loading) {
         setShowAdminLoginModal(false);
+        setActiveInfoPage(null);
+        setShowAboutModal(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showAdminLoginModal, loading]);
+  }, [showAdminLoginModal, activeInfoPage, showAboutModal, loading]);
 
   const openPurchase = (options?: {
     packageId?: PurchasePackageId;
     labs?: LabId[];
+    moduleCodes?: string[];
     subView?: 'buy' | 'status';
   }) => {
     setPurchasePreset({
       packageId: options?.packageId || 'satuan_1',
       labs: options?.labs,
+      moduleCodes: options?.moduleCodes || ['AHA111'],
       subView: options?.subView || 'buy',
     });
     setShowPurchaseView(true);
@@ -512,25 +544,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             <button
               type="button"
               onClick={() => setShowPurchaseView(false)}
-              className="flex shrink-0 items-center gap-2.5 text-left"
+              className="flex shrink-0 items-center text-left"
             >
-              {siteConfig.logoDataUrl ? (
-                <img
-                  src={siteConfig.logoDataUrl}
-                  alt={siteConfig.brandName}
-                  className="h-9 w-9 shrink-0 rounded-lg object-contain"
-                />
-              ) : (
-                <div
-                  className="flex h-9 w-9 items-center justify-center rounded-lg text-white"
-                  style={{ backgroundColor: accent.primary }}
-                >
-                  <ShieldCheck className="h-5 w-5" />
-                </div>
-              )}
-              <span className="text-base font-bold tracking-tight text-slate-900 sm:text-lg dark:text-white">
-                {siteConfig.brandName}
-              </span>
+              <BrandLogo
+                customLogoUrl={siteConfig.logoDataUrl}
+                variant="auto"
+                brandName={siteConfig.brandName}
+                slogan={slogan}
+                showSlogan={true}
+                size="sm"
+              />
             </button>
 
             {!showPurchaseView && (
@@ -538,15 +561,21 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 aria-label="Navigasi katalog produk"
                 className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex dark:text-emerald-100/80"
               >
-                <a href="#katalog" className="transition-colors hover:text-[#064E3B] hover:underline hover:underline-offset-8 dark:hover:text-emerald-300">
-                  9 Modul LAB
-                </a>
-                <a href="#harga" className="transition-colors hover:text-[#064E3B] hover:underline hover:underline-offset-8 dark:hover:text-emerald-300">
-                  Paket &amp; Harga
-                </a>
-                <a href="#cara-beli" className="transition-colors hover:text-[#064E3B] hover:underline hover:underline-offset-8 dark:hover:text-emerald-300">
-                  Cara Pesan
-                </a>
+                {siteConfig.showCatalogSection && (
+                  <a href="#katalog" className="transition-colors hover:text-[#064E3B] hover:underline hover:underline-offset-8 dark:hover:text-emerald-300">
+                    Katalog Modul
+                  </a>
+                )}
+                {siteConfig.showPricingSection && (
+                  <a href="#harga" className="transition-colors hover:text-[#064E3B] hover:underline hover:underline-offset-8 dark:hover:text-emerald-300">
+                    Harga Lisensi
+                  </a>
+                )}
+                {siteConfig.showOrderingSection && (
+                  <a href="#cara-beli" className="transition-colors hover:text-[#064E3B] hover:underline hover:underline-offset-8 dark:hover:text-emerald-300">
+                    Cara Pesan
+                  </a>
+                )}
               </nav>
             )}
 
@@ -567,14 +596,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   if (showPurchaseView) {
                     setShowPurchaseView(false);
                   } else {
-                    openPurchase({ packageId: 'full_9', subView: 'buy' });
+                    openPurchase({ moduleCodes: ['AHA111'], subView: 'buy' });
                   }
                 }}
                 className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 whitespace-nowrap"
                 style={{ backgroundColor: accent.primary }}
               >
                 <ShoppingBag className="h-4 w-4" />
-                <span>{showPurchaseView ? 'Kembali ke Beranda' : 'Beli Lisensi'}</span>
+                <span>{showPurchaseView ? 'Kembali ke Beranda' : 'Pesan Lisensi'}</span>
               </button>
 
               <div className="hidden sm:block">
@@ -599,10 +628,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
         {showPurchaseView ? (
           <PurchaseFlowView
-            key={`${purchasePreset.packageId}-${purchasePreset.subView}-${(purchasePreset.labs || []).join(',')}`}
+            key={`${purchasePreset.packageId}-${purchasePreset.subView}-${(purchasePreset.moduleCodes || []).join(',')}`}
             dbMode={dbStatus === 'connected' ? 'gas' : 'demo'}
             initialPackageId={purchasePreset.packageId}
             initialLabs={purchasePreset.labs}
+            initialModuleCodes={purchasePreset.moduleCodes}
             initialSubView={purchasePreset.subView}
             backLabel="Kembali ke Beranda"
             onBackToLogin={() => setShowPurchaseView(false)}
@@ -610,11 +640,22 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         ) : (
           <main className="flex-1">
             {/* Hero Penjualan Produk */}
-            <section className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pt-12 pb-14 sm:px-6 lg:grid-cols-12 lg:pt-16 lg:pb-20">
+            <section className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pt-10 pb-14 sm:px-6 lg:grid-cols-12 lg:pt-14 lg:pb-20">
               <div className="lg:col-span-7">
-                <p className="text-xs font-semibold text-[#064E3B] dark:text-emerald-300">
-                  {siteConfig.heroEyebrow}
-                </p>
+                <div className="mb-4">
+                  <BrandLogo
+                    customLogoUrl={siteConfig.logoDataUrl}
+                    variant="auto"
+                    brandName={siteConfig.brandName}
+                    slogan={slogan}
+                    showSlogan={false}
+                    size="xl"
+                  />
+                  <p className="mt-1.5 text-sm font-bold italic tracking-wide text-[#065F46] sm:text-base dark:text-emerald-300">
+                    {slogan}
+                  </p>
+                </div>
+
                 <h1
                   className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl lg:text-5xl dark:text-white"
                   style={{ textWrap: 'balance' }}
@@ -628,7 +669,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 <div className="mt-7 flex flex-wrap items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => openPurchase({ packageId: 'full_9', subView: 'buy' })}
+                    onClick={() => openPurchase({ moduleCodes: ['AHA111'], subView: 'buy' })}
                     className="inline-flex min-h-[46px] items-center gap-2 rounded-lg px-6 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90"
                     style={{ backgroundColor: accent.primary }}
                   >
@@ -639,448 +680,406 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     href="#katalog"
                     className="inline-flex min-h-[46px] items-center gap-1.5 px-4 py-3 text-sm font-semibold text-[#064E3B] transition-colors hover:underline dark:text-emerald-300"
                   >
-                    <span>Lihat Semua Produk</span>
+                    <span>{siteConfig.heroSecondaryCtaLabel || 'Jelajahi Katalog Modul'}</span>
                     <ArrowRight className="h-4 w-4" />
                   </a>
                 </div>
 
-                <dl className="mt-9 grid max-w-xl grid-cols-3 gap-4 border-t border-emerald-950/10 pt-6 dark:border-emerald-900/70">
-                  <div>
-                    <dt className="text-xs text-slate-500 dark:text-emerald-200/70">Modul Tersedia</dt>
-                    <dd className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-white">
-                      9 Suite
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-slate-500 dark:text-emerald-200/70">Sheet Rumus</dt>
-                    <dd className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-white">
-                      45 Sheet
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-slate-500 dark:text-emerald-200/70">Slot Lisensi</dt>
-                    <dd className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-white">
-                      2 Perangkat
-                    </dd>
-                  </div>
-                </dl>
+                {siteConfig.showHeroStats && (
+                  <dl className="mt-9 grid max-w-xl grid-cols-3 gap-4 border-t border-emerald-950/10 pt-6 dark:border-emerald-900/70">
+                    {(siteConfig.heroStats.length > 0
+                      ? siteConfig.heroStats
+                      : [
+                          { value: '4 LAB', label: 'Kategori Utama' },
+                          { value: `${liveSellableModules.length} Modul`, label: 'Siap Dipesan' },
+                          { value: '2 Perangkat', label: 'Slot Lisensi' },
+                        ]
+                    ).map((st, idx) => (
+                      <div key={`${st.label}-${idx}`}>
+                        <dt className="text-xs text-slate-500 dark:text-emerald-200/70">{st.label}</dt>
+                        <dd className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-white">
+                          {st.value}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
               </div>
 
               <div className="lg:col-span-5">
                 <div className="overflow-hidden rounded-2xl border border-emerald-950/10 bg-white shadow-xl dark:border-emerald-800/70 dark:bg-[#062117]">
-                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#031A12]">
+                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#031A12]">
                     <img
-                      src={siteConfig.showcaseImageUrl || showcaseImg}
-                      alt={`Pratinjau visual suite praktikum matematika ${siteConfig.brandName}`}
+                      src={siteConfig.showcaseImageUrl || DEFAULT_SHOWCASE_IMAGE_URL || showcaseImg}
+                      alt={`Pratinjau media pembelajaran matematika interaktif ${siteConfig.brandName}`}
                       referrerPolicy="no-referrer"
                       className="h-full w-full object-cover"
                     />
                   </div>
                   <div className="p-5">
                     <p className="text-xs font-semibold text-[#064E3B] dark:text-emerald-300">
-                      Isi Setiap Pembelian Modul
+                      Keunggulan Setiap Modul Interaktif
                     </p>
                     <ul className="mt-2.5 space-y-2 text-xs text-slate-700 dark:text-emerald-100/85">
                       <li className="flex items-start gap-2">
                         <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#064E3B] dark:text-emerald-400" />
-                        <span>File workbook Excel interaktif (.xls / .xlsm) siap dijalankan</span>
+                        <span>Eksplorasi langsung: ubah input, amati perubahan grafik &amp; temukan konsepnya</span>
                       </li>
                       <li className="flex items-start gap-2">
                         <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#064E3B] dark:text-emerald-400" />
-                        <span>Generator otomatis &amp; proteksi skrip VBA resmi</span>
+                        <span>Kode lisensi khusus beserta file modul yang dipesan dikirim langsung ke email</span>
                       </li>
                       <li className="flex items-start gap-2">
                         <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#064E3B] dark:text-emerald-400" />
-                        <span>Kode lisensi aktif di maksimal 2 perangkat komputer</span>
+                        <span>Aktivasi tahunan fleksibel untuk hingga 2 perangkat komputer aktif</span>
                       </li>
                     </ul>
-                    <p className="mt-4 border-t border-slate-100 pt-3 font-mono text-xs tabular-nums text-slate-600 dark:border-emerald-900/60 dark:text-emerald-200/75">
-                      Mulai {formatRupiah(satuanPkg.hargaBulanan)}/modul/bln · ditagih tahunan
-                    </p>
                   </div>
                 </div>
               </div>
             </section>
 
-            {/* Katalog Lengkap 9 Modul yang Dijual */}
-            <section
-              id="katalog"
-              className="border-t border-emerald-950/10 bg-white/80 py-14 sm:py-16 dark:border-emerald-900/70 dark:bg-[#051F16]/80"
-            >
-              <div className="mx-auto max-w-6xl px-4 sm:px-6">
-                {siteConfig.catalogBannerUrl && (
-                  <div className="mb-8 overflow-hidden rounded-2xl border border-slate-200 dark:border-emerald-900/70">
-                    <img
-                      src={siteConfig.catalogBannerUrl}
-                      alt={`Banner katalog ${siteConfig.brandName}`}
-                      className="max-h-64 w-full object-cover"
+            {/* Katalog Modul yang Tersedia */}
+            {siteConfig.showCatalogSection && (
+              <section
+                id="katalog"
+                className="border-t border-emerald-950/10 bg-white/80 py-14 sm:py-16 dark:border-emerald-900/70 dark:bg-[#051F16]/80"
+              >
+                <div className="mx-auto max-w-6xl px-4 sm:px-6">
+                  {siteConfig.catalogBannerUrl && (
+                    <div className="mb-8 overflow-hidden rounded-2xl border border-slate-200 dark:border-emerald-900/70">
+                      <img
+                        src={siteConfig.catalogBannerUrl}
+                        alt={`Banner katalog ${siteConfig.brandName}`}
+                        className="max-h-64 w-full object-cover"
+                      />
+                    </div>
+                  )}
+
+                  <div className="max-w-2xl">
+                    <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
+                      {siteConfig.catalogTitle || 'Katalog Modul yang Tersedia'}
+                    </h2>
+                    <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-emerald-100/75">
+                      {siteConfig.catalogSubtitle}
+                    </p>
+                  </div>
+
+                  <div className="mt-8">
+                    <ModuleCatalogBrowser
+                      groups={siteConfig.catalogGroups}
+                      accentColor={accent.primary}
+                      availableBadgeText={siteConfig.catalogAvailableBadge}
+                      comingSoonText={siteConfig.catalogComingSoonText}
+                      orderButtonLabel={siteConfig.catalogOrderButtonLabel}
+                      onOrderModule={(mod, labs) =>
+                        openPurchase({
+                          packageId: 'satuan_1',
+                          labs,
+                          moduleCodes: [mod.code],
+                          subView: 'buy',
+                        })
+                      }
                     />
                   </div>
-                )}
+                </div>
+              </section>
+            )}
 
+            {/* Harga Lisensi Tahunan */}
+            {siteConfig.showPricingSection && (
+              <section id="harga" className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-16">
                 <div className="max-w-2xl">
                   <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
-                    Katalog 9 Modul Matematika yang Dijual
+                    {siteConfig.pricingTitle || 'Harga Lisensi Sederhana & Transparan'}
                   </h2>
                   <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-emerald-100/75">
-                    Pilih satuan sesuai materi yang diajarkan, atau hemat lebih banyak dengan paket bundling 3, 5, hingga seluruh 9 modul.
+                    {siteConfig.pricingSubtitle}
                   </p>
                 </div>
 
-                <div className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-                  {SELLABLE_LAB_PRODUCTS.map((product) => (
-                    <article
-                      key={product.id}
-                      className="flex flex-col rounded-xl border border-slate-200 bg-white p-5 transition-colors hover:border-[#064E3B]/45 dark:border-emerald-900/70 dark:bg-[#062117] dark:hover:border-emerald-600/70"
+                <div className="mt-8 grid gap-6 lg:grid-cols-12">
+                  <div className="flex flex-col justify-between rounded-2xl border border-[#064E3B] bg-[#052B20] p-6 text-white shadow-xl lg:col-span-5 dark:border-emerald-500/70 dark:bg-[#052419]">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
+                        {siteConfig.pricingCardLabel || 'Lisensi Per Modul'}
+                      </p>
+                      <p className="mt-3 font-mono text-4xl font-extrabold tabular-nums">
+                        {formatRupiah(pricePerYear)}
+                      </p>
+                      <p className="mt-1 text-xs text-emerald-200/85">
+                        per modul / per tahun (bebas pilih berapa tahun aktivasi)
+                      </p>
+                      <ul className="mt-5 space-y-2 border-t border-emerald-800/70 pt-4 text-xs text-emerald-100/90">
+                        <li className="flex items-start gap-2">
+                          <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                          <span>{siteConfig.deliveryNoticeText}</span>
+                        </li>
+                        <li className="flex items-start gap-2">
+                          <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                          <span>Aktif hingga 2 perangkat komputer secara bersamaan</span>
+                        </li>
+                        <li className="flex items-start gap-2">
+                          <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                          <span>Konfirmasi pesanan &amp; lisensi dikirim ke email Anda dari {adminEmail}</span>
+                        </li>
+                      </ul>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => openPurchase({ moduleCodes: ['AHA111'], subView: 'buy' })}
+                      className="mt-6 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-bold text-emerald-950 transition-colors hover:bg-emerald-400"
                     >
-                      <div className="flex items-baseline justify-between gap-2">
-                        <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                          {product.index}. {product.name}
-                        </h3>
-                        <span className="shrink-0 font-mono text-[11px] font-medium text-slate-500 dark:text-emerald-200/60">
-                          5 Sheet
+                      <ShoppingBag className="h-4 w-4" />
+                      <span>Pesan Sekarang</span>
+                    </button>
+                  </div>
+
+                  {/* Kalkulator Estimasi Biaya Tahunan (WebMCP Declarative Form) */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const total = calculateModuleTotalPrice(calcModuleCount, calcYears);
+                      setCalcResult(
+                        `${calcModuleCount} modul × ${formatRupiah(pricePerYear)} × ${calcYears} tahun = ${formatRupiah(total)}`
+                      );
+                    }}
+                    {...({
+                      toolname: 'calculate_license_price',
+                      tooldescription:
+                        'Hitung estimasi total biaya lisensi tahunan AHA MATH LAB (Rp 100.000 per modul per tahun, bebas pilih durasi tahun).',
+                    } as Record<string, string>)}
+                    className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 text-xs lg:col-span-7 dark:border-emerald-900/70 dark:bg-[#062117]"
+                  >
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                        Simulasi Biaya Lisensi Tahunan
+                      </h3>
+                      <p className="mt-1 text-xs text-slate-600 dark:text-emerald-100/75">
+                        Atur jumlah modul dan berapa tahun masa aktif yang ingin dibeli.
+                      </p>
+
+                      <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                        <div>
+                          <label
+                            htmlFor="calc-modules"
+                            className="block font-semibold text-slate-700 dark:text-emerald-200"
+                          >
+                            Jumlah Modul
+                          </label>
+                          <input
+                            id="calc-modules"
+                            name="moduleCount"
+                            type="number"
+                            min={1}
+                            max={20}
+                            value={calcModuleCount}
+                            onChange={(e) =>
+                              setCalcModuleCount(Math.max(1, Math.min(20, Number(e.target.value) || 1)))
+                            }
+                            className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#064E3B] focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="calc-years"
+                            className="block font-semibold text-slate-700 dark:text-emerald-200"
+                          >
+                            Durasi Aktivasi (Tahun)
+                          </label>
+                          <input
+                            id="calc-years"
+                            name="years"
+                            type="number"
+                            min={1}
+                            max={20}
+                            value={calcYears}
+                            onChange={(e) =>
+                              setCalcYears(Math.max(1, Math.min(20, Number(e.target.value) || 1)))
+                            }
+                            className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#064E3B] focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3 border-t border-slate-100 pt-4 dark:border-emerald-900/60">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-slate-600 dark:text-emerald-200/80">
+                          Estimasi Total Tagihan:
+                        </span>
+                        <span className="font-mono text-xl font-extrabold tabular-nums text-[#064E3B] dark:text-emerald-300">
+                          {formatRupiah(calculateModuleTotalPrice(calcModuleCount, calcYears))}
                         </span>
                       </div>
-                      <p className="mt-0.5 text-xs font-semibold text-[#064E3B] dark:text-emerald-300">
-                        {product.subtitle}
-                      </p>
-                      <p className="mt-2.5 text-xs leading-relaxed text-slate-600 dark:text-emerald-100/75">
-                        {product.summary}
-                      </p>
-
-                      <ul className="mt-4 flex-1 space-y-1.5 border-t border-slate-100 pt-3.5 text-xs text-slate-700 dark:border-emerald-900/60 dark:text-emerald-100/85">
-                        {product.sheets.map((sheetTitle) => (
-                          <li key={sheetTitle} className="flex items-start gap-2">
-                            <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
-                            <span>{sheetTitle}</span>
-                          </li>
-                        ))}
-                      </ul>
-
-                      <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-3.5 dark:border-emerald-900/60">
-                        <span className="font-mono text-xs tabular-nums text-slate-600 dark:text-emerald-200/75">
-                          {formatRupiah(satuanPkg.hargaBulanan)}/bln · {formatRupiah(satuanPkg.hargaTahunan)}/thn
-                        </span>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="submit"
+                          className="min-h-[40px] rounded-lg border border-[#064E3B] px-4 py-2 text-xs font-semibold text-[#064E3B] hover:bg-emerald-50 dark:border-emerald-500 dark:text-emerald-300 dark:hover:bg-emerald-900/40"
+                        >
+                          Hitung Ulang
+                        </button>
                         <button
                           type="button"
-                          onClick={() =>
-                            openPurchase({
-                              packageId: 'satuan_1',
-                              labs: [product.id],
-                              subView: 'buy',
-                            })
-                          }
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#064E3B] hover:underline dark:text-emerald-300"
+                          onClick={() => openPurchase({ moduleCodes: ['AHA111'], subView: 'buy' })}
+                          className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#065F46]"
                         >
-                          <span>Pesan</span>
+                          <span>Lanjut ke Formulir Pesanan</span>
                           <ArrowRight className="h-3.5 w-3.5" />
                         </button>
                       </div>
-                    </article>
-                  ))}
-                </div>
-              </div>
-            </section>
-
-            {/* Paket & Harga Tahunan */}
-            <section id="harga" className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-16">
-              <div className="max-w-2xl">
-                <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
-                  Pilihan Paket &amp; Harga
-                </h2>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-emerald-100/75">
-                  Harga ditampilkan per bulan agar mudah dibandingkan, dan pembelian dilakukan per tahun (tersedia opsi 1, 2, atau 3 tahun).
-                </p>
-              </div>
-
-              <div className="mt-8 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-                {activePackages.map((pkg) => {
-                  const isFeatured = pkg.id === 'full_9';
-                  const savings =
-                    pkg.hargaNormalTahunan && pkg.hargaNormalTahunan > pkg.hargaTahunan
-                      ? pkg.hargaNormalTahunan - pkg.hargaTahunan
-                      : 0;
-                  return (
-                    <div
-                      key={pkg.id}
-                      className={`flex flex-col rounded-xl border p-5 ${
-                        isFeatured
-                          ? 'border-[#064E3B] bg-[#052B20] text-white dark:border-emerald-400/70 dark:bg-[#052419]'
-                          : 'border-slate-200 bg-white text-slate-900 dark:border-emerald-900/70 dark:bg-[#062117] dark:text-emerald-50'
-                      }`}
-                    >
-                      <p
-                        className={`text-xs font-medium ${
-                          isFeatured
-                            ? 'text-emerald-300'
-                            : 'text-slate-500 dark:text-emerald-200/70'
-                        }`}
-                      >
-                        {pkg.audience}
-                      </p>
-                      <h3 className="mt-1.5 text-base font-bold leading-snug">{pkg.nama}</h3>
-
-                      <div className="mt-4">
-                        <p className="font-mono text-2xl font-bold tabular-nums">
-                          {formatRupiah(pkg.hargaBulanan)}
-                          <span
-                            className={`text-xs font-normal ${
-                              isFeatured
-                                ? 'text-emerald-200/80'
-                                : 'text-slate-500 dark:text-emerald-200/65'
-                            }`}
-                          >
-                            {' '}
-                            / bln{pkg.pricingMode === 'per_module' ? ' per modul' : ''}
-                          </span>
+                      {calcResult && (
+                        <p className="font-mono text-[11px] font-semibold tabular-nums text-[#064E3B] dark:text-emerald-300">
+                          {calcResult}
                         </p>
-                        <p
-                          className={`mt-1 font-mono text-xs tabular-nums ${
-                            isFeatured
-                              ? 'text-emerald-200/85'
-                              : 'text-slate-600 dark:text-emerald-100/75'
-                          }`}
-                        >
-                          Ditagih {formatRupiah(pkg.hargaTahunan)} / tahun
+                      )}
+                      {siteConfig.pricingNote && (
+                        <p className="text-[11px] text-slate-500 dark:text-emerald-200/65">
+                          {siteConfig.pricingNote}
                         </p>
-                        {savings > 0 && (
-                          <p
-                            className={`mt-1 font-mono text-[11px] font-semibold tabular-nums ${
-                              isFeatured
-                                ? 'text-amber-300'
-                                : 'text-emerald-700 dark:text-emerald-300'
-                            }`}
-                          >
-                            Hemat {formatRupiah(savings)} per tahun
-                          </p>
-                        )}
-                      </div>
-
-                      <p
-                        className={`mt-4 flex-1 border-t pt-3.5 text-xs leading-relaxed ${
-                          isFeatured
-                            ? 'border-emerald-800/60 text-emerald-100/85'
-                            : 'border-slate-100 text-slate-600 dark:border-emerald-900/60 dark:text-emerald-100/75'
-                        }`}
-                      >
-                        {pkg.fiturUtama}
-                      </p>
-
-                      <button
-                        type="button"
-                        onClick={() => openPurchase({ packageId: pkg.id, subView: 'buy' })}
-                        className={`mt-5 inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
-                          isFeatured
-                            ? 'bg-emerald-500 text-emerald-950 hover:bg-emerald-400'
-                            : 'bg-[#064E3B] text-white hover:bg-[#065F46]'
-                        }`}
-                      >
-                        <span>Pilih Paket</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
+                      )}
                     </div>
-                  );
-                })}
-              </div>
+                  </form>
+                </div>
+              </section>
+            )}
 
-              {/* Kalkulator Estimasi Biaya Tahunan (WebMCP Declarative Form) */}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const pkg =
-                    activePackages.find((p) => p.id === calcPackageId) || activePackages[0];
-                  const labs = Math.min(pkg.maxLabs, Math.max(pkg.minLabs, calcLabCount));
-                  const monthly = calculateMonthlyRate(pkg, labs);
-                  const total = calculatePurchasePrice(pkg, calcYears, labs);
-                  setCalcResult(
-                    `${pkg.nama} · ${formatRupiah(monthly)}/bln × ${calcYears * 12} bln = ${formatRupiah(total)}`
-                  );
-                }}
-                {...({
-                  toolname: 'calculate_license_price',
-                  tooldescription:
-                    'Hitung estimasi total biaya lisensi tahunan AHA MATH LAB (nominal per bulan, pembelian wajib per tahun).',
-                } as Record<string, string>)}
-                className="mt-8 flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-5 text-xs sm:flex-row sm:flex-wrap sm:items-end dark:border-emerald-900/70 dark:bg-[#062117]"
+            {/* Cara Pemesanan & Metode Pembayaran Resmi (Hanya BANK BCA) */}
+            {siteConfig.showOrderingSection && (
+              <section
+                id="cara-beli"
+                className="border-t border-emerald-950/10 bg-white/80 py-14 sm:py-16 dark:border-emerald-900/70 dark:bg-[#051F16]/80"
               >
-                <div className="min-w-[200px] flex-1">
-                  <label
-                    htmlFor="calc-package"
-                    className="block font-semibold text-slate-700 dark:text-emerald-200"
-                  >
-                    Simulasi Estimasi Biaya Lisensi
-                  </label>
-                  <select
-                    id="calc-package"
-                    name="packageId"
-                    value={calcPackageId}
-                    onChange={(e) => {
-                      const nextId = e.target.value as PurchasePackageId;
-                      setCalcPackageId(nextId);
-                      const nextPkg = activePackages.find((p) => p.id === nextId);
-                      if (nextPkg) {
-                        setCalcLabCount(nextPkg.pricingMode === 'per_module' ? 1 : nextPkg.maxLabs);
-                      }
-                    }}
-                    className="mt-1.5 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#064E3B] focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-                  >
-                    {activePackages.map((pkg) => (
-                      <option key={pkg.id} value={pkg.id}>
-                        {pkg.nama}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="w-full sm:w-40">
-                  <label
-                    htmlFor="calc-years"
-                    className="block font-semibold text-slate-700 dark:text-emerald-200"
-                  >
-                    Durasi
-                  </label>
-                  <select
-                    id="calc-years"
-                    name="years"
-                    value={calcYears}
-                    onChange={(e) => setCalcYears(Number(e.target.value) as 1 | 2 | 3)}
-                    className="mt-1.5 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#064E3B] focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-                  >
-                    <option value={1}>1 Tahun (12 Bln)</option>
-                    <option value={2}>2 Tahun (24 Bln)</option>
-                    <option value={3}>3 Tahun (36 Bln)</option>
-                  </select>
-                </div>
-                <div className="w-full sm:w-28">
-                  <label
-                    htmlFor="calc-labs"
-                    className="block font-semibold text-slate-700 dark:text-emerald-200"
-                  >
-                    Jumlah Modul
-                  </label>
-                  <input
-                    id="calc-labs"
-                    name="labCount"
-                    type="number"
-                    min={1}
-                    max={9}
-                    value={calcLabCount}
-                    onChange={(e) =>
-                      setCalcLabCount(Math.max(1, Math.min(9, Number(e.target.value) || 1)))
-                    }
-                    className="mt-1.5 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 focus:border-[#064E3B] focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="min-h-[40px] rounded-lg bg-[#064E3B] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#065F46]"
-                >
-                  Hitung Biaya
-                </button>
-                {calcResult && (
-                  <p className="w-full border-t border-slate-100 pt-2.5 font-mono text-xs font-semibold tabular-nums text-[#064E3B] dark:border-emerald-900/60 dark:text-emerald-300">
-                    {calcResult}
-                  </p>
-                )}
-              </form>
-            </section>
-
-            {/* Cara Pemesanan & Metode Pembayaran */}
-            <section
-              id="cara-beli"
-              className="border-t border-emerald-950/10 bg-white/80 py-14 sm:py-16 dark:border-emerald-900/70 dark:bg-[#051F16]/80"
-            >
-              <div className="mx-auto max-w-6xl px-4 sm:px-6">
-                <div className="grid gap-10 lg:grid-cols-12">
-                  <div className="lg:col-span-8">
-                    <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
-                      Cara Pemesanan &amp; Aktivasi
-                    </h2>
-                    <div className="mt-6 grid gap-6 sm:grid-cols-2">
-                      {siteConfig.orderSteps.map((item, idx) => (
-                        <div key={`${item.title}-${idx}`} className="space-y-1.5">
-                          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                            {item.title}
-                          </h3>
-                          <p className="text-xs leading-relaxed text-slate-600 dark:text-emerald-100/75">
-                            {item.description}
-                          </p>
-                        </div>
-                      ))}
+                <div className="mx-auto max-w-6xl px-4 sm:px-6">
+                  <div className="grid gap-10 lg:grid-cols-12">
+                    <div className="lg:col-span-7">
+                      <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
+                        {siteConfig.orderingTitle || 'Cara Pemesanan & Aktivasi'}
+                      </h2>
+                      {siteConfig.orderingSubtitle && (
+                        <p className="mt-2 text-sm text-slate-600 dark:text-emerald-100/75">
+                          {siteConfig.orderingSubtitle}
+                        </p>
+                      )}
+                      <div className="mt-6 grid gap-6 sm:grid-cols-2">
+                        {siteConfig.orderSteps.map((item, idx) => (
+                          <div key={`${item.title}-${idx}`} className="space-y-1.5">
+                            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                              {item.title}
+                            </h3>
+                            <p className="text-xs leading-relaxed text-slate-600 dark:text-emerald-100/75">
+                              {item.description}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="rounded-xl border border-slate-200 bg-white p-6 lg:col-span-4 dark:border-emerald-900/70 dark:bg-[#062117]">
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                      Metode Pembayaran Resmi
-                    </h3>
-                    <ul className="mt-3 space-y-2 text-xs text-slate-600 dark:text-emerald-100/80">
-                      {activePaymentMethods.map((method) => (
-                        <li
-                          key={method.id}
-                          className="flex flex-col border-b border-slate-100 pb-2 last:border-b-0 last:pb-0 dark:border-emerald-900/50"
+                    <div className="rounded-xl border-2 border-[#064E3B]/25 bg-white p-6 lg:col-span-5 dark:border-emerald-700/70 dark:bg-[#062117]">
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        {enabledPaymentMethods.length === 1
+                          ? 'Pembayaran Resmi (1 Metode Aktif)'
+                          : `Pilihan Metode Pembayaran Resmi (${enabledPaymentMethods.length})`}
+                      </h3>
+                      <div className="mt-3 space-y-2.5">
+                        {enabledPaymentMethods.map((pm) => (
+                          <div
+                            key={pm.id}
+                            className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-800 dark:bg-emerald-950/60"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-xs font-bold uppercase tracking-wider text-[#064E3B] dark:text-emerald-300">
+                                {pm.id}
+                              </p>
+                              {pm.tipe && (
+                                <span className="rounded bg-white/80 px-2 py-0.5 text-[10px] font-bold text-[#064E3B] dark:bg-emerald-900 dark:text-emerald-200">
+                                  {pm.tipe}
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-1 font-mono text-xl font-extrabold tracking-wide text-slate-900 dark:text-white sm:text-2xl">
+                              {pm.nomorTujuan || '-'}
+                            </p>
+                            <p className="mt-1 text-xs font-semibold text-slate-700 dark:text-emerald-100">
+                              a/n {pm.atasNama}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                      <p className="mt-3 flex items-center gap-2 text-xs text-slate-600 dark:text-emerald-100/80">
+                        <Mail className="h-4 w-4 shrink-0 text-[#064E3B] dark:text-emerald-400" />
+                        <span>
+                          Email konfirmasi: <strong className="font-mono">{adminEmail}</strong>
+                        </span>
+                      </p>
+
+                      <div className="mt-5 space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => openPurchase({ moduleCodes: ['AHA111'], subView: 'buy' })}
+                          className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#065F46]"
                         >
-                          <span className="font-medium text-slate-800 dark:text-emerald-50">
-                            {method.id}
-                          </span>
-                          <span className="font-mono text-[11px] text-slate-500 dark:text-emerald-200/65">
-                            {method.nomorTujuan}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-
-                    <div className="mt-5 space-y-2">
-                      <button
-                        type="button"
-                        onClick={() => openPurchase({ subView: 'buy' })}
-                        className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#065F46]"
-                      >
-                        <ShoppingBag className="h-4 w-4" />
-                        <span>Mulai Pesan Sekarang</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openPurchase({ subView: 'status' })}
-                        className="inline-flex min-h-[40px] w-full items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:text-emerald-100 dark:hover:bg-emerald-900/50"
-                      >
-                        Cek Status Pembayaran
-                      </button>
+                          <ShoppingBag className="h-4 w-4" />
+                          <span>Mulai Pesan Sekarang</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openPurchase({ subView: 'status' })}
+                          className="inline-flex min-h-[40px] w-full items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:text-emerald-100 dark:hover:bg-emerald-900/50"
+                        >
+                          Cek Status &amp; Upload Bukti Bayar
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            </section>
+              </section>
+            )}
           </main>
         )}
 
         {/* Footer Publik dengan Akses Admin Tersembunyi / Halus */}
         <footer className="border-t border-emerald-950/10 bg-white/90 py-6 text-xs text-slate-600 dark:border-emerald-900/70 dark:bg-[#041C14] dark:text-emerald-200/70">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6">
-            <p>&copy; 2026 {siteConfig.brandName} · Suite Praktikum Matematika Excel VBA</p>
+            <p>{siteConfig.footerCopyrightText || `© 2026 ${siteConfig.brandName} · ${slogan} ·`}</p>
             <nav aria-label="Informasi dan kebijakan" className="flex flex-wrap items-center gap-4">
               <button
                 type="button"
-                onClick={() => setShowAboutModal(true)}
+                onClick={() => setActiveInfoPage('tentang')}
                 className="inline-flex items-center gap-1 hover:text-[#064E3B] hover:underline dark:hover:text-white"
               >
                 <BookOpen className="h-3.5 w-3.5" />
                 <span>Tentang</span>
               </button>
-              <a href="/about" className="hover:text-[#064E3B] hover:underline dark:hover:text-white">
+              <button
+                type="button"
+                onClick={() => setActiveInfoPage('profil')}
+                className="hover:text-[#064E3B] hover:underline dark:hover:text-white"
+              >
                 Profil
-              </a>
-              <a href="/contact" className="hover:text-[#064E3B] hover:underline dark:hover:text-white">
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveInfoPage('kontak')}
+                className="hover:text-[#064E3B] hover:underline dark:hover:text-white"
+              >
                 Kontak
-              </a>
-              <a href="/privacy" className="hover:text-[#064E3B] hover:underline dark:hover:text-white">
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveInfoPage('privasi')}
+                className="hover:text-[#064E3B] hover:underline dark:hover:text-white"
+              >
                 Privasi
-              </a>
-              <a href="/terms" className="hover:text-[#064E3B] hover:underline dark:hover:text-white">
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveInfoPage('ketentuan')}
+                className="hover:text-[#064E3B] hover:underline dark:hover:text-white"
+              >
                 Ketentuan
-              </a>
-              <a href="/llms.txt" className="hover:text-[#064E3B] hover:underline dark:hover:text-white">
-                llms.txt
-              </a>
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -1374,7 +1373,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             </div>
             <div className="mt-4 space-y-3 text-sm leading-relaxed text-slate-600 dark:text-emerald-100/80">
               <p>
-                <strong>AHA MATH LAB ({APP_VERSION})</strong> adalah paket 9 suite praktikum matematika berbasis Excel VBA (<strong>GEO_LAB</strong>, <strong>MATRIX_LAB</strong>, <strong>FUNCTION_LAB</strong>, <strong>ALGEBRA_LAB</strong>, <strong>POLYNOM_LAB</strong>, <strong>CALCULUS_LAB</strong>, <strong>TRIGONO_LAB</strong>, <strong>VECTOR_LAB</strong>, dan <strong>STATPROB_LAB</strong>) yang dilengkapi kontrol aktivasi lisensi hingga 2 perangkat.
+                <strong>AHA MATH LAB ({APP_VERSION})</strong> — <em>{slogan}</em>. Media Pembelajaran Matematika Interaktif dengan katalog 4 judul utama (<strong>GEO LAB</strong>, <strong>MATRIX LAB</strong>, <strong>STAT LAB</strong>, dan <strong>QUIZ LAB</strong>), pengiriman kode lisensi beserta file modul ke email pembeli setelah konfirmasi admin, dan dukungan resmi di <strong>{adminEmail}</strong>.
               </p>
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 text-xs dark:border-emerald-800 dark:bg-emerald-950/60">
                 <p className="font-bold text-emerald-900 dark:text-emerald-300">
@@ -1405,6 +1404,97 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 type="button"
                 onClick={() => setShowAboutModal(false)}
                 className="min-h-[44px] flex-1 rounded-lg bg-[#064E3B] py-2.5 text-sm font-semibold text-white hover:bg-[#065F46]"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Aktif Profil / Kontak / Privasi / Ketentuan (Dapat diedit Admin) */}
+      {activeInfoPage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#031A12]/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+        >
+          <div className="flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl border border-slate-200 bg-white shadow-2xl sm:rounded-2xl dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-50">
+            <div className="flex items-center justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-emerald-900">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                  {siteConfig.infoPages[activeInfoPage].title}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-emerald-200/70">
+                  {siteConfig.infoPages[activeInfoPage].subtitle}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveInfoPage(null)}
+                aria-label="Tutup jendela informasi"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-emerald-300 dark:hover:bg-emerald-900"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-6 py-5">
+              <div className="mb-4 flex flex-wrap gap-1.5 border-b border-slate-100 pb-3 dark:border-emerald-900/60">
+                {(
+                  [
+                    { key: 'tentang', label: 'Tentang' },
+                    { key: 'profil', label: 'Profil' },
+                    { key: 'kontak', label: 'Kontak' },
+                    { key: 'privasi', label: 'Privasi' },
+                    { key: 'ketentuan', label: 'Ketentuan' },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setActiveInfoPage(item.key)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      activeInfoPage === item.key
+                        ? 'text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-emerald-950 dark:text-emerald-200 dark:hover:bg-emerald-900'
+                    }`}
+                    style={
+                      activeInfoPage === item.key ? { backgroundColor: accent.primary } : undefined
+                    }
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="whitespace-pre-line text-sm leading-relaxed text-slate-700 dark:text-emerald-100/85">
+                {siteConfig.infoPages[activeInfoPage].body}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 px-6 py-3.5 dark:border-emerald-900">
+              {activeInfoPage === 'tentang' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportRoleGuideAndDocsPdf(
+                      getSavedRolePermissions(),
+                      spreadsheetUrlInput,
+                      gasUrlInput
+                    )
+                  }
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200"
+                >
+                  <FileDown className="h-3.5 w-3.5" />
+                  <span>Download Panduan (PDF)</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setActiveInfoPage(null)}
+                className="min-h-[38px] rounded-lg px-5 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+                style={{ backgroundColor: accent.primary }}
               >
                 Tutup
               </button>

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -8,12 +8,19 @@ import {
   Clock,
   Copy,
   CreditCard,
+  Download,
+  FileImage,
   KeyRound,
   Loader2,
   Lock,
+  Mail,
+  Minus,
+  Plus,
   RefreshCw,
   Search,
   ShoppingBag,
+  Trash2,
+  Upload,
   Wallet,
 } from 'lucide-react';
 import {
@@ -23,23 +30,26 @@ import {
   submitOrderPayment,
 } from '../services/licenseApi';
 import {
-  ALL_LAB_IDS,
-  calculateMonthlyRate,
-  calculatePurchasePrice,
+  OFFICIAL_ADMIN_EMAIL,
+  OFFICIAL_BANK_BCA,
+  PRICE_PER_MODULE_PER_YEAR,
+  getLiveAllModules,
+  getLiveSellableModules,
+} from '../data/productCatalog';
+import {
   formatOrderDurationLabel,
-  LAB_CATALOG,
   type LabId,
-  type PaymentMethod,
   type PurchaseOrder,
   type PurchasePackageId,
 } from '../types/license';
-import { useSiteConfig } from '../services/siteConfig';
+import { compressImageFileToDataUrl, useSiteConfig } from '../services/siteConfig';
 
 interface PurchaseFlowViewProps {
   dbMode: 'gas' | 'demo';
   onBackToLogin: () => void;
   initialPackageId?: PurchasePackageId;
   initialLabs?: LabId[];
+  initialModuleCodes?: string[];
   initialSubView?: 'buy' | 'status';
   backLabel?: string;
 }
@@ -52,44 +62,76 @@ function formatRupiah(amount: number): string {
   }).format(amount);
 }
 
+const MAX_PDF_BYTES = 900 * 1024; // ~900 KB raw PDF
+
 export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
   dbMode,
   onBackToLogin,
-  initialPackageId = 'satuan_1',
-  initialLabs,
+  initialLabs: _initialLabs,
+  initialModuleCodes,
   initialSubView = 'buy',
   backLabel = 'Kembali ke Beranda',
 }) => {
   const siteConfig = useSiteConfig();
-  const activePackages = siteConfig.packages;
-  const activePaymentMethods = siteConfig.paymentMethods;
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [subView, setSubView] = useState<'buy' | 'status'>(initialSubView);
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
-  // Step 1: Paket & Data Pembeli
-  const [selectedPackageId, setSelectedPackageId] = useState<PurchasePackageId>(initialPackageId);
-  const [selectedYears, setSelectedYears] = useState<1 | 2 | 3>(1);
-  const [selectedLabs, setSelectedLabs] = useState<LabId[]>(
-    initialLabs && initialLabs.length > 0
-      ? initialLabs
-      : initialPackageId === 'full_9'
-        ? [...ALL_LAB_IDS]
-        : ['GEO_LAB']
+  const liveSellableModules = useMemo(
+    () => getLiveSellableModules(siteConfig.catalogGroups),
+    [siteConfig.catalogGroups]
   );
+  const liveAllModules = useMemo(
+    () => getLiveAllModules(siteConfig.catalogGroups),
+    [siteConfig.catalogGroups]
+  );
+  const findLiveModule = (code: string) =>
+    liveAllModules.find((m) => m.code === code || m.id.toUpperCase() === code.toUpperCase());
+
+  const enabledPaymentMethods = useMemo(() => {
+    const active = siteConfig.paymentMethods.filter((m) => m.enabled !== false);
+    return active.length > 0
+      ? active
+      : [
+          {
+            id: 'Transfer Bank BCA' as const,
+            tipe: 'Bank' as const,
+            nomorTujuan: OFFICIAL_BANK_BCA.nomorTujuan,
+            atasNama: OFFICIAL_BANK_BCA.atasNama,
+            instruksi: OFFICIAL_BANK_BCA.instruksi,
+            enabled: true,
+          },
+        ];
+  }, [siteConfig.paymentMethods]);
+
+  const [selectedPaymentId, setSelectedPaymentId] = useState<string>(
+    () => enabledPaymentMethods[0]?.id || 'Transfer Bank BCA'
+  );
+
+  // Step 1: Modul & Durasi Tahun
+  const [selectedCodes, setSelectedCodes] = useState<string[]>(() => {
+    const valid = (initialModuleCodes || []).filter((c) =>
+      liveSellableModules.some((m) => m.code === c)
+    );
+    return valid.length > 0 ? valid : [liveSellableModules[0]?.code || 'AHA111'];
+  });
+  const [selectedYears, setSelectedYears] = useState<number>(1);
   const [namaPembeli, setNamaPembeli] = useState('');
   const [emailPembeli, setEmailPembeli] = useState('');
   const [noWhatsapp, setNoWhatsapp] = useState('');
   const [instansi, setInstansi] = useState('');
-  const [metodePembayaran, setMetodePembayaran] = useState<PaymentMethod>('Transfer Bank BCA');
   const [catatanPembeli, setCatatanPembeli] = useState('');
 
-  // Step 2 & 3: Order aktif & pembayaran
+  // Step 2 & 3: Order aktif & pembayaran + bukti bayar
   const [activeOrder, setActiveOrder] = useState<PurchaseOrder | null>(null);
   const [namaPengirim, setNamaPengirim] = useState('');
   const [referensiBayar, setReferensiBayar] = useState('');
   const [catatanBayar, setCatatanBayar] = useState('');
+  const [proofDataUrl, setProofDataUrl] = useState('');
+  const [proofFileName, setProofFileName] = useState('');
+  const [proofUploading, setProofUploading] = useState(false);
 
-  // Cek Status Pesanan
+  // Status feedback
   const [lookupQuery, setLookupQuery] = useState('');
   const [lookupResults, setLookupResults] = useState<PurchaseOrder[]>([]);
   const [lookupBusy, setLookupBusy] = useState(false);
@@ -97,107 +139,136 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
 
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [infoNotice, setInfoNotice] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const selectedPackage = useMemo(
-    () => activePackages.find((p) => p.id === selectedPackageId) || activePackages[0],
-    [activePackages, selectedPackageId]
+  const selectedPayment = useMemo(
+    () =>
+      enabledPaymentMethods.find((m) => m.id === selectedPaymentId) ||
+      enabledPaymentMethods[0],
+    [enabledPaymentMethods, selectedPaymentId]
   );
 
-  const monthlyRate = useMemo(
-    () => calculateMonthlyRate(selectedPackage, selectedLabs.length),
-    [selectedPackage, selectedLabs.length]
+  const orderPaymentInfo = useMemo(() => {
+    const targetId = activeOrder?.metode_pembayaran || selectedPayment.id;
+    return (
+      siteConfig.paymentMethods.find((m) => m.id === targetId) ||
+      selectedPayment
+    );
+  }, [activeOrder?.metode_pembayaran, selectedPayment, siteConfig.paymentMethods]);
+
+  const adminEmail = siteConfig.adminEmail || OFFICIAL_ADMIN_EMAIL;
+
+  const selectedModules = useMemo(
+    () =>
+      selectedCodes
+        .map((code) => liveAllModules.find((m) => m.code === code))
+        .filter((m): m is NonNullable<typeof m> => Boolean(m)),
+    [selectedCodes, liveAllModules]
   );
+
+  const pricePerYear = useMemo(() => {
+    const pkg = siteConfig.packages[0];
+    return pkg?.hargaTahunan || PRICE_PER_MODULE_PER_YEAR;
+  }, [siteConfig.packages]);
 
   const totalPrice = useMemo(
-    () => calculatePurchasePrice(selectedPackage, selectedYears, selectedLabs.length),
-    [selectedPackage, selectedYears, selectedLabs.length]
-  );
-
-  const selectedLabLabels = useMemo(
     () =>
-      selectedLabs.map(
-        (id) => LAB_CATALOG.find((lab) => lab.id === id)?.shortLabel || id
-      ),
-    [selectedLabs]
+      selectedModules.reduce(
+        (sum, m) => sum + (m.pricePerYear || pricePerYear) * Math.max(1, selectedYears),
+        0
+      ) || pricePerYear * Math.max(1, selectedYears),
+    [selectedModules, pricePerYear, selectedYears]
   );
 
-  const activePaymentInfo = useMemo(
-    () =>
-      activePaymentMethods.find(
-        (m) => m.id === (activeOrder?.metode_pembayaran || metodePembayaran)
-      ) || activePaymentMethods[0],
-    [activePaymentMethods, activeOrder, metodePembayaran]
-  );
+  const combinedLabIds = useMemo<LabId[]>(() => {
+    const set = new Set<LabId>();
+    for (const m of selectedModules) {
+      for (const lab of m.labMapping) set.add(lab);
+    }
+    return set.size > 0 ? Array.from(set) : ['FUNCTION_LAB'];
+  }, [selectedModules]);
 
-  const handleSelectPackage = (pkgId: PurchasePackageId) => {
+  const handleToggleModule = (code: string) => {
+    const mod = findLiveModule(code);
+    if (!mod || mod.status !== 'available') return;
     setErrorMsg('');
-    setSelectedPackageId(pkgId);
-    const pkg = activePackages.find((p) => p.id === pkgId);
-    if (!pkg) return;
-
-    if (pkg.id === 'satuan_1') {
-      if (selectedLabs.length === 0 || selectedLabs.length >= ALL_LAB_IDS.length) {
-        setSelectedLabs(['GEO_LAB']);
-      } else if (selectedLabs.length > pkg.maxLabs) {
-        setSelectedLabs(selectedLabs.slice(0, pkg.maxLabs));
+    setSelectedCodes((prev) => {
+      if (prev.includes(code)) {
+        if (prev.length <= 1) return prev;
+        return prev.filter((c) => c !== code);
       }
-      return;
-    }
-
-    if (pkg.maxLabs >= ALL_LAB_IDS.length) {
-      setSelectedLabs([...ALL_LAB_IDS]);
-    } else if (selectedLabs.length > pkg.maxLabs || selectedLabs.length < pkg.maxLabs) {
-      setSelectedLabs(ALL_LAB_IDS.slice(0, pkg.maxLabs));
-    }
-  };
-
-  const handleToggleLab = (labId: LabId) => {
-    if (selectedPackage.maxLabs >= ALL_LAB_IDS.length) {
-      return;
-    }
-    const exists = selectedLabs.includes(labId);
-    if (exists) {
-      if (selectedLabs.length <= 1) return;
-      setErrorMsg('');
-      setSelectedLabs(selectedLabs.filter((id) => id !== labId));
-    } else {
-      if (selectedLabs.length >= selectedPackage.maxLabs) {
-        setErrorMsg(
-          selectedPackage.id === 'satuan_1'
-            ? `Untuk seluruh ${ALL_LAB_IDS.length} modul sekaligus, silakan pilih Paket Full Suite agar lebih hemat.`
-            : `Paket ${selectedPackage.nama} maksimal ${selectedPackage.maxLabs} modul LAB. Nonaktifkan salah satu modul terlebih dahulu atau pilih paket lebih tinggi.`
-        );
-        return;
-      }
-      setErrorMsg('');
-      setSelectedLabs([...selectedLabs, labId]);
-    }
+      return [...prev, code];
+    });
   };
 
   const handleCopyText = async (text: string, tag: string) => {
-    await navigator.clipboard.writeText(text);
-    setCopiedId(tag);
-    setTimeout(() => setCopiedId(null), 1800);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(tag);
+      setTimeout(() => setCopiedId(null), 1800);
+    } catch {
+      // Abaikan jika clipboard ditolak
+    }
+  };
+
+  const handleProofFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrorMsg('');
+    setProofUploading(true);
+    try {
+      if (file.type === 'application/pdf') {
+        if (file.size > MAX_PDF_BYTES) {
+          throw new Error('Ukuran file PDF bukti bayar maksimal 900 KB.');
+        }
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('Gagal membaca file PDF.'));
+          reader.readAsDataURL(file);
+        });
+        setProofDataUrl(dataUrl);
+        setProofFileName(file.name);
+      } else if (file.type.startsWith('image/')) {
+        const compressed = await compressImageFileToDataUrl(file, {
+          maxDimension: 1200,
+          quality: 0.72,
+          preserveAlpha: false,
+        });
+        setProofDataUrl(compressed);
+        setProofFileName(file.name);
+      } else {
+        throw new Error('Format bukti bayar harus gambar (JPG, PNG, WEBP) atau PDF.');
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal memproses file bukti bayar.');
+    } finally {
+      setProofUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
   };
 
   const handleCreateOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    setInfoNotice('');
 
     if (!namaPembeli.trim() || !emailPembeli.trim() || !noWhatsapp.trim()) {
-      setErrorMsg('Nama lengkap, email, dan nomor WhatsApp wajib diisi.');
+      setErrorMsg('Nama lengkap, email aktif, dan nomor WhatsApp wajib diisi.');
       return;
     }
-    if (selectedLabs.length === 0) {
-      setErrorMsg('Pilih minimal 1 modul LAB.');
+    if (selectedModules.length === 0) {
+      setErrorMsg('Pilih minimal 1 modul yang tersedia.');
       return;
     }
 
+    const kodeModulStr = selectedModules.map((m) => m.code).join(',');
+    const namaModulStr = selectedModules.map((m) => m.legacyLabel).join('; ');
     const orderPackageName =
-      selectedPackage.id === 'satuan_1'
-        ? `Beli Satuan (${selectedLabs.length} Modul LAB)`
-        : selectedPackage.nama;
+      selectedModules.length === 1
+        ? `${selectedModules[0].name} (${selectedYears} Tahun)`
+        : `${selectedModules.length} Modul (${selectedYears} Tahun)`;
 
     setBusy(true);
     try {
@@ -206,17 +277,22 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
         email_pembeli: emailPembeli.trim(),
         no_whatsapp: noWhatsapp.trim(),
         instansi: instansi.trim(),
-        paket_id: selectedPackage.id,
+        paket_id: 'satuan_1',
         paket_nama: orderPackageName,
         durasi_hari: String(selectedYears * 365),
-        allowed_labs: selectedLabs,
+        allowed_labs: combinedLabIds,
+        kode_modul: kodeModulStr,
+        nama_modul: namaModulStr,
         total_harga: totalPrice,
-        metode_pembayaran: metodePembayaran,
+        metode_pembayaran: selectedPayment.id,
         catatan_pembeli: catatanPembeli.trim(),
       });
       setActiveOrder(res.order);
       setNamaPengirim(res.order.nama_pembeli);
       setCatatanBayar(res.order.catatan_pembeli);
+      setProofDataUrl('');
+      setProofFileName('');
+      setInfoNotice(res.message);
       setStep(2);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal membuat pesanan.');
@@ -229,9 +305,14 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
     e.preventDefault();
     if (!activeOrder) return;
     setErrorMsg('');
+    setInfoNotice('');
 
     if (!namaPengirim.trim() || !referensiBayar.trim()) {
-      setErrorMsg('Nama pengirim dan nomor referensi / bukti transaksi wajib diisi.');
+      setErrorMsg('Nama pengirim dan nomor referensi / jam transfer BCA wajib diisi.');
+      return;
+    }
+    if (!proofDataUrl) {
+      setErrorMsg('Mohon unggah bukti bayar transfer Bank BCA (gambar JPG/PNG/WEBP atau PDF).');
       return;
     }
 
@@ -239,12 +320,15 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
     try {
       const res = await submitOrderPayment(dbMode, getSavedGasUrl(), {
         order_id: activeOrder.order_id,
-        metode_pembayaran: metodePembayaran,
+        metode_pembayaran: activeOrder.metode_pembayaran || selectedPayment.id,
         nama_pengirim: namaPengirim.trim(),
         referensi_pembayaran: referensiBayar.trim(),
+        bukti_bayar: proofDataUrl,
+        bukti_bayar_nama: proofFileName || 'bukti_bayar',
         catatan_pembeli: catatanBayar.trim(),
       });
       setActiveOrder(res.order);
+      setInfoNotice(res.message);
       setStep(3);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal mengirim konfirmasi pembayaran.');
@@ -259,9 +343,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
     try {
       const list = await lookupBuyerOrders(activeOrder.order_id, dbMode, getSavedGasUrl());
       const found = list.find((o) => o.order_id === activeOrder.order_id);
-      if (found) {
-        setActiveOrder(found);
-      }
+      if (found) setActiveOrder(found);
     } finally {
       setBusy(false);
     }
@@ -281,10 +363,13 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
 
   const handleContinuePaymentFromLookup = (order: PurchaseOrder) => {
     setActiveOrder(order);
-    setMetodePembayaran(order.metode_pembayaran);
     setNamaPengirim(order.nama_pengirim || order.nama_pembeli);
     setReferensiBayar(order.referensi_pembayaran || '');
     setCatatanBayar(order.catatan_pembeli || '');
+    setProofDataUrl(order.bukti_bayar || '');
+    setProofFileName(order.bukti_bayar_nama || '');
+    setInfoNotice('');
+    setErrorMsg('');
     setSubView('buy');
     setStep(order.status === 'Menunggu Pembayaran' ? 2 : 3);
   };
@@ -293,6 +378,9 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
     setActiveOrder(null);
     setReferensiBayar('');
     setCatatanBayar('');
+    setProofDataUrl('');
+    setProofFileName('');
+    setInfoNotice('');
     setErrorMsg('');
     setStep(1);
   };
@@ -330,19 +418,24 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
     );
   };
 
+  const upcomingModules = useMemo(
+    () => liveAllModules.filter((m) => m.status === 'coming_soon').slice(0, 6),
+    [liveAllModules]
+  );
+
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
       <div className="rounded-2xl border border-emerald-900/15 bg-white/95 p-6 shadow-2xl backdrop-blur-xl sm:p-8 dark:border-emerald-800/60 dark:bg-[#062117]/95">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5 dark:border-emerald-900/60">
           <div>
             <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
-              Pembelian Lisensi Resmi AHA MATH LAB
+              Pemesanan Lisensi Resmi · {siteConfig.brandName}
             </p>
             <h1 className="mt-1 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
-              Beli Lisensi &amp; Konfirmasi Pembayaran
+              Pesan Lisensi &amp; Upload Bukti Bayar
             </h1>
             <p className="mt-1 text-xs text-slate-600 dark:text-emerald-100/75">
-              Setiap pesanan tersimpan langsung ke database. Setelah pembayaran dikirim, Admin memverifikasi dan menerbitkan kode lisensi Anda.
+              Harga <strong>{formatRupiah(pricePerYear)}</strong> per modul per tahun · Pembayaran hanya melalui <strong>BANK BCA</strong> · Email konfirmasi dari <strong>{adminEmail}</strong>.
             </p>
           </div>
 
@@ -358,7 +451,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                 }`}
               >
                 <ShoppingBag className="h-3.5 w-3.5" />
-                <span>Beli Lisensi</span>
+                <span>Pesan Lisensi</span>
               </button>
               <button
                 type="button"
@@ -400,9 +493,9 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
             {/* Stepper Horizontal */}
             <div className="grid gap-3 sm:grid-cols-3">
               {[
-                { num: 1, title: '01. Pilih Paket & Data Pembeli' },
-                { num: 2, title: '02. Pembayaran & Bukti Bayar' },
-                { num: 3, title: '03. Konfirmasi Admin & Lisensi' },
+                { num: 1, title: '01. Pilih Modul & Durasi Tahun' },
+                { num: 2, title: '02. Transfer BCA & Upload Bukti' },
+                { num: 3, title: '03. Konfirmasi Email & Lisensi' },
               ].map((s) => {
                 const isCurrent = step === s.num;
                 const isDone = step > s.num;
@@ -432,169 +525,167 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
               </div>
             )}
 
+            {infoNotice && !errorMsg && (
+              <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200">
+                <Mail className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                <span>{infoNotice}</span>
+              </div>
+            )}
+
             {step === 1 && (
               <form onSubmit={handleCreateOrder} className="grid gap-6 lg:grid-cols-12">
                 <div className="space-y-5 lg:col-span-7">
+                  {/* Pilihan Modul yang Tersedia */}
                   <div>
-                    <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                      Pilih Pembelian Satuan atau Paket Bundling
-                    </h2>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                        Pilih Modul yang Tersedia (GEO LAB → Function Lab)
+                      </h2>
+                      <span className="font-mono text-xs font-bold text-[#064E3B] dark:text-emerald-300">
+                        {formatRupiah(pricePerYear)} / modul / tahun
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/70">
+                      {siteConfig.deliveryNoticeText}
+                    </p>
+
                     <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                      {activePackages.map((pkg) => {
-                        const active = pkg.id === selectedPackageId;
+                      {liveSellableModules.map((mod) => {
+                        const checked = selectedCodes.includes(mod.code);
                         return (
                           <button
-                            key={pkg.id}
+                            key={mod.id}
                             type="button"
-                            onClick={() => handleSelectPackage(pkg.id)}
-                            className={`flex flex-col justify-between rounded-xl border p-4 text-left transition-all ${
-                              active
+                            onClick={() => handleToggleModule(mod.code)}
+                            className={`flex flex-col rounded-xl border p-4 text-left transition-all ${
+                              checked
                                 ? 'border-emerald-800 bg-emerald-50/90 ring-2 ring-emerald-800/20 dark:border-emerald-400 dark:bg-emerald-900/50'
                                 : 'border-slate-200 bg-white hover:border-emerald-700/50 dark:border-emerald-900/60 dark:bg-emerald-950/40'
                             }`}
                           >
-                            <div>
-                              <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
-                                {pkg.audience}
-                              </p>
-                              <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
-                                {pkg.nama}
-                              </p>
-                              <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600 dark:text-emerald-100/75">
-                                {pkg.fiturUtama}
-                              </p>
-                            </div>
-                            <div className="mt-3 border-t border-slate-200/80 pt-2.5 dark:border-emerald-800/60">
-                              <div className="flex flex-wrap items-baseline gap-2">
-                                <span className="font-mono text-sm font-bold tabular-nums text-emerald-900 dark:text-emerald-300">
-                                  {formatRupiah(pkg.hargaBulanan)}
-                                  {pkg.pricingMode === 'per_module' ? ' / modul / bln' : ' / bln'}
+                            <div className="flex w-full items-start justify-between gap-2">
+                              <div>
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-[#065F46] dark:text-emerald-300">
+                                  {mod.groupName} → {mod.categoryName}
                                 </span>
-                                {pkg.hargaNormalBulanan && pkg.hargaNormalBulanan > pkg.hargaBulanan && (
-                                  <span className="font-mono text-[11px] text-slate-400 line-through tabular-nums dark:text-emerald-200/45">
-                                    {formatRupiah(pkg.hargaNormalBulanan)}/bln
-                                  </span>
-                                )}
+                                <h3 className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">
+                                  {mod.name}
+                                </h3>
                               </div>
-                              <p className="mt-0.5 font-mono text-[11px] font-medium tabular-nums text-slate-600 dark:text-emerald-200/75">
-                                Pembelian per tahun: {formatRupiah(pkg.hargaTahunan)}
-                                {pkg.pricingMode === 'per_module' ? ' / modul / thn' : ' / thn'}
-                              </p>
+                              <span
+                                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
+                                  checked
+                                    ? 'border-[#064E3B] bg-[#064E3B] text-white dark:border-emerald-400 dark:bg-emerald-500 dark:text-emerald-950'
+                                    : 'border-slate-300 bg-white dark:border-emerald-700 dark:bg-transparent'
+                                }`}
+                              >
+                                {checked && <Check className="h-3.5 w-3.5" />}
+                              </span>
                             </div>
+
+                            {mod.contents.length > 0 && (
+                              <ul className="mt-2.5 space-y-1 border-t border-slate-200/70 pt-2 text-[11px] text-slate-600 dark:border-emerald-800/60 dark:text-emerald-100/80">
+                                {mod.contents.map((c) => (
+                                  <li key={c.id}>• {c.label}</li>
+                                ))}
+                              </ul>
+                            )}
+
+                            <p className="mt-3 font-mono text-xs font-bold tabular-nums text-[#064E3B] dark:text-emerald-300">
+                              {formatRupiah(pricePerYear)} / tahun
+                            </p>
                           </button>
                         );
                       })}
                     </div>
+
+                    {/* Pratinjau Modul dalam Pengembangan */}
+                    <div className="mt-3">
+                      <p className="mb-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                        Modul lain ({siteConfig.catalogComingSoonText}):
+                      </p>
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        {upcomingModules.map((mod) => (
+                          <div
+                            key={mod.id}
+                            className="relative flex flex-col justify-between overflow-hidden rounded-lg border border-amber-300/90 bg-amber-50/90 px-2.5 py-2 text-[11px] dark:border-amber-700/80 dark:bg-amber-950/50"
+                          >
+                            <div className="flex items-center justify-between gap-1 text-slate-700 dark:text-amber-100">
+                              <span className="truncate font-semibold">{mod.name}</span>
+                              <Lock className="h-3 w-3 shrink-0 text-amber-700 dark:text-amber-300" />
+                            </div>
+                            <span className="mt-1 text-[9px] font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                              {siteConfig.catalogComingSoonText}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   </div>
 
-                  {/* Periode Pembelian (Wajib Per Tahun) */}
-                  <div>
-                    <span className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                      Periode Pembelian Lisensi (Wajib Per Tahun)
+                  {/* Pilihan Jumlah Tahun Aktivasi */}
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/75 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/40">
+                    <span className="block text-xs font-bold text-slate-800 dark:text-emerald-100">
+                      Pilih Durasi Aktivasi Lisensi (Berapa Tahun?)
                     </span>
-                    <div className="mt-2 grid grid-cols-3 gap-2">
-                      {([1, 2, 3] as const).map((yr) => (
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      {(siteConfig.yearOptions?.length ? siteConfig.yearOptions : [1, 2, 3, 4, 5]).map((yr) => (
                         <button
                           key={yr}
                           type="button"
                           onClick={() => setSelectedYears(yr)}
-                          className={`min-h-[42px] rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
+                          className={`min-h-[38px] rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                             selectedYears === yr
                               ? 'border-emerald-800 bg-emerald-900 text-white dark:border-emerald-500 dark:bg-emerald-700'
-                              : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200'
+                              : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200'
                           }`}
                         >
-                          {yr} Tahun ({yr * 12} Bln)
+                          {yr} Tahun
                         </button>
                       ))}
-                    </div>
-                    <p className="mt-1.5 text-[11px] text-slate-500 dark:text-emerald-200/70">
-                      Nominal dihitung per bulan, namun pembayaran dan pembelian wajib dilakukan per tahun (kelipatan 12 bulan).
-                    </p>
-                  </div>
-
-                  {/* Pilihan Modul LAB */}
-                  <div>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                        Modul LAB Dipilih (
-                        {selectedPackage.pricingMode === 'per_module'
-                          ? `${selectedLabs.length} Modul Satuan`
-                          : `${selectedLabs.length}/${selectedPackage.maxLabs}`}
-                        )
-                      </span>
-                      {selectedPackage.maxLabs >= ALL_LAB_IDS.length ? (
-                        <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                          Semua 9 Modul Aktif Otomatis
-                        </span>
-                      ) : selectedPackage.id === 'satuan_1' && selectedLabs.length > 1 ? (
+                      <div className="ml-auto inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-1.5 py-1 dark:border-emerald-800 dark:bg-emerald-950">
                         <button
                           type="button"
-                          onClick={() => setSelectedLabs([selectedLabs[0]])}
-                          className="text-[11px] font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
+                          aria-label="Kurangi tahun"
+                          onClick={() => setSelectedYears((y) => Math.max(1, y - 1))}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded text-slate-700 hover:bg-slate-100 dark:text-emerald-200 dark:hover:bg-emerald-900"
                         >
-                          Reset ke 1 Modul ({formatRupiah(selectedPackage.hargaBulanan)}/bln)
+                          <Minus className="h-3.5 w-3.5" />
                         </button>
-                      ) : null}
-                    </div>
-                    <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/70">
-                      {selectedPackage.id === 'satuan_1'
-                        ? `Pilih 1 modul (${formatRupiah(selectedPackage.hargaBulanan)}/bln × 12 = ${formatRupiah(selectedPackage.hargaTahunan)}/thn) atau klik modul lain untuk membeli beberapa satuan.`
-                        : selectedPackage.maxLabs < ALL_LAB_IDS.length
-                        ? `Pilih hingga ${selectedPackage.maxLabs} modul LAB yang ingin diaktifkan.`
-                        : 'Seluruh 9 modul matematika interaktif langsung aktif pada kode lisensi ini.'}
-                    </p>
-                    <div className="mt-2 grid grid-cols-3 gap-1.5">
-                      {LAB_CATALOG.map((lab) => {
-                        const enabled = selectedLabs.includes(lab.id);
-                        const lockedFull = selectedPackage.maxLabs >= ALL_LAB_IDS.length;
-                        return (
-                          <button
-                            key={lab.id}
-                            type="button"
-                            disabled={lockedFull}
-                            onClick={() => handleToggleLab(lab.id)}
-                            className={`flex min-h-[36px] items-center justify-between gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-semibold transition-colors ${
-                              enabled
-                                ? 'border-emerald-700 bg-emerald-50 text-emerald-900 dark:border-emerald-500 dark:bg-emerald-900/60 dark:text-emerald-100'
-                                : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-400/60'
-                            }`}
-                          >
-                            <span className="truncate">{lab.shortLabel} LAB</span>
-                            {enabled ? (
-                              <Check className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-300" />
-                            ) : (
-                              <Lock className="h-3 w-3 shrink-0 opacity-60" />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {selectedPackage.id === 'satuan_1' && selectedLabs.length >= 3 && (
-                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-300 bg-emerald-50/80 px-3 py-2 text-[11px] text-emerald-900 dark:border-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">
-                        <span>
-                          {selectedLabs.length >= 5
-                            ? 'Untuk 5 modul, Paket Bundling lebih hemat (Rp 150.000/bln).'
-                            : 'Untuk 3 modul, Paket Pilihan lebih hemat (Rp 95.000/bln).'}
-                        </span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={20}
+                          aria-label="Jumlah tahun aktivasi"
+                          value={selectedYears}
+                          onChange={(e) =>
+                            setSelectedYears(Math.max(1, Math.min(20, Number(e.target.value) || 1)))
+                          }
+                          className="w-10 bg-transparent text-center font-mono text-xs font-bold text-slate-900 focus:outline-none dark:text-white"
+                        />
                         <button
                           type="button"
-                          onClick={() =>
-                            handleSelectPackage(selectedLabs.length >= 5 ? 'bundling_5' : 'starter_3')
-                          }
-                          className="font-bold underline"
+                          aria-label="Tambah tahun"
+                          onClick={() => setSelectedYears((y) => Math.min(20, y + 1))}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded text-slate-700 hover:bg-slate-100 dark:text-emerald-200 dark:hover:bg-emerald-900"
                         >
-                          Pakai Harga Paket
+                          <Plus className="h-3.5 w-3.5" />
                         </button>
                       </div>
-                    )}
+                    </div>
+                    <p className="mt-2 font-mono text-[11px] text-slate-600 dark:text-emerald-200/75">
+                      {selectedModules.length} modul × {formatRupiah(pricePerYear)} × {selectedYears} tahun ={' '}
+                      <strong className="text-[#064E3B] dark:text-emerald-300">
+                        {formatRupiah(totalPrice)}
+                      </strong>
+                    </p>
                   </div>
                 </div>
 
-                {/* Form Identitas Pembeli */}
+                {/* Form Data Pembeli */}
                 <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/75 p-5 lg:col-span-5 dark:border-emerald-900/60 dark:bg-[#041710]/80">
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Data Pembeli &amp; Metode Pembayaran
+                    Data Pembeli &amp; Ringkasan Tagihan
                   </h2>
 
                   <div>
@@ -614,7 +705,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                        Email Aktif *
+                        Email Aktif (Penerima Lisensi) *
                       </label>
                       <input
                         type="email"
@@ -653,21 +744,40 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                     />
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                      Metode Pembayaran
-                    </label>
-                    <select
-                      value={metodePembayaran}
-                      onChange={(e) => setMetodePembayaran(e.target.value as PaymentMethod)}
-                      className="mt-1 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
-                    >
-                      {activePaymentMethods.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.id}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="rounded-lg border border-emerald-700/25 bg-emerald-50/75 p-3 text-xs dark:border-emerald-800 dark:bg-emerald-950/60">
+                    <p className="font-bold text-[#064E3B] dark:text-emerald-300">
+                      {enabledPaymentMethods.length === 1
+                        ? `Metode Pembayaran · ${selectedPayment.id}`
+                        : 'Pilih Metode Pembayaran'}
+                    </p>
+                    {enabledPaymentMethods.length > 1 && (
+                      <div className="mt-2 grid gap-1.5">
+                        {enabledPaymentMethods.map((pm) => {
+                          const active = pm.id === selectedPayment.id;
+                          return (
+                            <button
+                              key={pm.id}
+                              type="button"
+                              onClick={() => setSelectedPaymentId(pm.id)}
+                              className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-[11px] font-semibold transition-colors ${
+                                active
+                                  ? 'border-[#064E3B] bg-white text-[#064E3B] shadow-xs dark:border-emerald-400 dark:bg-emerald-900 dark:text-white'
+                                  : 'border-slate-200 bg-white/70 text-slate-700 hover:border-emerald-400 dark:border-emerald-800 dark:bg-[#041C14] dark:text-emerald-200'
+                              }`}
+                            >
+                              <span>{pm.id}</span>
+                              <span className="text-[10px] opacity-75">{pm.tipe || 'Bank'}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <p className="mt-2 font-mono text-sm font-bold text-slate-900 dark:text-white">
+                      {selectedPayment.nomorTujuan || '-'}
+                    </p>
+                    <p className="text-[11px] text-slate-700 dark:text-emerald-100/80">
+                      a/n <strong>{selectedPayment.atasNama}</strong>
+                    </p>
                   </div>
 
                   <div>
@@ -684,38 +794,33 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                   </div>
 
                   <div className="space-y-1.5 border-t border-slate-200 pt-3 dark:border-emerald-900/60">
-                    <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-emerald-200/75">
-                      <span>Modul dipilih ({selectedLabs.length})</span>
-                      <span className="font-mono font-semibold text-slate-800 dark:text-emerald-100">
-                        {selectedLabLabels.join(', ')}
+                    <div className="flex items-start justify-between gap-2 text-[11px] text-slate-600 dark:text-emerald-200/75">
+                      <span>Modul Dipilih</span>
+                      <span className="text-right font-semibold text-slate-800 dark:text-emerald-100">
+                        {selectedModules.map((m) => m.name).join(', ')}
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-emerald-200/75">
-                      <span>Hitungan per bulan</span>
-                      <span className="font-mono tabular-nums">
-                        {selectedPackage.pricingMode === 'per_module'
-                          ? `${selectedLabs.length} × ${formatRupiah(selectedPackage.hargaBulanan)} = ${formatRupiah(monthlyRate)}/bln`
-                          : `${formatRupiah(monthlyRate)}/bln`}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-emerald-200/75">
-                      <span>Pembelian tahunan</span>
-                      <span className="font-mono tabular-nums">
-                        {formatRupiah(monthlyRate)} × {selectedYears * 12} bulan ({selectedYears} Tahun)
+                      <span>Durasi Aktivasi</span>
+                      <span className="font-semibold text-slate-800 dark:text-emerald-100">
+                        {selectedYears} Tahun ({selectedYears * 12} Bulan)
                       </span>
                     </div>
                     <div className="flex items-baseline justify-between pt-1">
                       <span className="text-xs font-semibold text-slate-600 dark:text-emerald-200/80">
-                        Total Tagihan ({selectedYears} Tahun)
+                        Total Tagihan
                       </span>
                       <span className="font-mono text-xl font-bold tabular-nums text-emerald-900 dark:text-emerald-300">
                         {formatRupiah(totalPrice)}
                       </span>
                     </div>
+                    <p className="text-[10px] leading-relaxed text-slate-500 dark:text-emerald-200/60">
+                      Konfirmasi pesanan otomatis dikirim ke email Anda dari <strong>{adminEmail}</strong>.
+                    </p>
                     <button
                       type="submit"
                       disabled={busy}
-                      className="mt-3 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-900 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 disabled:opacity-60 dark:bg-emerald-700 dark:hover:bg-emerald-600"
+                      className="mt-2 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-900 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 disabled:opacity-60 dark:bg-emerald-700 dark:hover:bg-emerald-600"
                     >
                       {busy ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -758,20 +863,26 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                   <dl className="space-y-2 border-y border-emerald-900/10 py-3 text-xs dark:border-emerald-800/60">
                     <div className="flex justify-between gap-3">
                       <dt className="text-slate-600 dark:text-emerald-200/70">Pembeli</dt>
-                      <dd className="font-semibold text-slate-900 dark:text-white">
+                      <dd className="text-right font-semibold text-slate-900 dark:text-white">
                         {activeOrder.nama_pembeli}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-3">
-                      <dt className="text-slate-600 dark:text-emerald-200/70">Paket</dt>
-                      <dd className="font-semibold text-slate-900 dark:text-white">
-                        {activeOrder.paket_nama} ({formatOrderDurationLabel(activeOrder.durasi_hari)})
+                      <dt className="text-slate-600 dark:text-emerald-200/70">Email Konfirmasi</dt>
+                      <dd className="text-right font-mono text-[11px] font-semibold text-slate-900 dark:text-white">
+                        {activeOrder.email_pembeli}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-3">
-                      <dt className="text-slate-600 dark:text-emerald-200/70">Modul LAB</dt>
-                      <dd className="text-right font-mono font-semibold text-slate-900 dark:text-white">
-                        {activeOrder.allowed_labs.join(', ')}
+                      <dt className="text-slate-600 dark:text-emerald-200/70">Modul Dipesan</dt>
+                      <dd className="text-right font-semibold text-slate-900 dark:text-white">
+                        <div>{activeOrder.nama_modul || activeOrder.paket_nama}</div>
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-slate-600 dark:text-emerald-200/70">Durasi</dt>
+                      <dd className="font-semibold text-slate-900 dark:text-white">
+                        {formatOrderDurationLabel(activeOrder.durasi_hari)}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-3">
@@ -782,30 +893,33 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                     </div>
                   </dl>
 
-                  <div className="space-y-2 rounded-lg border border-emerald-800/20 bg-white p-4 text-xs dark:border-emerald-800 dark:bg-emerald-950/90">
+                  <div className="space-y-2 rounded-lg border-2 border-[#064E3B]/30 bg-white p-4 text-xs dark:border-emerald-600/60 dark:bg-emerald-950/90">
                     <p className="font-bold text-emerald-900 dark:text-emerald-300">
-                      Tujuan Pembayaran · {activePaymentInfo.id}
+                      Tujuan Pembayaran Resmi · {orderPaymentInfo.id}
                     </p>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-sm font-bold text-slate-900 dark:text-white">
-                        {activePaymentInfo.nomorTujuan}
+                      <span className="font-mono text-lg font-extrabold tracking-wide text-slate-900 dark:text-white">
+                        {orderPaymentInfo.nomorTujuan || '-'}
                       </span>
                       <button
                         type="button"
                         onClick={() =>
-                          void handleCopyText(activePaymentInfo.nomorTujuan, 'rek')
+                          void handleCopyText(
+                            (orderPaymentInfo.nomorTujuan || '').replace(/\s+/g, ''),
+                            'rek'
+                          )
                         }
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
+                        className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-emerald-700/30 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-900 dark:text-emerald-100"
                       >
                         <Copy className="h-3.5 w-3.5" />
-                        <span>{copiedId === 'rek' ? 'Tersalin' : 'Salin'}</span>
+                        <span>{copiedId === 'rek' ? 'Tersalin' : 'Salin Nomor'}</span>
                       </button>
                     </div>
-                    <p className="text-slate-600 dark:text-emerald-100/80">
-                      Atas Nama: <strong>{activePaymentInfo.atasNama}</strong>
+                    <p className="text-slate-700 dark:text-emerald-100/90">
+                      Atas Nama: <strong>{orderPaymentInfo.atasNama}</strong>
                     </p>
                     <p className="text-[11px] leading-relaxed text-slate-500 dark:text-emerald-200/70">
-                      {activePaymentInfo.instruksi}
+                      {orderPaymentInfo.instruksi}
                     </p>
                   </div>
                 </div>
@@ -817,53 +931,111 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                   <div className="flex items-center gap-2">
                     <CreditCard className="h-5 w-5 text-emerald-800 dark:text-emerald-400" />
                     <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                      Kirim Konfirmasi Pembayaran
+                      Konfirmasi Pembayaran &amp; Upload Bukti Bayar
                     </h2>
                   </div>
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                      Metode Pembayaran yang Digunakan
-                    </label>
-                    <select
-                      value={metodePembayaran}
-                      onChange={(e) => setMetodePembayaran(e.target.value as PaymentMethod)}
-                      className="mt-1 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
-                    >
-                      {activePaymentMethods.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.id}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                      Nama Pengirim / Pemilik Rekening *
+                      Nama Pengirim / Pemilik Rekening BCA *
                     </label>
                     <input
                       type="text"
                       required
                       value={namaPengirim}
                       onChange={(e) => setNamaPengirim(e.target.value)}
-                      placeholder="Nama sesuai rekening / akun pengirim"
+                      placeholder="Nama sesuai rekening pengirim"
                       className="mt-1 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
                     />
                   </div>
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                      Nomor Referensi / ID Transaksi / Jam Transfer *
+                      Nomor Referensi / Jam Transfer *
                     </label>
                     <input
                       type="text"
                       required
                       value={referensiBayar}
                       onChange={(e) => setReferensiBayar(e.target.value)}
-                      placeholder="Contoh: TRF-20261217-8812 / Jam 14:30 WIB"
+                      placeholder="Contoh: BCA-20261222-8812 / Jam 14:30 WIB"
                       className="mt-1 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
                     />
+                  </div>
+
+                  {/* Upload Bukti Bayar */}
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
+                      Upload Bukti Bayar (JPG / PNG / WEBP / PDF) *
+                    </label>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,application/pdf"
+                      onChange={(e) => void handleProofFileChange(e)}
+                      className="hidden"
+                    />
+
+                    {!proofDataUrl ? (
+                      <button
+                        type="button"
+                        disabled={proofUploading}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="mt-1.5 flex w-full flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-emerald-700/40 bg-emerald-50/40 px-4 py-6 text-center transition-colors hover:border-emerald-700 hover:bg-emerald-50 dark:border-emerald-700/70 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/40"
+                      >
+                        {proofUploading ? (
+                          <Loader2 className="h-6 w-6 animate-spin text-emerald-700 dark:text-emerald-300" />
+                        ) : (
+                          <Upload className="h-6 w-6 text-emerald-800 dark:text-emerald-300" />
+                        )}
+                        <span className="text-xs font-semibold text-slate-800 dark:text-emerald-100">
+                          {proofUploading ? 'Memproses file...' : 'Klik untuk pilih foto struk / tangkapan layar m-BCA'}
+                        </span>
+                        <span className="text-[10px] text-slate-500 dark:text-emerald-200/60">
+                          Gambar otomatis dikompresi · PDF maks. 900 KB
+                        </span>
+                      </button>
+                    ) : (
+                      <div className="mt-1.5 flex items-center gap-3 rounded-xl border border-emerald-300 bg-emerald-50/70 p-3 dark:border-emerald-700 dark:bg-emerald-950/60">
+                        {proofDataUrl.startsWith('data:image/') ? (
+                          <img
+                            src={proofDataUrl}
+                            alt="Pratinjau bukti bayar"
+                            className="h-16 w-16 shrink-0 rounded-lg border border-emerald-200 object-cover dark:border-emerald-700"
+                          />
+                        ) : (
+                          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border border-emerald-300 bg-white text-emerald-800 dark:border-emerald-700 dark:bg-emerald-900 dark:text-emerald-200">
+                            <FileImage className="h-7 w-7" />
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1 text-xs">
+                          <p className="truncate font-bold text-slate-900 dark:text-white">
+                            {proofFileName || 'bukti_bayar'}
+                          </p>
+                          <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                            Bukti bayar siap dikirim
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            className="mt-1 text-[11px] font-semibold text-[#064E3B] hover:underline dark:text-emerald-300"
+                          >
+                            Ganti file
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label="Hapus bukti bayar"
+                          onClick={() => {
+                            setProofDataUrl('');
+                            setProofFileName('');
+                          }}
+                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/60"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div>
@@ -879,7 +1051,11 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                     />
                   </div>
 
-                  <div className="flex flex-wrap gap-2.5 pt-2">
+                  <p className="text-[10px] leading-relaxed text-slate-500 dark:text-emerald-200/65">
+                    Setelah dikirim, email konfirmasi pembayaran dikirim ke <strong>{activeOrder.email_pembeli}</strong> dan notifikasi verifikasi ke <strong>{adminEmail}</strong>.
+                  </p>
+
+                  <div className="flex flex-wrap gap-2.5 pt-1">
                     <button
                       type="button"
                       onClick={resetNewOrder}
@@ -889,7 +1065,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                     </button>
                     <button
                       type="submit"
-                      disabled={busy}
+                      disabled={busy || proofUploading}
                       className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-900 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 dark:bg-emerald-700 dark:hover:bg-emerald-600"
                     >
                       {busy ? (
@@ -897,11 +1073,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                       ) : (
                         <CheckCircle2 className="h-4 w-4" />
                       )}
-                      <span>
-                        {busy
-                          ? 'Menyimpan...'
-                          : 'Saya Sudah Membayar · Kirim ke Admin'}
-                      </span>
+                      <span>{busy ? 'Mengirim...' : 'Kirim Konfirmasi Pembayaran'}</span>
                     </button>
                   </div>
                 </form>
@@ -918,11 +1090,11 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                     </h2>
                     <p className="mt-1 text-xs text-slate-600 dark:text-emerald-100/80">
                       {activeOrder.status === 'Menunggu Konfirmasi Admin' &&
-                        'Data pembayaran Anda sudah tersimpan di database. Admin akan memverifikasi pembayaran dan mengaktifkan lisensi Anda.'}
+                        `Konfirmasi pembayaran & bukti bayar Anda telah tercatat. Notifikasi diproses melalui ${adminEmail}.`}
                       {activeOrder.status === 'Dikonfirmasi' &&
-                        'Pembayaran Anda telah dikonfirmasi oleh Admin! Gunakan kode lisensi di bawah ini untuk aktivasi aplikasi.'}
+                        'Pembayaran Anda telah dikonfirmasi! Gunakan kode lisensi dan file modul di bawah ini untuk memulai pembelajaran.'}
                       {activeOrder.status === 'Ditolak' &&
-                        'Pesanan Anda ditolak oleh Admin. Periksa catatan admin di bawah atau hubungi admin.'}
+                        `Pesanan ditolak oleh Admin. Periksa catatan admin di bawah atau hubungi ${adminEmail}.`}
                     </p>
                   </div>
 
@@ -942,37 +1114,46 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                       className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-900 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 dark:bg-emerald-700"
                     >
                       <ShoppingBag className="h-3.5 w-3.5" />
-                      <span>Beli Lisensi Lain</span>
+                      <span>Pesan Modul Lain</span>
                     </button>
                   </div>
                 </div>
 
                 {activeOrder.status === 'Dikonfirmasi' && activeOrder.license_key && (
-                  <div className="mt-5 rounded-xl border border-emerald-400 bg-white p-4 shadow-sm dark:border-emerald-600 dark:bg-emerald-900/60">
-                    <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-200">
-                      Kode Lisensi Aktif Anda (Maks. 2 Perangkat):
-                    </p>
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-                      <code className="font-mono text-lg font-bold tracking-wider text-emerald-950 dark:text-white">
-                        {activeOrder.license_key}
-                      </code>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void handleCopyText(activeOrder.license_key, 'license_key')
-                        }
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-emerald-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 dark:bg-emerald-600"
-                      >
-                        {copiedId === 'license_key' ? (
-                          <Check className="h-4 w-4" />
-                        ) : (
-                          <Copy className="h-4 w-4" />
-                        )}
-                        <span>
-                          {copiedId === 'license_key' ? 'Tersalin' : 'Salin Kode Lisensi'}
-                        </span>
-                      </button>
+                  <div className="mt-5 space-y-3 rounded-xl border border-emerald-400 bg-white p-4 shadow-sm dark:border-emerald-600 dark:bg-emerald-900/60">
+                    <div>
+                      <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+                        Kode Lisensi Aktif ({activeOrder.nama_modul || activeOrder.paket_nama}):
+                      </p>
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+                        <code className="font-mono text-lg font-bold tracking-wider text-emerald-950 dark:text-white">
+                          {activeOrder.license_key}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyText(activeOrder.license_key, 'license_key')}
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-emerald-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 dark:bg-emerald-600"
+                        >
+                          {copiedId === 'license_key' ? (
+                            <Check className="h-4 w-4" />
+                          ) : (
+                            <Copy className="h-4 w-4" />
+                          )}
+                          <span>{copiedId === 'license_key' ? 'Tersalin' : 'Salin Kode Lisensi'}</span>
+                        </button>
+                      </div>
                     </div>
+                    {activeOrder.file_modul_url && /^https?:\/\//i.test(activeOrder.file_modul_url.trim()) && (
+                      <a
+                        href={activeOrder.file_modul_url.trim()}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-50 px-4 py-1.5 text-xs font-bold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-400 dark:bg-emerald-950 dark:text-emerald-200"
+                      >
+                        <Download className="h-4 w-4" />
+                        <span>Download File Modul</span>
+                      </a>
+                    )}
                   </div>
                 )}
 
@@ -984,16 +1165,23 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500 dark:text-emerald-200/70">Paket &amp; Modul</dt>
+                    <dt className="text-slate-500 dark:text-emerald-200/70">Modul &amp; Durasi</dt>
                     <dd className="mt-0.5 font-semibold text-slate-900 dark:text-white">
-                      {activeOrder.paket_nama} ·{' '}
-                      <span className="font-mono">{activeOrder.allowed_labs.join(', ')}</span>
+                      {activeOrder.nama_modul || activeOrder.paket_nama}
+                      <div className="text-[11px] text-[#065F46] dark:text-emerald-300">
+                        {formatOrderDurationLabel(activeOrder.durasi_hari)}
+                      </div>
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500 dark:text-emerald-200/70">Metode &amp; Referensi</dt>
+                    <dt className="text-slate-500 dark:text-emerald-200/70">Transfer &amp; Bukti Bayar</dt>
                     <dd className="mt-0.5 font-mono font-semibold text-slate-900 dark:text-white">
-                      {activeOrder.metode_pembayaran} · {activeOrder.referensi_pembayaran || '-'}
+                      BANK BCA · {activeOrder.referensi_pembayaran || '-'}
+                      {activeOrder.bukti_bayar && (
+                        <div className="mt-0.5 font-sans text-[11px] text-emerald-700 dark:text-emerald-300">
+                          Lampiran: {activeOrder.bukti_bayar_nama || 'bukti_bayar'}
+                        </div>
+                      )}
                     </dd>
                   </div>
                   <div>
@@ -1005,6 +1193,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                     </dd>
                   </div>
                 </dl>
+
                 {activeOrder.catatan_admin && (
                   <p className="mt-3 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100">
                     <strong>Catatan Admin:</strong> {activeOrder.catatan_admin}
@@ -1068,13 +1257,13 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                           </span>
                         </div>
                         <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
-                          {ord.nama_pembeli} — {ord.paket_nama}
+                          {ord.nama_pembeli} — {ord.nama_modul || ord.paket_nama}
                         </p>
-                        <p className="mt-0.5 font-mono text-[11px] text-slate-600 dark:text-emerald-200/75">
-                          Modul: {ord.allowed_labs.join(', ')}
+                        <p className="mt-0.5 text-[11px] text-slate-600 dark:text-emerald-200/75">
+                          Durasi: {formatOrderDurationLabel(ord.durasi_hari)}
                         </p>
                         <p className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-emerald-800 dark:text-emerald-300">
-                          {formatRupiah(ord.total_harga)} · {ord.metode_pembayaran}
+                          {formatRupiah(ord.total_harga)} · BANK BCA {ord.bukti_bayar ? '· Bukti terlampir' : ''}
                         </p>
                       </div>
 
@@ -1087,7 +1276,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                             className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-emerald-900 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-800 dark:bg-emerald-700"
                           >
                             <CreditCard className="h-3.5 w-3.5" />
-                            <span>Lanjutkan Pembayaran</span>
+                            <span>Upload Bukti Bayar</span>
                           </button>
                         )}
                       </div>
@@ -1095,7 +1284,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
 
                     {ord.status === 'Dikonfirmasi' && ord.license_key && (
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 dark:border-emerald-700 dark:bg-emerald-900/50">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <KeyRound className="h-4 w-4 text-emerald-800 dark:text-emerald-300" />
                           <span className="text-xs font-semibold text-emerald-900 dark:text-emerald-100">
                             Lisensi Aktif:
@@ -1104,14 +1293,27 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                             {ord.license_key}
                           </code>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyText(ord.license_key, ord.order_id)}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-900 hover:underline dark:text-emerald-200"
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                          <span>{copiedId === ord.order_id ? 'Disalin' : 'Salin'}</span>
-                        </button>
+                        <div className="flex items-center gap-3">
+                          {ord.file_modul_url && /^https?:\/\//i.test(ord.file_modul_url.trim()) && (
+                            <a
+                              href={ord.file_modul_url.trim()}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-xs font-bold text-[#064E3B] hover:underline dark:text-emerald-300"
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                              <span>File Modul</span>
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyText(ord.license_key, ord.order_id)}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-900 hover:underline dark:text-emerald-200"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>{copiedId === ord.order_id ? 'Disalin' : 'Salin'}</span>
+                          </button>
+                        </div>
                       </div>
                     )}
                     {ord.catatan_admin && (

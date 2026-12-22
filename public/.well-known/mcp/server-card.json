@@ -2,8 +2,8 @@
   "serverInfo": {
     "name": "aha-math-lab",
     "title": "AHA MATH LAB License & Pricing Info",
-    "version": "1.9.2",
-    "description": "Public read-only metadata for AHA MATH LAB modules, annual license pricing (calculated monthly), and verification workflow."
+    "version": "2.1.0",
+    "description": "Public read-only metadata for AHA MATH LAB modules, annual license pricing, and verification workflow."
   },
   "protocolVersion": "2025-03-26",
   "transport": {
@@ -14,22 +14,22 @@
     "tools": [
       {
         "name": "list_lab_modules",
-        "description": "Menampilkan daftar 9 modul praktikum matematika AHA MATH LAB.",
+        "description": "Menampilkan katalog modul pembelajaran interaktif AHA MATH LAB (GEO LAB, MATRIX LAB, STAT LAB, QUIZ LAB).",
         "readOnly": true
       },
       {
         "name": "list_pricing_packages",
-        "description": "Menampilkan paket harga satuan dan bundling (hitungan per bulan, pembelian wajib per tahun).",
+        "description": "Menampilkan informasi harga lisensi tahunan per modul dan metode pembayaran resmi.",
         "readOnly": true
       },
       {
         "name": "calculate_license_price",
-        "description": "Menghitung total biaya pembelian lisensi tahunan berdasarkan paket, jumlah tahun (1-3), dan jumlah modul.",
+        "description": "Menghitung total biaya pembelian lisensi tahunan berdasarkan jumlah modul dan jumlah tahun.",
         "readOnly": true
       }
     ]
   },
-  "documentationUrl": "/llms.txt",
+  "documentationUrl": "/about",
   "contactUrl": "/contact",
   "repositoryUrl": "https://github.com/administratormast3r/MATH-LAB"
 }

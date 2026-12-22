@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * Brankas Script Tersembunyi — AHA MATH LAB (v1.9.0)
+ * Brankas Script Tersembunyi — AHA MATH LAB (v2.3.0)
  * Hanya dapat diakses oleh Super Admin setelah login.
  * ============================================================================
  */
@@ -23,44 +23,74 @@ export function buildCodeGsScript(spreadsheetUrl?: string): string {
   return `/**
  * ============================================================================
  * AHA MATH LAB - Google Apps Script Backend (Code.gs)
- * @version 1.9.1
+ * @version 2.3.0
  *
  * Riwayat Versi Code.gs:
+ * - v2.3.0 : Editor Modul & Sub-Sub, Multi Metode Pembayaran (Toggle Tampil),
+ *            Halaman Info Tentang/Profil/Kontak/Privasi/Ketentuan, & Hak Akses Baru:
+ *            - Tambah tab ke-8 Metode_Pembayaran (ID_Metode, Tipe, Nomor_Tujuan,
+ *              Atas_Nama, Tampil, Instruksi) dengan Bank BCA aktif default &
+ *              opsi alternatif (Mandiri, BRI, BNI, QRIS, DANA, GoPay, OVO).
+ *            - Tambah izin role can_manage_catalog, can_manage_payments, dan
+ *              can_manage_info_pages pada DEFAULT_ROLE_PERMISSIONS_JSON_.
+ *            - Simpan active_payment_methods & info_pages_keys di tab Pengaturan.
+ *            - Selaras dengan template spreadsheet 8 tab (v2.3).
+ * - v2.2.0 : Penyelarasan Modul LAB Aktif khusus sub-menu yang dijual:
+ *            - Tambah konstanta SELLABLE_MODULE_CODES_ (['AHA111','AHA116']) &
+ *              SELLABLE_LAB_IDS_ (['FUNCTION_LAB']) agar sesuai dengan katalog aktif.
+ *            - Perbaiki handleBulkAddLicenses_ agar menyimpan penuh 11 kolom
+ *              termasuk kolom K (Kode_Modul, mendukung multi-kode dipisah koma).
+ *            - Perbaiki handleUpdateLicense_ agar menyimpan pembaruan Kode_Modul
+ *              (kolom K) saat Admin mengedit/toggle sub-modul lisensi.
+ *            - Perbarui tab Referensi_Kode_Modul (9 kol: +Lab_ID_Terkait &
+ *              +Pilih_Modul_LAB) untuk membedakan modul dijual vs pengembangan.
+ *            - Simpan script_version & app_version terbaru pada tab Pengaturan.
+ * - v2.1.0 : Pembaruan keamanan prefix, file modul & 7 tab database:
+ *            - Tambah tab ke-7 Prefix_Lisensi (Kode_Modul, Prefix_Kustom,
+ *              Nama_Sheet, Status, Link_File_Modul) khusus Admin.
+ *            - Tambah kolom ke-25 File_Modul_Url (kolom Y) pada sheet Pembelian
+ *              agar link download file modul tersimpan & terkirim saat konfirmasi.
+ *            - Hapus bocoran prefix kode lisensi dari email pesanan konsumen.
+ *            - Email konfirmasi pembayaran mencantumkan kuota maks. 2 perangkat
+ *              beserta tombol/link download file modul yang dipesan.
+ *            - Dukung prefix kustom bebas admin & izin appearance,
+ *              can_manage_prefixes, serta can_download_sheets.
+ *            - Tambah endpoint get_prefixes & save_prefixes khusus Super Admin.
+ * - v2.0.0 : Pembaruan besar toko & lisensi AHA MATH LAB (Kode_Modul, Bukti_Bayar,
+ *            MailApp admin@aha-mathlab.com, Bank BCA tunggal).
  * - v1.9.1 : Dukungan tautan pemendek link (s.id, bit.ly, dll.) pada parameter
  *            spreadsheet_url via UrlFetchApp followRedirects, kompatibilitas
  *            penuh dengan server lokal port 9510 dual-stack & builder Excel kustom.
  * - v1.9.0 : Tambah kolom Allowed_Labs (kolom ke-10) pada sheet Lisensi untuk
- *            mengaktifkan/menonaktifkan lisensi per-Lab (GEO, MATRIX, FUNCTION,
- *            ALGEBRA, POLYNOM, CALCULUS, TRIGONO, VECTOR, STATPROB LAB), tambah
- *            endpoint toggle_license_lab & change_own_password, backfill otomatis
- *            Allowed_Labs pada setupDatabase/sync_push, serta sinkronisasi penuh
- *            4 tab (Lisensi, Log_Aktivitas, Admin, Pengaturan + role_permissions).
- * - v1.8.0 : Rebranding penuh menjadi AHA MATH LAB, dokumentasi sinkronisasi
- *            9 suite Excel VBA (GEO, MATRIX, FUNCTION, ALGEBRA, POLYNOM,
- *            CALCULUS, TRIGONO, VECTOR, STATPROB LAB), dan stabilitas endpoint.
- * - v1.7.0 : Penambahan endpoint bulk_add_licenses untuk impor & generate
- *            massal hingga 50 lisensi dalam satu batch transaksi atomik
- *            (termasuk deduplikasi kode).
- * - v1.6.0 : Penambahan endpoint sync_push (Kirim Data / Auto-Sync 1 Menit)
- *            serta penyimpanan & sinkronisasi pengaturan hak akses role
- *            (role_permissions) pada sheet Pengaturan.
- * - v1.5.0 : Penambahan endpoint ping untuk cek status koneksi halaman login &
- *            penguatan perlindungan null pada getTargetSpreadsheet_() + ensureSheetWithHeaders_().
- * - v1.4.0 : Link database Spreadsheet tertanam otomatis (${targetId}) & tambah
- *            endpoint update_user untuk CRUD penuh tabel pengguna.
- * - v1.3.0 : Fix onOpen() context error (try/catch), tambah getTargetSpreadsheet_()
- *            dengan fallback openById() + pengaturan spreadsheet_url.
- * - v1.2.0 : Tambah endpoint update_license dan bulk_licenses (Bulk CRUD).
- * - v1.1.0 : Tambah RBAC Super Admin & Admin, manajemen user, hapus log,
- *            dan tab Pengaturan masa berlaku lisensi.
+ *            mengaktifkan/menonaktifkan lisensi per-Lab, tambah endpoint
+ *            toggle_license_lab & change_own_password, backfill otomatis
+ *            Allowed_Labs pada setupDatabase/sync_push.
+ * - v1.8.0 : Rebranding penuh menjadi AHA MATH LAB.
+ * - v1.7.0 : Penambahan endpoint bulk_add_licenses (hingga 50 kode).
+ * - v1.6.0 : Penambahan endpoint sync_push (Auto-Sync 1 Menit) & role_permissions.
+ * - v1.5.0 : Penambahan endpoint ping & perlindungan null Spreadsheet.
+ * - v1.4.0 : Link database Spreadsheet tertanam otomatis (${targetId}).
+ * - v1.3.0 : Fix onOpen() & tambah fallback openById().
+ * - v1.2.0 : Tambah endpoint update_license dan bulk_licenses.
+ * - v1.1.0 : Tambah RBAC Super Admin & Admin, manajemen user, hapus log.
  * - v1.0.0 : Rilis awal verify, login, get_dashboard, add/toggle/reset/delete.
  * ============================================================================
  */
 
+var SCRIPT_VERSION = '2.3.0';
+var ADMIN_EMAIL = 'admin@aha-mathlab.com';
+var BRAND_NAME = 'AHA MATH LAB';
+var BRAND_SLOGAN = 'Where Math Comes Alive';
+var BANK_BCA_INFO = 'BANK BCA : 7640 7979 11 a/n Dominiscus Ponco Wibowo';
 var DEFAULT_SPREADSHEET_URL = '${targetUrl.replace(/'/g, "\\'")}';
 var DEFAULT_SPREADSHEET_ID = '${targetId}';
 var CURRENT_REQUEST_SHEET_URL_ = '';
 
+// Sub-menu yang sedang dijual & tidak dalam proses pengembangan
+var SELLABLE_MODULE_CODES_ = ['AHA111', 'AHA116'];
+var SELLABLE_LAB_IDS_ = ['FUNCTION_LAB'];
+
+// Daftar lengkap Lab_ID (tetap dipertahankan untuk kompatibilitas lisensi lama)
 var ALL_LAB_IDS_ = [
   'GEO_LAB',
   'MATRIX_LAB',
@@ -75,7 +105,7 @@ var ALL_LAB_IDS_ = [
 
 var DEFAULT_ROLE_PERMISSIONS_JSON_ = JSON.stringify({
   'Super Admin': {
-    tabs: { licenses: true, orders: true, logs: true, users: true, scripts: true, database: true, guide: true },
+    tabs: { licenses: true, orders: true, logs: true, users: true, appearance: true, scripts: true, database: true, guide: true },
     actions: {
       can_add_license: true,
       can_edit_license: true,
@@ -86,11 +116,16 @@ var DEFAULT_ROLE_PERMISSIONS_JSON_ = JSON.stringify({
       can_export_pdf: true,
       can_clear_logs: true,
       can_test_api: true,
-      can_confirm_order: true
+      can_confirm_order: true,
+      can_manage_prefixes: true,
+      can_download_sheets: true,
+      can_manage_catalog: true,
+      can_manage_payments: true,
+      can_manage_info_pages: true
     }
   },
   'Admin': {
-    tabs: { licenses: true, orders: true, logs: true, users: false, scripts: false, database: false, guide: true },
+    tabs: { licenses: true, orders: true, logs: true, users: false, appearance: false, scripts: false, database: false, guide: true },
     actions: {
       can_add_license: true,
       can_edit_license: true,
@@ -101,7 +136,12 @@ var DEFAULT_ROLE_PERMISSIONS_JSON_ = JSON.stringify({
       can_export_pdf: true,
       can_clear_logs: true,
       can_test_api: true,
-      can_confirm_order: true
+      can_confirm_order: true,
+      can_manage_prefixes: false,
+      can_download_sheets: false,
+      can_manage_catalog: false,
+      can_manage_payments: false,
+      can_manage_info_pages: false
     }
   }
 });
@@ -111,7 +151,10 @@ var SHEET_NAMES = {
   LOG: 'Log_Aktivitas',
   ADMIN: 'Admin',
   PENGATURAN: 'Pengaturan',
-  PEMBELIAN: 'Pembelian'
+  PEMBELIAN: 'Pembelian',
+  REFERENSI: 'Referensi_Kode_Modul',
+  PREFIX: 'Prefix_Lisensi',
+  METODE_BAYAR: 'Metode_Pembayaran'
 };
 
 var HEADERS = {
@@ -125,7 +168,8 @@ var HEADERS = {
     'Slot_2_ID',
     'Slot_2_Info',
     'Last_Seen',
-    'Allowed_Labs'
+    'Allowed_Labs',
+    'Kode_Modul'
   ],
   LOG: ['Waktu', 'License_Key', 'Device_ID', 'Device_Name', 'Hasil'],
   ADMIN: ['Username', 'Password', 'Role'],
@@ -151,9 +195,46 @@ var HEADERS = {
     'Waktu_Konfirmasi',
     'Dikonfirmasi_Oleh',
     'Catatan_Admin',
-    'License_Key'
-  ]
+    'License_Key',
+    'Kode_Modul',
+    'Nama_Modul',
+    'Bukti_Bayar',
+    'File_Modul_Url'
+  ],
+  REFERENSI: ['Kode_Prefix', 'Grup_Utama', 'Sub_Grup', 'Nama_Modul', 'Status', 'Harga_Per_Tahun', 'Isi_Materi', 'Lab_ID_Terkait', 'Pilih_Modul_LAB'],
+  PREFIX: ['Kode_Modul', 'Prefix_Kustom', 'Nama_Sheet', 'Status', 'Link_File_Modul'],
+  METODE_BAYAR: ['ID_Metode', 'Tipe', 'Nomor_Tujuan', 'Atas_Nama', 'Tampil', 'Instruksi']
 };
+
+var DEFAULT_PAYMENT_METHOD_ROWS_ = [
+  ['Transfer Bank BCA', 'Bank', '7640 7979 11', 'Dominiscus Ponco Wibowo', 'Ya (Tampil)', 'Transfer sesuai nominal tagihan ke rekening BANK BCA : 7640 7979 11 a/n Dominiscus Ponco Wibowo, lalu unggah bukti bayar pada langkah konfirmasi pembayaran.'],
+  ['Transfer Bank Mandiri', 'Bank', 'Belum diatur', 'Dominiscus Ponco Wibowo', 'Tidak (Disembunyikan)', 'Transfer sesuai nominal tagihan ke rekening Bank Mandiri yang tertera, lalu unggah bukti bayar.'],
+  ['Transfer Bank BRI', 'Bank', 'Belum diatur', 'Dominiscus Ponco Wibowo', 'Tidak (Disembunyikan)', 'Transfer sesuai nominal tagihan ke rekening Bank BRI yang tertera, lalu unggah bukti bayar.'],
+  ['Transfer Bank BNI', 'Bank', 'Belum diatur', 'Dominiscus Ponco Wibowo', 'Tidak (Disembunyikan)', 'Transfer sesuai nominal tagihan ke rekening Bank BNI yang tertera, lalu unggah bukti bayar.'],
+  ['QRIS', 'QRIS', 'Scan QRIS Resmi (isi NMID / instruksi)', 'AHA MATH LAB', 'Tidak (Disembunyikan)', 'Lakukan pembayaran menggunakan QRIS resmi AHA MATH LAB sesuai nominal tagihan, lalu unggah tangkapan layar bukti bayar.'],
+  ['DANA', 'E-Wallet', 'Belum diatur', 'Dominiscus Ponco Wibowo', 'Tidak (Disembunyikan)', 'Kirim saldo DANA sesuai nominal tagihan ke nomor tujuan, lalu unggah bukti transaksi.'],
+  ['GoPay', 'E-Wallet', 'Belum diatur', 'Dominiscus Ponco Wibowo', 'Tidak (Disembunyikan)', 'Kirim saldo GoPay sesuai nominal tagihan ke nomor tujuan, lalu unggah bukti transaksi.'],
+  ['OVO', 'E-Wallet', 'Belum diatur', 'Dominiscus Ponco Wibowo', 'Tidak (Disembunyikan)', 'Kirim saldo OVO sesuai nominal tagihan ke nomor tujuan, lalu unggah bukti transaksi.']
+];
+
+var MODULE_REFERENCE_ROWS_ = [
+  ['AHA111', 'GEO LAB', 'Function Lab', 'Transformasi Fungsi', 'Tersedia', '100000', 'Terhadap Sumbu X; Terhadap Sumbu Y; Terhadap Garis x = h; Terhadap Garis y = k', 'FUNCTION_LAB', 'Ya (Dijual)'],
+  ['AHA112', 'GEO LAB', 'Function Lab', 'Fungsi Kuadrat', 'Dalam Proses Pengembangan', '100000', '', 'FUNCTION_LAB', 'Tidak'],
+  ['AHA113', 'GEO LAB', 'Function Lab', 'Komposisi Fungsi (f∘g)', 'Dalam Proses Pengembangan', '100000', '', 'FUNCTION_LAB', 'Tidak'],
+  ['AHA114', 'GEO LAB', 'Function Lab', 'Fungsi Invers', 'Dalam Proses Pengembangan', '100000', '', 'FUNCTION_LAB', 'Tidak'],
+  ['AHA115', 'GEO LAB', 'Function Lab', 'Eksponen & Logaritma', 'Dalam Proses Pengembangan', '100000', '', 'FUNCTION_LAB', 'Tidak'],
+  ['AHA116', 'GEO LAB', 'Function Lab', 'Rotasi Fungsi', 'Tersedia', '100000', 'Dengan Sudut 0°; 90°; 180°; 270°; -90°', 'FUNCTION_LAB', 'Ya (Dijual)'],
+  ['AHA117', 'GEO LAB', 'Function Lab', 'Dilatasi Fungsi', 'Dalam Proses Pengembangan', '100000', '', 'FUNCTION_LAB', 'Tidak'],
+  ['AHA118', 'GEO LAB', 'Function Lab', 'Translasi Fungsi', 'Dalam Proses Pengembangan', '100000', '', 'FUNCTION_LAB', 'Tidak'],
+  ['AHA120', 'GEO LAB', 'Plane Geometry', 'Plane Geometry', 'Dalam Proses Pengembangan', '100000', '', 'GEO_LAB', 'Tidak'],
+  ['AHA130', 'GEO LAB', 'Solid Geometry', 'Solid Geometry', 'Dalam Proses Pengembangan', '100000', '', 'GEO_LAB', 'Tidak'],
+  ['AHA140', 'GEO LAB', 'Analytic Geometry', 'Analytic Geometry', 'Dalam Proses Pengembangan', '100000', '', 'GEO_LAB', 'Tidak'],
+  ['AHA150', 'GEO LAB', 'Vector Geometry', 'Vector Geometry', 'Dalam Proses Pengembangan', '100000', '', 'VECTOR_LAB', 'Tidak'],
+  ['AHA160', 'GEO LAB', 'Trigonometric Geo', 'Trigonometric Geo', 'Dalam Proses Pengembangan', '100000', '', 'TRIGONO_LAB', 'Tidak'],
+  ['AHA200', 'MATRIX LAB', 'MATRIX LAB', 'Matrix Lab', 'Dalam Proses Pengembangan', '100000', '', 'MATRIX_LAB', 'Tidak'],
+  ['AHA300', 'STAT LAB', 'STAT LAB', 'Stat Lab', 'Dalam Proses Pengembangan', '100000', '', 'STATPROB_LAB', 'Tidak'],
+  ['AHA400', 'QUIZ LAB', 'QUIZ LAB', 'Quiz Lab', 'Dalam Proses Pengembangan', '100000', '', 'ALGEBRA_LAB', 'Tidak']
+];
 
 /**
  * Catatan: Fungsi onOpen(e) dihapus agar Google Apps Script Editor tidak menampilkan
@@ -251,6 +332,7 @@ function formatLisensiColumns_(lisensiSheet) {
   lisensiSheet.getRange('G:G').setNumberFormat('@');
   lisensiSheet.getRange('I:I').setNumberFormat('@');
   lisensiSheet.getRange('J:J').setNumberFormat('@');
+  lisensiSheet.getRange('K:K').setNumberFormat('@');
 }
 
 function backfillAllowedLabs_(lisensiSheet) {
@@ -322,11 +404,11 @@ function setupDatabase(params) {
   var lisensiSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
   formatLisensiColumns_(lisensiSheet);
   var backfilled = backfillAllowedLabs_(lisensiSheet);
-  applyColumnWidths_(lisensiSheet, [145, 195, 95, 115, 150, 195, 150, 195, 165, 340]);
+  applyColumnWidths_(lisensiSheet, [165, 195, 95, 115, 150, 195, 150, 195, 165, 300, 115]);
 
   var logSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LOG, HEADERS.LOG);
   logSheet.getRange('A:C').setNumberFormat('@');
-  applyColumnWidths_(logSheet, [165, 145, 150, 210, 145]);
+  applyColumnWidths_(logSheet, [165, 165, 150, 210, 145]);
 
   var adminSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.ADMIN, HEADERS.ADMIN);
   ensureDefaultAdmin_(adminSheet);
@@ -334,19 +416,59 @@ function setupDatabase(params) {
 
   var settingsSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PENGATURAN, HEADERS.PENGATURAN);
   ensureDefaultSettings_(settingsSheet, customUrl || DEFAULT_SPREADSHEET_URL);
+  upsertSetting_(settingsSheet, 'app_version', 'v' + SCRIPT_VERSION);
+  upsertSetting_(settingsSheet, 'script_version', SCRIPT_VERSION);
+  upsertSetting_(settingsSheet, 'sellable_module_codes', SELLABLE_MODULE_CODES_.join(','));
+  upsertSetting_(settingsSheet, 'sellable_lab_ids', SELLABLE_LAB_IDS_.join(','));
+  upsertSetting_(settingsSheet, 'active_payment_methods', 'Transfer Bank BCA');
+  upsertSetting_(settingsSheet, 'info_pages_keys', 'tentang,profil,kontak,privasi,ketentuan');
+  upsertSetting_(settingsSheet, 'admin_email', ADMIN_EMAIL);
+  upsertSetting_(settingsSheet, 'bank_bca', BANK_BCA_INFO);
   applyColumnWidths_(settingsSheet, [190, 480]);
 
   var pembelianSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PEMBELIAN, HEADERS.PEMBELIAN);
-  pembelianSheet.getRange('A:U').setNumberFormat('@');
-  applyColumnWidths_(pembelianSheet, [155, 175, 185, 130, 160, 110, 195, 95, 240, 110, 160, 190, 155, 165, 190, 155, 155, 155, 130, 200, 145]);
+  pembelianSheet.getRange('A:Y').setNumberFormat('@');
+  applyColumnWidths_(pembelianSheet, [155, 175, 185, 130, 160, 110, 195, 95, 220, 110, 165, 190, 155, 165, 190, 155, 155, 155, 130, 200, 170, 105, 240, 240, 260]);
+
+  var refSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.REFERENSI, HEADERS.REFERENSI);
+  if (refSheet.getLastRow() >= 2) {
+    refSheet.getRange(2, 1, refSheet.getLastRow() - 1, Math.max(refSheet.getLastColumn(), HEADERS.REFERENSI.length)).clearContent();
+  }
+  refSheet.getRange(2, 1, MODULE_REFERENCE_ROWS_.length, HEADERS.REFERENSI.length).setValues(MODULE_REFERENCE_ROWS_);
+  refSheet.getRange('A:I').setNumberFormat('@');
+  applyColumnWidths_(refSheet, [105, 120, 155, 210, 185, 120, 360, 135, 135]);
+
+  var prefixSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PREFIX, HEADERS.PREFIX);
+  if (prefixSheet.getLastRow() < 2) {
+    var seedPrefixRows = [];
+    for (var pi = 0; pi < MODULE_REFERENCE_ROWS_.length; pi++) {
+      var mr = MODULE_REFERENCE_ROWS_[pi];
+      var slugMod = String(mr[3] || '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
+      var grpToken = String(mr[1] || '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
+      var catToken = String(mr[2] || '').toLowerCase().indexOf('function') !== -1 ? 'FUNC' : '';
+      var canonical = catToken ? 'AHA_' + grpToken + '_' + catToken + '_' + slugMod : 'AHA_' + grpToken;
+      seedPrefixRows.push([mr[0], mr[0], canonical, mr[4], '']);
+    }
+    prefixSheet.getRange(2, 1, seedPrefixRows.length, HEADERS.PREFIX.length).setValues(seedPrefixRows);
+  }
+  prefixSheet.getRange('A:E').setNumberFormat('@');
+  applyColumnWidths_(prefixSheet, [110, 135, 310, 185, 290]);
+
+  var paySheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.METODE_BAYAR, HEADERS.METODE_BAYAR);
+  if (paySheet.getLastRow() < 2) {
+    paySheet.getRange(2, 1, DEFAULT_PAYMENT_METHOD_ROWS_.length, HEADERS.METODE_BAYAR.length).setValues(DEFAULT_PAYMENT_METHOD_ROWS_);
+  }
+  paySheet.getRange('A:F').setNumberFormat('@');
+  applyColumnWidths_(paySheet, [185, 100, 210, 210, 165, 380]);
 
   return {
     success: true,
-    version: '1.9.2',
+    version: SCRIPT_VERSION,
     spreadsheet_id: ss.getId(),
     spreadsheet_name: ss.getName(),
     backfilled_rows: backfilled,
-    message: 'Struktur database 5 tab AHA MATH LAB v1.9.2 (termasuk Pembelian, Allowed_Labs & role_permissions) siap digunakan.'
+    sellable_modules: SELLABLE_MODULE_CODES_,
+    message: 'Struktur database 8 tab AHA MATH LAB v' + SCRIPT_VERSION + ' (Lisensi 11 kol, Pembelian 25 kol, Referensi 9 kol, Prefix_Lisensi, Metode_Pembayaran) siap digunakan.'
   };
 }
 
@@ -515,6 +637,12 @@ function handleRequest_(params) {
       case 'delete_order':
         result = handleDeleteOrder_(params);
         break;
+      case 'get_prefixes':
+        result = handleGetPrefixes_(params);
+        break;
+      case 'save_prefixes':
+        result = handleSavePrefixes_(params);
+        break;
       case 'setup_database':
         result = setupDatabase(params);
         break;
@@ -545,10 +673,11 @@ function handlePing_(params) {
   return {
     success: true,
     status: 'OK',
-    version: '1.9.0',
+    version: SCRIPT_VERSION,
+    admin_email: ADMIN_EMAIL,
     spreadsheet_id: ss.getId(),
     spreadsheet_name: ss.getName(),
-    message: 'Koneksi Google Apps Script & Google Sheets AHA MATH LAB v1.9.0 aktif.'
+    message: 'Koneksi Google Apps Script & Google Sheets AHA MATH LAB v' + SCRIPT_VERSION + ' aktif.'
   };
 }
 
@@ -769,7 +898,7 @@ function handleGetDashboard_(params) {
   var licenses = [];
   var lLast = lisensiSheet.getLastRow();
   if (lLast >= 2) {
-    var lRows = lisensiSheet.getRange(2, 1, lLast - 1, 10).getValues();
+    var lRows = lisensiSheet.getRange(2, 1, lLast - 1, 11).getValues();
     for (var i = 0; i < lRows.length; i++) {
       var r = lRows[i];
       var key = String(r[0] || '').trim();
@@ -784,7 +913,8 @@ function handleGetDashboard_(params) {
         slot_2_id: String(r[6] || '').trim(),
         slot_2_info: String(r[7] || '').trim(),
         last_seen: normalizeDateTimeString_(ss, r[8]),
-        allowed_labs: parseAllowedLabsList_(r[9])
+        allowed_labs: parseAllowedLabsList_(r[9]),
+        kode_modul: String(r[10] || '').trim()
       });
     }
   }
@@ -832,7 +962,7 @@ function handleGetDashboard_(params) {
 
   return {
     success: true,
-    version: '1.9.0',
+    version: SCRIPT_VERSION,
     licenses: licenses,
     logs: logs,
     users: users,
@@ -872,8 +1002,13 @@ function handleAddLicense_(params) {
       }
     }
 
+    var kodeModul = String(params.kode_modul || '').trim().toUpperCase();
+    if (!kodeModul && key.indexOf('-') !== -1) {
+      kodeModul = key.split('-')[0].replace(/[^A-Z0-9]/g, '').slice(0, 12);
+    }
+
     var newRow = lastRow + 1;
-    sheet.getRange(newRow, 1, 1, 10).setValues([[
+    sheet.getRange(newRow, 1, 1, 11).setValues([[
       key,
       nama,
       status === 'Nonaktif' ? 'Nonaktif' : 'Aktif',
@@ -883,11 +1018,13 @@ function handleAddLicense_(params) {
       '',
       '',
       '',
-      allowedLabsStr
+      allowedLabsStr,
+      kodeModul
     ]]);
     sheet.getRange(newRow, 1).setNumberFormat('@');
     sheet.getRange(newRow, 4).setNumberFormat('@');
     sheet.getRange(newRow, 10).setNumberFormat('@');
+    sheet.getRange(newRow, 11).setNumberFormat('@');
 
     return { success: true, message: 'Lisensi berhasil ditambahkan.' };
   } finally {
@@ -934,6 +1071,11 @@ function handleBulkAddLicenses_(params) {
       var exp = normalizeDateString_(ss, rawItem.expired_date || '');
       var labs = serializeAllowedLabsVal_(rawItem.allowed_labs);
 
+      var kodeModul = String(rawItem.kode_modul || '').trim().toUpperCase();
+      if (rawItem.kode_modul === undefined && k.indexOf('-') !== -1) {
+        kodeModul = k.split('-')[0].replace(/[^A-Z0-9]/g, '').slice(0, 12);
+      }
+
       if (!k || !nama) {
         invalidCount++;
         continue;
@@ -943,15 +1085,16 @@ function handleBulkAddLicenses_(params) {
         continue;
       }
       existingSet[k] = true;
-      toAppend.push([k, nama, st, exp, '', '', '', '', '', labs]);
+      toAppend.push([k, nama, st, exp, '', '', '', '', '', labs, kodeModul]);
     }
 
     if (toAppend.length > 0) {
       var startRow = lastRow + 1;
-      sheet.getRange(startRow, 1, toAppend.length, 10).setValues(toAppend);
+      sheet.getRange(startRow, 1, toAppend.length, 11).setValues(toAppend);
       sheet.getRange(startRow, 1, toAppend.length, 1).setNumberFormat('@');
       sheet.getRange(startRow, 4, toAppend.length, 1).setNumberFormat('@');
       sheet.getRange(startRow, 10, toAppend.length, 1).setNumberFormat('@');
+      sheet.getRange(startRow, 11, toAppend.length, 1).setNumberFormat('@');
     }
 
     var msgParts = [toAppend.length + ' lisensi berhasil ditambahkan'];
@@ -993,6 +1136,9 @@ function handleUpdateLicense_(params) {
     sheet.getRange(rowIdx, 4).setNumberFormat('@').setValue(expired);
     if (params.allowed_labs !== undefined) {
       sheet.getRange(rowIdx, 10).setNumberFormat('@').setValue(serializeAllowedLabsVal_(params.allowed_labs));
+    }
+    if (params.kode_modul !== undefined) {
+      sheet.getRange(rowIdx, 11).setNumberFormat('@').setValue(String(params.kode_modul || '').trim().toUpperCase());
     }
     return { success: true, message: 'Data lisensi berhasil diperbarui.' };
   } finally {
@@ -1520,6 +1666,11 @@ function handleSyncPush_(params) {
       if (!item || !item.license_key) continue;
       var kUpper = String(item.license_key).trim().toUpperCase();
       incomingKeySet[kUpper] = true;
+      var rowKodeModul = String(item.kode_modul || '').trim().toUpperCase();
+      if (!rowKodeModul && kUpper.indexOf('-') !== -1) {
+        var kp = kUpper.split('-')[0];
+        if (/^AHA\\d{3}$/.test(kp)) rowKodeModul = kp;
+      }
       var rowValues = [
         kUpper,
         String(item.nama_klien || '').trim(),
@@ -1530,7 +1681,8 @@ function handleSyncPush_(params) {
         String(item.slot_2_id || '').trim(),
         String(item.slot_2_info || '').trim(),
         normalizeDateTimeString_(ss, item.last_seen || ''),
-        serializeAllowedLabsVal_(item.allowed_labs)
+        serializeAllowedLabsVal_(item.allowed_labs),
+        rowKodeModul
       ];
 
       var targetRowNum;
@@ -1541,13 +1693,14 @@ function handleSyncPush_(params) {
         existingMap[kUpper] = targetRowNum;
       }
 
-      lisensiSheet.getRange(targetRowNum, 1, 1, 10).setValues([rowValues]);
+      lisensiSheet.getRange(targetRowNum, 1, 1, 11).setValues([rowValues]);
       lisensiSheet.getRange(targetRowNum, 1).setNumberFormat('@');
       lisensiSheet.getRange(targetRowNum, 4).setNumberFormat('@');
       lisensiSheet.getRange(targetRowNum, 5).setNumberFormat('@');
       lisensiSheet.getRange(targetRowNum, 7).setNumberFormat('@');
       lisensiSheet.getRange(targetRowNum, 9).setNumberFormat('@');
       lisensiSheet.getRange(targetRowNum, 10).setNumberFormat('@');
+      lisensiSheet.getRange(targetRowNum, 11).setNumberFormat('@');
       upsertedCount++;
     }
 
@@ -1664,13 +1817,95 @@ function handleSyncPush_(params) {
   }
 }
 
+function escapeHtml_(val) {
+  return String(val === undefined || val === null ? '' : val)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatRupiahGas_(amount) {
+  var num = Math.round(Number(amount || 0));
+  return 'Rp ' + num.toString().replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');
+}
+
+function sendEmailSafe_(toEmail, subject, htmlBody, plainBody) {
+  var cleanTo = String(toEmail || '').trim();
+  if (!cleanTo || cleanTo.indexOf('@') === -1) return false;
+  try {
+    MailApp.sendEmail({
+      to: cleanTo,
+      replyTo: ADMIN_EMAIL,
+      name: BRAND_NAME,
+      subject: subject,
+      htmlBody: htmlBody,
+      body: plainBody || subject
+    });
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
+function handleGetPrefixes_(params) {
+  if (!isSuperAdmin_(params.actor_username)) {
+    return { success: false, message: 'Akses ditolak. Hanya Super Admin yang dapat melihat prefix rahasia.' };
+  }
+  var ss = getTargetSpreadsheet_();
+  var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PREFIX, HEADERS.PREFIX);
+  var items = [];
+  if (sheet.getLastRow() >= 2) {
+    var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 5).getValues();
+    for (var i = 0; i < rows.length; i++) {
+      var code = String(rows[i][0] || '').trim();
+      if (!code) continue;
+      items.push({
+        kode_modul: code,
+        prefix_kustom: String(rows[i][1] || code).trim().toUpperCase(),
+        nama_sheet: String(rows[i][2] || ''),
+        status: String(rows[i][3] || ''),
+        link_file_modul: String(rows[i][4] || '')
+      });
+    }
+  }
+  return { success: true, version: SCRIPT_VERSION, prefixes: items };
+}
+
+function handleSavePrefixes_(params) {
+  if (!isSuperAdmin_(params.actor_username)) {
+    return { success: false, message: 'Akses ditolak. Hanya Super Admin yang dapat mengubah prefix rahasia.' };
+  }
+  var ss = getTargetSpreadsheet_();
+  var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PREFIX, HEADERS.PREFIX);
+  var list = Array.isArray(params.prefixes) ? params.prefixes : [];
+  if (list.length === 0) {
+    return { success: false, message: 'Daftar prefix kosong.' };
+  }
+  var rows = list.map(function (item) {
+    return [
+      String(item.kode_modul || '').trim().toUpperCase(),
+      String(item.prefix_kustom || item.kode_modul || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12),
+      String(item.nama_sheet || ''),
+      String(item.status || ''),
+      String(item.link_file_modul || '')
+    ];
+  });
+  if (sheet.getLastRow() >= 2) {
+    sheet.getRange(2, 1, sheet.getLastRow() - 1, 5).clearContent();
+  }
+  sheet.getRange(2, 1, rows.length, 5).setNumberFormat('@').setValues(rows);
+  return { success: true, message: 'Prefix kustom & link file modul tersimpan di tab Prefix_Lisensi.' };
+}
+
 function handleGetOrders_() {
   var ss = getTargetSpreadsheet_();
   var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PEMBELIAN, HEADERS.PEMBELIAN);
   var orders = [];
   var lastRow = sheet.getLastRow();
   if (lastRow >= 2) {
-    var rows = sheet.getRange(2, 1, lastRow - 1, 21).getValues();
+    var rows = sheet.getRange(2, 1, lastRow - 1, 25).getValues();
     for (var i = rows.length - 1; i >= 0; i--) {
       var r = rows[i];
       var oid = String(r[0] || '').trim();
@@ -1681,7 +1916,7 @@ function handleGetOrders_() {
         email_pembeli: String(r[2] || ''),
         no_whatsapp: String(r[3] || ''),
         instansi: String(r[4] || ''),
-        paket_id: String(r[5] || 'starter_3'),
+        paket_id: String(r[5] || 'satuan_1'),
         paket_nama: String(r[6] || ''),
         durasi_hari: String(r[7] || ''),
         allowed_labs: parseAllowedLabsList_(r[8]),
@@ -1696,7 +1931,11 @@ function handleGetOrders_() {
         waktu_konfirmasi: String(r[17] || ''),
         dikonfirmasi_oleh: String(r[18] || ''),
         catatan_admin: String(r[19] || ''),
-        license_key: String(r[20] || '')
+        license_key: String(r[20] || ''),
+        kode_modul: String(r[21] || ''),
+        nama_modul: String(r[22] || ''),
+        bukti_bayar: String(r[23] || ''),
+        file_modul_url: String(r[24] || '')
       });
     }
   }
@@ -1709,18 +1948,24 @@ function handleCreateOrder_(params) {
   var oid = String(params.order_id || '').trim();
   if (!oid) return { success: false, message: 'Order_ID wajib diisi.' };
   var nowStr = String(params.waktu_dibuat || formatTimestamp_(ss, new Date()));
+  var buyerName = String(params.nama_pembeli || '');
+  var buyerEmail = String(params.email_pembeli || '');
+  var kodeModul = String(params.kode_modul || '').trim().toUpperCase();
+  var namaModul = String(params.nama_modul || params.paket_nama || '');
+  var totalHarga = Number(params.total_harga || 0);
+  var fileModulUrl = String(params.file_modul_url || '').trim();
   var rowVals = [
     oid,
-    String(params.nama_pembeli || ''),
-    String(params.email_pembeli || ''),
+    buyerName,
+    buyerEmail,
     String(params.no_whatsapp || ''),
     String(params.instansi || ''),
-    String(params.paket_id || 'starter_3'),
+    String(params.paket_id || 'satuan_1'),
     String(params.paket_nama || ''),
     String(params.durasi_hari || ''),
     serializeAllowedLabsVal_(params.allowed_labs),
-    String(params.total_harga || 0),
-    String(params.metode_pembayaran || ''),
+    String(totalHarga),
+    'Transfer Bank BCA',
     String(params.status || 'Menunggu Pembayaran'),
     String(params.nama_pengirim || ''),
     String(params.referensi_pembayaran || ''),
@@ -1730,10 +1975,53 @@ function handleCreateOrder_(params) {
     String(params.waktu_konfirmasi || ''),
     String(params.dikonfirmasi_oleh || ''),
     String(params.catatan_admin || ''),
-    String(params.license_key || '')
+    String(params.license_key || ''),
+    kodeModul,
+    namaModul,
+    String(params.bukti_bayar || ''),
+    fileModulUrl
   ];
   sheet.appendRow(rowVals);
-  return { success: true, message: 'Pesanan tersimpan di Google Sheets.' };
+  var lastRow = sheet.getLastRow();
+  sheet.getRange(lastRow, 1, 1, 25).setNumberFormat('@');
+
+  var emailHtml =
+    '<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #d1fae5;border-radius:12px;overflow:hidden;">' +
+      '<div style="background:#064e3b;color:#ffffff;padding:20px 24px;">' +
+        '<h2 style="margin:0;font-size:20px;">' + BRAND_NAME + '</h2>' +
+        '<p style="margin:4px 0 0;font-size:12px;opacity:0.85;">' + BRAND_SLOGAN + '</p>' +
+      '</div>' +
+      '<div style="padding:24px;color:#0f172a;font-size:14px;line-height:1.6;">' +
+        '<p>Halo <strong>' + escapeHtml_(buyerName) + '</strong>,</p>' +
+        '<p>Terima kasih! Pesanan lisensi Anda telah kami terima dengan rincian berikut:</p>' +
+        '<table style="width:100%;border-collapse:collapse;background:#f8fafc;border-radius:8px;padding:12px;margin:16px 0;font-size:13px;">' +
+          '<tr><td style="padding:6px 12px;color:#475569;">Order ID</td><td style="padding:6px 12px;font-weight:bold;font-family:monospace;">' + escapeHtml_(oid) + '</td></tr>' +
+          '<tr><td style="padding:6px 12px;color:#475569;">Modul</td><td style="padding:6px 12px;font-weight:bold;">' + escapeHtml_(namaModul || 'Modul AHA MATH LAB') + '</td></tr>' +
+          '<tr><td style="padding:6px 12px;color:#475569;">Total Tagihan</td><td style="padding:6px 12px;font-weight:bold;color:#064e3b;">' + escapeHtml_(formatRupiahGas_(totalHarga)) + '</td></tr>' +
+        '</table>' +
+        '<div style="background:#ecfdf5;border:1px solid #6ee7b7;border-radius:8px;padding:14px 16px;margin:16px 0;">' +
+          '<p style="margin:0 0 4px;font-weight:bold;color:#065f46;">Instruksi Pembayaran Resmi</p>' +
+          '<p style="margin:0;font-size:14px;font-family:monospace;"><strong>' + BANK_BCA_INFO + '</strong></p>' +
+        '</div>' +
+        '<p>Setelah melakukan transfer, silakan kembali ke halaman konfirmasi pembayaran di aplikasi dan <strong>upload bukti bayar</strong> Anda. Setelah pembayaran dikonfirmasi admin, kode lisensi (untuk maks. 2 perangkat) beserta file modul yang dipesan akan dikirimkan ke email Anda.</p>' +
+        '<p style="font-size:12px;color:#64748b;margin-top:24px;">Butuh bantuan? Balas email ini atau hubungi <strong>' + ADMIN_EMAIL + '</strong>.</p>' +
+      '</div>' +
+    '</div>';
+
+  var emailSent = sendEmailSafe_(
+    buyerEmail,
+    '[AHA MATH LAB] Konfirmasi Pesanan ' + oid,
+    emailHtml,
+    'Pesanan ' + oid + ' atas nama ' + buyerName + ' (' + formatRupiahGas_(totalHarga) + '). Pembayaran hanya melalui ' + BANK_BCA_INFO + '. Setelah pembayaran dikonfirmasi admin, kode lisensi (maks. 2 perangkat) beserta file modul yang dipesan akan dikirim ke email Anda. Hubungi ' + ADMIN_EMAIL + '.'
+  );
+
+  return {
+    success: true,
+    email_sent: emailSent,
+    message: emailSent
+      ? 'Pesanan tersimpan & email konfirmasi pesanan dikirim ke pembeli.'
+      : 'Pesanan tersimpan di Google Sheets.'
+  };
 }
 
 function findOrderRow_(sheet, orderId) {
@@ -1753,15 +2041,84 @@ function handleSubmitPayment_(params) {
   var rowIdx = findOrderRow_(sheet, oid);
   if (rowIdx === -1) return { success: false, message: 'Order tidak ditemukan.' };
   var nowStr = String(params.waktu_bayar || formatTimestamp_(ss, new Date()));
-  sheet.getRange(rowIdx, 11).setValue(String(params.metode_pembayaran || ''));
+  var senderName = String(params.nama_pengirim || '');
+  var refCode = String(params.referensi_pembayaran || '');
+  var buktiBayar = String(params.bukti_bayar || '');
+  if (buktiBayar && buktiBayar.length > 48000) {
+    buktiBayar = '';
+  }
+
+  sheet.getRange(rowIdx, 11).setValue('Transfer Bank BCA');
   sheet.getRange(rowIdx, 12).setValue('Menunggu Konfirmasi Admin');
-  sheet.getRange(rowIdx, 13).setValue(String(params.nama_pengirim || ''));
-  sheet.getRange(rowIdx, 14).setValue(String(params.referensi_pembayaran || ''));
+  sheet.getRange(rowIdx, 13).setValue(senderName);
+  sheet.getRange(rowIdx, 14).setValue(refCode);
   if (params.catatan_pembeli !== undefined) {
     sheet.getRange(rowIdx, 15).setValue(String(params.catatan_pembeli || ''));
   }
   sheet.getRange(rowIdx, 17).setValue(nowStr);
-  return { success: true, message: 'Pembayaran disimpan, menunggu konfirmasi admin.' };
+  if (buktiBayar) {
+    sheet.getRange(rowIdx, 24).setValue(buktiBayar);
+  }
+
+  var rowData = sheet.getRange(rowIdx, 1, 1, 24).getValues()[0];
+  var buyerName = String(rowData[1] || '');
+  var buyerEmail = String(rowData[2] || '');
+  var totalHarga = Number(rowData[9] || 0);
+  var kodeModul = String(rowData[21] || '');
+  var namaModul = String(rowData[22] || rowData[6] || '');
+
+  var buyerHtml =
+    '<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #d1fae5;border-radius:12px;overflow:hidden;">' +
+      '<div style="background:#064e3b;color:#ffffff;padding:20px 24px;">' +
+        '<h2 style="margin:0;font-size:20px;">' + BRAND_NAME + '</h2>' +
+        '<p style="margin:4px 0 0;font-size:12px;opacity:0.85;">Konfirmasi Pembayaran Diterima</p>' +
+      '</div>' +
+      '<div style="padding:24px;color:#0f172a;font-size:14px;line-height:1.6;">' +
+        '<p>Halo <strong>' + escapeHtml_(buyerName) + '</strong>,</p>' +
+        '<p>Konfirmasi pembayaran beserta bukti bayar untuk pesanan <strong>' + escapeHtml_(oid) + '</strong> telah kami terima dan sedang diverifikasi oleh admin.</p>' +
+        '<ul>' +
+          '<li>Modul: <strong>' + escapeHtml_(namaModul || kodeModul) + '</strong></li>' +
+          '<li>Nominal: <strong>' + escapeHtml_(formatRupiahGas_(totalHarga)) + '</strong></li>' +
+          '<li>Pengirim: <strong>' + escapeHtml_(senderName || '-') + '</strong></li>' +
+          '<li>Referensi: <strong>' + escapeHtml_(refCode || '-') + '</strong></li>' +
+        '</ul>' +
+        '<p>Setelah pembayaran diverifikasi, kode lisensi aktif akan langsung dikirim ke email ini.</p>' +
+        '<p style="font-size:12px;color:#64748b;margin-top:20px;">Email resmi: <strong>' + ADMIN_EMAIL + '</strong></p>' +
+      '</div>' +
+    '</div>';
+
+  var buyerSent = sendEmailSafe_(
+    buyerEmail,
+    '[AHA MATH LAB] Bukti Pembayaran Diterima - ' + oid,
+    buyerHtml,
+    'Bukti pembayaran untuk order ' + oid + ' telah diterima dan sedang diverifikasi admin.'
+  );
+
+  var adminHtml =
+    '<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;border:1px solid #e2e8f0;border-radius:10px;">' +
+      '<h3 style="margin-top:0;color:#064e3b;">Konfirmasi Pembayaran Baru — ' + escapeHtml_(oid) + '</h3>' +
+      '<p>Pembeli: <strong>' + escapeHtml_(buyerName) + '</strong> (' + escapeHtml_(buyerEmail) + ')</p>' +
+      '<p>Modul: <strong>' + escapeHtml_(namaModul || kodeModul) + '</strong></p>' +
+      '<p>Nominal: <strong>' + escapeHtml_(formatRupiahGas_(totalHarga)) + '</strong></p>' +
+      '<p>Pengirim: <strong>' + escapeHtml_(senderName || '-') + '</strong> · Ref: <strong>' + escapeHtml_(refCode || '-') + '</strong></p>' +
+      '<p>Waktu Kirim: ' + escapeHtml_(nowStr) + '</p>' +
+      '<p>Silakan buka dashboard admin AHA MATH LAB untuk memeriksa bukti bayar dan menerbitkan kode lisensi.</p>' +
+    '</div>';
+
+  sendEmailSafe_(
+    ADMIN_EMAIL,
+    '[Admin] Konfirmasi Pembayaran Masuk - ' + oid,
+    adminHtml,
+    'Pembayaran baru untuk ' + oid + ' dari ' + buyerName + ' (' + formatRupiahGas_(totalHarga) + ').'
+  );
+
+  return {
+    success: true,
+    email_sent: buyerSent,
+    message: buyerSent
+      ? 'Pembayaran & bukti bayar tersimpan. Email konfirmasi dikirim ke pembeli dan admin.'
+      : 'Pembayaran disimpan, menunggu konfirmasi admin.'
+  };
 }
 
 function handleConfirmOrder_(params) {
@@ -1771,12 +2128,67 @@ function handleConfirmOrder_(params) {
   var rowIdx = findOrderRow_(sheet, oid);
   if (rowIdx === -1) return { success: false, message: 'Order tidak ditemukan.' };
   var nowStr = String(params.waktu_konfirmasi || formatTimestamp_(ss, new Date()));
+  var licenseKey = String(params.license_key || '').trim().toUpperCase();
+  var adminNote = String(params.catatan_admin || '');
+  var rawFileUrl = String(params.file_modul_url || '').trim();
+  var safeFileUrl = /^https?:\\/\\//i.test(rawFileUrl) ? rawFileUrl : '';
   sheet.getRange(rowIdx, 12).setValue('Dikonfirmasi');
   sheet.getRange(rowIdx, 18).setValue(nowStr);
   sheet.getRange(rowIdx, 19).setValue(String(params.dikonfirmasi_oleh || 'Admin'));
-  sheet.getRange(rowIdx, 20).setValue(String(params.catatan_admin || ''));
-  sheet.getRange(rowIdx, 21).setValue(String(params.license_key || ''));
-  return { success: true, message: 'Order dikonfirmasi oleh admin.' };
+  sheet.getRange(rowIdx, 20).setValue(adminNote);
+  sheet.getRange(rowIdx, 21).setValue(licenseKey);
+  if (safeFileUrl) {
+    sheet.getRange(rowIdx, 25).setValue(safeFileUrl);
+  }
+
+  var rowData = sheet.getRange(rowIdx, 1, 1, 25).getValues()[0];
+  var buyerName = String(rowData[1] || '');
+  var buyerEmail = String(rowData[2] || '');
+  var namaModul = String(rowData[22] || rowData[6] || 'Modul AHA MATH LAB');
+  var finalFileUrl = safeFileUrl || String(rowData[24] || '').trim();
+  var hasFileLink = /^https?:\\/\\//i.test(finalFileUrl);
+
+  var fileSectionHtml = hasFileLink
+    ? '<div style="background:#f0fdf4;border:1px solid #86efac;border-radius:10px;padding:16px;text-align:center;margin:16px 0;">' +
+        '<p style="margin:0 0 8px;font-size:13px;font-weight:bold;color:#065f46;">File Modul Siap Diunduh</p>' +
+        '<a href="' + escapeHtml_(finalFileUrl) + '" style="display:inline-block;background:#064e3b;color:#ffffff;text-decoration:none;font-weight:bold;padding:10px 20px;border-radius:8px;font-size:13px;">Download File Modul</a>' +
+      '</div>'
+    : '<p style="font-size:13px;color:#334155;">File modul yang Anda pesan disertakan/dikirimkan oleh tim kami melalui email resmi <strong>' + ADMIN_EMAIL + '</strong>.</p>';
+
+  var keyHtml =
+    '<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #d1fae5;border-radius:12px;overflow:hidden;">' +
+      '<div style="background:#064e3b;color:#ffffff;padding:20px 24px;">' +
+        '<h2 style="margin:0;font-size:20px;">' + BRAND_NAME + '</h2>' +
+        '<p style="margin:4px 0 0;font-size:12px;opacity:0.85;">Lisensi &amp; File Modul Siap Digunakan</p>' +
+      '</div>' +
+      '<div style="padding:24px;color:#0f172a;font-size:14px;line-height:1.6;">' +
+        '<p>Halo <strong>' + escapeHtml_(buyerName) + '</strong>,</p>' +
+        '<p>Pembayaran Anda untuk pesanan <strong>' + escapeHtml_(oid) + '</strong> telah dikonfirmasi admin. Kode lisensi (untuk <strong>maks. 2 perangkat</strong>) beserta informasi file modul yang dipesan tersedia di bawah ini:</p>' +
+        '<div style="background:#ecfdf5;border:2px solid #059669;border-radius:10px;padding:18px;text-align:center;margin:18px 0;">' +
+          '<p style="margin:0 0 6px;font-size:12px;color:#065f46;font-weight:bold;">KODE LISENSI · ' + escapeHtml_(namaModul) + '</p>' +
+          '<p style="margin:0;font-size:22px;font-family:monospace;font-weight:bold;letter-spacing:2px;color:#064e3b;">' + escapeHtml_(licenseKey) + '</p>' +
+          '<p style="margin:6px 0 0;font-size:11px;color:#065f46;">Kuota aktivasi: Maksimal 2 perangkat</p>' +
+        '</div>' +
+        fileSectionHtml +
+        (adminNote ? '<p style="font-size:13px;color:#334155;">Catatan Admin: ' + escapeHtml_(adminNote) + '</p>' : '') +
+        '<p style="font-size:12px;color:#64748b;margin-top:24px;">Simpan email ini dengan baik. Hubungi <strong>' + ADMIN_EMAIL + '</strong> jika memerlukan bantuan aktivasi atau unduhan modul.</p>' +
+      '</div>' +
+    '</div>';
+
+  var emailSent = sendEmailSafe_(
+    buyerEmail,
+    '[AHA MATH LAB] Kode Lisensi & File Modul Anda - ' + oid,
+    keyHtml,
+    'Pesanan ' + oid + ' dikonfirmasi. Kode lisensi (maks. 2 perangkat) untuk ' + namaModul + ': ' + licenseKey + (hasFileLink ? '. Download file modul: ' + finalFileUrl : '. File modul dikirim oleh admin.') + '. Bantuan: ' + ADMIN_EMAIL
+  );
+
+  return {
+    success: true,
+    email_sent: emailSent,
+    message: emailSent
+      ? 'Order dikonfirmasi, kode lisensi & info file modul dikirim ke email pembeli.'
+      : 'Order dikonfirmasi oleh admin.'
+  };
 }
 
 function handleRejectOrder_(params) {

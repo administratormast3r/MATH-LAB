@@ -17,6 +17,17 @@ import {
   type UserSession,
   type VerifyResponse,
 } from '../types/license';
+import {
+  ALL_CATALOG_MODULES,
+  SELLABLE_MODULES,
+  OFFICIAL_ADMIN_EMAIL,
+  OFFICIAL_BANK_BCA,
+  extractModuleCodeFromKey,
+  generateCustomModuleLicenseKey,
+  getCanonicalSheetName,
+  getModuleByCode,
+} from '../data/productCatalog';
+import { loadSiteConfig } from './siteConfig';
 
 const VALID_LAB_SET = new Set<string>(ALL_LAB_IDS);
 
@@ -90,6 +101,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
       logs: true,
       users: true,
       scripts: true,
+      appearance: true,
       database: true,
       guide: true,
     },
@@ -104,6 +116,11 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
       can_clear_logs: true,
       can_test_api: true,
       can_confirm_order: true,
+      can_manage_prefixes: true,
+      can_download_sheets: true,
+      can_manage_catalog: true,
+      can_manage_payments: true,
+      can_manage_info_pages: true,
     },
   },
   Admin: {
@@ -113,6 +130,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
       logs: true,
       users: false,
       scripts: false,
+      appearance: false,
       database: false,
       guide: true,
     },
@@ -127,6 +145,11 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
       can_clear_logs: true,
       can_test_api: true,
       can_confirm_order: true,
+      can_manage_prefixes: false,
+      can_download_sheets: false,
+      can_manage_catalog: false,
+      can_manage_payments: false,
+      can_manage_info_pages: false,
     },
   },
 };
@@ -141,13 +164,14 @@ export function sanitizeRolePermissions(input?: Partial<RolePermissionsMap> | nu
       logs: incoming?.tabs?.logs ?? def.tabs.logs,
       users: incoming?.tabs?.users ?? def.tabs.users,
       scripts: incoming?.tabs?.scripts ?? def.tabs.scripts,
+      appearance: incoming?.tabs?.appearance ?? def.tabs.appearance,
       database: incoming?.tabs?.database ?? def.tabs.database,
       guide: incoming?.tabs?.guide ?? def.tabs.guide,
     };
-    // Pastikan Super Admin selalu memiliki akses menu Pengguna & Database agar tidak terkunci permanen
     if (role === 'Super Admin') {
       tabs.users = true;
       tabs.database = true;
+      tabs.appearance = true;
     }
     const actions = {
       can_add_license: incoming?.actions?.can_add_license ?? def.actions.can_add_license,
@@ -160,7 +184,18 @@ export function sanitizeRolePermissions(input?: Partial<RolePermissionsMap> | nu
       can_clear_logs: incoming?.actions?.can_clear_logs ?? def.actions.can_clear_logs,
       can_test_api: incoming?.actions?.can_test_api ?? def.actions.can_test_api,
       can_confirm_order: incoming?.actions?.can_confirm_order ?? def.actions.can_confirm_order,
+      can_manage_prefixes: incoming?.actions?.can_manage_prefixes ?? def.actions.can_manage_prefixes,
+      can_download_sheets: incoming?.actions?.can_download_sheets ?? def.actions.can_download_sheets,
+      can_manage_catalog: incoming?.actions?.can_manage_catalog ?? def.actions.can_manage_catalog,
+      can_manage_payments: incoming?.actions?.can_manage_payments ?? def.actions.can_manage_payments,
+      can_manage_info_pages: incoming?.actions?.can_manage_info_pages ?? def.actions.can_manage_info_pages,
     };
+    if (role === 'Super Admin') {
+      actions.can_manage_prefixes = true;
+      actions.can_manage_catalog = true;
+      actions.can_manage_payments = true;
+      actions.can_manage_info_pages = true;
+    }
     return { tabs, actions };
   };
 
@@ -290,11 +325,9 @@ export function saveTheme(theme: 'light' | 'dark'): void {
   localStorage.setItem(STORAGE_KEYS.THEME, theme);
 }
 
-export function generateLicenseKey(): string {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const segment = () =>
-    Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
-  return `AHA-${segment()}-${segment()}`;
+export function generateLicenseKey(moduleCode = 'AHA111', overridePrefix?: string): string {
+  const customPrefixes = typeof window !== 'undefined' ? loadSiteConfig().modulePrefixes : undefined;
+  return generateCustomModuleLicenseKey(moduleCode, customPrefixes, overridePrefix);
 }
 
 export function formatNowTimestamp(): string {
@@ -337,7 +370,7 @@ function seedDemoData(): {
 
   const licenses: LicenseItem[] = [
     {
-      license_key: 'AHA-K92M-X4LP',
+      license_key: 'AHA111-K92M-X4LP',
       nama_klien: 'SMA Negeri 1 Nusantara',
       status: 'Aktif',
       expired_date: '2027-12-31',
@@ -346,10 +379,12 @@ function seedDemoData(): {
       slot_2_id: 'WIN-4B7C192399AA',
       slot_2_info: `LAPTOP-GURU-02 (${today} 09:05:11)`,
       last_seen: `${today} 09:05:11`,
-      allowed_labs: [...ALL_LAB_IDS],
+      allowed_labs: ['FUNCTION_LAB'],
+      kode_modul: 'AHA111',
+      nama_modul: 'GEO LAB → Function Lab → Transformasi Fungsi',
     },
     {
-      license_key: 'AHA-Q77N-R2VX',
+      license_key: 'AHA116-Q77N-R2VX',
       nama_klien: 'Bimbel Cerdas Mandiri',
       status: 'Aktif',
       expired_date: '2027-06-30',
@@ -358,22 +393,26 @@ function seedDemoData(): {
       slot_2_id: '',
       slot_2_info: '',
       last_seen: `${today} 07:45:03`,
-      allowed_labs: ['GEO_LAB', 'MATRIX_LAB', 'FUNCTION_LAB', 'ALGEBRA_LAB', 'CALCULUS_LAB'],
+      allowed_labs: ['FUNCTION_LAB'],
+      kode_modul: 'AHA116',
+      nama_modul: 'GEO LAB → Function Lab → Rotasi Fungsi',
     },
     {
-      license_key: 'AHA-T31W-M6YK',
+      license_key: 'AHA111-T31W-M6YK',
       nama_klien: 'SMP Harapan Bangsa',
       status: 'Aktif',
-      expired_date: '',
+      expired_date: '2028-12-22',
       slot_1_id: '',
       slot_1_info: '',
       slot_2_id: '',
       slot_2_info: '',
       last_seen: '',
-      allowed_labs: [...ALL_LAB_IDS],
+      allowed_labs: ['FUNCTION_LAB'],
+      kode_modul: 'AHA111',
+      nama_modul: 'GEO LAB → Function Lab → Transformasi Fungsi',
     },
     {
-      license_key: 'AHA-Z84P-L5CJ',
+      license_key: 'AHA116-Z84P-L5CJ',
       nama_klien: 'Privat Matematika Budi',
       status: 'Nonaktif',
       expired_date: '2025-11-01',
@@ -382,56 +421,58 @@ function seedDemoData(): {
       slot_2_id: '',
       slot_2_info: '',
       last_seen: '2025-10-12 14:20:00',
-      allowed_labs: ['GEO_LAB', 'ALGEBRA_LAB'],
+      allowed_labs: ['FUNCTION_LAB'],
+      kode_modul: 'AHA116',
+      nama_modul: 'GEO LAB → Function Lab → Rotasi Fungsi',
     },
   ];
 
   const logs: ActivityLog[] = [
     {
       waktu: `${today} 09:05:11`,
-      license_key: 'AHA-K92M-X4LP',
+      license_key: 'AHA111-K92M-X4LP',
       device_id: 'WIN-4B7C192399AA',
       device_name: 'LAPTOP-GURU-02',
       hasil: 'VALID',
     },
     {
       waktu: `${today} 08:14:22`,
-      license_key: 'AHA-K92M-X4LP',
+      license_key: 'AHA111-K92M-X4LP',
       device_id: 'WIN-9A2F88104B12',
       device_name: 'LAB-MATEMATIKA-01',
       hasil: 'VALID',
     },
     {
       waktu: `${today} 07:45:03`,
-      license_key: 'AHA-Q77N-R2VX',
+      license_key: 'AHA116-Q77N-R2VX',
       device_id: 'WIN-110D442A8E31',
       device_name: 'PC-TUTOR-01',
       hasil: 'VALID',
     },
     {
       waktu: `${today} 07:12:40`,
-      license_key: 'AHA-Z84P-L5CJ',
+      license_key: 'AHA116-Z84P-L5CJ',
       device_id: 'WIN-778E001F4D20',
       device_name: 'PC-RUMAH',
       hasil: 'BLOCKED',
     },
     {
       waktu: `${monthStr(1)} 10:20:00`,
-      license_key: 'AHA-K92M-X4LP',
+      license_key: 'AHA111-K92M-X4LP',
       device_id: 'WIN-9A2F88104B12',
       device_name: 'LAB-MATEMATIKA-01',
       hasil: 'VALID',
     },
     {
       waktu: `${monthStr(1)} 14:10:00`,
-      license_key: 'AHA-Q77N-R2VX',
+      license_key: 'AHA116-Q77N-R2VX',
       device_id: 'WIN-110D442A8E31',
       device_name: 'PC-TUTOR-01',
       hasil: 'VALID',
     },
     {
       waktu: `${monthStr(2)} 11:05:00`,
-      license_key: 'AHA-K92M-X4LP',
+      license_key: 'AHA111-K92M-X4LP',
       device_id: 'WIN-EXTRA-999',
       device_name: 'PC-TAMU',
       hasil: 'LIMIT_REACHED',
@@ -893,10 +934,16 @@ export async function fetchDashboardData(
     parsedPerms = saveRolePermissionsLocal(rawPerms);
   }
 
-  const normalizedLicenses = (res.licenses || []).map((lic) => ({
-    ...lic,
-    allowed_labs: normalizeAllowedLabs(lic.allowed_labs),
-  }));
+  const normalizedLicenses = (res.licenses || []).map((lic) => {
+    const code = (lic.kode_modul || extractModuleCodeFromKey(lic.license_key)).toUpperCase();
+    const mod = getModuleByCode(code);
+    return {
+      ...lic,
+      allowed_labs: normalizeAllowedLabs(lic.allowed_labs),
+      kode_modul: code,
+      nama_modul: lic.nama_modul || mod?.legacyLabel || '',
+    };
+  });
 
   // Simpan salinan lokal terbaru agar siap dipakai saat Tarik Data / Mode Lokal
   const currentDemo = getDemoStore();
@@ -969,10 +1016,16 @@ export async function pullDataFromDatabase(
     parsedPerms = saveRolePermissionsLocal(rawPerms);
   }
 
-  const normalizedLicenses = (res.licenses || []).map((lic) => ({
-    ...lic,
-    allowed_labs: normalizeAllowedLabs(lic.allowed_labs),
-  }));
+  const normalizedLicenses = (res.licenses || []).map((lic) => {
+    const code = (lic.kode_modul || extractModuleCodeFromKey(lic.license_key)).toUpperCase();
+    const mod = getModuleByCode(code);
+    return {
+      ...lic,
+      allowed_labs: normalizeAllowedLabs(lic.allowed_labs),
+      kode_modul: code,
+      nama_modul: lic.nama_modul || mod?.legacyLabel || '',
+    };
+  });
 
   const store = getDemoStore();
   const nextSettings: AppSettings = {
@@ -1031,6 +1084,7 @@ export async function pushDataToDatabase(
     slot_2_info: String(lic.slot_2_info || '').trim(),
     last_seen: String(lic.last_seen || '').trim(),
     allowed_labs: serializeAllowedLabs(lic.allowed_labs),
+    kode_modul: String(lic.kode_modul || extractModuleCodeFromKey(lic.license_key)).trim().toUpperCase(),
   }));
 
   const logsToPush = snapshot?.logs ?? store.logs;
@@ -1089,7 +1143,7 @@ export async function pushDataToDatabase(
         success: true,
         syncedAt,
         message:
-          'Struktur database diselaraskan. Perbarui & Deploy Code.gs v1.9.0 agar fitur sync_push penuh aktif.',
+          'Struktur database diselaraskan. Perbarui & Deploy Code.gs v2.0.0 agar fitur sync_push penuh aktif.',
       };
     }
     throw new Error(res.message || 'Gagal mengirim data ke database Google Sheets.');
@@ -1113,12 +1167,17 @@ export async function addLicense(
     nama_klien: string;
     expired_date: string;
     allowed_labs?: LabId[];
+    kode_modul?: string;
+    nama_modul?: string;
   }
 ): Promise<{ success: boolean; message: string }> {
   const key = payload.license_key.trim().toUpperCase();
   const nama = payload.nama_klien.trim();
   const expired = payload.expired_date.trim();
   const allowedLabs = normalizeAllowedLabs(payload.allowed_labs);
+  const kodeModul = (payload.kode_modul || extractModuleCodeFromKey(key)).trim().toUpperCase();
+  const mod = getModuleByCode(kodeModul);
+  const namaModul = (payload.nama_modul || mod?.legacyLabel || '').trim();
 
   if (mode === 'demo') {
     const store = getDemoStore();
@@ -1136,6 +1195,8 @@ export async function addLicense(
       slot_2_info: '',
       last_seen: '',
       allowed_labs: allowedLabs,
+      kode_modul: kodeModul,
+      nama_modul: namaModul,
     };
     store.licenses.unshift(item);
     saveDemoStore(store);
@@ -1148,6 +1209,8 @@ export async function addLicense(
     nama_klien: nama,
     expired_date: expired,
     allowed_labs: serializeAllowedLabs(allowedLabs),
+    kode_modul: kodeModul,
+    nama_modul: namaModul,
   });
 }
 
@@ -1157,6 +1220,8 @@ export interface BulkCreateLicenseInput {
   status: 'Aktif' | 'Nonaktif';
   expired_date: string;
   allowed_labs?: LabId[];
+  kode_modul?: string;
+  nama_modul?: string;
 }
 
 export async function bulkCreateLicenses(
@@ -1169,13 +1234,24 @@ export async function bulkCreateLicenses(
   skipped_duplicates: string[];
   message: string;
 }> {
-  const capped = items.slice(0, 50).map((item) => ({
-    license_key: item.license_key.trim().toUpperCase(),
-    nama_klien: item.nama_klien.trim(),
-    status: item.status === 'Nonaktif' ? ('Nonaktif' as const) : ('Aktif' as const),
-    expired_date: item.expired_date.trim(),
-    allowed_labs: normalizeAllowedLabs(item.allowed_labs),
-  }));
+  const capped = items.slice(0, 50).map((item) => {
+    const key = item.license_key.trim().toUpperCase();
+    const kodeModul =
+      item.kode_modul !== undefined ? item.kode_modul.trim().toUpperCase() : extractModuleCodeFromKey(key);
+    const firstCode = kodeModul.split(',')[0]?.trim();
+    const mod = firstCode ? getModuleByCode(firstCode) : undefined;
+    const namaModul =
+      item.nama_modul !== undefined ? item.nama_modul.trim() : mod?.legacyLabel || '';
+    return {
+      license_key: key,
+      nama_klien: item.nama_klien.trim(),
+      status: item.status === 'Nonaktif' ? ('Nonaktif' as const) : ('Aktif' as const),
+      expired_date: item.expired_date.trim(),
+      allowed_labs: normalizeAllowedLabs(item.allowed_labs),
+      kode_modul: kodeModul,
+      nama_modul: namaModul,
+    };
+  });
 
   if (capped.length === 0) {
     return {
@@ -1210,6 +1286,8 @@ export async function bulkCreateLicenses(
         slot_2_info: '',
         last_seen: '',
         allowed_labs: row.allowed_labs,
+        kode_modul: row.kode_modul,
+        nama_modul: row.nama_modul,
       });
     }
 
@@ -1291,6 +1369,8 @@ export async function updateLicense(
     status: 'Aktif' | 'Nonaktif';
     expired_date: string;
     allowed_labs?: LabId[];
+    kode_modul?: string;
+    nama_modul?: string;
   }
 ): Promise<{ success: boolean; message: string }> {
   const key = payload.license_key.trim().toUpperCase();
@@ -1298,6 +1378,9 @@ export async function updateLicense(
   const expired = payload.expired_date.trim();
   const allowedLabs =
     payload.allowed_labs !== undefined ? normalizeAllowedLabs(payload.allowed_labs) : undefined;
+  const kodeModul =
+    payload.kode_modul !== undefined ? payload.kode_modul.trim().toUpperCase() : undefined;
+  const namaModul = payload.nama_modul !== undefined ? payload.nama_modul.trim() : undefined;
 
   if (mode === 'demo') {
     const store = getDemoStore();
@@ -1306,8 +1389,14 @@ export async function updateLicense(
     target.nama_klien = nama;
     target.status = payload.status;
     target.expired_date = expired;
-    if (allowedLabs) {
+    if (allowedLabs !== undefined) {
       target.allowed_labs = allowedLabs;
+    }
+    if (kodeModul !== undefined) {
+      target.kode_modul = kodeModul;
+    }
+    if (namaModul !== undefined) {
+      target.nama_modul = namaModul;
     }
     saveDemoStore(store);
     return { success: true, message: `Lisensi ${key} berhasil diperbarui.` };
@@ -1319,7 +1408,9 @@ export async function updateLicense(
     nama_klien: nama,
     status: payload.status,
     expired_date: expired,
-    ...(allowedLabs ? { allowed_labs: serializeAllowedLabs(allowedLabs) } : {}),
+    ...(allowedLabs !== undefined ? { allowed_labs: serializeAllowedLabs(allowedLabs) } : {}),
+    ...(kodeModul !== undefined ? { kode_modul: kodeModul } : {}),
+    ...(namaModul !== undefined ? { nama_modul: namaModul } : {}),
   });
 }
 
@@ -1921,16 +2012,40 @@ function triggerDownload(content: string, filename: string, mime: string) {
 
 export function buildLabReferenceSheetRows(): string[][] {
   return [
-    ['Lab_ID', 'Kode_Singkat', 'Nama_Modul_LAB', 'Sheet_Kontrol_XLSM', 'Keterangan_Allowed_Labs'],
-    ...LAB_CATALOG.map((lab) => [
-      lab.id,
-      lab.shortLabel,
-      lab.title,
-      `AHA_${lab.id}`,
-      'Gunakan ID ini di kolom Allowed_Labs (pisahkan dengan koma bila > 1)',
+    [
+      'Kode_Prefix',
+      'Grup_Utama',
+      'Sub_Grup',
+      'Nama_Modul',
+      'Status',
+      'Harga_Per_Tahun',
+      'Isi_Materi',
+      'Lab_ID_Terkait',
+      'Pilih_Modul_LAB',
+    ],
+    ...ALL_CATALOG_MODULES.map((m) => [
+      m.code,
+      m.groupName,
+      m.categoryName,
+      m.name,
+      m.status === 'available' ? 'Tersedia' : 'Dalam Proses Pengembangan',
+      String(m.pricePerYear),
+      m.contents.map((c) => c.label).join('; '),
+      m.labMapping.join(','),
+      m.status === 'available' ? 'Ya (Dijual)' : 'Tidak',
     ]),
-    ['ALL', 'ALL', 'Semua 9 Modul LAB Aktif', 'GEO_LAB .. STATPROB_LAB', 'Atau isi semua 9 Lab_ID dipisah koma'],
-    ['NONE', 'NONE', 'Nonaktifkan Semua Modul LAB', '-', 'Lisensi ditolak di seluruh 9 modul LAB'],
+    ['---', '---', '---', 'Referensi Lab_ID Legacy', '---', '---', '---', '---', '---'],
+    ...LAB_CATALOG.map((lab) => [
+      lab.shortLabel,
+      'LEGACY',
+      lab.id,
+      lab.title,
+      'Kompatibilitas',
+      '100000',
+      '',
+      lab.id,
+      'Legacy',
+    ]),
   ];
 }
 
@@ -1938,6 +2053,7 @@ function appendDatabaseWorkbookSheets(
   wb: XLSX.WorkBook,
   payload: {
     licenseRows: string[][];
+    orderRows?: string[][];
     logRows: string[][];
     adminRows: string[][];
     settingsRows: string[][];
@@ -1955,11 +2071,12 @@ function appendDatabaseWorkbookSheets(
       'Slot_2_Info',
       'Last_Seen',
       'Allowed_Labs',
+      'Kode_Modul',
     ],
     ...payload.licenseRows,
   ]);
   lisensiWs['!cols'] = [
-    { wch: 20 },
+    { wch: 22 },
     { wch: 28 },
     { wch: 12 },
     { wch: 15 },
@@ -1968,53 +2085,151 @@ function appendDatabaseWorkbookSheets(
     { wch: 20 },
     { wch: 26 },
     { wch: 21 },
-    { wch: 52 },
+    { wch: 36 },
+    { wch: 14 },
   ];
   XLSX.utils.book_append_sheet(wb, lisensiWs, 'Lisensi');
+
+  const pembelianWs = XLSX.utils.aoa_to_sheet([
+    [
+      'Order_ID',
+      'Nama_Pembeli',
+      'Email_Pembeli',
+      'No_WhatsApp',
+      'Instansi',
+      'Paket_ID',
+      'Paket_Nama',
+      'Durasi_Hari',
+      'Allowed_Labs',
+      'Total_Harga',
+      'Metode_Pembayaran',
+      'Status',
+      'Nama_Pengirim',
+      'Referensi_Pembayaran',
+      'Catatan_Pembeli',
+      'Waktu_Dibuat',
+      'Waktu_Bayar',
+      'Waktu_Konfirmasi',
+      'Dikonfirmasi_Oleh',
+      'Catatan_Admin',
+      'License_Key',
+      'Kode_Modul',
+      'Nama_Modul',
+      'Bukti_Bayar',
+      'File_Modul_Url',
+    ],
+    ...(payload.orderRows || []),
+  ]);
+  pembelianWs['!cols'] = Array.from({ length: 25 }, (_, idx) => ({
+    wch: idx === 22 ? 40 : idx === 23 || idx === 24 ? 32 : idx === 6 ? 28 : 20,
+  }));
+  XLSX.utils.book_append_sheet(wb, pembelianWs, 'Pembelian');
 
   const logWs = XLSX.utils.aoa_to_sheet([
     ['Waktu', 'License_Key', 'Device_ID', 'Device_Name', 'Hasil'],
     ...payload.logRows,
   ]);
-  logWs['!cols'] = [{ wch: 21 }, { wch: 20 }, { wch: 20 }, { wch: 28 }, { wch: 18 }];
+  logWs['!cols'] = [{ wch: 21 }, { wch: 22 }, { wch: 20 }, { wch: 28 }, { wch: 18 }];
   XLSX.utils.book_append_sheet(wb, logWs, 'Log_Aktivitas');
 
   const adminWs = XLSX.utils.aoa_to_sheet([
     ['Username', 'Password', 'Role'],
     ...payload.adminRows,
   ]);
-  adminWs['!cols'] = [{ wch: 20 }, { wch: 24 }, { wch: 16 }];
+  adminWs['!cols'] = [{ wch: 26 }, { wch: 28 }, { wch: 16 }];
   XLSX.utils.book_append_sheet(wb, adminWs, 'Admin');
 
   const settingsWs = XLSX.utils.aoa_to_sheet([['Key', 'Value'], ...payload.settingsRows]);
-  settingsWs['!cols'] = [{ wch: 26 }, { wch: 80 }];
+  settingsWs['!cols'] = [{ wch: 28 }, { wch: 80 }];
   XLSX.utils.book_append_sheet(wb, settingsWs, 'Pengaturan');
 
   const refWs = XLSX.utils.aoa_to_sheet(buildLabReferenceSheetRows());
-  refWs['!cols'] = [{ wch: 18 }, { wch: 28 }, { wch: 20 }, { wch: 64 }, { wch: 48 }];
-  XLSX.utils.book_append_sheet(wb, refWs, 'Referensi_LAB');
+  refWs['!cols'] = [
+    { wch: 14 },
+    { wch: 16 },
+    { wch: 22 },
+    { wch: 26 },
+    { wch: 26 },
+    { wch: 16 },
+    { wch: 46 },
+    { wch: 18 },
+    { wch: 16 },
+  ];
+  XLSX.utils.book_append_sheet(wb, refWs, 'Referensi_Kode_Modul');
+
+  const siteCfg = loadSiteConfig();
+  const prefixWs = XLSX.utils.aoa_to_sheet([
+    ['Kode_Modul', 'Prefix_Kustom', 'Nama_Sheet', 'Status', 'Link_File_Modul'],
+    ...ALL_CATALOG_MODULES.map((m) => [
+      m.code,
+      (siteCfg.modulePrefixes?.[m.code] || m.code).toUpperCase(),
+      getCanonicalSheetName(m),
+      m.status === 'available' ? 'Tersedia' : 'Dalam Proses Pengembangan',
+      siteCfg.defaultModuleFileBaseUrl || '',
+    ]),
+  ]);
+  prefixWs['!cols'] = [{ wch: 14 }, { wch: 16 }, { wch: 40 }, { wch: 26 }, { wch: 40 }];
+  XLSX.utils.book_append_sheet(wb, prefixWs, 'Prefix_Lisensi');
+
+  const paymentRows = (siteCfg.paymentMethods || []).map((pm) => [
+    pm.id,
+    pm.tipe || 'Bank',
+    pm.nomorTujuan || '',
+    pm.atasNama || '',
+    pm.enabled !== false ? 'Ya (Tampil)' : 'Tidak (Disembunyikan)',
+    pm.instruksi || '',
+  ]);
+  const paymentWs = XLSX.utils.aoa_to_sheet([
+    ['ID_Metode', 'Tipe', 'Nomor_Tujuan', 'Atas_Nama', 'Tampil', 'Instruksi'],
+    ...paymentRows,
+  ]);
+  paymentWs['!cols'] = [
+    { wch: 24 },
+    { wch: 12 },
+    { wch: 28 },
+    { wch: 28 },
+    { wch: 22 },
+    { wch: 56 },
+  ];
+  XLSX.utils.book_append_sheet(wb, paymentWs, 'Metode_Pembayaran');
 }
 
 export function downloadEmptyExcelDatabaseTemplate(): void {
+  const siteCfg = loadSiteConfig();
+  const activePayments = (siteCfg.paymentMethods || [])
+    .filter((m) => m.enabled !== false)
+    .map((m) => m.id)
+    .join(', ');
   const wb = XLSX.utils.book_new();
   appendDatabaseWorkbookSheets(wb, {
     licenseRows: [],
+    orderRows: [],
     logRows: [],
     adminRows: [
       ['superadmin', 'super123', 'Super Admin'],
       ['admin', 'admin123', 'Admin'],
     ],
     settingsRows: [
+      ['app_version', 'v2.3.0'],
+      ['script_version', '2.3.0'],
+      ['sellable_module_codes', SELLABLE_MODULES.map((m) => m.code).join(',')],
+      ['sellable_lab_ids', Array.from(new Set(SELLABLE_MODULES.flatMap((m) => m.labMapping))).join(',')],
+      ['active_payment_methods', activePayments || 'Transfer Bank BCA'],
+      ['info_pages_keys', 'tentang,profil,kontak,privasi,ketentuan'],
+      ['admin_email', OFFICIAL_ADMIN_EMAIL],
+      ['bank_bca', `${OFFICIAL_BANK_BCA.nomorTujuan} a/n ${OFFICIAL_BANK_BCA.atasNama}`],
+      ['price_per_module_year', '100000'],
       ['default_validity_days', '365'],
       ['spreadsheet_url', getSavedSpreadsheetUrl() || DEFAULT_SPREADSHEET_URL],
       ['role_permissions', JSON.stringify(DEFAULT_ROLE_PERMISSIONS)],
     ],
   });
-  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB.xlsx');
+  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v2.3.xlsx');
 }
 
 export function exportFullDatabaseToExcel(payload: {
   licenses: LicenseItem[];
+  orders?: PurchaseOrder[];
   logs: ActivityLog[];
   users: AppUser[];
   settings: AppSettings;
@@ -2025,6 +2240,7 @@ export function exportFullDatabaseToExcel(payload: {
     store.users.map((u) => [u.username.trim().toLowerCase(), u.password])
   );
   const effectiveUsers = payload.users.length > 0 ? payload.users : store.users;
+  const effectiveOrders = payload.orders ?? getLocalOrders();
 
   const wb = XLSX.utils.book_new();
   appendDatabaseWorkbookSheets(wb, {
@@ -2039,6 +2255,34 @@ export function exportFullDatabaseToExcel(payload: {
       l.slot_2_info || '',
       l.last_seen || '',
       serializeAllowedLabs(l.allowed_labs),
+      l.kode_modul || extractModuleCodeFromKey(l.license_key),
+    ]),
+    orderRows: effectiveOrders.map((o) => [
+      o.order_id,
+      o.nama_pembeli,
+      o.email_pembeli,
+      o.no_whatsapp,
+      o.instansi,
+      o.paket_id,
+      o.paket_nama,
+      o.durasi_hari,
+      serializeAllowedLabs(o.allowed_labs),
+      String(o.total_harga || 0),
+      o.metode_pembayaran,
+      o.status,
+      o.nama_pengirim,
+      o.referensi_pembayaran,
+      o.catatan_pembeli,
+      o.waktu_dibuat,
+      o.waktu_bayar,
+      o.waktu_konfirmasi,
+      o.dikonfirmasi_oleh,
+      o.catatan_admin,
+      o.license_key,
+      o.kode_modul || '',
+      o.nama_modul || '',
+      o.bukti_bayar ? `[Lampiran: ${o.bukti_bayar_nama || 'bukti_bayar'}]` : '',
+      o.file_modul_url || '',
     ]),
     logRows: payload.logs.map((lg) => [
       lg.waktu,
@@ -2053,12 +2297,16 @@ export function exportFullDatabaseToExcel(payload: {
       u.role,
     ]),
     settingsRows: [
+      ['app_version', 'v2.0.0'],
+      ['admin_email', OFFICIAL_ADMIN_EMAIL],
+      ['bank_bca', `${OFFICIAL_BANK_BCA.nomorTujuan} a/n ${OFFICIAL_BANK_BCA.atasNama}`],
+      ['price_per_module_year', '100000'],
       ['default_validity_days', payload.settings.default_validity_days ?? '365'],
       ['spreadsheet_url', payload.settings.spreadsheet_url || getSavedSpreadsheetUrl() || DEFAULT_SPREADSHEET_URL],
       ['role_permissions', JSON.stringify(payload.rolePermissions || DEFAULT_ROLE_PERMISSIONS)],
     ],
   });
-  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_${formatTodayDate()}.xlsx`);
+  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v2_${formatTodayDate()}.xlsx`);
 }
 
 export function downloadEmptyCsvTemplate(): void {
@@ -2073,9 +2321,10 @@ export function downloadEmptyCsvTemplate(): void {
     'Slot_2_Info',
     'Last_Seen',
     'Allowed_Labs',
+    'Kode_Modul',
   ];
   const csvContent = '\uFEFF' + headers.map(escapeCsvCell).join(',') + '\r\n';
-  triggerDownload(csvContent, 'Template_Kosong_Lisensi_AHA_MATH_LAB.csv', 'text/csv;charset=utf-8;');
+  triggerDownload(csvContent, 'Template_Kosong_Lisensi_AHA_MATH_LAB_v2.csv', 'text/csv;charset=utf-8;');
 }
 
 export function exportLicensesToCsv(licenses: LicenseItem[]): void {
@@ -2090,6 +2339,7 @@ export function exportLicensesToCsv(licenses: LicenseItem[]): void {
     'Slot_2_Info',
     'Last_Seen',
     'Allowed_Labs',
+    'Kode_Modul',
   ];
   const rows = licenses.map((l) => [
     l.license_key,
@@ -2102,12 +2352,13 @@ export function exportLicensesToCsv(licenses: LicenseItem[]): void {
     l.slot_2_info,
     l.last_seen,
     serializeAllowedLabs(l.allowed_labs),
+    l.kode_modul || extractModuleCodeFromKey(l.license_key),
   ]);
 
   const csvContent =
     '\uFEFF' + [headers, ...rows].map((row) => row.map(escapeCsvCell).join(',')).join('\r\n');
 
-  triggerDownload(csvContent, `Export_Lisensi_AHA_MATH_LAB_${formatTodayDate()}.csv`, 'text/csv;charset=utf-8;');
+  triggerDownload(csvContent, `Export_Lisensi_AHA_MATH_LAB_v2_${formatTodayDate()}.csv`, 'text/csv;charset=utf-8;');
 }
 
 // ============================================================================
@@ -2131,15 +2382,19 @@ function normalizeOrderRecord(raw: Partial<PurchaseOrder>): PurchaseOrder {
     email_pembeli: String(raw.email_pembeli || '').trim(),
     no_whatsapp: String(raw.no_whatsapp || '').trim(),
     instansi: String(raw.instansi || '').trim(),
-    paket_id: (raw.paket_id || 'starter_3') as PurchasePackageId,
-    paket_nama: String(raw.paket_nama || 'Paket Pilihan').trim(),
+    paket_id: (raw.paket_id || 'satuan_1') as PurchasePackageId,
+    paket_nama: String(raw.paket_nama || 'Lisensi Per Modul').trim(),
     durasi_hari: String(raw.durasi_hari ?? '365'),
     allowed_labs: normalizeAllowedLabs(raw.allowed_labs),
+    kode_modul: String(raw.kode_modul || (raw.license_key ? extractModuleCodeFromKey(raw.license_key) : '')).trim().toUpperCase(),
+    nama_modul: String(raw.nama_modul || '').trim(),
     total_harga: Number(raw.total_harga || 0),
-    metode_pembayaran: (raw.metode_pembayaran || 'Transfer Bank BCA') as PaymentMethod,
+    metode_pembayaran: 'Transfer Bank BCA' as PaymentMethod,
     status,
     nama_pengirim: String(raw.nama_pengirim || '').trim(),
     referensi_pembayaran: String(raw.referensi_pembayaran || '').trim(),
+    bukti_bayar: String(raw.bukti_bayar || ''),
+    bukti_bayar_nama: String(raw.bukti_bayar_nama || '').trim(),
     catatan_pembeli: String(raw.catatan_pembeli || '').trim(),
     waktu_dibuat: String(raw.waktu_dibuat || formatNowTimestamp()),
     waktu_bayar: String(raw.waktu_bayar || ''),
@@ -2147,6 +2402,8 @@ function normalizeOrderRecord(raw: Partial<PurchaseOrder>): PurchaseOrder {
     dikonfirmasi_oleh: String(raw.dikonfirmasi_oleh || '').trim(),
     catatan_admin: String(raw.catatan_admin || '').trim(),
     license_key: String(raw.license_key || '').trim().toUpperCase(),
+    file_modul_url: String(raw.file_modul_url || '').trim(),
+    email_sent: raw.email_sent,
   };
 }
 
@@ -2282,14 +2539,18 @@ export async function createPurchaseOrder(
     paket_nama: string;
     durasi_hari: string;
     allowed_labs: LabId[];
+    kode_modul?: string;
+    nama_modul?: string;
     total_harga: number;
     metode_pembayaran: PaymentMethod;
     catatan_pembeli?: string;
   }
-): Promise<{ success: boolean; order: PurchaseOrder; message: string }> {
+): Promise<{ success: boolean; order: PurchaseOrder; message: string; emailSent?: boolean }> {
   const now = formatNowTimestamp();
   const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
   const orderId = `ORD-${now.slice(0, 10).replace(/-/g, '')}-${rand}`;
+  const kodeModul = (payload.kode_modul || 'AHA111').trim().toUpperCase();
+  const namaModul = (payload.nama_modul || getModuleByCode(kodeModul)?.legacyLabel || '').trim();
 
   let order = normalizeOrderRecord({
     order_id: orderId,
@@ -2301,11 +2562,15 @@ export async function createPurchaseOrder(
     paket_nama: payload.paket_nama,
     durasi_hari: payload.durasi_hari,
     allowed_labs: payload.allowed_labs,
+    kode_modul: kodeModul,
+    nama_modul: namaModul,
     total_harga: payload.total_harga,
-    metode_pembayaran: payload.metode_pembayaran,
+    metode_pembayaran: 'Transfer Bank BCA',
     status: 'Menunggu Pembayaran',
     nama_pengirim: '',
     referensi_pembayaran: '',
+    bukti_bayar: '',
+    bukti_bayar_nama: '',
     catatan_pembeli: payload.catatan_pembeli || '',
     waktu_dibuat: now,
     waktu_bayar: '',
@@ -2331,20 +2596,27 @@ export async function createPurchaseOrder(
     // Tetap simpan ke localStorage
   }
 
+  let emailSent = false;
   if (mode === 'gas' && gasUrl.trim()) {
-    await tryGasOrderAction(gasUrl, {
+    const gasRes = await tryGasOrderAction<{ success?: boolean; email_sent?: boolean }>(gasUrl, {
       action: 'create_order',
       spreadsheet_url: getSavedSpreadsheetUrl(),
+      admin_email: OFFICIAL_ADMIN_EMAIL,
       ...order,
       allowed_labs: serializeAllowedLabs(order.allowed_labs),
     });
+    emailSent = Boolean(gasRes?.email_sent);
   }
 
+  order.email_sent = emailSent;
   upsertLocalOrder(order);
   return {
     success: true,
     order,
-    message: `Pesanan ${order.order_id} tersimpan di database. Silakan selesaikan pembayaran.`,
+    emailSent,
+    message: emailSent
+      ? `Pesanan ${order.order_id} tersimpan & email konfirmasi dikirim ke ${order.email_pembeli} dari ${OFFICIAL_ADMIN_EMAIL}.`
+      : `Pesanan ${order.order_id} tersimpan. Silakan transfer ke BANK BCA ${OFFICIAL_BANK_BCA.nomorTujuan} a/n ${OFFICIAL_BANK_BCA.atasNama} lalu unggah bukti bayar.`,
   };
 }
 
@@ -2356,18 +2628,22 @@ export async function submitOrderPayment(
     metode_pembayaran: PaymentMethod;
     nama_pengirim: string;
     referensi_pembayaran: string;
+    bukti_bayar?: string;
+    bukti_bayar_nama?: string;
     catatan_pembeli?: string;
   }
-): Promise<{ success: boolean; order: PurchaseOrder; message: string }> {
+): Promise<{ success: boolean; order: PurchaseOrder; message: string; emailSent?: boolean }> {
   const existing = getLocalOrders().find((o) => o.order_id === payload.order_id);
   const now = formatNowTimestamp();
 
   let updatedOrder: PurchaseOrder | null = existing
     ? normalizeOrderRecord({
         ...existing,
-        metode_pembayaran: payload.metode_pembayaran,
+        metode_pembayaran: 'Transfer Bank BCA',
         nama_pengirim: payload.nama_pengirim,
         referensi_pembayaran: payload.referensi_pembayaran,
+        bukti_bayar: payload.bukti_bayar ?? existing.bukti_bayar ?? '',
+        bukti_bayar_nama: payload.bukti_bayar_nama ?? existing.bukti_bayar_nama ?? '',
         catatan_pembeli: payload.catatan_pembeli ?? existing.catatan_pembeli,
         status: 'Menunggu Konfirmasi Admin',
         waktu_bayar: now,
@@ -2378,7 +2654,10 @@ export async function submitOrderPayment(
     const resp = await fetch('/api/orders/pay', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        ...payload,
+        metode_pembayaran: 'Transfer Bank BCA',
+      }),
     });
     if (resp.ok) {
       const data = (await resp.json()) as { success?: boolean; order?: Partial<PurchaseOrder> };
@@ -2394,25 +2673,35 @@ export async function submitOrderPayment(
     throw new Error('Pesanan tidak ditemukan di database.');
   }
 
+  let emailSent = false;
   if (mode === 'gas' && gasUrl.trim()) {
-    await tryGasOrderAction(gasUrl, {
+    const gasRes = await tryGasOrderAction<{ success?: boolean; email_sent?: boolean }>(gasUrl, {
       action: 'submit_payment',
       spreadsheet_url: getSavedSpreadsheetUrl(),
+      admin_email: OFFICIAL_ADMIN_EMAIL,
       order_id: updatedOrder.order_id,
+      email_pembeli: updatedOrder.email_pembeli,
+      nama_pembeli: updatedOrder.nama_pembeli,
       metode_pembayaran: updatedOrder.metode_pembayaran,
       nama_pengirim: updatedOrder.nama_pengirim,
       referensi_pembayaran: updatedOrder.referensi_pembayaran,
+      bukti_bayar: updatedOrder.bukti_bayar || '',
+      bukti_bayar_nama: updatedOrder.bukti_bayar_nama || '',
       catatan_pembeli: updatedOrder.catatan_pembeli,
       waktu_bayar: updatedOrder.waktu_bayar,
     });
+    emailSent = Boolean(gasRes?.email_sent);
   }
 
+  updatedOrder.email_sent = emailSent;
   upsertLocalOrder(updatedOrder);
   return {
     success: true,
     order: updatedOrder,
-    message:
-      'Konfirmasi pembayaran diterima & disimpan ke database. Menunggu konfirmasi dari Admin.',
+    emailSent,
+    message: emailSent
+      ? `Konfirmasi pembayaran & bukti bayar terkirim. Email konfirmasi dikirim ke ${updatedOrder.email_pembeli} dan notifikasi ke ${OFFICIAL_ADMIN_EMAIL}.`
+      : `Konfirmasi pembayaran & bukti bayar tersimpan. Menunggu verifikasi Admin (${OFFICIAL_ADMIN_EMAIL}).`,
   };
 }
 
@@ -2424,19 +2713,26 @@ export async function confirmOrderByAdmin(
     adminUsername: string;
     catatan_admin?: string;
     customLicenseKey?: string;
+    fileModulUrl?: string;
   }
-): Promise<{ success: boolean; order: PurchaseOrder; licenseKey: string; message: string }> {
-  const newKey = (payload.customLicenseKey || generateLicenseKey()).trim().toUpperCase();
+): Promise<{ success: boolean; order: PurchaseOrder; licenseKey: string; message: string; emailSent?: boolean }> {
+  const firstCode = (payload.order.kode_modul || 'AHA111').split(',')[0].trim().toUpperCase();
+  const newKey = (payload.customLicenseKey || generateLicenseKey(firstCode)).trim().toUpperCase();
+  const fileModulUrl = (payload.fileModulUrl || '').trim();
   const clientLabel = payload.order.instansi
     ? `${payload.order.nama_pembeli} (${payload.order.instansi})`
     : payload.order.nama_pembeli;
   const expiredDate = addDaysToToday(payload.order.durasi_hari);
+  const kodeModul = payload.order.kode_modul || extractModuleCodeFromKey(newKey);
+  const namaModul = payload.order.nama_modul || getModuleByCode(kodeModul)?.legacyLabel || '';
 
   const addRes = await addLicense(mode, gasUrl, {
     license_key: newKey,
     nama_klien: clientLabel,
     expired_date: expiredDate,
     allowed_labs: payload.order.allowed_labs,
+    kode_modul: kodeModul,
+    nama_modul: namaModul,
   });
 
   if (!addRes.success) {
@@ -2448,8 +2744,11 @@ export async function confirmOrderByAdmin(
     ...payload.order,
     status: 'Dikonfirmasi',
     license_key: newKey,
+    file_modul_url: fileModulUrl,
+    kode_modul: kodeModul,
+    nama_modul: namaModul,
     dikonfirmasi_oleh: payload.adminUsername,
-    catatan_admin: payload.catatan_admin || 'Pembayaran terverifikasi, lisensi aktif.',
+    catatan_admin: payload.catatan_admin || 'Pembayaran terverifikasi, lisensi aktif dan file modul dikirim.',
     waktu_konfirmasi: now,
   });
 
@@ -2460,6 +2759,7 @@ export async function confirmOrderByAdmin(
       body: JSON.stringify({
         order_id: payload.order.order_id,
         license_key: newKey,
+        file_modul_url: fileModulUrl,
         dikonfirmasi_oleh: payload.adminUsername,
         catatan_admin: confirmedOrder.catatan_admin,
       }),
@@ -2474,24 +2774,37 @@ export async function confirmOrderByAdmin(
     // Tetap update cache lokal
   }
 
+  let emailSent = false;
   if (mode === 'gas' && gasUrl.trim()) {
-    await tryGasOrderAction(gasUrl, {
+    const gasRes = await tryGasOrderAction<{ success?: boolean; email_sent?: boolean }>(gasUrl, {
       action: 'confirm_order',
       spreadsheet_url: getSavedSpreadsheetUrl(),
+      admin_email: OFFICIAL_ADMIN_EMAIL,
       order_id: confirmedOrder.order_id,
+      email_pembeli: confirmedOrder.email_pembeli,
+      nama_pembeli: confirmedOrder.nama_pembeli,
+      kode_modul: kodeModul,
+      nama_modul: namaModul,
       license_key: newKey,
+      file_modul_url: fileModulUrl,
+      expired_date: expiredDate,
       dikonfirmasi_oleh: payload.adminUsername,
       catatan_admin: confirmedOrder.catatan_admin,
       waktu_konfirmasi: confirmedOrder.waktu_konfirmasi,
     });
+    emailSent = Boolean(gasRes?.email_sent);
   }
 
+  confirmedOrder.email_sent = emailSent;
   upsertLocalOrder(confirmedOrder);
   return {
     success: true,
     order: confirmedOrder,
     licenseKey: newKey,
-    message: `Pembelian ${confirmedOrder.order_id} dikonfirmasi. Lisensi ${newKey} aktif.`,
+    emailSent,
+    message: emailSent
+      ? `Pembelian ${confirmedOrder.order_id} dikonfirmasi. Lisensi ${newKey} & info file modul dikirim ke ${confirmedOrder.email_pembeli}.`
+      : `Pembelian ${confirmedOrder.order_id} dikonfirmasi. Lisensi ${newKey} aktif.`,
   };
 }
 

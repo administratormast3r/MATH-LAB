@@ -5,6 +5,12 @@ import {
   type PaymentMethodInfo,
   type PurchasePackage,
 } from '../types/license';
+import {
+  cloneCatalogGroups,
+  getDefaultModulePrefixMap,
+  MODULE_CATALOG_GROUPS,
+  type CatalogGroupNode,
+} from '../data/productCatalog';
 
 export type AccentThemeId = 'emerald' | 'teal' | 'forest' | 'slate' | 'indigo';
 
@@ -72,22 +78,90 @@ export const ACCENT_PALETTES: Record<AccentThemeId, AccentPalette> = {
   },
 };
 
+export const DEFAULT_SHOWCASE_IMAGE_URL =
+  '/assets/aistudio/Gemini_Generated_Image_e10f86afcba890e8_0705d0bd.jpeg';
+
 export interface OrderStepItem {
   title: string;
   description: string;
 }
 
+export interface HeroStatItem {
+  value: string;
+  label: string;
+}
+
+export interface InfoPageContent {
+  title: string;
+  subtitle: string;
+  body: string;
+}
+
+export interface InfoPagesConfig {
+  tentang: InfoPageContent;
+  profil: InfoPageContent;
+  kontak: InfoPageContent;
+  privasi: InfoPageContent;
+  ketentuan: InfoPageContent;
+}
+
 export interface SiteConfig {
+  // Brand & identitas
   brandName: string;
+  slogan: string;
   brandSubtitle: string;
+  adminEmail: string;
+  footerCopyrightText: string;
   logoDataUrl: string;
   backgroundImageUrl: string;
   showcaseImageUrl: string;
   catalogBannerUrl: string;
+
+  // Hero & tampilan utama konsumen
   heroEyebrow: string;
   heroTitle: string;
   heroDescription: string;
   heroCtaLabel: string;
+  heroSecondaryCtaLabel: string;
+  showHeroStats: boolean;
+  heroStats: HeroStatItem[];
+
+  // Pengaturan katalog konsumen
+  showCatalogSection: boolean;
+  catalogTitle: string;
+  catalogSubtitle: string;
+  catalogAvailableBadge: string;
+  catalogComingSoonText: string;
+  catalogOrderButtonLabel: string;
+
+  // Pengaturan harga & tahun
+  showPricingSection: boolean;
+  pricingTitle: string;
+  pricingSubtitle: string;
+  pricingCardLabel: string;
+  pricingNote: string;
+  yearOptions: number[];
+
+  // Cara pesan & pembayaran
+  showOrderingSection: boolean;
+  orderingTitle: string;
+  orderingSubtitle: string;
+  deliveryNoticeText: string;
+  orderSteps: OrderStepItem[];
+  paymentMethods: PaymentMethodInfo[];
+  packages: PurchasePackage[];
+
+  // Katalog modul & sub-sub yang dapat diatur admin
+  catalogGroups: CatalogGroupNode[];
+
+  // Halaman info footer (Tentang, Profil, Kontak, Privasi, Ketentuan)
+  infoPages: InfoPagesConfig;
+
+  // Pengaturan khusus Admin (TIDAK ditampilkan ke konsumen/publik)
+  modulePrefixes: Record<string, string>;
+  defaultModuleFileBaseUrl: string;
+
+  // Tema & Dashboard Admin
   accentTheme: AccentThemeId;
   dashboardShowChart: boolean;
   dashboardShowPackageStats: boolean;
@@ -95,51 +169,144 @@ export interface SiteConfig {
   dashboardShowRecentOrders: boolean;
   dashboardShowActivationTrend: boolean;
   dashboardShowHeaderSearch: boolean;
-  packages: PurchasePackage[];
-  orderSteps: OrderStepItem[];
-  paymentMethods: PaymentMethodInfo[];
 }
 
-const STORAGE_KEY = 'aha_math_lab_site_config_v1';
+const STORAGE_KEY = 'aha_math_lab_site_config_v2';
 const SIDEBAR_HIDDEN_KEY = 'aha_math_lab_sidebar_hidden';
 const UPDATE_EVENT = 'aha_site_config_updated';
 
+export const DEFAULT_DELIVERY_NOTICE =
+  'Setelah pembayaran dikonfirmasi admin, kode lisensi (untuk maks. 2 perangkat) beserta file modul yang dipesan akan dikirimkan ke email Anda.';
+
 export const DEFAULT_ORDER_STEPS: OrderStepItem[] = [
   {
-    title: '01. Pilih Paket & Modul',
+    title: '01. Pilih Modul & Durasi Tahun',
     description:
-      'Tentukan pembelian satuan, bundling 3/5 modul, atau full suite 9 modul beserta durasi 1–3 tahun.',
+      'Pilih modul yang tersedia dari katalog (GEO LAB → Function Lab → Transformasi Fungsi atau Rotasi Fungsi) beserta masa aktif lisensi per tahun.',
   },
   {
-    title: '02. Isi Data Pembeli',
+    title: '02. Isi Data & Terima Email Pesanan',
     description:
-      'Lengkapi nama, email, nomor WhatsApp, dan instansi/sekolah agar bukti lisensi tercatat rapi.',
+      'Lengkapi nama, email aktif, nomor WhatsApp, dan instansi. Rincian pesanan otomatis dikirim ke email Anda dari admin@aha-mathlab.com.',
   },
   {
-    title: '03. Lakukan Pembayaran',
+    title: '03. Transfer Bank BCA & Upload Bukti Bayar',
     description:
-      'Transfer sesuai nominal tagihan melalui bank, QRIS Nasional, atau e-wallet resmi lalu kirim konfirmasi.',
+      'Pembayaran hanya melalui BANK BCA : 7640 7979 11 a/n Dominiscus Ponco Wibowo. Unggah bukti bayar untuk verifikasi cepat.',
   },
   {
-    title: '04. Terima Kode Lisensi',
-    description:
-      'Setelah pembayaran dikonfirmasi, kode lisensi langsung aktif untuk digunakan di maksimal 2 perangkat.',
+    title: '04. Terima Kode Lisensi & File Modul',
+    description: DEFAULT_DELIVERY_NOTICE,
   },
 ];
+
+export const DEFAULT_INFO_PAGES: InfoPagesConfig = {
+  tentang: {
+    title: 'Tentang AHA MATH LAB',
+    subtitle: 'Where Math Comes Alive · Platform Pembelajaran & Manajemen Lisensi',
+    body: [
+      'AHA MATH LAB adalah Media Pembelajaran Matematika Interaktif berbasis Excel VBA yang menghadirkan pengalaman belajar visual: pengguna memasukkan data, mencoba berbagai kemungkinan, mengamati perubahan grafik secara langsung, dan menemukan sendiri konsep matematikanya.',
+      'Platform web ini berfungsi ganda sebagai etalase resmi pemesanan modul bagi guru, siswa, sekolah, dan tim MGMP, sekaligus konsol manajemen lisensi, verifikasi pembayaran, arsip sheet modul, serta administrasi hak akses bagi pengelola.',
+      'Versi Aplikasi Saat Ini: v2.3.0 (terintegrasi dengan Google Apps Script Code.gs v2.3.0 dan database Google Sheets 8 tab).',
+      'Tim Pengembang:\n• Dominicus Ponco Wibowo, S.Pd\n• Antonius Seno Pratomo, S.Kom',
+    ].join('\n\n'),
+  },
+  profil: {
+    title: 'Profil AHA MATH LAB',
+    subtitle: 'Where Math Comes Alive',
+    body: [
+      'AHA MATH LAB adalah Media Pembelajaran Matematika Interaktif berbasis Excel VBA yang dirancang untuk guru, siswa, laboratorium sekolah, dan tim MGMP.',
+      'Kami tidak hanya menghadirkan alat hitung matematika, tetapi pengalaman belajar yang hidup: pengguna memasukkan data, mencoba berbagai kemungkinan, mengamati setiap perubahan secara langsung, dan menemukan sendiri konsep matematikanya.',
+      'Katalog utama kami mencakup 4 laboratorium: GEO LAB, MATRIX LAB, STAT LAB, dan QUIZ LAB. Saat ini modul Function Lab (Transformasi Fungsi dan Rotasi Fungsi) telah tersedia untuk digunakan, sementara modul lainnya sedang dalam proses pengembangan.',
+      'Tim Pengembang:\n• Dominicus Ponco Wibowo, S.Pd\n• Antonius Seno Pratomo, S.Kom',
+    ].join('\n\n'),
+  },
+  kontak: {
+    title: 'Kontak & Dukungan',
+    subtitle: 'Layanan Resmi AHA MATH LAB',
+    body: [
+      'Untuk pertanyaan seputar pemesanan lisensi (Rp 100.000/modul/tahun), konfirmasi pembayaran, pengiriman file modul, maupun bantuan aktivasi perangkat, silakan hubungi saluran resmi berikut:',
+      '• Email Resmi Admin: admin@aha-mathlab.com\n• Pembayaran Resmi (Tunggal): BANK BCA 7640 7979 11 a/n Dominiscus Ponco Wibowo\n• Cek Status Pesanan & Upload Bukti Bayar: Tersedia langsung di halaman utama aplikasi',
+      'Tim Pengelola:\n• Dominicus Ponco Wibowo, S.Pd\n• Antonius Seno Pratomo, S.Kom',
+    ].join('\n\n'),
+  },
+  privasi: {
+    title: 'Kebijakan Privasi',
+    subtitle: 'Perlindungan Data Pembeli & Aktivasi Lisensi',
+    body: [
+      'AHA MATH LAB hanya mengumpulkan dan menyimpan data yang diperlukan untuk memproses pemesanan, memverifikasi pembayaran, mengirimkan email konfirmasi melalui admin@aha-mathlab.com, serta menerbitkan kode lisensi beserta file modul yang dipesan.',
+      'Data yang diproses meliputi nama pembeli, alamat email, nomor WhatsApp, instansi/sekolah, bukti transfer Bank BCA, serta identitas perangkat aktif (maksimal 2 perangkat per kode lisensi) untuk menjaga keamanan penggunaan.',
+      'Data disimpan secara aman pada basis data Google Sheets milik pengelola. Kami tidak menjual atau membagikan data pribadi Anda kepada pihak ketiga. Permintaan perubahan atau penghapusan data dapat diajukan melalui admin@aha-mathlab.com.',
+    ].join('\n\n'),
+  },
+  ketentuan: {
+    title: 'Syarat & Ketentuan',
+    subtitle: 'Ketentuan Pembelian & Penggunaan Lisensi',
+    body: [
+      '1. Harga Lisensi: Rp 100.000 per modul per tahun dengan pilihan jumlah tahun aktivasi sesuai kebutuhan.',
+      '2. Metode Pembayaran Tunggal: Transfer hanya melalui BANK BCA 7640 7979 11 a/n Dominiscus Ponco Wibowo.',
+      '3. Konfirmasi & Pengiriman: Setelah melakukan transfer, pembeli wajib mengunggah bukti bayar. Setelah pembayaran dikonfirmasi admin, kode lisensi (untuk maks. 2 perangkat) beserta file modul yang dipesan akan dikirimkan ke email Anda.',
+      '4. Batas Perangkat: Setiap kode lisensi berlaku maksimal untuk 2 perangkat aktif secara bersamaan. Perpindahan perangkat dapat dibantu oleh admin melalui email resmi admin@aha-mathlab.com.',
+      '5. Larangan Distribusi Ulang: File modul dan kode lisensi bersifat resmi untuk pembeli/instansi terdaftar dan tidak diperkenankan untuk diperjualbelikan atau didistribusikan ulang tanpa izin tertulis.',
+    ].join('\n\n'),
+  },
+};
 
 export function getDefaultSiteConfig(): SiteConfig {
   return {
     brandName: 'AHA MATH LAB',
-    brandSubtitle: 'Seller Dashboard',
+    slogan: 'Where Math Comes Alive',
+    brandSubtitle: 'Where Math Comes Alive',
+    adminEmail: 'admin@aha-mathlab.com',
+    footerCopyrightText: '© 2026 AHA MATH LAB · Where Math Comes Alive ·',
     logoDataUrl: '',
     backgroundImageUrl: '',
-    showcaseImageUrl: '',
+    showcaseImageUrl: DEFAULT_SHOWCASE_IMAGE_URL,
     catalogBannerUrl: '',
-    heroEyebrow: 'Koleksi Modul Excel VBA · 9 Suite Matematika · 45 Sheet Interaktif',
-    heroTitle: 'Media Praktikum Matematika Excel VBA Siap Pakai',
+    heroEyebrow: 'GEO LAB · MATRIX LAB · STAT LAB · QUIZ LAB',
+    heroTitle: 'Media Pembelajaran Matematika Interaktif',
     heroDescription:
-      'AHA MATH LAB menyediakan 9 modul Excel VBA berumus otomatis untuk guru, siswa, laboratorium sekolah, dan tim MGMP. Ubah sel input, hasil dan langkah perhitungan langsung muncul rapi tanpa perlu install software tambahan.',
-    heroCtaLabel: 'Beli Lisensi Sekarang',
+      'AHA MATH LAB tidak hanya menghadirkan alat hitung matematika, tetapi pengalaman belajar yang hidup dan interaktif: masukkan data, coba berbagai kemungkinan, amati setiap perubahan secara langsung, dan temukan sendiri konsep matematikanya.',
+    heroCtaLabel: 'Pesan Lisensi Sekarang',
+    heroSecondaryCtaLabel: 'Jelajahi Katalog',
+    showHeroStats: true,
+    heroStats: [
+      { value: '4 Lab', label: 'Katalog Utama' },
+      { value: 'Interaktif', label: 'Eksplorasi Visual' },
+      { value: '2 Perangkat', label: 'Kuota Aktivasi' },
+    ],
+    showCatalogSection: true,
+    catalogTitle: 'Katalog Modul yang Tersedia',
+    catalogSubtitle:
+      'Jelajahi koleksi modul pembelajaran interaktif kami — mulai dari eksplorasi transformasi hingga simulasi konsep matematika yang hidup di kelas.',
+    catalogAvailableBadge: 'Siap Dipesan',
+    catalogComingSoonText: 'Dalam Proses Pengembangan',
+    catalogOrderButtonLabel: 'Pesan Modul Ini',
+    showPricingSection: true,
+    pricingTitle: 'Harga Lisensi Sederhana & Transparan',
+    pricingSubtitle:
+      'Satu skema harga yang jelas untuk setiap modul pilihan Anda dengan fleksibilitas durasi aktivasi tahunan.',
+    pricingCardLabel: 'Lisensi Per Modul',
+    pricingNote: 'Termasuk kode lisensi (maks. 2 perangkat aktif) dan file modul yang dipesan dikirim ke email setelah konfirmasi admin.',
+    yearOptions: [1, 2, 3, 4, 5],
+    showOrderingSection: true,
+    orderingTitle: 'Cara Pemesanan & Pembayaran Resmi',
+    orderingSubtitle:
+      'Empat langkah mudah mulai dari memilih modul hingga menerima kode lisensi dan file modul di email Anda.',
+    deliveryNoticeText: DEFAULT_DELIVERY_NOTICE,
+    orderSteps: DEFAULT_ORDER_STEPS.map((s) => ({ ...s })),
+    paymentMethods: PAYMENT_METHODS.map((m) => ({ ...m })),
+    packages: PURCHASE_PACKAGES.map((pkg) => ({ ...pkg })),
+    catalogGroups: cloneCatalogGroups(MODULE_CATALOG_GROUPS),
+    infoPages: {
+      tentang: { ...DEFAULT_INFO_PAGES.tentang },
+      profil: { ...DEFAULT_INFO_PAGES.profil },
+      kontak: { ...DEFAULT_INFO_PAGES.kontak },
+      privasi: { ...DEFAULT_INFO_PAGES.privasi },
+      ketentuan: { ...DEFAULT_INFO_PAGES.ketentuan },
+    },
+    modulePrefixes: getDefaultModulePrefixMap(),
+    defaultModuleFileBaseUrl: '',
     accentTheme: 'emerald',
     dashboardShowChart: true,
     dashboardShowPackageStats: true,
@@ -147,10 +314,20 @@ export function getDefaultSiteConfig(): SiteConfig {
     dashboardShowRecentOrders: true,
     dashboardShowActivationTrend: true,
     dashboardShowHeaderSearch: true,
-    packages: PURCHASE_PACKAGES.map((pkg) => ({ ...pkg })),
-    orderSteps: DEFAULT_ORDER_STEPS.map((s) => ({ ...s })),
-    paymentMethods: PAYMENT_METHODS.map((m) => ({ ...m })),
   };
+}
+
+function sanitizeSteps(steps?: OrderStepItem[]): OrderStepItem[] {
+  const defaults = DEFAULT_ORDER_STEPS.map((s) => ({ ...s }));
+  if (!Array.isArray(steps) || steps.length === 0) return defaults;
+  return steps.map((s, idx) => {
+    const title = String(s?.title || defaults[idx]?.title || '').replace(/berprefix modul/gi, '& File Modul');
+    let description = String(s?.description || defaults[idx]?.description || '');
+    if (/AHA111-XXXX-XXXX/i.test(description)) {
+      description = DEFAULT_DELIVERY_NOTICE;
+    }
+    return { title, description };
+  });
 }
 
 export function loadSiteConfig(): SiteConfig {
@@ -160,9 +337,49 @@ export function loadSiteConfig(): SiteConfig {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<SiteConfig>;
+
+    const mergedPrefixes: Record<string, string> = {
+      ...defaults.modulePrefixes,
+      ...(parsed.modulePrefixes && typeof parsed.modulePrefixes === 'object' ? parsed.modulePrefixes : {}),
+    };
+
+    const rawCopyright = String(parsed.footerCopyrightText || '').trim();
+    const cleanedCopyright =
+      rawCopyright && !rawCopyright.includes('admin@aha-mathlab.com')
+        ? rawCopyright
+        : defaults.footerCopyrightText;
+
+    const mergedInfo: InfoPagesConfig = {
+      tentang: { ...defaults.infoPages.tentang, ...(parsed.infoPages?.tentang || {}) },
+      profil: { ...defaults.infoPages.profil, ...(parsed.infoPages?.profil || {}) },
+      kontak: { ...defaults.infoPages.kontak, ...(parsed.infoPages?.kontak || {}) },
+      privasi: { ...defaults.infoPages.privasi, ...(parsed.infoPages?.privasi || {}) },
+      ketentuan: { ...defaults.infoPages.ketentuan, ...(parsed.infoPages?.ketentuan || {}) },
+    };
+
+    const validYears =
+      Array.isArray(parsed.yearOptions) && parsed.yearOptions.length > 0
+        ? Array.from(
+            new Set(
+              parsed.yearOptions
+                .map((y) => Math.max(1, Math.min(20, Math.floor(Number(y) || 0))))
+                .filter((y) => y > 0)
+            )
+          ).sort((a, b) => a - b)
+        : defaults.yearOptions;
+
     return {
       ...defaults,
       ...parsed,
+      footerCopyrightText: cleanedCopyright,
+      showcaseImageUrl:
+        parsed.showcaseImageUrl && parsed.showcaseImageUrl.trim()
+          ? parsed.showcaseImageUrl
+          : DEFAULT_SHOWCASE_IMAGE_URL,
+      deliveryNoticeText:
+        parsed.deliveryNoticeText && !/AHA111-XXXX-XXXX/i.test(parsed.deliveryNoticeText)
+          ? parsed.deliveryNoticeText
+          : defaults.deliveryNoticeText,
       accentTheme:
         parsed.accentTheme && parsed.accentTheme in ACCENT_PALETTES
           ? parsed.accentTheme
@@ -172,19 +389,54 @@ export function loadSiteConfig(): SiteConfig {
           ? parsed.packages.map((p, idx) => ({
               ...(defaults.packages[idx] || defaults.packages[0]),
               ...p,
+              fiturUtama:
+                p.fiturUtama && !/AHA111-XXXX-XXXX/i.test(p.fiturUtama)
+                  ? p.fiturUtama
+                  : defaults.packages[idx]?.fiturUtama || defaults.packages[0].fiturUtama,
             }))
           : defaults.packages,
-      orderSteps:
-        Array.isArray(parsed.orderSteps) && parsed.orderSteps.length > 0
-          ? parsed.orderSteps
-          : defaults.orderSteps,
+      orderSteps: sanitizeSteps(parsed.orderSteps),
       paymentMethods:
         Array.isArray(parsed.paymentMethods) && parsed.paymentMethods.length > 0
-          ? parsed.paymentMethods.map((m, idx) => ({
-              ...(defaults.paymentMethods[idx] || defaults.paymentMethods[0]),
-              ...m,
-            }))
+          ? (() => {
+              const saved = parsed.paymentMethods.map((m) => {
+                const preset = defaults.paymentMethods.find((d) => d.id === m.id);
+                return {
+                  tipe: m.tipe || preset?.tipe || 'Bank',
+                  enabled: typeof m.enabled === 'boolean' ? m.enabled : true,
+                  id: String(m.id || preset?.id || 'Transfer Bank BCA'),
+                  nomorTujuan: String(m.nomorTujuan ?? preset?.nomorTujuan ?? ''),
+                  atasNama: String(m.atasNama ?? preset?.atasNama ?? ''),
+                  instruksi: String(m.instruksi ?? preset?.instruksi ?? ''),
+                };
+              });
+              // Tambahkan preset baru (default nonaktif) yang belum ada di data lama
+              for (const preset of defaults.paymentMethods) {
+                if (!saved.some((s) => s.id.toLowerCase() === preset.id.toLowerCase())) {
+                  saved.push({
+                    id: preset.id,
+                    tipe: preset.tipe || 'Bank',
+                    nomorTujuan: preset.nomorTujuan,
+                    atasNama: preset.atasNama,
+                    instruksi: preset.instruksi,
+                    enabled: false,
+                  });
+                }
+              }
+              return saved;
+            })()
           : defaults.paymentMethods,
+      catalogGroups:
+        Array.isArray(parsed.catalogGroups) && parsed.catalogGroups.length > 0
+          ? cloneCatalogGroups(parsed.catalogGroups)
+          : defaults.catalogGroups,
+      heroStats:
+        Array.isArray(parsed.heroStats) && parsed.heroStats.length > 0
+          ? parsed.heroStats
+          : defaults.heroStats,
+      yearOptions: validYears.length > 0 ? validYears : defaults.yearOptions,
+      infoPages: mergedInfo,
+      modulePrefixes: mergedPrefixes,
     };
   } catch {
     return defaults;
@@ -264,7 +516,6 @@ export async function compressImageFileToDataUrl(
     throw new Error('File yang dipilih harus berupa gambar (PNG, JPG, WEBP, atau SVG).');
   }
 
-  // Untuk SVG kecil langsung simpan sebagai data URL agar tetap tajam
   if (file.type === 'image/svg+xml') {
     if (file.size > 150 * 1024) {
       throw new Error('Ukuran SVG maksimal 150 KB.');

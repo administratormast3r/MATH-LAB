@@ -536,7 +536,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
             Unduh Template Database &amp; Cadangan Excel / CSV
           </h3>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Format <span className="font-mono font-semibold">.xlsx</span> sudah memuat 4 tab database utama (<strong>Lisensi</strong> 10 kolom termasuk <span className="font-mono">Allowed_Labs</span>, <strong>Log_Aktivitas</strong>, <strong>Admin</strong>, <strong>Pengaturan</strong>) + sheet <strong>Referensi_LAB</strong>.
+            Format <span className="font-mono font-semibold">.xlsx</span> sudah memuat 8 tab database terbaru ({APP_VERSION}): <strong>Lisensi</strong> (11 kolom termasuk <span className="font-mono">Kode_Modul</span>), <strong>Pembelian</strong> (25 kolom termasuk <span className="font-mono">Bukti_Bayar</span> &amp; <span className="font-mono">File_Modul_Url</span>), <strong>Log_Aktivitas</strong>, <strong>Admin</strong>, <strong>Pengaturan</strong>, <strong>Referensi_Kode_Modul</strong> (9 kol), <strong>Prefix_Lisensi</strong> (rahasia khusus Admin), serta <strong>Metode_Pembayaran</strong> (pengaturan tampil Bank BCA &amp; alternatif).
           </p>
 
           <div className="mt-3 flex flex-wrap gap-2.5">
@@ -864,13 +864,12 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
                 </li>
                 <li>
                   <strong>2. Pasang &amp; Selaraskan di Apps Script:</strong> Buka Google Sheets &rarr;{' '}
-                  <span className="font-mono font-semibold">Extensions &gt; Apps Script</span>, tempel seluruh kode, simpan, lalu jalankan fungsi{' '}
-                  <span className="font-mono font-semibold">setupDatabase</span> (otomatis menyelaraskan kolom ke-10 <span className="font-mono">Allowed_Labs</span>, backfill baris lama, dan melengkapi <span className="font-mono">role_permissions</span>).
+                  <span className="font-mono font-semibold">Extensions &gt; Apps Script</span>, tempel seluruh kode <strong>Code.gs {APP_VERSION}</strong>, simpan, lalu jalankan fungsi{' '}
+                  <span className="font-mono font-semibold">setupDatabase</span> (otomatis membentuk 8 tab termasuk <span className="font-mono">Lisensi</span> 11 kol + multi <span className="font-mono">Kode_Modul</span>, <span className="font-mono">Pembelian</span> 25 kol dengan <span className="font-mono">File_Modul_Url</span>, <span className="font-mono">Referensi_Kode_Modul</span> 9 kol dengan <span className="font-mono">Pilih_Modul_LAB</span>, <span className="font-mono">Prefix_Lisensi</span> rahasia admin, <span className="font-mono">Metode_Pembayaran</span> multi metode, email resmi <span className="font-mono">admin@aha-mathlab.com</span> &amp; Bank BCA).
                 </li>
                 <li>
-                  <strong>3. Deploy Web App Terbaru:</strong> Klik{' '}
-                  <span className="font-mono font-semibold">Deploy &gt; Manage deployments</span> (Execute as: <strong>Me</strong>, Who has access: <strong>Anyone</strong>) agar endpoint{' '}
-                  <span className="font-mono">sync_push</span> (4 tab penuh), <span className="font-mono">toggle_license_lab</span>, <span className="font-mono">bulk_add_licenses</span>, <span className="font-mono">change_own_password</span>, dan <span className="font-mono">update_user</span> aktif.
+                  <strong>3. Izinkan MailApp &amp; Deploy Web App Terbaru:</strong> Saat menjalankan pertama kali, setujui izin pengiriman email (<span className="font-mono">MailApp</span>) agar notifikasi konfirmasi pesanan, bukti bayar, dan kode lisensi terkirim otomatis. Lalu klik{' '}
+                  <span className="font-mono font-semibold">Deploy &gt; Manage deployments</span> (Execute as: <strong>Me</strong>, Who has access: <strong>Anyone</strong>).
                 </li>
               </ol>
             </div>

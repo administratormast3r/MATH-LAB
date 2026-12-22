@@ -5,6 +5,8 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Download,
+  FileImage,
   KeyRound,
   Loader2,
   RefreshCw,
@@ -12,6 +14,7 @@ import {
   ShoppingBag,
   Trash2,
   Wallet,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -19,13 +22,21 @@ import {
   type OrderStatus,
   type PurchaseOrder,
 } from '../types/license';
+import { getModuleByCode, getModulePrefix } from '../data/productCatalog';
+import { generateLicenseKey } from '../services/licenseApi';
+import { useSiteConfig } from '../services/siteConfig';
 
 interface OrdersManagementViewProps {
   orders: PurchaseOrder[];
   loading: boolean;
   canConfirmOrder: boolean;
   onRefresh: () => Promise<void>;
-  onConfirmOrder: (order: PurchaseOrder, catatanAdmin: string) => Promise<void>;
+  onConfirmOrder: (
+    order: PurchaseOrder,
+    catatanAdmin: string,
+    customLicenseKey?: string,
+    fileModulUrl?: string
+  ) => Promise<void>;
   onRejectOrder: (order: PurchaseOrder, catatanAdmin: string) => Promise<void>;
   onDeleteOrder: (orderId: string) => Promise<void>;
 }
@@ -38,6 +49,15 @@ function formatRupiah(amount: number): string {
   }).format(amount);
 }
 
+function isSafeProofDataUrl(url?: string): boolean {
+  if (!url) return false;
+  return (
+    url.startsWith('data:image/') ||
+    url.startsWith('data:application/pdf') ||
+    url.startsWith('https://')
+  );
+}
+
 export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
   orders,
   loading,
@@ -47,6 +67,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
   onRejectOrder,
   onDeleteOrder,
 }) => {
+  const siteConfig = useSiteConfig();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
@@ -54,7 +75,10 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
     order: PurchaseOrder;
     type: 'confirm' | 'reject';
   } | null>(null);
+  const [previewProofOrder, setPreviewProofOrder] = useState<PurchaseOrder | null>(null);
   const [adminNote, setAdminNote] = useState('');
+  const [customLicenseKey, setCustomLicenseKey] = useState('');
+  const [fileModulUrl, setFileModulUrl] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -79,7 +103,9 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
         ord.email_pembeli.toLowerCase().includes(q) ||
         ord.no_whatsapp.toLowerCase().includes(q) ||
         ord.referensi_pembayaran.toLowerCase().includes(q) ||
-        ord.license_key.toLowerCase().includes(q)
+        ord.license_key.toLowerCase().includes(q) ||
+        (ord.kode_modul || '').toLowerCase().includes(q) ||
+        (ord.nama_modul || '').toLowerCase().includes(q)
       );
     });
   }, [orders, searchQuery, statusFilter]);
@@ -96,12 +122,19 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
     setBusyOrderId(actionOrder.order.order_id);
     try {
       if (actionOrder.type === 'confirm') {
-        await onConfirmOrder(actionOrder.order, adminNote.trim());
+        await onConfirmOrder(
+          actionOrder.order,
+          adminNote.trim(),
+          customLicenseKey.trim().toUpperCase() || undefined,
+          fileModulUrl.trim() || undefined
+        );
       } else {
         await onRejectOrder(actionOrder.order, adminNote.trim());
       }
       setActionOrder(null);
       setAdminNote('');
+      setCustomLicenseKey('');
+      setFileModulUrl('');
     } finally {
       setBusyOrderId(null);
     }
@@ -265,10 +298,22 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                 <div className="mt-4 grid gap-4 text-xs sm:grid-cols-3">
                   <div>
                     <p className="font-semibold text-slate-500 dark:text-emerald-200/70">
-                      Modul LAB ({ord.allowed_labs.length})
+                      Modul &amp; Prefix Lisensi
                     </p>
-                    <p className="mt-1 font-mono text-[11px] leading-relaxed text-slate-800 dark:text-emerald-100">
-                      {ord.allowed_labs.join(', ') || 'Semua'}
+                    {ord.kode_modul || ord.nama_modul ? (
+                      <div className="mt-1 space-y-1 text-slate-800 dark:text-emerald-100">
+                        <p className="font-semibold leading-snug">
+                          {ord.nama_modul || getModuleByCode(ord.kode_modul || '')?.name || ord.kode_modul}
+                        </p>
+                        {ord.kode_modul && (
+                          <p className="font-mono text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+                            Prefix Admin: {getModulePrefix(ord.kode_modul.split(',')[0], siteConfig.modulePrefixes)}-XXXX-XXXX
+                          </p>
+                        )}
+                      </div>
+                    ) : null}
+                    <p className="mt-1 font-mono text-[11px] leading-relaxed text-slate-600 dark:text-emerald-200/75">
+                      LAB: {ord.allowed_labs.join(', ') || 'Semua'}
                     </p>
                   </div>
 
@@ -276,8 +321,8 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                     <p className="font-semibold text-slate-500 dark:text-emerald-200/70">
                       Detail Pembayaran Pengguna
                     </p>
-                    {ord.nama_pengirim || ord.referensi_pembayaran ? (
-                      <div className="mt-1 space-y-0.5 text-slate-800 dark:text-emerald-100">
+                    {ord.nama_pengirim || ord.referensi_pembayaran || ord.bukti_bayar ? (
+                      <div className="mt-1 space-y-1 text-slate-800 dark:text-emerald-100">
                         <p>
                           Pengirim: <strong>{ord.nama_pengirim || '-'}</strong>
                         </p>
@@ -288,6 +333,16 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                           <p className="font-mono text-[11px] text-slate-500 tabular-nums dark:text-emerald-200/70">
                             Dikirim: {ord.waktu_bayar}
                           </p>
+                        )}
+                        {isSafeProofDataUrl(ord.bukti_bayar) && (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewProofOrder(ord)}
+                            className="mt-1.5 inline-flex items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-200 dark:hover:bg-emerald-800/60"
+                          >
+                            <FileImage className="h-3.5 w-3.5" />
+                            <span>Lihat Bukti Bayar</span>
+                          </button>
                         )}
                       </div>
                     ) : (
@@ -348,8 +403,11 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                         type="button"
                         disabled={isBusy}
                         onClick={() => {
+                          const firstCode = (ord.kode_modul || 'AHA111').split(',')[0].trim();
                           setActionOrder({ order: ord, type: 'confirm' });
-                          setAdminNote('Pembayaran terverifikasi, lisensi diaktifkan.');
+                          setAdminNote('Pembayaran terverifikasi, lisensi aktif dan file modul dikirim.');
+                          setCustomLicenseKey(generateLicenseKey(firstCode));
+                          setFileModulUrl(ord.file_modul_url || siteConfig.defaultModuleFileBaseUrl || '');
                         }}
                         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-900 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 dark:bg-emerald-700 dark:hover:bg-emerald-600"
                       >
@@ -429,8 +487,69 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
               Pesanan <strong className="font-mono">{actionOrder.order.order_id}</strong> atas nama{' '}
               <strong>{actionOrder.order.nama_pembeli}</strong> ({formatRupiah(actionOrder.order.total_harga)}).
             </p>
+            {actionOrder.type === 'confirm' && (
+              <div className="mt-3 space-y-1 rounded-lg border border-emerald-200 bg-emerald-50/80 p-3 text-xs text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-100">
+                <p>
+                  <strong>Modul:</strong>{' '}
+                  {actionOrder.order.nama_modul ||
+                    actionOrder.order.kode_modul ||
+                    actionOrder.order.paket_nama}
+                </p>
+                <p className="text-[11px] text-emerald-800/85 dark:text-emerald-200/75">
+                  Kode lisensi &amp; info file modul akan dikirim ke{' '}
+                  <strong>{actionOrder.order.email_pembeli}</strong> melalui {siteConfig.adminEmail}.
+                </p>
+              </div>
+            )}
 
             <form onSubmit={handleExecuteAction} className="mt-4 space-y-4">
+              {actionOrder.type === 'confirm' && (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
+                      Kode Lisensi (Kustom / Auto Admin) *
+                    </label>
+                    <div className="mt-1.5 flex gap-2">
+                      <input
+                        type="text"
+                        required
+                        value={customLicenseKey}
+                        onChange={(e) => setCustomLicenseKey(e.target.value.toUpperCase())}
+                        placeholder="Ketik kode lisensi kustom..."
+                        className="min-h-[42px] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs font-bold tracking-wider text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const firstCode = (actionOrder.order.kode_modul || 'AHA111').split(',')[0].trim();
+                          setCustomLicenseKey(generateLicenseKey(firstCode));
+                        }}
+                        className="inline-flex min-h-[42px] items-center gap-1 rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-emerald-800 dark:bg-emerald-900 dark:text-emerald-100"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        <span>Acak</span>
+                      </button>
+                    </div>
+                    <p className="mt-1 text-[10px] text-slate-500 dark:text-emerald-200/65">
+                      Hanya Admin yang melihat prefix/format ini. Anda bebas mengedit kode sebelum dikirim.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
+                      Link Download File Modul (Opsional, ikut dikirim ke email)
+                    </label>
+                    <input
+                      type="url"
+                      value={fileModulUrl}
+                      onChange={(e) => setFileModulUrl(e.target.value)}
+                      placeholder="https://drive.google.com/..."
+                      className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
+                    />
+                  </div>
+                </>
+              )}
+
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
                   {actionOrder.type === 'confirm'
@@ -444,7 +563,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                   onChange={(e) => setAdminNote(e.target.value)}
                   placeholder={
                     actionOrder.type === 'confirm'
-                      ? 'Pembayaran valid, lisensi otomatis diterbitkan...'
+                      ? 'Pembayaran valid, lisensi aktif dan file modul dikirim...'
                       : 'Jelaskan alasan penolakan (mis. nominal transfer tidak sesuai)...'
                   }
                   className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
@@ -477,6 +596,66 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {previewProofOrder && isSafeProofDataUrl(previewProofOrder.bukti_bayar) && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
+          onClick={() => setPreviewProofOrder(null)}
+        >
+          <div
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-emerald-800 dark:bg-[#062117]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-emerald-800">
+              <div className="min-w-0">
+                <h3 className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                  Bukti Pembayaran — {previewProofOrder.order_id}
+                </h3>
+                <p className="truncate text-xs text-slate-500 dark:text-emerald-200/75">
+                  {previewProofOrder.nama_pembeli} ·{' '}
+                  {previewProofOrder.bukti_bayar_nama || 'Lampiran Bukti Transfer'}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <a
+                  href={previewProofOrder.bukti_bayar}
+                  download={
+                    previewProofOrder.bukti_bayar_nama ||
+                    `bukti-bayar-${previewProofOrder.order_id}`
+                  }
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-200"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Unduh</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewProofOrder(null)}
+                  aria-label="Tutup pratinjau"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-emerald-200 dark:hover:bg-emerald-900/60"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-auto bg-slate-100 p-4 dark:bg-[#031A12]">
+              {previewProofOrder.bukti_bayar?.startsWith('data:application/pdf') ? (
+                <iframe
+                  title={`Bukti Pembayaran ${previewProofOrder.order_id}`}
+                  src={previewProofOrder.bukti_bayar}
+                  className="h-[65vh] w-full rounded-lg border border-slate-200 bg-white"
+                />
+              ) : (
+                <img
+                  src={previewProofOrder.bukti_bayar}
+                  alt={`Bukti Pembayaran ${previewProofOrder.order_id}`}
+                  className="mx-auto max-h-[70vh] w-auto rounded-lg object-contain shadow-sm"
+                />
+              )}
+            </div>
           </div>
         </div>
       )}

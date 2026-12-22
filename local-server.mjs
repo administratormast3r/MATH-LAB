@@ -45,7 +45,7 @@ function formatNow() {
 
 async function startLocalServer() {
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '5mb' }));
 
   // CORS sederhana untuk akses lokal
   app.use((_req, res, next) => {
@@ -59,7 +59,8 @@ async function startLocalServer() {
   app.get('/api/server-config', (_req, res) => {
     res.json({
       appName: 'AHA MATH LAB',
-      version: '1.9.2',
+      version: '2.1.0',
+      adminEmail: 'admin@aha-mathlab.com',
       port: PORT,
       preconnected: Boolean(DEFAULT_GAS_URL),
       gasUrl: DEFAULT_GAS_URL,
@@ -100,15 +101,19 @@ async function startLocalServer() {
       email_pembeli: String(body.email_pembeli || '').trim(),
       no_whatsapp: String(body.no_whatsapp || '').trim(),
       instansi: String(body.instansi || '').trim(),
-      paket_id: String(body.paket_id || 'starter_3'),
-      paket_nama: String(body.paket_nama || 'Paket Pilihan'),
+      paket_id: String(body.paket_id || 'satuan_1'),
+      paket_nama: String(body.paket_nama || 'Lisensi Per Modul'),
       durasi_hari: String(body.durasi_hari ?? '365'),
       allowed_labs: Array.isArray(body.allowed_labs) ? body.allowed_labs : [],
+      kode_modul: String(body.kode_modul || '').trim().toUpperCase(),
+      nama_modul: String(body.nama_modul || '').trim(),
       total_harga: Number(body.total_harga || 0),
-      metode_pembayaran: String(body.metode_pembayaran || 'Transfer Bank BCA'),
+      metode_pembayaran: 'Transfer Bank BCA',
       status: String(body.status || 'Menunggu Pembayaran'),
       nama_pengirim: String(body.nama_pengirim || '').trim(),
       referensi_pembayaran: String(body.referensi_pembayaran || '').trim(),
+      bukti_bayar: String(body.bukti_bayar || ''),
+      bukti_bayar_nama: String(body.bukti_bayar_nama || '').trim(),
       catatan_pembeli: String(body.catatan_pembeli || '').trim(),
       waktu_dibuat: String(body.waktu_dibuat || now),
       waktu_bayar: String(body.waktu_bayar || ''),
@@ -116,6 +121,7 @@ async function startLocalServer() {
       dikonfirmasi_oleh: String(body.dikonfirmasi_oleh || ''),
       catatan_admin: String(body.catatan_admin || ''),
       license_key: String(body.license_key || ''),
+      file_modul_url: String(body.file_modul_url || ''),
     };
 
     const idx = orders.findIndex((o) => o.order_id === orderId);
@@ -136,11 +142,20 @@ async function startLocalServer() {
     if (idx < 0) {
       return res.status(404).json({ success: false, message: 'Pesanan tidak ditemukan.' });
     }
+    const proofData = body.bukti_bayar !== undefined ? String(body.bukti_bayar || '') : String(orders[idx].bukti_bayar || '');
+    if (proofData && !/^data:(image\/(png|jpeg|jpg|webp)|application\/pdf);base64,/i.test(proofData)) {
+      return res.status(400).json({ success: false, message: 'Format bukti bayar harus JPG, PNG, WEBP, atau PDF.' });
+    }
     orders[idx] = {
       ...orders[idx],
-      metode_pembayaran: body.metode_pembayaran || orders[idx].metode_pembayaran,
+      metode_pembayaran: 'Transfer Bank BCA',
       nama_pengirim: String(body.nama_pengirim || '').trim(),
       referensi_pembayaran: String(body.referensi_pembayaran || '').trim(),
+      bukti_bayar: proofData,
+      bukti_bayar_nama:
+        body.bukti_bayar_nama !== undefined
+          ? String(body.bukti_bayar_nama || '').trim()
+          : orders[idx].bukti_bayar_nama || '',
       catatan_pembeli:
         body.catatan_pembeli !== undefined
           ? String(body.catatan_pembeli).trim()
@@ -164,6 +179,10 @@ async function startLocalServer() {
       ...orders[idx],
       status: 'Dikonfirmasi',
       license_key: String(body.license_key || '').trim().toUpperCase(),
+      file_modul_url:
+        body.file_modul_url !== undefined
+          ? String(body.file_modul_url || '').trim()
+          : orders[idx].file_modul_url || '',
       dikonfirmasi_oleh: String(body.dikonfirmasi_oleh || 'Admin').trim(),
       catatan_admin: String(body.catatan_admin || '').trim(),
       waktu_konfirmasi: formatNow(),
@@ -213,7 +232,7 @@ async function startLocalServer() {
         method: 'GET',
         redirect: 'follow',
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AHA-MATH-LAB/1.9.2',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AHA-MATH-LAB/2.1.0',
         },
       });
       const resolved = response.url || target;
@@ -282,19 +301,30 @@ async function startLocalServer() {
       [
         `<${canonical}>; rel="canonical"`,
         `<${baseUrl}/sitemap.xml>; rel="sitemap"; type="application/xml"`,
-        `<${baseUrl}/llms.txt>; rel="describedby"; type="text/plain"`,
         `<${baseUrl}/.well-known/mcp/server-card.json>; rel="service-desc"; type="application/json"`,
       ].join(', ')
     );
   };
 
-  const getLlmsMarkdown = (baseUrl) => {
-    const file = resolveAssetFile('llms.txt');
-    const raw = file ? fs.readFileSync(file, 'utf-8') : '# AHA MATH LAB\n';
-    return raw
-      .replace(/\]\(\/([^)]+)\)/g, `](${baseUrl}/$1)`)
-      .replace(/\]\(\/\)/g, `](${baseUrl}/)`);
-  };
+  const getHomeMarkdown = (baseUrl) =>
+    [
+      '# AHA MATH LAB — Where Math Comes Alive',
+      '',
+      'Media Pembelajaran Matematika Interaktif berbasis Excel VBA dengan lisensi tahunan (Rp 100.000/modul/tahun) untuk maksimal 2 perangkat aktif.',
+      '',
+      '## Katalog Utama',
+      '- GEO LAB (Function Lab: Transformasi Fungsi & Rotasi Fungsi tersedia; lainnya Dalam Proses Pengembangan)',
+      '- MATRIX LAB (Dalam Proses Pengembangan)',
+      '- STAT LAB (Dalam Proses Pengembangan)',
+      '- QUIZ LAB (Dalam Proses Pengembangan)',
+      '',
+      '## Pembayaran & Kontak Resmi',
+      '- Transfer Bank BCA: 7640 7979 11 a/n Dominiscus Ponco Wibowo',
+      '- Email resmi: admin@aha-mathlab.com',
+      '',
+      `[Beranda](${baseUrl}/) | [Profil](${baseUrl}/about) | [Kontak](${baseUrl}/contact) | [Privasi](${baseUrl}/privacy) | [Ketentuan](${baseUrl}/terms)`,
+      '',
+    ].join('\n');
 
   const enrichJsonLdWithBaseUrl = (html, baseUrl) => {
     const orgId = `${baseUrl}/#organization`;
@@ -375,20 +405,14 @@ async function startLocalServer() {
       { path: '/contact', freq: 'monthly', priority: '0.8' },
       { path: '/privacy', freq: 'yearly', priority: '0.5' },
       { path: '/terms', freq: 'yearly', priority: '0.5' },
-      { path: '/llms.txt', freq: 'monthly', priority: '0.6' },
     ];
     const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages
       .map(
         (p) =>
-          `  <url>\n    <loc>${baseUrl}${p.path}</loc>\n    <lastmod>2026-12-19</lastmod>\n    <changefreq>${p.freq}</changefreq>\n    <priority>${p.priority}</priority>\n  </url>`
+          `  <url>\n    <loc>${baseUrl}${p.path}</loc>\n    <lastmod>2026-12-22</lastmod>\n    <changefreq>${p.freq}</changefreq>\n    <priority>${p.priority}</priority>\n  </url>`
       )
       .join('\n')}\n</urlset>\n`;
     res.type('application/xml; charset=utf-8').send(xml);
-  });
-
-  app.get('/llms.txt', (req, res) => {
-    const baseUrl = getBaseUrl(req);
-    res.type('text/plain; charset=utf-8').send(getLlmsMarkdown(baseUrl));
   });
 
   app.get('/.well-known/mcp/server-card.json', (req, res) => {
@@ -396,9 +420,9 @@ async function startLocalServer() {
     const cardPath = resolveAssetFile(path.join('.well-known', 'mcp', 'server-card.json'));
     const card = cardPath
       ? JSON.parse(fs.readFileSync(cardPath, 'utf-8'))
-      : { serverInfo: { name: 'aha-math-lab', version: '1.9.2' } };
+      : { serverInfo: { name: 'aha-math-lab', version: '2.1.0' } };
     card.transport = { type: 'webmcp', endpoint: `${baseUrl}/` };
-    card.documentationUrl = `${baseUrl}/llms.txt`;
+    card.documentationUrl = `${baseUrl}/about`;
     card.contactUrl = `${baseUrl}/contact`;
     res.type('application/json; charset=utf-8').json(card);
   });
@@ -408,22 +432,22 @@ async function startLocalServer() {
     {
       route: '/about',
       file: 'about.html',
-      md: (base) => `# Tentang AHA MATH LAB\n\nPlatform manajemen lisensi, pembelian tahunan, dan kontrol aktivasi perangkat (maks. 2 perangkat per kode) untuk 9 suite praktikum matematika berbasis Excel VBA.\n\n## Tim Pengembang\n- Dominicus Ponco Wibowo, S.Pd\n- Antonius Seno Pratomo, S.Kom\n\n[Beranda](${base}/) | [Kontak](${base}/contact)\n`,
+      md: (base) => `# Tentang AHA MATH LAB — Where Math Comes Alive\n\nMedia Pembelajaran Matematika Interaktif dengan manajemen lisensi, pembelian tahunan (Rp 100.000/modul/tahun), dan kontrol aktivasi perangkat (maks. 2 perangkat per kode) untuk katalog GEO LAB, MATRIX LAB, STAT LAB, dan QUIZ LAB.\n\n## Tim Pengembang\n- Dominicus Ponco Wibowo, S.Pd\n- Antonius Seno Pratomo, S.Kom\n\nEmail resmi: admin@aha-mathlab.com\n\n[Beranda](${base}/) | [Kontak](${base}/contact)\n`,
     },
     {
       route: '/contact',
       file: 'contact.html',
-      md: (base) => `# Kontak & Dukungan AHA MATH LAB\n\n- Cek status pesanan & pembelian: ${base}/\n- Dukungan teknis: https://github.com/administratormast3r/MATH-LAB/issues\n- Repository: https://github.com/administratormast3r/MATH-LAB\n\nTim pengelola: Dominicus Ponco Wibowo, S.Pd & Antonius Seno Pratomo, S.Kom.\n`,
+      md: (base) => `# Kontak & Dukungan AHA MATH LAB\n\n- Email resmi: admin@aha-mathlab.com\n- Pembayaran resmi: BANK BCA 7640 7979 11 a/n Dominiscus Ponco Wibowo\n- Cek status pesanan & pembelian: ${base}/\n- Dukungan teknis: https://github.com/administratormast3r/MATH-LAB/issues\n- Repository: https://github.com/administratormast3r/MATH-LAB\n\nTim pengelola: Dominicus Ponco Wibowo, S.Pd & Antonius Seno Pratomo, S.Kom.\n`,
     },
     {
       route: '/privacy',
       file: 'privacy.html',
-      md: (base) => `# Kebijakan Privasi — AHA MATH LAB\n\nAHA MATH LAB hanya menyimpan data yang diperlukan untuk verifikasi pembayaran, penerbitan kode lisensi, pembatasan maksimal 2 perangkat aktif, dan pencatatan log aktivitas pada Google Sheets milik pengelola.\n\nUntuk pertanyaan privasi, kunjungi [Kontak](${base}/contact).\n`,
+      md: (base) => `# Kebijakan Privasi — AHA MATH LAB\n\nAHA MATH LAB hanya menyimpan data yang diperlukan untuk verifikasi pembayaran, penyimpanan bukti bayar, pengiriman email konfirmasi melalui admin@aha-mathlab.com, penerbitan kode lisensi beserta file modul yang dipesan, pembatasan maksimal 2 perangkat aktif, dan pencatatan log aktivitas pada Google Sheets milik pengelola.\n\nUntuk pertanyaan privasi, hubungi admin@aha-mathlab.com atau kunjungi [Kontak](${base}/contact).\n`,
     },
     {
       route: '/terms',
       file: 'terms.html',
-      md: (base) => `# Syarat & Ketentuan — AHA MATH LAB\n\n- Harga dihitung per bulan (mulai Rp 37.500/modul/bulan), pembelian wajib per tahun (1, 2, atau 3 tahun).\n- Pembayaran wajib diverifikasi dan dikonfirmasi oleh Admin sebelum kode lisensi aktif.\n- Setiap kode lisensi berlaku maksimal untuk 2 perangkat aktif bersamaan.\n\nInformasi lebih lanjut: [Kontak](${base}/contact).\n`,
+      md: (base) => `# Syarat & Ketentuan — AHA MATH LAB\n\n- Harga lisensi Rp 100.000 per modul per tahun dengan pilihan jumlah tahun aktivasi.\n- Pembayaran hanya melalui BANK BCA 7640 7979 11 a/n Dominiscus Ponco Wibowo.\n- Pembeli mengunggah bukti bayar dan menunggu konfirmasi Admin sebelum kode lisensi aktif.\n- Setelah pembayaran dikonfirmasi admin, kode lisensi (untuk maks. 2 perangkat aktif) beserta file modul yang dipesan akan dikirimkan ke email Anda.\n\nInformasi lebih lanjut: admin@aha-mathlab.com | [Kontak](${base}/contact).\n`,
     },
   ];
 
@@ -449,7 +473,7 @@ async function startLocalServer() {
       const baseUrl = getBaseUrl(req);
       if (wantsMarkdown(req)) {
         setDiscoverabilityHeaders(res, baseUrl, '/');
-        return res.type('text/markdown; charset=utf-8').send(getLlmsMarkdown(baseUrl));
+        return res.type('text/markdown; charset=utf-8').send(getHomeMarkdown(baseUrl));
       }
       return sendHtmlWithCanonical(res, distIndexPath, baseUrl, '/', 200);
     });

@@ -21,13 +21,23 @@ import {
   serializeAllowedLabs,
 } from '../services/licenseApi';
 import {
-  ALL_LAB_IDS,
-  LAB_CATALOG,
   type LabId,
   type LicenseItem,
   type LicenseStatus,
 } from '../types/license';
-import { LabSelectorGrid } from './LabAccessMatrix';
+import {
+  SELLABLE_MODULES,
+  getModuleByCode,
+  getModulePrefix,
+} from '../data/productCatalog';
+import { useSiteConfig } from '../services/siteConfig';
+import {
+  LabSelectorGrid,
+  SELLABLE_LAB_IDS,
+  deriveAllowedLabsFromModuleCodes,
+  formatModuleNamesFromCodes,
+  parseSellableModuleCodes,
+} from './LabAccessMatrix';
 
 interface BulkAddLicenseModalProps {
   isOpen: boolean;
@@ -65,7 +75,7 @@ function createPrefixedKey(prefix: string, usedKeys: Set<string>): string {
     prefix
       .toUpperCase()
       .replace(/[^A-Z0-9]/g, '')
-      .slice(0, 6) || 'AHA';
+      .slice(0, 12) || 'AHA';
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const seg = () =>
     Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
@@ -137,18 +147,29 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
   onClose,
   onBulkSubmit,
 }) => {
+  const siteConfig = useSiteConfig();
   const [mode, setMode] = useState<WizardMode>('generator');
   const [step, setStep] = useState<WizardStep>('setup');
 
   // Generator state
   const [quantity, setQuantity] = useState(10);
-  const [keyPrefix, setKeyPrefix] = useState('AHA');
+  const [selectedModuleCode, setSelectedModuleCode] = useState<string>(
+    SELLABLE_MODULES[0]?.code || 'AHA111'
+  );
+  const [keyPrefix, setKeyPrefix] = useState(() =>
+    getModulePrefix(SELLABLE_MODULES[0]?.code || 'AHA111', siteConfig.modulePrefixes)
+  );
   const [clientInputMode, setClientInputMode] = useState<'prefix' | 'list'>('prefix');
   const [clientPrefix, setClientPrefix] = useState('Klien AHA MATH LAB');
   const [clientListText, setClientListText] = useState('');
   const [defaultStatus, setDefaultStatus] = useState<LicenseStatus>('Aktif');
   const [defaultExpiry, setDefaultExpiry] = useState('');
-  const [defaultAllowedLabs, setDefaultAllowedLabs] = useState<LabId[]>([...ALL_LAB_IDS]);
+  const [defaultModuleCodes, setDefaultModuleCodes] = useState<string[]>(
+    SELLABLE_MODULES[0]?.code ? [SELLABLE_MODULES[0].code] : []
+  );
+  const [defaultAllowedLabs, setDefaultAllowedLabs] = useState<LabId[]>(
+    SELLABLE_MODULES[0]?.labMapping ? [...SELLABLE_MODULES[0].labMapping] : [...SELLABLE_LAB_IDS]
+  );
   const [editingRowLabsId, setEditingRowLabsId] = useState<string | null>(null);
 
   // Import state
@@ -182,13 +203,19 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
       setMode('generator');
       setStep('setup');
       setQuantity(10);
-      setKeyPrefix('AHA');
+      const defaultCode = SELLABLE_MODULES[0]?.code || 'AHA111';
+      setSelectedModuleCode(defaultCode);
+      setKeyPrefix(getModulePrefix(defaultCode, siteConfig.modulePrefixes));
       setClientInputMode('prefix');
       setClientPrefix('Klien AHA MATH LAB');
       setClientListText('');
       setDefaultStatus('Aktif');
       setDefaultExpiry(addDaysToToday(defaultValidityDays));
-      setDefaultAllowedLabs([...ALL_LAB_IDS]);
+      const defaultMod = SELLABLE_MODULES[0];
+      setDefaultModuleCodes(defaultMod?.code ? [defaultMod.code] : []);
+      setDefaultAllowedLabs(
+        defaultMod?.labMapping ? [...defaultMod.labMapping] : [...SELLABLE_LAB_IDS]
+      );
       setEditingRowLabsId(null);
       setFileName('');
       setSheetNames([]);
@@ -323,7 +350,7 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
         Slot_2_ID: '',
         Slot_2_Info: '',
         Last_Seen: '',
-        Allowed_Labs: serializeAllowedLabs([...ALL_LAB_IDS]),
+        Allowed_Labs: serializeAllowedLabs([...SELLABLE_LAB_IDS]),
       },
       {
         License_Key: 'AHA-SMPL-0002',
@@ -364,7 +391,17 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
       { wch: 52 },
     ];
     const refWs = XLSX.utils.aoa_to_sheet(buildLabReferenceSheetRows());
-    refWs['!cols'] = [{ wch: 18 }, { wch: 28 }, { wch: 20 }, { wch: 64 }, { wch: 48 }];
+    refWs['!cols'] = [
+      { wch: 14 },
+      { wch: 16 },
+      { wch: 22 },
+      { wch: 26 },
+      { wch: 26 },
+      { wch: 16 },
+      { wch: 46 },
+      { wch: 18 },
+      { wch: 16 },
+    ];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Lisensi');
     XLSX.utils.book_append_sheet(wb, refWs, 'Referensi_LAB');
@@ -397,6 +434,8 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
           status: defaultStatus,
           expired_date: defaultExpiry,
           allowed_labs: [...defaultAllowedLabs],
+          kode_modul: defaultModuleCodes.join(','),
+          nama_modul: formatModuleNamesFromCodes(defaultModuleCodes),
         });
       });
     } else {
@@ -412,6 +451,8 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
           status: defaultStatus,
           expired_date: defaultExpiry,
           allowed_labs: [...defaultAllowedLabs],
+          kode_modul: defaultModuleCodes.join(','),
+          nama_modul: formatModuleNamesFromCodes(defaultModuleCodes),
         });
       }
     }
@@ -445,6 +486,9 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
         : defaultExpiry;
       const rawLabsVal = colLabs ? String(raw[colLabs] ?? '').trim() : '';
       const rowLabs = rawLabsVal ? normalizeAllowedLabs(rawLabsVal) : [...defaultAllowedLabs];
+      const rowCodes = rawLabsVal
+        ? parseSellableModuleCodes(undefined, finalKey, rowLabs)
+        : [...defaultModuleCodes];
 
       return {
         id: `imp-${idx}-${Date.now()}`,
@@ -454,6 +498,8 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
         status,
         expired_date: expiry,
         allowed_labs: rowLabs,
+        kode_modul: rowCodes.join(','),
+        nama_modul: formatModuleNamesFromCodes(rowCodes),
       };
     });
 
@@ -484,12 +530,14 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
     const validToCreate = draftRows
       .filter((row, idx) => row.selected && rowDiagnostics[idx]?.valid)
       .slice(0, MAX_BULK_ITEMS)
-      .map(({ license_key, nama_klien, status, expired_date, allowed_labs }) => ({
+      .map(({ license_key, nama_klien, status, expired_date, allowed_labs, kode_modul, nama_modul }) => ({
         license_key: license_key.trim().toUpperCase(),
         nama_klien: nama_klien.trim(),
         status,
         expired_date: expired_date.trim(),
         allowed_labs: normalizeAllowedLabs(allowed_labs),
+        kode_modul,
+        nama_modul,
       }));
 
     if (validToCreate.length === 0) {
@@ -622,21 +670,44 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
 
                     <div>
                       <label
-                        htmlFor="bulk-key-prefix"
+                        htmlFor="bulk-module-select"
                         className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
                       >
-                        Prefix Kode Lisensi (Format PREFIX-XXXX-XXXX)
+                        Pilih Modul &amp; Prefix Kustom Admin
                       </label>
+                      <select
+                        id="bulk-module-select"
+                        value={selectedModuleCode}
+                        onChange={(e) => {
+                          const code = e.target.value;
+                          setSelectedModuleCode(code);
+                          if (code) {
+                            setKeyPrefix(getModulePrefix(code, siteConfig.modulePrefixes));
+                            const found = getModuleByCode(code);
+                            if (found && found.status === 'available') {
+                              setDefaultModuleCodes([found.code]);
+                              setDefaultAllowedLabs(deriveAllowedLabsFromModuleCodes([found.code]));
+                            }
+                          }
+                        }}
+                        className="mt-1.5 min-h-[38px] w-full rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-slate-100"
+                      >
+                        {SELLABLE_MODULES.map((m) => (
+                          <option key={m.code} value={m.code}>
+                            [{getModulePrefix(m.code, siteConfig.modulePrefixes)}] {m.legacyLabel}
+                          </option>
+                        ))}
+                      </select>
                       <input
                         id="bulk-key-prefix"
                         type="text"
-                        maxLength={6}
+                        maxLength={12}
                         value={keyPrefix}
                         onChange={(e) =>
                           setKeyPrefix(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
                         }
-                        placeholder="AHA"
-                        className="mt-1.5 min-h-[40px] w-full rounded-lg border border-emerald-200 bg-white px-3.5 py-2 font-mono text-sm font-bold text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-slate-100"
+                        placeholder="Prefix kustom..."
+                        className="mt-2 min-h-[40px] w-full rounded-lg border border-emerald-200 bg-white px-3.5 py-2 font-mono text-sm font-bold text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-slate-100"
                       />
                     </div>
                   </div>
@@ -981,6 +1052,14 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                   <LabSelectorGrid
                     value={defaultAllowedLabs}
                     onChange={setDefaultAllowedLabs}
+                    selectedModuleCodes={defaultModuleCodes}
+                    onChangeModuleCodes={(codes) => {
+                      setDefaultModuleCodes(codes);
+                      if (codes.length > 0 && !codes.includes(selectedModuleCode)) {
+                        setSelectedModuleCode(codes[0]);
+                        setKeyPrefix(getModulePrefix(codes[0], siteConfig.modulePrefixes));
+                      }
+                    }}
                     compact
                   />
                 </div>
@@ -1053,6 +1132,11 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                     {draftRows.map((row, idx) => {
                       const diag = rowDiagnostics[idx];
                       const rowLabs = normalizeAllowedLabs(row.allowed_labs);
+                      const rowCodes = parseSellableModuleCodes(
+                        row.kode_modul,
+                        row.license_key,
+                        rowLabs
+                      );
                       const isEditingLabs = editingRowLabsId === row.id;
                       return (
                         <React.Fragment key={row.id}>
@@ -1151,14 +1235,14 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                                   setEditingRowLabsId(isEditingLabs ? null : row.id)
                                 }
                                 className={`min-h-[32px] rounded-md border px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors ${
-                                  rowLabs.length === LAB_CATALOG.length
+                                  rowCodes.length === SELLABLE_MODULES.length
                                     ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
-                                    : rowLabs.length > 0
+                                    : rowCodes.length > 0
                                     ? 'border-teal-300 bg-teal-50 text-teal-900 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-200'
                                     : 'border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200'
                                 }`}
                               >
-                                {rowLabs.length}/{LAB_CATALOG.length} LAB {isEditingLabs ? '▲' : '▼'}
+                                {rowCodes.length}/{SELLABLE_MODULES.length} Modul {isEditingLabs ? '▲' : '▼'}
                               </button>
                             </td>
                             <td className="px-3 py-2 whitespace-nowrap">
@@ -1194,6 +1278,20 @@ export const BulkAddLicenseModal: React.FC<BulkAddLicenseModalProps> = ({
                                   onChange={(next) =>
                                     updateRowField(row.id, 'allowed_labs', next)
                                   }
+                                  selectedModuleCodes={rowCodes}
+                                  onChangeModuleCodes={(codes) => {
+                                    setDraftRows((prev) =>
+                                      prev.map((r) =>
+                                        r.id === row.id
+                                          ? {
+                                              ...r,
+                                              kode_modul: codes.join(','),
+                                              nama_modul: formatModuleNamesFromCodes(codes),
+                                            }
+                                          : r
+                                      )
+                                    );
+                                  }}
                                   compact
                                 />
                               </td>

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Play, ShieldAlert, X } from 'lucide-react';
-import { LAB_CATALOG, type LabId, type LicenseItem, type VerifyResponse } from '../types/license';
+import { type LabId, type LicenseItem, type VerifyResponse } from '../types/license';
+import { SELLABLE_MODULES } from '../data/productCatalog';
+import { SELLABLE_LAB_IDS } from './LabAccessMatrix';
 
 interface VerifySimulatorModalProps {
   isOpen: boolean;
@@ -35,7 +37,7 @@ export const VerifySimulatorModal: React.FC<VerifySimulatorModalProps> = ({
   const [key, setKey] = useState('');
   const [devId, setDevId] = useState('HW-PC-001');
   const [devName, setDevName] = useState('PC-KASIR-UTAMA');
-  const [lab, setLab] = useState<LabId | ''>('GEO_LAB');
+  const [lab, setLab] = useState<LabId | ''>(SELLABLE_LAB_IDS[0] || '');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<VerifyResponse | null>(null);
   const [error, setError] = useState('');
@@ -141,11 +143,16 @@ export const VerifySimulatorModal: React.FC<VerifySimulatorModalProps> = ({
               className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
             >
               <option value="">Umum / Tanpa Filter Lab</option>
-              {LAB_CATALOG.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.id} — {item.title}
-                </option>
-              ))}
+              {SELLABLE_LAB_IDS.map((labId) => {
+                const subNames = SELLABLE_MODULES.filter((m) => m.labMapping.includes(labId))
+                  .map((m) => m.name)
+                  .join(', ');
+                return (
+                  <option key={labId} value={labId}>
+                    {labId} — {subNames || 'Modul Dijual'}
+                  </option>
+                );
+              })}
             </select>
           </div>
 

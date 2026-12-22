@@ -3,11 +3,11 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
-  ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
+import { SafeResponsiveChart } from './SafeResponsiveChart';
 import { BarChart3 } from 'lucide-react';
 import type { ActivityLog, LicenseItem } from '../types/license';
 
@@ -149,9 +149,8 @@ export const ActivationTrendChart: React.FC<ActivationTrendChartProps> = ({
         </div>
       </div>
 
-      <div className="mt-4 h-64 w-full min-w-0">
-        <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={chartData} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
+      <SafeResponsiveChart className="mt-4 h-64" height={256}>
+        <AreaChart data={chartData} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
             <defs>
               <linearGradient id="ahaValidFill" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor={validStroke} stopOpacity={isDark ? 0.35 : 0.25} />
@@ -221,9 +220,8 @@ export const ActivationTrendChart: React.FC<ActivationTrendChartProps> = ({
               fill="url(#ahaRejectedFill)"
               activeDot={{ r: 4 }}
             />
-          </AreaChart>
-        </ResponsiveContainer>
-      </div>
+        </AreaChart>
+      </SafeResponsiveChart>
     </section>
   );
 };

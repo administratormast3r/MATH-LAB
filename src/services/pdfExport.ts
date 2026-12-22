@@ -1,30 +1,25 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { APP_VERSION, VERSION_HISTORY } from '../data/versionHistory';
-import { LAB_CATALOG, type ActivityLog, type LicenseItem, type RolePermissionsMap } from '../types/license';
+import { type ActivityLog, type LicenseItem, type RolePermissionsMap } from '../types/license';
 import {
   DEFAULT_GAS_URL,
   DEFAULT_ROLE_PERMISSIONS,
   DEFAULT_SPREADSHEET_URL,
   formatNowTimestamp,
   formatTodayDate,
-  normalizeAllowedLabs,
 } from './licenseApi';
+import {
+  formatSellableModulesFullSummary,
+  formatSellableModulesShortSummary,
+} from '../components/LabAccessMatrix';
 
 function formatLabsShortSummary(item: LicenseItem): string {
-  const allowed = normalizeAllowedLabs(item.allowed_labs);
-  if (allowed.length === LAB_CATALOG.length) return `Semua (${LAB_CATALOG.length}/9)`;
-  if (allowed.length === 0) return 'Nonaktif Semua (0/9)';
-  return allowed
-    .map((id) => LAB_CATALOG.find((lab) => lab.id === id)?.shortLabel || id)
-    .join(', ');
+  return formatSellableModulesShortSummary(item);
 }
 
 function formatLabsFullSummary(item: LicenseItem): string {
-  const allowed = normalizeAllowedLabs(item.allowed_labs);
-  if (allowed.length === LAB_CATALOG.length) return 'Semua 9 Modul LAB Aktif';
-  if (allowed.length === 0) return 'Belum Ada Modul LAB Aktif (0/9)';
-  return allowed.join(', ');
+  return formatSellableModulesFullSummary(item);
 }
 
 function addDocumentHeader(
@@ -39,7 +34,7 @@ function addDocumentHeader(
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(14);
-  doc.text('AHA MATH LAB', 14, 11);
+  doc.text('AHA MATH LAB — Where Math Comes Alive', 14, 11);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
@@ -133,9 +128,9 @@ function drawPdfScreenshotCard(
     doc.setFont('courier', 'bold');
     doc.setFontSize(5.5);
     doc.setTextColor(15, 23, 42);
-    doc.text('AHA-9F2K-88Q1  [Aktif 2/2]', bx + bw * 0.43 + 2, by + 13);
-    doc.text('AHA-4M7P-21X9  [Aktif 1/2]', bx + bw * 0.43 + 2, by + 18);
-    doc.text('AHA-7C1D-33R4  [Aktif 0/2]', bx + bw * 0.43 + 2, by + 22.5);
+    doc.text('AHA111-9F2K-88Q1  [Aktif 2/2]', bx + bw * 0.43 + 2, by + 13);
+    doc.text('AHA116-4M7P-21X9  [Aktif 1/2]', bx + bw * 0.43 + 2, by + 18);
+    doc.text('AHA111-7C1D-33R4  [Aktif 0/2]', bx + bw * 0.43 + 2, by + 22.5);
   } else if (variant === 'bulk') {
     doc.setFillColor(236, 253, 245);
     doc.rect(bx, by, bw, 5, 'F');
@@ -149,9 +144,9 @@ function drawPdfScreenshotCard(
     doc.setFont('courier', 'normal');
     doc.setFontSize(5.5);
     doc.setTextColor(30, 41, 59);
-    doc.text('01 | AHA-7K2M-90P1 | SMA Negeri 1    | Siap', bx + 2, by + 11);
-    doc.text('02 | AHA-8B4Q-12Z7 | SMK Matematika  | Siap', bx + 2, by + 15.5);
-    doc.text('03 | AHA-3N9W-55T2 | Bimbel Cerdas   | Siap', bx + 2, by + 20);
+    doc.text('01 | AHA111-7K2M-90P1 | SMA Negeri 1    | Siap', bx + 2, by + 11);
+    doc.text('02 | AHA116-8B4Q-12Z7 | SMK Matematika  | Siap', bx + 2, by + 15.5);
+    doc.text('03 | AHA111-3N9W-55T2 | Bimbel Cerdas   | Siap', bx + 2, by + 20);
   } else if (variant === 'users') {
     doc.setFillColor(255, 255, 255);
     doc.setDrawColor(203, 213, 225);
@@ -172,9 +167,9 @@ function drawPdfScreenshotCard(
     doc.text('Matriks Hak Akses Role', bx + bw * 0.51 + 2, by + 5);
     doc.setFont('courier', 'normal');
     doc.setFontSize(5.2);
-    doc.text('LAB (9 Modul) : [v] | [v]', bx + bw * 0.51 + 2, by + 11);
-    doc.text('Database & GS : [v] | [ ]', bx + bw * 0.51 + 2, by + 16);
-    doc.text('Bulk Import   : [v] | [v]', bx + bw * 0.51 + 2, by + 21);
+    doc.text('Pembelian/Bukti: [v] | [v]', bx + bw * 0.51 + 2, by + 11);
+    doc.text('Database & GS  : [v] | [ ]', bx + bw * 0.51 + 2, by + 16);
+    doc.text('Bulk Import    : [v] | [v]', bx + bw * 0.51 + 2, by + 21);
   } else if (variant === 'database') {
     doc.setFillColor(236, 253, 245);
     doc.setDrawColor(167, 243, 208);
@@ -182,18 +177,18 @@ function drawPdfScreenshotCard(
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(5.5);
     doc.setTextColor(6, 95, 70);
-    doc.text('Database Terkoneksi Otomatis · Auto-Sync 1 Menit', bx + 2, by + 3.8);
+    doc.text('8 Tab: Lisensi(11), Pembelian(25), Log, Admin, Pengaturan, Ref, Prefix, Bayar', bx + 2, by + 3.8);
 
     doc.setFillColor(15, 23, 42);
     doc.rect(bx, by + 7, bw, 17, 'F');
     doc.setFont('courier', 'bold');
     doc.setFontSize(5.5);
     doc.setTextColor(110, 231, 183);
-    doc.text(`Code.gs (${APP_VERSION}) · AHA MATH LAB`, bx + 2, by + 12);
+    doc.text(`Code.gs (${APP_VERSION}) · admin@aha-mathlab.com`, bx + 2, by + 12);
     doc.setTextColor(226, 232, 240);
     doc.setFont('courier', 'normal');
-    doc.text('actions: verify (&lab=...), toggle_license_lab,', bx + 2, by + 16.5);
-    doc.text('         bulk_add_licenses, change_own_password', bx + 2, by + 20.5);
+    doc.text('Tab 8: Metode_Pembayaran | 5 Halaman Info', bx + 2, by + 16.5);
+    doc.text('BANK BCA : 7640 7979 11 (aktif default) + opsional', bx + 2, by + 20.5);
   } else {
     const labs = [
       'GEO_LAB',
@@ -513,7 +508,7 @@ export function exportRoleGuideAndDocsPdf(
   doc.setFontSize(9);
   doc.setTextColor(51, 65, 85);
   const introLines = doc.splitTextToSize(
-    `AHA MATH LAB (${APP_VERSION}) adalah dashboard PWA dan sistem proteksi lisensi perangkat lunak terpusat berbasis Google Sheets & Google Apps Script, dilengkapi 9 Suite Excel VBA Matematika (GEO_LAB, MATRIX_LAB, FUNCTION_LAB, ALGEBRA_LAB, POLYNOM_LAB, CALCULUS_LAB, TRIGONO_LAB, VECTOR_LAB, STATPROB_LAB). Setiap kode lisensi mendukung pengaturan aktif/nonaktif per modul LAB, maksimal 2 perangkat aktif (Slot 1 & Slot 2), serta Bulk Generator & Import CSV/Excel hingga 50 lisensi. Pembuat & Pengembang: Dominicus Ponco Wibowo, S.Pd & Antonius Seno Pratomo, S.Kom.`,
+    `AHA MATH LAB — Where Math Comes Alive (${APP_VERSION}) adalah media pembelajaran matematika interaktif sekaligus sistem manajemen lisensi terpusat berbasis Google Sheets & Google Apps Script. Katalog terbaru terdiri dari 4 grup utama (GEO LAB, MATRIX LAB, STAT LAB, dan QUIZ LAB) dengan modul tersedia Transformasi Fungsi dan Rotasi Fungsi seharga Rp 100.000/modul/tahun. Prefix kode lisensi bersifat rahasia khusus Admin dan dapat dikustomisasi bebas. Pembayaran resmi hanya melalui BANK BCA : 7640 7979 11 a/n Dominiscus Ponco Wibowo, dan email resmi pengelola adalah admin@aha-mathlab.com.`,
     maxWidth
   );
   doc.text(introLines, margin, y);
@@ -524,22 +519,24 @@ export function exportRoleGuideAndDocsPdf(
     margin: { left: margin, right: margin },
     head: [['Komponen Sistem', 'Konfigurasi & Keterangan']],
     body: [
-      ['Versi Aplikasi', `${APP_VERSION} (AHA MATH LAB · Lisensi Per-Lab, Shortlink s.id, Port 9510 & Upload Excel)`],
+      ['Versi Aplikasi & Code.gs', `${APP_VERSION} (AHA MATH LAB — Where Math Comes Alive)`],
       ['Pembuat & Pengembang', 'Dominicus Ponco Wibowo, S.Pd & Antonius Seno Pratomo, S.Kom'],
-      ['Urutan Menu Navigasi', 'Lisensi -> Pengguna -> LAB -> Log -> Database -> Panduan'],
-      ['Pojok Kanan Atas', 'Menu Informasi Pengguna (Profil Akun, Reset Password, Tema, Keluar)'],
-      ['Server Lokal Port 9510', 'Dual-Stack http://localhost:9510 & http://127.0.0.1:9510 + Launcher .bat 1-klik'],
-      ['Database & Code.gs', `Mendukung Pemendek Link (s.id/bit.ly) · ${spreadsheetUrl || DEFAULT_SPREADSHEET_URL}`],
+      ['Harga & Durasi', 'Rp 100.000 / modul / tahun (opsi durasi tahun dapat diatur admin)'],
+      ['Metode Pembayaran', 'Bank BCA 7640 7979 11 a/n Dominiscus Ponco Wibowo (aktif default) + opsi Mandiri, BRI, BNI, QRIS, DANA, GoPay, OVO & kustom'],
+      ['Email Resmi Admin', 'admin@aha-mathlab.com (konfirmasi pesanan, bukti bayar, lisensi & file modul)'],
+      ['Halaman Info Footer', 'Tentang, Profil, Kontak, Privasi, & Ketentuan (semua dapat diedit admin)'],
+      ['Kebijakan Prefix Lisensi', 'Rahasia khusus Admin & dapat dikustomisasi bebas per modul (tidak tampil di publik)'],
+      ['Pengiriman Modul', 'Kode lisensi (maks. 2 perangkat) + file modul dikirim ke email setelah konfirmasi admin'],
+      ['Skema Database 8 Tab', 'Lisensi (11), Pembelian (25), Log_Aktivitas, Admin, Pengaturan, Referensi_Kode_Modul (9), Prefix_Lisensi, Metode_Pembayaran'],
+      ['Spreadsheet URL', spreadsheetUrl || DEFAULT_SPREADSHEET_URL],
       ['Web App Apps Script (/exec)', gasUrl || DEFAULT_GAS_URL],
-      ['Menu LAB (9 Suite + Upload Excel)', '9 Suite VBA Matematika + Tab Upload Excel Kustom (Otomatis Pasang Dashboard, Tombol Kembali & Sheet Lisensi VeryHidden)'],
-      ['Keamanan Workbook (.xlsm)', 'Sheet kontrol VeryHidden & Protected + Mode Edit Admin memakai Username & Password Admin/Super Admin'],
     ],
-    styles: { fontSize: 7.8, cellPadding: 2.1, textColor: [30, 41, 59], overflow: 'linebreak' },
+    styles: { fontSize: 7.6, cellPadding: 2.0, textColor: [30, 41, 59], overflow: 'linebreak' },
     headStyles: { fillColor: [6, 78, 59], textColor: [255, 255, 255], fontStyle: 'bold' },
     columnStyles: { 0: { cellWidth: 46, fontStyle: 'bold', fillColor: [248, 250, 252] } },
   });
 
-  y = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || y + 50) + 7;
+  y = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || y + 50) + 6;
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
@@ -559,9 +556,10 @@ export function exportRoleGuideAndDocsPdf(
       ['Menu Lisensi, Filter Lab, Grafik & Bulk Import', yn(sa.tabs.licenses), yn(ad.tabs.licenses)],
       ['Menu Pembelian User & Konfirmasi Pembayaran', yn(sa.tabs.orders), yn(ad.tabs.orders)],
       ['Menu Manajemen Pengguna & Hak Akses', yn(sa.tabs.users), yn(ad.tabs.users)],
-      ['Menu LAB (9 Suite Excel & Script VBA)', yn(sa.tabs.scripts), yn(ad.tabs.scripts)],
-      ['Menu Riwayat Log Aktivitas (di antara LAB & Database)', yn(sa.tabs.logs), yn(ad.tabs.logs)],
-      ['Menu Database & Google Script (Code.gs)', yn(sa.tabs.database), yn(ad.tabs.database)],
+      ['Menu Tampilan & Toko (Katalog, Harga, Info & Prefix)', yn(sa.tabs.appearance), yn(ad.tabs.appearance)],
+      ['Menu Modul Lab (Sheet Satuan 4 Lab + VBA)', yn(sa.tabs.scripts), yn(ad.tabs.scripts)],
+      ['Menu Riwayat Log Aktivitas', yn(sa.tabs.logs), yn(ad.tabs.logs)],
+      ['Menu Database 8 Tab & Code.gs v2.3.0', yn(sa.tabs.database), yn(ad.tabs.database)],
       ['Menu Buku Panduan, Tentang Aplikasi & Tangkapan Layar', yn(sa.tabs.guide), yn(ad.tabs.guide)],
       ['Tambah / Bulk Generator & Import 50 Lisensi', yn(sa.actions.can_add_license), yn(ad.actions.can_add_license)],
       ['Edit Data, Modul LAB Aktif & Masa Berlaku', yn(sa.actions.can_edit_license), yn(ad.actions.can_edit_license)],
@@ -569,12 +567,17 @@ export function exportRoleGuideAndDocsPdf(
       ['Reset Slot Perangkat (1/2/Semua)', yn(sa.actions.can_reset_slot), yn(ad.actions.can_reset_slot)],
       ['Hapus Lisensi', yn(sa.actions.can_delete_license), yn(ad.actions.can_delete_license)],
       ['Aksi Massal (Bulk CRUD & Bulk Print)', yn(sa.actions.can_bulk_action), yn(ad.actions.can_bulk_action)],
-      ['Konfirmasi / Tolak Pembelian & Terbitkan Lisensi', yn(sa.actions.can_confirm_order), yn(ad.actions.can_confirm_order)],
+      ['Konfirmasi Pembelian & Kirim File Modul', yn(sa.actions.can_confirm_order), yn(ad.actions.can_confirm_order)],
+      ['Kelola Modul & Sub-Sub Topik', yn(sa.actions.can_manage_catalog), yn(ad.actions.can_manage_catalog)],
+      ['Kelola Metode Pembayaran & Tampil', yn(sa.actions.can_manage_payments), yn(ad.actions.can_manage_payments)],
+      ['Kelola Tentang, Profil, Kontak, Privasi & Ketentuan', yn(sa.actions.can_manage_info_pages), yn(ad.actions.can_manage_info_pages)],
+      ['Kelola Prefix Lisensi Kustom (Rahasia Admin)', yn(sa.actions.can_manage_prefixes), yn(ad.actions.can_manage_prefixes)],
+      ['Download Sheet Satuan & VBA Modul (.xlsx/.bas/.vbs)', yn(sa.actions.can_download_sheets), yn(ad.actions.can_download_sheets)],
       ['Ekspor & Cetak Dokumen PDF', yn(sa.actions.can_export_pdf), yn(ad.actions.can_export_pdf)],
       ['Hapus Log Aktivitas', yn(sa.actions.can_clear_logs), yn(ad.actions.can_clear_logs)],
       ['Simulasi Test Verify API (Per-Lab)', yn(sa.actions.can_test_api), yn(ad.actions.can_test_api)],
     ],
-    styles: { fontSize: 8, cellPadding: 2.1, textColor: [30, 41, 59] },
+    styles: { fontSize: 7.4, cellPadding: 1.9, textColor: [30, 41, 59] },
     headStyles: { fillColor: [6, 78, 59], textColor: [255, 255, 255], fontStyle: 'bold' },
     columnStyles: {
       1: { cellWidth: 32, halign: 'center', fontStyle: 'bold' },
@@ -609,13 +612,13 @@ export function exportRoleGuideAndDocsPdf(
     },
     {
       v: 'dashboard',
-      title: 'Gambar 2: Dashboard, Informasi Pengguna & Per-Lab',
-      cap: 'Urutan tab (Lisensi, Pengguna, LAB, Log, Database, Panduan), menu Informasi Pengguna pojok kanan atas & filter 9 LAB.',
+      title: 'Gambar 2: Dashboard & Modul LAB Aktif (2/2 Dijual)',
+      cap: 'Pilihan Modul LAB Aktif & filter hanya menampilkan sub-menu siap jual (Transformasi Fungsi & Rotasi Fungsi).',
     },
     {
       v: 'bulk',
       title: 'Gambar 3: Bulk Generator & Import CSV/Excel (50)',
-      cap: 'Wizard 3 langkah membuat 1-50 lisensi acak atau impor .csv/.xlsx/.xls termasuk pengaturan modul LAB aktif per baris.',
+      cap: 'Wizard 3 langkah membuat 1-50 lisensi acak atau impor .csv/.xlsx/.xls dengan sub-modul dijual per baris.',
     },
     {
       v: 'users',
@@ -624,13 +627,13 @@ export function exportRoleGuideAndDocsPdf(
     },
     {
       v: 'database',
-      title: 'Gambar 5: Menu Database & Script Code.gs',
-      cap: 'Link Spreadsheet, URL Web App (/exec), serta panel salin/unduh Code.gs yang dipindahkan ke Database.',
+      title: `Gambar 5: Database 8 Tab & Code.gs ${APP_VERSION}`,
+      cap: 'Lisensi(11), Pembelian(25), Referensi(9), Prefix_Lisensi, & tab baru Metode_Pembayaran.',
     },
     {
       v: 'lab',
-      title: 'Gambar 6: Menu LAB (9 Suite VBA) & Workbook .xlsm',
-      cap: '9 modul (GEO, MATRIX, FUNCTION, ALGEBRA, POLYNOM, CALCULUS, TRIGONO, VECTOR, STATPROB LAB) + Mode Edit Admin.',
+      title: 'Gambar 6: Menu Modul Lab (Sheet Satuan + VBA)',
+      cap: 'Download sheet satuan (.xlsx) bernama kanonik AHA_GEO-LAB_FUNC_TRANSFORMASI-FUNGSI, .bas, & builder .vbs.',
     },
   ];
 
@@ -657,12 +660,11 @@ export function exportRoleGuideAndDocsPdf(
   y2 += 5;
 
   const steps = [
-    '• Halaman Lisensi (Bulk / Import & Tambah Lisensi): Tombol Bulk / Import (maks. 50) dan + Tambah Lisensi berada di toolbar halaman Lisensi bersama filter 9 Modul LAB serta toggle aktif/nonaktif tiap LAB pada kartu maupun tabel.',
-    '• Menu Informasi Pengguna (Pojok Kanan Atas): Menampilkan profil akun (username, role, mode, waktu login), Reset Password mandiri (Admin & Super Admin), pengaturan tema, dan tombol Keluar.',
-    '• Menu LAB (9 Suite & Upload Excel Interaktif): Unduh 9 workbook siap pakai atau unggah file Excel Anda sendiri (.xlsx, .xlsm, .xls) untuk otomatis disuntikkan sheet Dashboard modern, tombol kembali di setiap sheet, sheet lisensi VeryHidden & generator .xlsm.',
-    '• Database & Pemendek Link (s.id/bit.ly): Masukkan shortlink (s.id/xyz) dan sistem otomatis mengurainya ke Google Spreadsheet atau Google Apps Script asli untuk mencegah error 302 redirect.',
-    '• Edit File Excel .xlsm dengan Akun Admin: Klik tombol Mode Edit Admin di Excel .xlsm (atau ketik ADMIN) lalu masukkan Username & Password akun Admin atau Super Admin untuk membuka sheet kontrol tersembunyi & melepas proteksi seluruh sel.',
-    '• Jalankan Server Lokal Port 9510: Klik file Jalankan_Server_Lokal_Port_9510.bat atau ketik "npm run build && npm run start:local" untuk mengakses di http://localhost:9510 dan http://127.0.0.1:9510.',
+    '• Editor Modul & Sub-Sub Topik: Admin dapat menambah, mengubah, menghapus, dan mengubah status (Tersedia / Dalam Proses Pengembangan) lab utama, sub-menu, modul, hingga sub-sub topik di menu Tampilan & Toko -> Modul & Sub-Sub.',
+    '• Multi Metode Pembayaran (Toggle Tampil): Bank BCA aktif default; Admin dapat mengaktifkan atau menyembunyikan Mandiri, BRI, BNI, QRIS, DANA, GoPay, OVO, atau menambah metode kustom sesuai kebutuhan.',
+    '• Halaman Info Lengkap (Tentang, Profil, Kontak, Privasi, Ketentuan): Seluruh isi dapat diedit langsung di Admin tanpa tautan eksternal halaman penuh.',
+    '• Download Sheet Satuan + VBA: Di menu Modul Lab, admin dapat mengunduh file .xlsx satuan per sub-sub-menu bernama kanonik (contoh: AHA_GEO-LAB_FUNC_TRANSFORMASI-FUNGSI), file VBA (.bas), dan builder .xlsm otomatis (.vbs).',
+    `• Update Google Apps Script (Code.gs ${APP_VERSION}) & Spreadsheet: Tempel Code.gs ${APP_VERSION} dari menu Database, jalankan setupDatabase untuk membentuk 8 tab (+ Metode_Pembayaran), lalu deploy ulang Web App.`,
   ];
 
   doc.setFont('helvetica', 'normal');

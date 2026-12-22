@@ -3,11 +3,11 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
+import { SafeResponsiveChart } from './SafeResponsiveChart';
 import {
   AlertCircle,
   ArrowRight,
@@ -492,9 +492,8 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
           </div>
 
           {hasChartData ? (
-            <div className="mt-5 h-72 w-full min-w-0">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+            <SafeResponsiveChart className="mt-5 h-72" height={288}>
+              <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
                   <XAxis
                     dataKey="label"
@@ -544,9 +543,8 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
                     radius={[6, 6, 0, 0]}
                     maxBarSize={44}
                   />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+              </BarChart>
+            </SafeResponsiveChart>
           ) : (
             <div className="mt-5 flex h-72 flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-6 text-center dark:border-emerald-900/70 dark:bg-[#031A12]/50">
               <ShoppingBag className="h-8 w-8 text-slate-400 dark:text-emerald-500/60" />

@@ -81,13 +81,13 @@ import {
   updateLicense,
 } from '../services/licenseApi';
 import { APP_VERSION } from '../data/versionHistory';
+import { SELLABLE_MODULES, getModuleByCode } from '../data/productCatalog';
 import {
   exportLicensesReportPdf,
   printBulkLicensesPdf,
   printSingleLicensePdf,
 } from '../services/pdfExport';
 import {
-  LAB_CATALOG,
   type ActiveTab,
   type ActivityLog,
   type AppSettings,
@@ -104,9 +104,15 @@ import {
 } from '../types/license';
 import { ActivityLogsView } from './ActivityLogsView';
 import { AddLicenseModal } from './AddLicenseModal';
+import { BrandLogo } from './BrandLogo';
 import { BulkAddLicenseModal } from './BulkAddLicenseModal';
 import { DatabaseSettingsView } from './DatabaseSettingsView';
 import { EditLicenseModal } from './EditLicenseModal';
+import {
+  deriveAllowedLabsFromModuleCodes,
+  formatModuleNamesFromCodes,
+  parseSellableModuleCodes,
+} from './LabAccessMatrix';
 import { LicenseCard } from './LicenseCard';
 import { LicenseTableView } from './LicenseTableView';
 import { OrdersManagementView } from './OrdersManagementView';
@@ -195,7 +201,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<LicenseFilter>('all');
-  const [labFilter, setLabFilter] = useState<'all' | LabId>('all');
+  const [labFilter, setLabFilter] = useState<string>('all');
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [showBulkModal, setShowBulkModal] = useState(false);
@@ -368,7 +374,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   useEffect(() => {
     const canSeeOverview = Boolean(tabPerms.orders || tabPerms.licenses);
-    const canSeeAppearance = session.role === 'Super Admin' || Boolean(tabPerms.database);
+    const canSeeAppearance = session.role === 'Super Admin' || Boolean(tabPerms.appearance);
     if (activeTab === 'overview') {
       if (!canSeeOverview) {
         const order: ActiveTab[] = ['users', 'scripts', 'logs', 'database', 'guide'];
@@ -430,7 +436,14 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       if (filter === 'active' && item.status !== 'Aktif') return false;
       if (filter === 'inactive' && item.status !== 'Nonaktif') return false;
       if (filter === 'full' && !isFull) return false;
-      if (labFilter !== 'all' && !isLabEnabledForLicense(item, labFilter)) return false;
+      if (labFilter !== 'all') {
+        const activeCodes = parseSellableModuleCodes(
+          item.kode_modul,
+          item.license_key,
+          isLabEnabledForLicense(item, 'FUNCTION_LAB') ? item.allowed_labs : []
+        );
+        if (!activeCodes.includes(labFilter)) return false;
+      }
 
       if (!q) return true;
       return (
@@ -491,6 +504,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     nama_klien: string;
     expired_date: string;
     allowed_labs?: LabId[];
+    kode_modul?: string;
+    nama_modul?: string;
   }) => {
     const res = await addLicense(session.mode, gasUrl, payload);
     if (!res.success) {
@@ -516,6 +531,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     status: LicenseStatus;
     expired_date: string;
     allowed_labs?: LabId[];
+    kode_modul?: string;
+    nama_modul?: string;
   }) => {
     const res = await updateLicense(session.mode, gasUrl, payload);
     if (!res.success) {
@@ -537,6 +554,57 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       await loadDashboard();
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Gagal mengubah status.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleToggleModuleCode = async (key: string, moduleCode: string, enabled: boolean) => {
+    const target = licenses.find((l) => l.license_key.toUpperCase() === key.toUpperCase());
+    if (!target) return;
+    setBusyKey(key);
+    try {
+      const currentCodes = parseSellableModuleCodes(
+        target.kode_modul,
+        target.license_key,
+        target.allowed_labs
+      );
+      const nextCodes = enabled
+        ? Array.from(new Set([...currentCodes, moduleCode]))
+        : currentCodes.filter((c) => c !== moduleCode);
+      const nextLabs = deriveAllowedLabsFromModuleCodes(nextCodes);
+      const nextNames = formatModuleNamesFromCodes(nextCodes);
+      const nextKodeStr = nextCodes.join(',');
+
+      const res = await updateLicense(session.mode, gasUrl, {
+        license_key: target.license_key,
+        nama_klien: target.nama_klien,
+        status: target.status,
+        expired_date: target.expired_date,
+        allowed_labs: nextLabs,
+        kode_modul: nextKodeStr,
+        nama_modul: nextNames,
+      });
+      if (!res.success) {
+        setErrorBanner(res.message);
+        return;
+      }
+      setLicenses((prev) =>
+        prev.map((item) =>
+          item.license_key.toUpperCase() === key.toUpperCase()
+            ? {
+                ...item,
+                allowed_labs: nextLabs,
+                kode_modul: nextKodeStr,
+                nama_modul: nextNames,
+              }
+            : item
+        )
+      );
+      const modName = getModuleByCode(moduleCode)?.name || moduleCode;
+      showToast(`${modName} ${enabled ? 'diaktifkan' : 'dinonaktifkan'} pada ${key}.`);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Gagal memperbarui sub-modul LAB.');
     } finally {
       setBusyKey(null);
     }
@@ -719,12 +787,19 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     setOrders(fresh);
   }, [session.mode, gasUrl]);
 
-  const handleConfirmOrder = async (order: PurchaseOrder, catatanAdmin: string) => {
+  const handleConfirmOrder = async (
+    order: PurchaseOrder,
+    catatanAdmin: string,
+    customLicenseKey?: string,
+    fileModulUrl?: string
+  ) => {
     try {
       const res = await confirmOrderByAdmin(session.mode, gasUrl, {
         order,
         adminUsername: session.username,
         catatan_admin: catatanAdmin,
+        customLicenseKey,
+        fileModulUrl,
       });
       showToast(res.message);
       await loadDashboard();
@@ -1010,7 +1085,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           id: 'appearance',
           label: 'Tampilan & Toko',
           icon: <Palette className="h-4 w-4 shrink-0" />,
-          visible: session.role === 'Super Admin' || Boolean(tabPerms.database),
+          visible: session.role === 'Super Admin' || Boolean(tabPerms.appearance),
         },
         {
           id: 'database',
@@ -1187,27 +1262,16 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-emerald-950/10 text-emerald-50 transition-transform duration-200 lg:flex dark:border-emerald-900/70"
             style={{ backgroundColor: theme === 'dark' ? accent.sidebarBgDark : accent.sidebarBg }}
           >
-            <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4">
-              <div className="flex min-w-0 items-center gap-2.5">
-                {siteConfig.logoDataUrl ? (
-                  <img
-                    src={siteConfig.logoDataUrl}
-                    alt={siteConfig.brandName}
-                    className="h-9 w-9 shrink-0 rounded-lg bg-white/10 object-contain p-0.5"
-                  />
-                ) : (
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300">
-                    <ShieldCheck className="h-5 w-5" />
-                  </div>
-                )}
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold tracking-tight text-white">
-                    {siteConfig.brandName}
-                  </p>
-                  <p className="truncate text-[11px] text-emerald-200/75">
-                    {siteConfig.brandSubtitle}
-                  </p>
-                </div>
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <BrandLogo
+                  customLogoUrl={siteConfig.logoDataUrl}
+                  brandName={siteConfig.brandName}
+                  slogan={siteConfig.slogan}
+                  variant="dark-bg"
+                  size="sm"
+                  showSlogan={true}
+                />
               </div>
               <button
                 type="button"
@@ -1329,25 +1393,16 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 className="relative z-10 flex w-72 max-w-[82vw] flex-col text-emerald-50 shadow-2xl"
                 style={{ backgroundColor: theme === 'dark' ? accent.sidebarBgDark : accent.sidebarBg }}
               >
-                <div className="flex h-16 items-center justify-between border-b border-white/10 px-4">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    {siteConfig.logoDataUrl ? (
-                      <img
-                        src={siteConfig.logoDataUrl}
-                        alt={siteConfig.brandName}
-                        className="h-8 w-8 shrink-0 rounded-lg bg-white/10 object-contain p-0.5"
-                      />
-                    ) : (
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300">
-                        <ShieldCheck className="h-4 w-4" />
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-white">{siteConfig.brandName}</p>
-                      <p className="truncate text-[10px] text-emerald-200/75">
-                        {siteConfig.brandSubtitle}
-                      </p>
-                    </div>
+                <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <BrandLogo
+                      customLogoUrl={siteConfig.logoDataUrl}
+                      brandName={siteConfig.brandName}
+                      slogan={siteConfig.slogan}
+                      variant="dark-bg"
+                      size="sm"
+                      showSlogan={true}
+                    />
                   </div>
                   <button
                     type="button"
@@ -1811,13 +1866,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       <select
                         aria-label="Filter berdasarkan modul LAB aktif"
                         value={labFilter}
-                        onChange={(e) => setLabFilter(e.target.value as 'all' | LabId)}
+                        onChange={(e) => setLabFilter(e.target.value)}
                         className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
                       >
-                        <option value="all">Semua 9 Modul LAB</option>
-                        {LAB_CATALOG.map((lab) => (
-                          <option key={lab.id} value={lab.id}>
-                            Aktif di {lab.id}
+                        <option value="all">Semua Sub-Modul Dijual ({SELLABLE_MODULES.length})</option>
+                        {SELLABLE_MODULES.map((mod) => (
+                          <option key={mod.code} value={mod.code}>
+                            {mod.categoryName} · {mod.name}
                           </option>
                         ))}
                       </select>
@@ -2009,6 +2064,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                           onToggleSelect={toggleSelectKey}
                           onToggleStatus={handleToggleStatus}
                           onToggleLab={handleToggleLabAccess}
+                          onToggleModuleCode={handleToggleModuleCode}
                           onResetSlot={handleResetSlot}
                           onDelete={handleDeleteLicense}
                           onEditLicense={(it) => setEditingLicense(it)}
@@ -2040,6 +2096,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       onToggleSelectPage={toggleSelectPage}
                       onToggleStatus={handleToggleStatus}
                       onToggleLab={handleToggleLabAccess}
+                      onToggleModuleCode={handleToggleModuleCode}
                       onResetSlot={handleResetSlot}
                       onDelete={handleDeleteLicense}
                       onEditLicense={(it) => setEditingLicense(it)}
@@ -2103,15 +2160,32 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               />
             )}
 
-            {/* Tab 4: Menu LAB (MATH LAB & GEO LAB VBA) */}
+            {/* Tab 4: Menu Modul Lab (Per-Sub-Sub-Menu Sheet + VBA) */}
             {activeTab === 'scripts' && tabPerms.scripts && (
-              <ScriptsVaultView gasUrl={gasUrl} />
+              <ScriptsVaultView
+                gasUrl={gasUrl}
+                canDownloadSheets={session.role === 'Super Admin' || actionPerms.can_download_sheets}
+              />
             )}
 
-            {/* Tab 4B: Pengaturan Tampilan, Harga, Cara Pesan & Upload Gambar */}
+            {/* Tab 4B: Pengaturan Tampilan, Harga, Cara Pesan, Halaman Info & Prefix Admin */}
             {activeTab === 'appearance' &&
-              (session.role === 'Super Admin' || Boolean(tabPerms.database)) && (
-                <SiteAppearanceSettingsView onToast={showToast} />
+              (session.role === 'Super Admin' || Boolean(tabPerms.appearance)) && (
+                <SiteAppearanceSettingsView
+                  onToast={showToast}
+                  canManagePrefixes={
+                    session.role === 'Super Admin' || Boolean(actionPerms.can_manage_prefixes)
+                  }
+                  canManageCatalog={
+                    session.role === 'Super Admin' || Boolean(actionPerms.can_manage_catalog)
+                  }
+                  canManagePayments={
+                    session.role === 'Super Admin' || Boolean(actionPerms.can_manage_payments)
+                  }
+                  canManageInfoPages={
+                    session.role === 'Super Admin' || Boolean(actionPerms.can_manage_info_pages)
+                  }
+                />
               )}
 
             {/* Tab 5: Pengaturan Database, Code.gs & Masa Berlaku */}

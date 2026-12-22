@@ -1,9 +1,12 @@
 import {
-  calculatePurchasePrice,
-  LAB_CATALOG,
-  PURCHASE_PACKAGES,
-  type PurchasePackageId,
-} from '../types/license';
+  ALL_CATALOG_MODULES,
+  OFFICIAL_ADMIN_EMAIL,
+  OFFICIAL_BANK_BCA,
+  OFFICIAL_SLOGAN,
+  PRICE_PER_MODULE_PER_YEAR,
+  SELLABLE_MODULES,
+  calculateModuleTotalPrice,
+} from '../data/productCatalog';
 
 interface WebMcpToolDefinition {
   name: string;
@@ -24,23 +27,36 @@ function buildTools(): WebMcpToolDefinition[] {
   return [
     {
       name: 'list_lab_modules',
-      description: 'Menampilkan daftar 9 modul praktikum matematika AHA MATH LAB.',
+      description:
+        'Menampilkan katalog modul AHA MATH LAB (GEO LAB, MATRIX LAB, STAT LAB, QUIZ LAB) beserta status ketersediaan dan harga tahunan.',
       inputSchema: {
         type: 'object',
         properties: {},
       },
       execute: async () => ({
-        modules: LAB_CATALOG.map((lab) => ({
-          id: lab.id,
-          label: lab.shortLabel,
-          title: lab.title,
+        brand: 'AHA MATH LAB',
+        slogan: OFFICIAL_SLOGAN,
+        availableModules: SELLABLE_MODULES.map((m) => ({
+          id: m.id,
+          group: m.groupName,
+          subGroup: m.categoryName || null,
+          title: m.name,
+          contents: m.contents.map((c) => c.label),
+          annualPriceIDR: PRICE_PER_MODULE_PER_YEAR,
+        })),
+        allModules: ALL_CATALOG_MODULES.map((m) => ({
+          id: m.id,
+          group: m.groupName,
+          subGroup: m.categoryName || null,
+          title: m.name,
+          status: m.status,
         })),
       }),
     },
     {
       name: 'list_pricing_packages',
       description:
-        'Menampilkan paket harga satuan dan bundling (nominal per bulan, pembelian wajib per tahun).',
+        'Menampilkan informasi harga lisensi tahunan AHA MATH LAB (Rp 100.000 per modul per tahun) dan rekening pembayaran resmi.',
       inputSchema: {
         type: 'object',
         properties: {},
@@ -48,47 +64,35 @@ function buildTools(): WebMcpToolDefinition[] {
       execute: async () => ({
         currency: 'IDR',
         billingPeriod: 'annual',
-        packages: PURCHASE_PACKAGES.map((pkg) => ({
-          id: pkg.id,
-          name: pkg.nama,
-          pricingMode: pkg.pricingMode,
-          monthlyRate: pkg.hargaBulanan,
-          annualTotal: pkg.hargaTahunan,
-          maxLabs: pkg.maxLabs,
-        })),
+        pricePerModulePerYear: PRICE_PER_MODULE_PER_YEAR,
+        paymentMethod: {
+          bank: OFFICIAL_BANK_BCA.bank,
+          accountNumber: OFFICIAL_BANK_BCA.nomorTujuan,
+          accountHolder: OFFICIAL_BANK_BCA.atasNama,
+        },
+        contactEmail: OFFICIAL_ADMIN_EMAIL,
       }),
     },
     {
       name: 'calculate_license_price',
       description:
-        'Menghitung total biaya pembelian lisensi tahunan berdasarkan packageId, jumlah tahun (1-3), dan jumlah modul.',
+        'Menghitung total biaya pembelian lisensi tahunan berdasarkan jumlah modul dan jumlah tahun (Rp 100.000 per modul per tahun).',
       inputSchema: {
         type: 'object',
         properties: {
-          packageId: {
-            type: 'string',
-            enum: ['satuan_1', 'starter_3', 'bundling_5', 'full_9'],
-          },
-          years: { type: 'number', minimum: 1, maximum: 3 },
-          labCount: { type: 'number', minimum: 1, maximum: 9 },
+          moduleCount: { type: 'number', minimum: 1, maximum: 20 },
+          years: { type: 'number', minimum: 1, maximum: 20 },
         },
-        required: ['packageId'],
+        required: ['moduleCount', 'years'],
       },
       execute: async (input = {}) => {
-        const pkgId = String(input.packageId || 'satuan_1') as PurchasePackageId;
-        const pkg = PURCHASE_PACKAGES.find((p) => p.id === pkgId) || PURCHASE_PACKAGES[0];
-        const years = Math.min(3, Math.max(1, Math.round(Number(input.years || 1))));
-        const labCount = Math.min(
-          pkg.maxLabs,
-          Math.max(pkg.minLabs, Math.round(Number(input.labCount || 1)))
-        );
-        const total = calculatePurchasePrice(pkg, years, labCount);
+        const moduleCount = Math.min(20, Math.max(1, Math.round(Number(input.moduleCount || 1))));
+        const years = Math.min(20, Math.max(1, Math.round(Number(input.years || 1))));
+        const total = calculateModuleTotalPrice(moduleCount, years);
         return {
-          packageId: pkg.id,
-          packageName: pkg.nama,
+          moduleCount,
           years,
-          months: years * 12,
-          labCount,
+          pricePerModulePerYear: PRICE_PER_MODULE_PER_YEAR,
           currency: 'IDR',
           totalPrice: total,
         };
@@ -142,7 +146,6 @@ export function registerWebMcpTools(): void {
   if (typeof window === 'undefined') return;
 
   try {
-    // Sinkronisasi URL canonical secara dinamis untuk SPA
     const origin = window.location.origin;
     const canonicalUrl = `${origin}${window.location.pathname}`;
     let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
@@ -153,7 +156,6 @@ export function registerWebMcpTools(): void {
     }
     canonicalLink.href = canonicalUrl;
 
-    // Pastikan URL Organization/WebSite di JSON-LD sesuai origin aktif
     const jsonLdScript = document.querySelector('script[type="application/ld+json"]');
     if (jsonLdScript?.textContent) {
       const data = JSON.parse(jsonLdScript.textContent) as {
@@ -166,7 +168,8 @@ export function registerWebMcpTools(): void {
           if (node['@type'] === 'Organization') {
             node['@id'] = orgId;
             node.url = `${origin}/`;
-            node.logo = { '@type': 'ImageObject', url: `${origin}/pwa-512x512.png` };
+            node.email = OFFICIAL_ADMIN_EMAIL;
+            node.logo = { '@type': 'ImageObject', url: `${origin}/assets/aha-mathlab-logo.png` };
           } else if (node['@type'] === 'WebSite') {
             node['@id'] = siteId;
             node.url = `${origin}/`;
@@ -196,3 +199,4 @@ export function registerWebMcpTools(): void {
     window.setTimeout(retry, 300);
   }
 }
+

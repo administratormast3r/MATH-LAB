@@ -1,837 +1,1532 @@
-import React, { useEffect, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
-  CheckCircle2,
+  Check,
+  CreditCard,
+  FileText,
   Image as ImageIcon,
+  KeyRound,
+  Layers,
   LayoutDashboard,
-  ListOrdered,
+  Package,
   Palette,
   Plus,
   RotateCcw,
   Save,
-  Tag,
+  ShieldAlert,
+  Sparkles,
+  Store,
   Trash2,
   Upload,
 } from 'lucide-react';
-import bgDefaultImage from '../assets/images/aha_math_bg_1797102624571.jpg';
-import showcaseDefaultImg from '../assets/images/aha_math_showcase_1797102625590.jpg';
+import { getDefaultModulePrefixMap, getLiveAllModules } from '../data/productCatalog';
+import { CatalogHierarchyEditor } from './CatalogHierarchyEditor';
+import type { PaymentMethodType } from '../types/license';
 import {
   ACCENT_PALETTES,
-  DEFAULT_ORDER_STEPS,
+  DEFAULT_INFO_PAGES,
+  DEFAULT_SHOWCASE_IMAGE_URL,
   compressImageFileToDataUrl,
   getDefaultSiteConfig,
   loadSiteConfig,
   resetSiteConfig,
   saveSiteConfig,
   type AccentThemeId,
+  type InfoPagesConfig,
   type SiteConfig,
 } from '../services/siteConfig';
-import { PAYMENT_METHODS, PURCHASE_PACKAGES } from '../types/license';
 
 interface SiteAppearanceSettingsViewProps {
-  onToast: (message: string) => void;
+  onToast: (type: 'success' | 'error', text: string) => void;
+  canManagePrefixes?: boolean;
+  canManageCatalog?: boolean;
+  canManagePayments?: boolean;
+  canManageInfoPages?: boolean;
 }
 
-type SettingsSubTab = 'dashboard' | 'media' | 'pricing' | 'ordering';
+type SettingsTabId = 'umum' | 'media' | 'katalog' | 'modul' | 'pesan' | 'info' | 'prefix' | 'dashboard';
 
-function formatRupiah(amount: number): string {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
+const TAB_ITEMS: { id: SettingsTabId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: 'umum', label: 'Umum & Brand', icon: Store },
+  { id: 'media', label: 'Logo & Gambar', icon: ImageIcon },
+  { id: 'katalog', label: 'Tampilan & Harga', icon: Package },
+  { id: 'modul', label: 'Modul & Sub-Sub', icon: Layers },
+  { id: 'pesan', label: 'Cara Pesan & Bayar', icon: CreditCard },
+  { id: 'info', label: 'Halaman Info', icon: FileText },
+  { id: 'prefix', label: 'Prefix Lisensi (Admin)', icon: KeyRound },
+  { id: 'dashboard', label: 'Dashboard Admin', icon: LayoutDashboard },
+];
 
-function estimateKb(dataUrl: string): string {
-  if (!dataUrl) return 'Default';
-  const kb = Math.round((dataUrl.length * 0.75) / 1024);
-  return `~${kb} KB`;
-}
+const INFO_KEYS: { key: keyof InfoPagesConfig; label: string; desc: string }[] = [
+  { key: 'tentang', label: 'Tentang', desc: 'Tampil saat konsumen mengklik tautan Tentang di footer.' },
+  { key: 'profil', label: 'Profil', desc: 'Tampil saat konsumen mengklik tautan Profil di footer.' },
+  { key: 'kontak', label: 'Kontak', desc: 'Informasi kontak resmi & layanan dukungan di footer.' },
+  { key: 'privasi', label: 'Privasi', desc: 'Kebijakan privasi data pembeli & perangkat.' },
+  { key: 'ketentuan', label: 'Ketentuan', desc: 'Syarat & ketentuan pembelian serta aktivasi lisensi.' },
+];
+
+const PAYMENT_TYPE_OPTIONS: PaymentMethodType[] = ['Bank', 'E-Wallet', 'QRIS', 'Lainnya'];
 
 export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProps> = ({
   onToast,
+  canManagePrefixes = true,
+  canManageCatalog = true,
+  canManagePayments = true,
+  canManageInfoPages = true,
 }) => {
-  const [subTab, setSubTab] = useState<SettingsSubTab>('dashboard');
   const [draft, setDraft] = useState<SiteConfig>(() => loadSiteConfig());
+  const [activeTab, setActiveTab] = useState<SettingsTabId>('umum');
+  const [yearInput, setYearInput] = useState(() => loadSiteConfig().yearOptions.join(', '));
+  const [newMethodName, setNewMethodName] = useState('');
+  const [newMethodType, setNewMethodType] = useState<PaymentMethodType>('Bank');
+  const [uploadingField, setUploadingField] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
-  const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
-    null
-  );
-  const [confirmResetAll, setConfirmResetAll] = useState(false);
 
-  useEffect(() => {
-    setDraft(loadSiteConfig());
-  }, []);
+  const logoInputRef = useRef<HTMLInputElement>(null);
+  const showcaseInputRef = useRef<HTMLInputElement>(null);
+  const bgInputRef = useRef<HTMLInputElement>(null);
+  const bannerInputRef = useRef<HTMLInputElement>(null);
 
   const updateField = <K extends keyof SiteConfig>(key: K, value: SiteConfig[K]) => {
     setDraft((prev) => ({ ...prev, [key]: value }));
     setDirty(true);
-    setFeedback(null);
-  };
-
-  const handleSave = () => {
-    const res = saveSiteConfig(draft);
-    if (!res.ok) {
-      setFeedback({ type: 'error', text: res.error || 'Gagal menyimpan pengaturan.' });
-      return;
-    }
-    setDirty(false);
-    setFeedback({
-      type: 'success',
-      text: 'Pengaturan tampilan, harga, cara pesan, dan gambar berhasil disimpan & langsung aktif.',
-    });
-    onToast('Pengaturan tampilan & toko berhasil disimpan.');
-  };
-
-  const handleResetAll = () => {
-    const defaults = resetSiteConfig();
-    setDraft(defaults);
-    setDirty(false);
-    setConfirmResetAll(false);
-    setFeedback({
-      type: 'success',
-      text: 'Semua pengaturan dikembalikan ke tampilan default AHA MATH LAB.',
-    });
-    onToast('Pengaturan tampilan dikembalikan ke default.');
   };
 
   const handleUploadImage = async (
-    slot: 'logoDataUrl' | 'showcaseImageUrl' | 'backgroundImageUrl' | 'catalogBannerUrl',
+    field: 'logoDataUrl' | 'showcaseImageUrl' | 'backgroundImageUrl' | 'catalogBannerUrl',
     file: File | undefined,
-    options?: { maxDimension?: number; quality?: number; preserveAlpha?: boolean }
+    opts: { maxDimension: number; quality: number; preserveAlpha?: boolean }
   ) => {
     if (!file) return;
-    setUploadingSlot(slot);
-    setFeedback(null);
+    setUploadingField(field);
     try {
-      const dataUrl = await compressImageFileToDataUrl(file, options);
-      updateField(slot, dataUrl);
-      setFeedback({
-        type: 'success',
-        text: `Gambar "${file.name}" berhasil dimuat. Klik Simpan Perubahan untuk menerapkan.`,
-      });
+      const dataUrl = await compressImageFileToDataUrl(file, opts);
+      updateField(field, dataUrl);
+      onToast('success', 'Gambar berhasil dimuat. Klik "Simpan Pengaturan" untuk menerapkan.');
     } catch (err) {
-      setFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Gagal memproses file gambar.',
-      });
+      onToast('error', err instanceof Error ? err.message : 'Gagal memproses gambar.');
     } finally {
-      setUploadingSlot(null);
+      setUploadingField(null);
     }
   };
 
-  const updatePackage = (index: number, patch: Partial<SiteConfig['packages'][number]>) => {
-    setDraft((prev) => {
-      const next = prev.packages.map((pkg, i) => {
-        if (i !== index) return pkg;
-        const merged = { ...pkg, ...patch };
-        if (patch.hargaBulanan !== undefined) {
-          merged.hargaTahunan = Math.max(0, Math.round(patch.hargaBulanan)) * 12;
-        }
-        if (patch.hargaNormalBulanan !== undefined) {
-          merged.hargaNormalTahunan =
-            patch.hargaNormalBulanan > 0
-              ? Math.round(patch.hargaNormalBulanan) * 12
-              : undefined;
-        }
-        return merged;
-      });
-      return { ...prev, packages: next };
-    });
-    setDirty(true);
-    setFeedback(null);
+  const parseYearOptions = (raw: string): number[] => {
+    const nums = Array.from(
+      new Set(
+        raw
+          .split(/[,\s;]+/)
+          .map((token) => Math.floor(Number(token)))
+          .filter((n) => Number.isFinite(n) && n >= 1 && n <= 20)
+      )
+    ).sort((a, b) => a - b);
+    return nums.length > 0 ? nums : [1, 2, 3, 4, 5];
   };
 
-  const updateOrderStep = (index: number, patch: Partial<SiteConfig['orderSteps'][number]>) => {
-    setDraft((prev) => ({
-      ...prev,
-      orderSteps: prev.orderSteps.map((st, i) => (i === index ? { ...st, ...patch } : st)),
-    }));
-    setDirty(true);
-    setFeedback(null);
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanedYears = parseYearOptions(yearInput);
+    const liveModules = getLiveAllModules(draft.catalogGroups);
+    const cleanedPrefixes: Record<string, string> = {};
+    for (const mod of liveModules) {
+      const raw = String(draft.modulePrefixes?.[mod.code] || mod.code)
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, '')
+        .slice(0, 12);
+      cleanedPrefixes[mod.code] = raw || mod.code;
+    }
+
+    const enabledPaymentsCount = draft.paymentMethods.filter((m) => m.enabled !== false).length;
+    if (enabledPaymentsCount === 0) {
+      onToast('error', 'Minimal 1 metode pembayaran harus dicentang tampil di toko.');
+      return;
+    }
+
+    const nextConfig: SiteConfig = {
+      ...draft,
+      yearOptions: cleanedYears,
+      modulePrefixes: cleanedPrefixes,
+      footerCopyrightText:
+        draft.footerCopyrightText.trim() || '© 2026 AHA MATH LAB · Where Math Comes Alive ·',
+      showcaseImageUrl: draft.showcaseImageUrl.trim() || DEFAULT_SHOWCASE_IMAGE_URL,
+    };
+
+    const res = saveSiteConfig(nextConfig);
+    if (!res.ok) {
+      onToast('error', res.error || 'Gagal menyimpan pengaturan tampilan.');
+      return;
+    }
+    setDraft(nextConfig);
+    setYearInput(cleanedYears.join(', '));
+    setDirty(false);
+    onToast(
+      'success',
+      'Seluruh pengaturan tampilan, modul & sub-sub, metode pembayaran, dan halaman info berhasil disimpan.'
+    );
   };
 
-  const addOrderStep = () => {
-    setDraft((prev) => ({
-      ...prev,
-      orderSteps: [
-        ...prev.orderSteps,
-        {
-          title: `${String(prev.orderSteps.length + 1).padStart(2, '0')}. Langkah Baru`,
-          description: 'Jelaskan tahapan pemesanan di sini.',
-        },
-      ],
-    }));
-    setDirty(true);
+  const handleResetAll = () => {
+    const fresh = resetSiteConfig();
+    setDraft(fresh);
+    setYearInput(fresh.yearOptions.join(', '));
+    setDirty(false);
+    onToast('success', 'Pengaturan tampilan dikembalikan ke bawaan AHA MATH LAB v2.3.0.');
   };
 
-  const removeOrderStep = (index: number) => {
-    if (draft.orderSteps.length <= 1) return;
-    setDraft((prev) => ({
-      ...prev,
-      orderSteps: prev.orderSteps.filter((_, i) => i !== index),
-    }));
-    setDirty(true);
-  };
-
-  const updatePaymentMethod = (
-    index: number,
-    patch: Partial<SiteConfig['paymentMethods'][number]>
+  const updateInfoPage = (
+    key: keyof InfoPagesConfig,
+    field: 'title' | 'subtitle' | 'body',
+    value: string
   ) => {
     setDraft((prev) => ({
       ...prev,
-      paymentMethods: prev.paymentMethods.map((m, i) => (i === index ? { ...m, ...patch } : m)),
+      infoPages: {
+        ...prev.infoPages,
+        [key]: {
+          ...prev.infoPages[key],
+          [field]: value,
+        },
+      },
     }));
     setDirty(true);
-    setFeedback(null);
   };
 
-  const subTabs: { id: SettingsSubTab; label: string; icon: React.ReactNode }[] = [
-    {
-      id: 'dashboard',
-      label: 'Tampilan Dashboard',
-      icon: <LayoutDashboard className="h-4 w-4 shrink-0" />,
-    },
-    { id: 'media', label: 'Logo & Gambar', icon: <ImageIcon className="h-4 w-4 shrink-0" /> },
-    { id: 'pricing', label: 'Paket & Harga', icon: <Tag className="h-4 w-4 shrink-0" /> },
-    {
-      id: 'ordering',
-      label: 'Cara Pesan & Bayar',
-      icon: <ListOrdered className="h-4 w-4 shrink-0" />,
-    },
-  ];
-
-  const activeAccent = ACCENT_PALETTES[draft.accentTheme] || ACCENT_PALETTES.emerald;
+  const inputClass =
+    'mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 transition-colors focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white dark:placeholder:text-emerald-200/40';
+  const labelClass = 'block text-xs font-semibold text-slate-700 dark:text-emerald-100';
+  const cardClass =
+    'rounded-xl border border-slate-200 bg-white/95 p-5 backdrop-blur-md transition-colors dark:border-emerald-800/80 dark:bg-[#062117]/95';
 
   return (
-    <section className="space-y-5">
-      {/* Header Aksi Simpan */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-white p-4 sm:p-5 dark:border-emerald-900/70 dark:bg-[#062117]">
+    <form onSubmit={handleSave} className="space-y-6">
+      {/* Header Aksi Utama */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-200 bg-white/95 p-5 backdrop-blur-md dark:border-emerald-800/80 dark:bg-[#062117]/95">
         <div>
-          <h2 className="text-base font-bold text-slate-900 sm:text-lg dark:text-white">
-            Pengaturan Tampilan, Harga &amp; Media
+          <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+            <Palette className="h-4 w-4" />
+            <span>Pengaturan Lengkap Halaman Konsumen &amp; Dashboard</span>
+          </div>
+          <h2 className="mt-1 text-lg font-bold text-slate-900 dark:text-white">
+            Kontrol Tampilan, Katalog, Harga, Info Footer &amp; Prefix Admin
           </h2>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-emerald-200/70">
-            Atur elemen dashboard, upload logo &amp; gambar halaman depan, ubah paket harga, serta sesuaikan panduan cara pesan.
+            Atur seluruh elemen yang dilihat konsumen di beranda toko, modal informasi, serta pengaturan rahasia prefix lisensi khusus Admin.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {!confirmResetAll ? (
-            <button
-              type="button"
-              onClick={() => setConfirmResetAll(true)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reset Default</span>
-            </button>
-          ) : (
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleResetAll}
-                className="min-h-[40px] rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-700"
-              >
-                Ya, Reset Semua
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmResetAll(false)}
-                className="min-h-[40px] rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-600 dark:border-emerald-800 dark:text-emerald-200"
-              >
-                Batal
-              </button>
-            </div>
-          )}
-
           <button
             type="button"
-            onClick={handleSave}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90"
-            style={{ backgroundColor: activeAccent.primary }}
+            onClick={handleResetAll}
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/60"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>Reset Bawaan</span>
+          </button>
+
+          <button
+            type="submit"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#065F46]"
           >
             <Save className="h-4 w-4" />
-            <span>{dirty ? 'Simpan Perubahan*' : 'Simpan Perubahan'}</span>
+            <span>{dirty ? 'Simpan Pengaturan *' : 'Simpan Pengaturan'}</span>
           </button>
         </div>
       </div>
 
-      {feedback && (
-        <div
-          role={feedback.type === 'error' ? 'alert' : 'status'}
-          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-semibold ${
-            feedback.type === 'success'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
-              : 'border-red-200 bg-red-50 text-red-900 dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-200'
-          }`}
-        >
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
-          <span>{feedback.text}</span>
-        </div>
-      )}
-
-      {/* Sub-Tab Navigasi */}
-      <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200/90 bg-white p-1.5 dark:border-emerald-900/70 dark:bg-[#062117]">
-        {subTabs.map((t) => {
-          const active = subTab === t.id;
+      {/* Sub-Navigasi Tab */}
+      <div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white/95 p-2 backdrop-blur-md dark:border-emerald-800/80 dark:bg-[#062117]/95">
+        {TAB_ITEMS.map((tab) => {
+          if (tab.id === 'prefix' && !canManagePrefixes) return null;
+          if (tab.id === 'modul' && !canManageCatalog) return null;
+          if (tab.id === 'info' && !canManageInfoPages) return null;
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
           return (
             <button
-              key={t.id}
+              key={tab.id}
               type="button"
-              onClick={() => setSubTab(t.id)}
-              className={`inline-flex min-h-[40px] items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+              onClick={() => setActiveTab(tab.id)}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                 active
-                  ? 'text-white'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-emerald-100/80 dark:hover:bg-emerald-900/50'
+                  ? 'bg-[#064E3B] text-white shadow-xs'
+                  : 'bg-slate-50 text-slate-700 hover:bg-emerald-50 hover:text-emerald-900 dark:bg-[#092C1F] dark:text-emerald-100/80 dark:hover:bg-emerald-900/60'
               }`}
-              style={active ? { backgroundColor: activeAccent.primary } : undefined}
             >
-              {t.icon}
-              <span>{t.label}</span>
+              <Icon className="h-3.5 w-3.5" />
+              <span>{tab.label}</span>
             </button>
           );
         })}
       </div>
 
-      {/* TAB 1: TAMPILAN DASHBOARD & BRANDING */}
-      {subTab === 'dashboard' && (
-        <div className="grid gap-6 lg:grid-cols-12">
-          <div className="space-y-5 rounded-xl border border-slate-200/90 bg-white p-5 lg:col-span-7 dark:border-emerald-900/70 dark:bg-[#062117]">
+      {/* TAB 1: UMUM & BRAND */}
+      {activeTab === 'umum' && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <section className={cardClass}>
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              Identitas Brand &amp; Teks Halaman Utama
+              Identitas Brand, Email &amp; Footer
             </h3>
+            <div className="mt-4 space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass}>Nama Brand</label>
+                  <input
+                    type="text"
+                    value={draft.brandName}
+                    onChange={(e) => updateField('brandName', e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Slogan</label>
+                  <input
+                    type="text"
+                    value={draft.slogan}
+                    onChange={(e) => {
+                      updateField('slogan', e.target.value);
+                      updateField('brandSubtitle', e.target.value);
+                    }}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                  Nama Brand / Toko
-                </label>
+                <label className={labelClass}>Email Resmi Admin</label>
                 <input
-                  type="text"
-                  value={draft.brandName}
-                  onChange={(e) => updateField('brandName', e.target.value)}
-                  className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
+                  type="email"
+                  value={draft.adminEmail}
+                  onChange={(e) => updateField('adminEmail', e.target.value)}
+                  className={inputClass}
                 />
               </div>
+
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                  Subjudul Sidebar Dashboard
-                </label>
+                <label className={labelClass}>Teks Copyright Footer (Tanpa Email)</label>
                 <input
                   type="text"
-                  value={draft.brandSubtitle}
-                  onChange={(e) => updateField('brandSubtitle', e.target.value)}
-                  className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
+                  value={draft.footerCopyrightText}
+                  onChange={(e) => updateField('footerCopyrightText', e.target.value)}
+                  placeholder="© 2026 AHA MATH LAB · Where Math Comes Alive ·"
+                  className={inputClass}
                 />
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/60">
+                  Ditampilkan persis di bagian paling bawah beranda konsumen.
+                </p>
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                Label Baris Atas Hero
-              </label>
-              <input
-                type="text"
-                value={draft.heroEyebrow}
-                onChange={(e) => updateField('heroEyebrow', e.target.value)}
-                className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                Judul Utama Halaman Awal
-              </label>
-              <input
-                type="text"
-                value={draft.heroTitle}
-                onChange={(e) => updateField('heroTitle', e.target.value)}
-                className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                Deskripsi Halaman Awal
-              </label>
-              <textarea
-                rows={3}
-                value={draft.heroDescription}
-                onChange={(e) => updateField('heroDescription', e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs leading-relaxed text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                Teks Tombol Utama Hero
-              </label>
-              <input
-                type="text"
-                value={draft.heroCtaLabel}
-                onChange={(e) => updateField('heroCtaLabel', e.target.value)}
-                className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-5 lg:col-span-5">
-            <div className="rounded-xl border border-slate-200/90 bg-white p-5 dark:border-emerald-900/70 dark:bg-[#062117]">
-              <div className="flex items-center gap-2">
-                <Palette className="h-4 w-4 text-slate-700 dark:text-emerald-300" />
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Warna Tema Utama
-                </h3>
-              </div>
-              <p className="mt-1 text-xs text-slate-500 dark:text-emerald-200/65">
-                Diterapkan ke sidebar dashboard, tombol utama, dan aksen halaman depan.
-              </p>
-
-              <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
+            <div className="mt-6 border-t border-slate-200 pt-5 dark:border-emerald-800/80">
+              <h4 className="text-xs font-bold text-slate-900 dark:text-white">Tema Warna Utama</h4>
+              <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                 {(Object.keys(ACCENT_PALETTES) as AccentThemeId[]).map((id) => {
-                  const palette = ACCENT_PALETTES[id];
+                  const p = ACCENT_PALETTES[id];
                   const selected = draft.accentTheme === id;
                   return (
                     <button
                       key={id}
                       type="button"
                       onClick={() => updateField('accentTheme', id)}
-                      className={`flex items-center justify-between rounded-lg border px-3 py-2.5 text-left text-xs font-semibold transition-colors ${
+                      className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-xs font-semibold transition-colors ${
                         selected
-                          ? 'border-slate-900 bg-slate-50 text-slate-900 dark:border-emerald-400 dark:bg-emerald-950/60 dark:text-white'
-                          : 'border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-emerald-900 dark:text-emerald-100/80 dark:hover:bg-emerald-900/40'
+                          ? 'border-emerald-700 bg-emerald-50 text-emerald-950 dark:border-emerald-400 dark:bg-emerald-900/50 dark:text-white'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-100'
                       }`}
                     >
-                      <span className="flex items-center gap-2.5">
-                        <span
-                          className="h-5 w-5 rounded-md border border-black/10"
-                          style={{ backgroundColor: palette.primary }}
-                        />
-                        <span>{palette.label}</span>
-                      </span>
-                      {selected && (
-                        <CheckCircle2 className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
-                      )}
+                      <span
+                        className="h-4 w-4 shrink-0 rounded-full border border-white/50 shadow-xs"
+                        style={{ backgroundColor: p.primary }}
+                      />
+                      <span className="truncate">{p.label}</span>
+                      {selected && <Check className="ml-auto h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-300" />}
                     </button>
                   );
                 })}
               </div>
             </div>
+          </section>
 
-            <div className="rounded-xl border border-slate-200/90 bg-white p-5 dark:border-emerald-900/70 dark:bg-[#062117]">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Tampilan Modul Dashboard
-              </h3>
-              <p className="mt-1 text-xs text-slate-500 dark:text-emerald-200/65">
-                Pilih bagian mana saja yang ingin ditampilkan di halaman Ringkasan Penjualan.
-              </p>
-
-              <div className="mt-4 space-y-2.5">
-                {(
-                  [
-                    { key: 'dashboardShowChart', label: 'Grafik Pendapatan & Pesanan' },
-                    { key: 'dashboardShowPackageStats', label: 'Performa Paket Produk' },
-                    { key: 'dashboardShowQuickActions', label: 'Panel Aksi Cepat' },
-                    { key: 'dashboardShowRecentOrders', label: 'Tabel Pesanan Terbaru' },
-                    { key: 'dashboardShowActivationTrend', label: 'Grafik Tren Aktivasi Lisensi' },
-                    { key: 'dashboardShowHeaderSearch', label: 'Kolom Pencarian di Header' },
-                  ] as const
-                ).map((item) => (
-                  <label
-                    key={item.key}
-                    className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-slate-200/80 px-3 py-2.5 text-xs font-medium text-slate-800 hover:bg-slate-50 dark:border-emerald-900/70 dark:text-emerald-100 dark:hover:bg-emerald-900/30"
-                  >
-                    <span>{item.label}</span>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(draft[item.key])}
-                      onChange={(e) => updateField(item.key, e.target.checked)}
-                      className="h-4 w-4 cursor-pointer rounded border-slate-300 text-emerald-800 focus:ring-emerald-700"
-                    />
-                  </label>
-                ))}
+          <section className={cardClass}>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              Teks Hero Utama &amp; Statistik Beranda
+            </h3>
+            <div className="mt-4 space-y-4">
+              <div>
+                <label className={labelClass}>Label Atas (Eyebrow)</label>
+                <input
+                  type="text"
+                  value={draft.heroEyebrow}
+                  onChange={(e) => updateField('heroEyebrow', e.target.value)}
+                  className={inputClass}
+                />
               </div>
-            </div>
-          </div>
-        </div>
-      )}
 
-      {/* TAB 2: UPLOAD LOGO & GAMBAR */}
-      {subTab === 'media' && (
-        <div className="grid gap-5 md:grid-cols-2">
-          {(
-            [
-              {
-                key: 'logoDataUrl' as const,
-                title: 'Logo Utama Brand',
-                desc: 'Tampil di sidebar dashboard, header halaman depan, dan menu mobile. Disarankan rasio 1:1 PNG/WEBP transparan.',
-                fallback: '',
-                maxDimension: 320,
-                preserveAlpha: true,
-                previewClass: 'h-24 w-24 object-contain',
-              },
-              {
-                key: 'showcaseImageUrl' as const,
-                title: 'Gambar Showcase / Hero',
-                desc: 'Gambar utama di sisi kanan halaman depan untuk memamerkan produk Anda (rasio 4:3 atau 16:9).',
-                fallback: showcaseDefaultImg,
-                maxDimension: 1200,
-                preserveAlpha: false,
-                previewClass: 'h-40 w-full object-cover',
-              },
-              {
-                key: 'backgroundImageUrl' as const,
-                title: 'Gambar Latar Belakang',
-                desc: 'Tekstur latar halus yang dipakai di belakang halaman depan dan dashboard.',
-                fallback: bgDefaultImage,
-                maxDimension: 1280,
-                preserveAlpha: false,
-                previewClass: 'h-40 w-full object-cover',
-              },
-              {
-                key: 'catalogBannerUrl' as const,
-                title: 'Banner Katalog Tambahan (Opsional)',
-                desc: 'Bila diisi, banner ini tampil tepat di atas daftar 9 modul di halaman depan untuk promo atau info paket.',
-                fallback: '',
-                maxDimension: 1280,
-                preserveAlpha: false,
-                previewClass: 'h-40 w-full object-cover',
-              },
-            ] as const
-          ).map((slot) => {
-            const currentUrl = draft[slot.key];
-            const previewSrc = currentUrl || slot.fallback;
-            const isUploading = uploadingSlot === slot.key;
+              <div>
+                <label className={labelClass}>Judul Utama Hero</label>
+                <input
+                  type="text"
+                  value={draft.heroTitle}
+                  onChange={(e) => updateField('heroTitle', e.target.value)}
+                  className={inputClass}
+                />
+              </div>
 
-            return (
-              <div
-                key={slot.key}
-                className="flex flex-col rounded-xl border border-slate-200/90 bg-white p-5 dark:border-emerald-900/70 dark:bg-[#062117]"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                      {slot.title}
-                    </h3>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-emerald-200/65">
-                      {slot.desc}
-                    </p>
-                  </div>
-                  <span className="shrink-0 font-mono text-[11px] text-slate-500 dark:text-emerald-200/60">
-                    {estimateKb(currentUrl)}
-                  </span>
+              <div>
+                <label className={labelClass}>Deskripsi Hero</label>
+                <textarea
+                  rows={4}
+                  value={draft.heroDescription}
+                  onChange={(e) => updateField('heroDescription', e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass}>Tombol Utama (CTA)</label>
+                  <input
+                    type="text"
+                    value={draft.heroCtaLabel}
+                    onChange={(e) => updateField('heroCtaLabel', e.target.value)}
+                    className={inputClass}
+                  />
                 </div>
+                <div>
+                  <label className={labelClass}>Tombol Sekunder</label>
+                  <input
+                    type="text"
+                    value={draft.heroSecondaryCtaLabel}
+                    onChange={(e) => updateField('heroSecondaryCtaLabel', e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
 
-                <div className="mt-4 flex h-44 items-center justify-center overflow-hidden rounded-lg border border-dashed border-slate-300 bg-slate-50 p-2 dark:border-emerald-800 dark:bg-[#031A12]">
-                  {previewSrc ? (
-                    <img
-                      src={previewSrc}
-                      alt={slot.title}
-                      className={`rounded-md ${slot.previewClass}`}
-                    />
-                  ) : (
-                    <div className="text-center text-xs text-slate-400 dark:text-emerald-200/50">
-                      <ImageIcon className="mx-auto h-7 w-7 opacity-60" />
-                      <p className="mt-1.5">
-                        {slot.key === 'logoDataUrl'
-                          ? 'Menggunakan ikon perisai default'
-                          : 'Belum ada banner tambahan'}
-                      </p>
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-emerald-800/70 dark:bg-[#031A12]">
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
+                  <input
+                    type="checkbox"
+                    checked={draft.showHeroStats}
+                    onChange={(e) => updateField('showHeroStats', e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-emerald-700"
+                  />
+                  <span>Tampilkan Kartu Statistik Ringkas di Hero</span>
+                </label>
+
+                <div className="mt-3 space-y-2">
+                  {draft.heroStats.map((stat, idx) => (
+                    <div key={idx} className="grid grid-cols-12 gap-2">
+                      <input
+                        type="text"
+                        value={stat.value}
+                        onChange={(e) => {
+                          const next = draft.heroStats.map((s, i) =>
+                            i === idx ? { ...s, value: e.target.value } : s
+                          );
+                          updateField('heroStats', next);
+                        }}
+                        placeholder="Nilai (mis. 4 Lab)"
+                        className="col-span-5 min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 dark:border-emerald-800 dark:bg-[#062117] dark:text-white"
+                      />
+                      <input
+                        type="text"
+                        value={stat.label}
+                        onChange={(e) => {
+                          const next = draft.heroStats.map((s, i) =>
+                            i === idx ? { ...s, label: e.target.value } : s
+                          );
+                          updateField('heroStats', next);
+                        }}
+                        placeholder="Label"
+                        className="col-span-6 min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 dark:border-emerald-800 dark:bg-[#062117] dark:text-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateField(
+                            'heroStats',
+                            draft.heroStats.filter((_, i) => i !== idx)
+                          )
+                        }
+                        className="col-span-1 flex items-center justify-center rounded-lg border border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:text-red-400"
+                        title="Hapus item"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
-                  )}
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-center gap-2">
-                  <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#065F46]">
-                    <Upload className="h-3.5 w-3.5" />
-                    <span>{isUploading ? 'Memproses...' : 'Upload Gambar'}</span>
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                      className="sr-only"
-                      disabled={isUploading}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        void handleUploadImage(slot.key, file, {
-                          maxDimension: slot.maxDimension,
-                          preserveAlpha: slot.preserveAlpha,
-                          quality: 0.8,
-                        });
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
-
-                  {currentUrl && (
+                  ))}
+                  {draft.heroStats.length < 4 && (
                     <button
                       type="button"
-                      onClick={() => updateField(slot.key, '')}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:text-emerald-100"
+                      onClick={() =>
+                        updateField('heroStats', [...draft.heroStats, { value: 'Baru', label: 'Keunggulan' }])
+                      }
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
                     >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      <span>Hapus / Default</span>
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>Tambah Statistik</span>
                     </button>
                   )}
                 </div>
               </div>
-            );
-          })}
+            </div>
+          </section>
         </div>
       )}
 
-      {/* TAB 3: PAKET & HARGA */}
-      {subTab === 'pricing' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-emerald-200/75">
-            <p>
-              Harga tahunan dihitung otomatis (nominal bulanan × 12 bulan). Perubahan langsung tampil di halaman awal dan formulir pembelian.
+      {/* TAB 2: LOGO & GAMBAR */}
+      {activeTab === 'media' && (
+        <div className="grid gap-6 md:grid-cols-2">
+          {/* Logo */}
+          <section className={cardClass}>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Logo Aplikasi</h3>
+            <p className="mt-1 text-xs text-slate-500 dark:text-emerald-200/70">
+              Kosongkan untuk memakai logo resmi AHA MathLab tanpa background putih.
             </p>
-            <button
-              type="button"
-              onClick={() => updateField('packages', PURCHASE_PACKAGES.map((p) => ({ ...p })))}
-              className="font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
-            >
-              Kembalikan harga default
-            </button>
-          </div>
-
-          <div className="grid gap-5 lg:grid-cols-2">
-            {draft.packages.map((pkg, idx) => {
-              const savings =
-                pkg.hargaNormalTahunan && pkg.hargaNormalTahunan > pkg.hargaTahunan
-                  ? pkg.hargaNormalTahunan - pkg.hargaTahunan
-                  : 0;
-              return (
-                <div
-                  key={pkg.id}
-                  className="space-y-3.5 rounded-xl border border-slate-200/90 bg-white p-5 dark:border-emerald-900/70 dark:bg-[#062117]"
-                >
-                  <div className="flex items-baseline justify-between gap-2 border-b border-slate-100 pb-2.5 dark:border-emerald-900/60">
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                      {pkg.id.toUpperCase()}
-                    </h3>
-                    <span className="font-mono text-xs font-semibold tabular-nums text-emerald-800 dark:text-emerald-300">
-                      Tahunan: {formatRupiah(pkg.hargaTahunan)}
-                    </span>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                      Nama Paket
-                    </label>
-                    <input
-                      type="text"
-                      value={pkg.nama}
-                      onChange={(e) => updatePackage(idx, { nama: e.target.value })}
-                      className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                      Label Target Pengguna
-                    </label>
-                    <input
-                      type="text"
-                      value={pkg.audience}
-                      onChange={(e) => updatePackage(idx, { audience: e.target.value })}
-                      className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-                    />
-                  </div>
-
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                        Harga / Bulan (Rp)
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        step={500}
-                        value={pkg.hargaBulanan}
-                        onChange={(e) =>
-                          updatePackage(idx, {
-                            hargaBulanan: Math.max(0, Number(e.target.value) || 0),
-                          })
-                        }
-                        className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-slate-900 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                        Harga Coret / Bulan (Rp)
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        step={500}
-                        value={pkg.hargaNormalBulanan || 0}
-                        onChange={(e) =>
-                          updatePackage(idx, {
-                            hargaNormalBulanan: Math.max(0, Number(e.target.value) || 0),
-                          })
-                        }
-                        className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-slate-900 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-                      />
-                    </div>
-                  </div>
-
-                  {savings > 0 && (
-                    <p className="font-mono text-[11px] font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
-                      Hemat otomatis: {formatRupiah(savings)} per tahun
-                    </p>
-                  )}
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                      Deskripsi Fitur Utama
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={pkg.fiturUtama}
-                      onChange={(e) => updatePackage(idx, { fiturUtama: e.target.value })}
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 4: CARA PESAN & METODE PEMBAYARAN */}
-      {subTab === 'ordering' && (
-        <div className="grid gap-6 lg:grid-cols-12">
-          {/* Langkah Cara Pesan */}
-          <div className="space-y-4 rounded-xl border border-slate-200/90 bg-white p-5 lg:col-span-6 dark:border-emerald-900/70 dark:bg-[#062117]">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-emerald-900/60">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Langkah Cara Pemesanan
-                </h3>
-                <p className="text-[11px] text-slate-500 dark:text-emerald-200/65">
-                  Tampil di bagian Cara Pemesanan halaman awal
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
+            <div className="mt-4 flex h-28 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 dark:border-emerald-800 dark:bg-[#031A12]">
+              <img
+                src={draft.logoDataUrl || '/assets/aha-mathlab-logo.png'}
+                alt="Pratinjau Logo"
+                className="max-h-20 w-auto object-contain"
+              />
+            </div>
+            <input
+              ref={logoInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                void handleUploadImage('logoDataUrl', e.target.files?.[0], {
+                  maxDimension: 512,
+                  quality: 0.9,
+                  preserveAlpha: true,
+                });
+                e.target.value = '';
+              }}
+            />
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => logoInputRef.current?.click()}
+                disabled={uploadingField === 'logoDataUrl'}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-3.5 text-xs font-semibold text-white hover:bg-[#065F46]"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                <span>{uploadingField === 'logoDataUrl' ? 'Memproses...' : 'Upload Logo'}</span>
+              </button>
+              {draft.logoDataUrl && (
                 <button
                   type="button"
-                  onClick={() => updateField('orderSteps', DEFAULT_ORDER_STEPS.map((s) => ({ ...s })))}
-                  className="text-[11px] font-semibold text-slate-500 hover:underline dark:text-emerald-200/70"
+                  onClick={() => updateField('logoDataUrl', '')}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:text-emerald-100"
                 >
-                  Default
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Gunakan Bawaan</span>
+                </button>
+              )}
+            </div>
+          </section>
+
+          {/* Gambar Hero Showcase */}
+          <section className={cardClass}>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              Gambar Utama Dashboard / Hero Toko
+            </h3>
+            <p className="mt-1 text-xs text-slate-500 dark:text-emerald-200/70">
+              Bawaan saat ini menggunakan foto dashboard AHA MATH LAB terbaru yang Anda unggah.
+            </p>
+            <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-emerald-800 dark:bg-[#031A12]">
+              <img
+                src={draft.showcaseImageUrl || DEFAULT_SHOWCASE_IMAGE_URL}
+                alt="Pratinjau Hero"
+                className="h-44 w-full object-cover"
+              />
+            </div>
+            <input
+              ref={showcaseInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                void handleUploadImage('showcaseImageUrl', e.target.files?.[0], {
+                  maxDimension: 1400,
+                  quality: 0.82,
+                });
+                e.target.value = '';
+              }}
+            />
+            <div className="mt-3 space-y-2">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => showcaseInputRef.current?.click()}
+                  disabled={uploadingField === 'showcaseImageUrl'}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-3.5 text-xs font-semibold text-white hover:bg-[#065F46]"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>
+                    {uploadingField === 'showcaseImageUrl' ? 'Memproses...' : 'Upload Gambar Hero'}
+                  </span>
                 </button>
                 <button
                   type="button"
-                  onClick={addOrderStep}
-                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#064E3B] px-3 py-1 text-xs font-semibold text-white hover:bg-[#065F46]"
+                  onClick={() => updateField('showcaseImageUrl', DEFAULT_SHOWCASE_IMAGE_URL)}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:text-emerald-100"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Reset Foto Default</span>
+                </button>
+              </div>
+              <input
+                type="text"
+                value={draft.showcaseImageUrl}
+                onChange={(e) => updateField('showcaseImageUrl', e.target.value)}
+                placeholder="Atau tempel URL gambar..."
+                className={inputClass}
+              />
+            </div>
+          </section>
+
+          {/* Background */}
+          <section className={cardClass}>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              Gambar Latar Halaman Utama (Opsional)
+            </h3>
+            <div className="mt-4 flex h-32 items-center justify-center overflow-hidden rounded-xl border border-dashed border-slate-300 bg-slate-50 dark:border-emerald-800 dark:bg-[#031A12]">
+              {draft.backgroundImageUrl ? (
+                <img
+                  src={draft.backgroundImageUrl}
+                  alt="Pratinjau Latar"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span className="text-xs text-slate-400">Tidak ada gambar latar kustom</span>
+              )}
+            </div>
+            <input
+              ref={bgInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                void handleUploadImage('backgroundImageUrl', e.target.files?.[0], {
+                  maxDimension: 1400,
+                  quality: 0.72,
+                });
+                e.target.value = '';
+              }}
+            />
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => bgInputRef.current?.click()}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                <span>Upload Background</span>
+              </button>
+              {draft.backgroundImageUrl && (
+                <button
+                  type="button"
+                  onClick={() => updateField('backgroundImageUrl', '')}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-red-200 px-3 text-xs font-semibold text-red-700 hover:bg-red-50 dark:border-red-900/60 dark:text-red-300"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Hapus</span>
+                </button>
+              )}
+            </div>
+          </section>
+
+          {/* Banner Katalog */}
+          <section className={cardClass}>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              Banner Katalog Modul (Opsional)
+            </h3>
+            <div className="mt-4 flex h-32 items-center justify-center overflow-hidden rounded-xl border border-dashed border-slate-300 bg-slate-50 dark:border-emerald-800 dark:bg-[#031A12]">
+              {draft.catalogBannerUrl ? (
+                <img
+                  src={draft.catalogBannerUrl}
+                  alt="Pratinjau Banner Katalog"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span className="text-xs text-slate-400">Tidak ada banner katalog kustom</span>
+              )}
+            </div>
+            <input
+              ref={bannerInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                void handleUploadImage('catalogBannerUrl', e.target.files?.[0], {
+                  maxDimension: 1400,
+                  quality: 0.78,
+                });
+                e.target.value = '';
+              }}
+            />
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => bannerInputRef.current?.click()}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                <span>Upload Banner</span>
+              </button>
+              {draft.catalogBannerUrl && (
+                <button
+                  type="button"
+                  onClick={() => updateField('catalogBannerUrl', '')}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-red-200 px-3 text-xs font-semibold text-red-700 hover:bg-red-50 dark:border-red-900/60 dark:text-red-300"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Hapus</span>
+                </button>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* TAB 3: KATALOG & HARGA */}
+      {activeTab === 'katalog' && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <section className={cardClass}>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Tampilan Katalog Modul Konsumen
+              </h3>
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-emerald-100">
+                <input
+                  type="checkbox"
+                  checked={draft.showCatalogSection}
+                  onChange={(e) => updateField('showCatalogSection', e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-emerald-700"
+                />
+                <span>Tampilkan</span>
+              </label>
+            </div>
+            <div className="mt-4 space-y-4">
+              <div>
+                <label className={labelClass}>Judul Bagian Katalog</label>
+                <input
+                  type="text"
+                  value={draft.catalogTitle}
+                  onChange={(e) => updateField('catalogTitle', e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Subjudul Katalog (Tanpa Nominal)</label>
+                <textarea
+                  rows={2}
+                  value={draft.catalogSubtitle}
+                  onChange={(e) => updateField('catalogSubtitle', e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass}>Label Modul Tersedia</label>
+                  <input
+                    type="text"
+                    value={draft.catalogAvailableBadge}
+                    onChange={(e) => updateField('catalogAvailableBadge', e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Teks Tombol Pesan</label>
+                  <input
+                    type="text"
+                    value={draft.catalogOrderButtonLabel}
+                    onChange={(e) => updateField('catalogOrderButtonLabel', e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className={labelClass}>Label Watermark Belum Rilis</label>
+                <input
+                  type="text"
+                  value={draft.catalogComingSoonText}
+                  onChange={(e) => updateField('catalogComingSoonText', e.target.value)}
+                  className={inputClass}
+                />
+                <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">
+                  Ditampilkan dengan warna oranye/amber kontras agar mudah terlihat oleh konsumen.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section className={cardClass}>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Pengaturan Harga &amp; Opsi Tahun
+              </h3>
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-emerald-100">
+                <input
+                  type="checkbox"
+                  checked={draft.showPricingSection}
+                  onChange={(e) => updateField('showPricingSection', e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-emerald-700"
+                />
+                <span>Tampilkan</span>
+              </label>
+            </div>
+            <div className="mt-4 space-y-4">
+              <div>
+                <label className={labelClass}>Judul Bagian Harga</label>
+                <input
+                  type="text"
+                  value={draft.pricingTitle}
+                  onChange={(e) => updateField('pricingTitle', e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Subjudul Bagian Harga</label>
+                <textarea
+                  rows={2}
+                  value={draft.pricingSubtitle}
+                  onChange={(e) => updateField('pricingSubtitle', e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass}>Label Kartu Harga</label>
+                  <input
+                    type="text"
+                    value={draft.pricingCardLabel}
+                    onChange={(e) => updateField('pricingCardLabel', e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Pilihan Durasi Tahun (Pisah Koma)</label>
+                  <input
+                    type="text"
+                    value={yearInput}
+                    onChange={(e) => {
+                      setYearInput(e.target.value);
+                      setDirty(true);
+                    }}
+                    placeholder="1, 2, 3, 4, 5"
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className={labelClass}>Catatan Bawah Kartu Harga</label>
+                <textarea
+                  rows={2}
+                  value={draft.pricingNote}
+                  onChange={(e) => updateField('pricingNote', e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* Paket Lisensi */}
+          <section className={`${cardClass} lg:col-span-2`}>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              Detail Skema Paket Lisensi
+            </h3>
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              {draft.packages.map((pkg, idx) => (
+                <div
+                  key={pkg.id}
+                  className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-emerald-800/70 dark:bg-[#031A12]"
+                >
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className={labelClass}>Nama Paket</label>
+                      <input
+                        type="text"
+                        value={pkg.nama}
+                        onChange={(e) => {
+                          const next = draft.packages.map((p, i) =>
+                            i === idx ? { ...p, nama: e.target.value } : p
+                          );
+                          updateField('packages', next);
+                        }}
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Harga Tahunan (Rp)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={pkg.hargaTahunan}
+                        onChange={(e) => {
+                          const next = draft.packages.map((p, i) =>
+                            i === idx ? { ...p, hargaTahunan: Number(e.target.value) || 0 } : p
+                          );
+                          updateField('packages', next);
+                        }}
+                        className={inputClass}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className={labelClass}>Target Pengguna / Label</label>
+                    <input
+                      type="text"
+                      value={pkg.audience}
+                      onChange={(e) => {
+                        const next = draft.packages.map((p, i) =>
+                          i === idx ? { ...p, audience: e.target.value } : p
+                        );
+                        updateField('packages', next);
+                      }}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Fitur Utama (Jangan tampilkan prefix kode rahasia)</label>
+                    <textarea
+                      rows={2}
+                      value={pkg.fiturUtama}
+                      onChange={(e) => {
+                        const next = draft.packages.map((p, i) =>
+                          i === idx ? { ...p, fiturUtama: e.target.value } : p
+                        );
+                        updateField('packages', next);
+                      }}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* TAB 3B: EDITOR MODUL & SUB-SUB TOPIK */}
+      {activeTab === 'modul' && canManageCatalog && (
+        <CatalogHierarchyEditor
+          groups={draft.catalogGroups}
+          onChange={(next) => updateField('catalogGroups', next)}
+          onToast={onToast}
+        />
+      )}
+
+      {/* TAB 4: CARA PESAN & PEMBAYARAN */}
+      {activeTab === 'pesan' && (
+        <div className="space-y-6">
+          <section className={cardClass}>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Judul Bagian Cara Pesan &amp; Kalimat Pengiriman
+              </h3>
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-emerald-100">
+                <input
+                  type="checkbox"
+                  checked={draft.showOrderingSection}
+                  onChange={(e) => updateField('showOrderingSection', e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-emerald-700"
+                />
+                <span>Tampilkan</span>
+              </label>
+            </div>
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <div>
+                <label className={labelClass}>Judul Bagian Cara Pesan</label>
+                <input
+                  type="text"
+                  value={draft.orderingTitle}
+                  onChange={(e) => updateField('orderingTitle', e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Subjudul Bagian Cara Pesan</label>
+                <input
+                  type="text"
+                  value={draft.orderingSubtitle}
+                  onChange={(e) => updateField('orderingSubtitle', e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div className="md:col-span-2">
+                <label className={labelClass}>
+                  Kalimat Informasi Pengiriman Lisensi &amp; File Modul (Publik)
+                </label>
+                <textarea
+                  rows={2}
+                  value={draft.deliveryNoticeText}
+                  onChange={(e) => updateField('deliveryNoticeText', e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+            </div>
+          </section>
+
+          <section className={cardClass}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Langkah Pemesanan (Step-by-Step)
+              </h3>
+              <button
+                type="button"
+                onClick={() =>
+                  updateField('orderSteps', [
+                    ...draft.orderSteps,
+                    { title: `0${draft.orderSteps.length + 1}. Langkah Baru`, description: '' },
+                  ])
+                }
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Tambah Langkah</span>
+              </button>
+            </div>
+            <div className="mt-4 space-y-3">
+              {draft.orderSteps.map((step, idx) => (
+                <div
+                  key={idx}
+                  className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-12 dark:border-emerald-800/70 dark:bg-[#031A12]"
+                >
+                  <div className="sm:col-span-4">
+                    <label className={labelClass}>Judul Langkah {idx + 1}</label>
+                    <input
+                      type="text"
+                      value={step.title}
+                      onChange={(e) => {
+                        const next = draft.orderSteps.map((s, i) =>
+                          i === idx ? { ...s, title: e.target.value } : s
+                        );
+                        updateField('orderSteps', next);
+                      }}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="sm:col-span-7">
+                    <label className={labelClass}>Deskripsi</label>
+                    <textarea
+                      rows={2}
+                      value={step.description}
+                      onChange={(e) => {
+                        const next = draft.orderSteps.map((s, i) =>
+                          i === idx ? { ...s, description: e.target.value } : s
+                        );
+                        updateField('orderSteps', next);
+                      }}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="flex items-end justify-end sm:col-span-1">
+                    <button
+                      type="button"
+                      disabled={draft.orderSteps.length <= 1}
+                      onClick={() =>
+                        updateField(
+                          'orderSteps',
+                          draft.orderSteps.filter((_, i) => i !== idx)
+                        )
+                      }
+                      className="flex h-[42px] w-[42px] items-center justify-center rounded-lg border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-40 dark:border-red-900/60 dark:text-red-400"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className={cardClass}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Metode Pembayaran &amp; Pilihan Tampil di Toko
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-emerald-200/70">
+                  Centang <strong>Tampilkan</strong> pada metode pembayaran yang ingin muncul di halaman konsumen dan checkout. Aktif saat ini:{' '}
+                  <strong className="text-emerald-800 dark:text-emerald-300">
+                    {draft.paymentMethods.filter((m) => m.enabled !== false).length} metode
+                  </strong>
+                  .
+                </p>
+              </div>
+              {!canManagePayments && (
+                <span className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+                  Hanya Lihat (izin kelola pembayaran dimatikan)
+                </span>
+              )}
+            </div>
+
+            {canManagePayments && (
+              <div className="mt-4 flex flex-wrap items-end gap-2 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/50 p-3 dark:border-emerald-800 dark:bg-[#031A12]">
+                <div className="min-w-[180px] flex-1">
+                  <label className={labelClass}>Tambah Metode Pembayaran Baru</label>
+                  <input
+                    type="text"
+                    value={newMethodName}
+                    onChange={(e) => setNewMethodName(e.target.value)}
+                    placeholder="Contoh: Transfer Bank BSI / ShopeePay / LinkAja"
+                    className={inputClass}
+                  />
+                </div>
+                <div className="w-36">
+                  <label className={labelClass}>Tipe</label>
+                  <select
+                    value={newMethodType}
+                    onChange={(e) => setNewMethodType(e.target.value as PaymentMethodType)}
+                    className={inputClass}
+                  >
+                    {PAYMENT_TYPE_OPTIONS.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const name = newMethodName.trim();
+                    if (!name) return;
+                    if (draft.paymentMethods.some((m) => m.id.toLowerCase() === name.toLowerCase())) {
+                      onToast('error', `Metode "${name}" sudah ada.`);
+                      return;
+                    }
+                    updateField('paymentMethods', [
+                      ...draft.paymentMethods,
+                      {
+                        id: name,
+                        tipe: newMethodType,
+                        nomorTujuan: '',
+                        atasNama: 'Dominiscus Ponco Wibowo',
+                        instruksi: `Lakukan pembayaran melalui ${name} sesuai nominal tagihan lalu unggah bukti bayar.`,
+                        enabled: true,
+                      },
+                    ]);
+                    setNewMethodName('');
+                    onToast('success', `Metode "${name}" ditambahkan. Lengkapi nomor tujuan lalu klik Simpan.`);
+                  }}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-4 text-xs font-semibold text-white hover:bg-[#065F46]"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>Tambah</span>
                 </button>
               </div>
-            </div>
+            )}
 
-            <div className="space-y-3">
-              {draft.orderSteps.map((step, idx) => (
-                <div
-                  key={idx}
-                  className="space-y-2 rounded-lg border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-emerald-900/60 dark:bg-[#031A12]/60"
-                >
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={step.title}
-                      onChange={(e) => updateOrderStep(idx, { title: e.target.value })}
-                      className="min-h-[38px] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 dark:border-emerald-800 dark:bg-[#062117] dark:text-white"
-                    />
-                    {draft.orderSteps.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => removeOrderStep(idx)}
-                        aria-label="Hapus langkah"
-                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/50"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    )}
+            <div className="mt-4 space-y-3">
+              {draft.paymentMethods.map((pm, idx) => {
+                const isEnabled = pm.enabled !== false;
+                return (
+                  <div
+                    key={`${pm.id}-${idx}`}
+                    className={`rounded-xl border p-4 transition-colors ${
+                      isEnabled
+                        ? 'border-emerald-300 bg-emerald-50/40 dark:border-emerald-700 dark:bg-[#05261A]'
+                        : 'border-slate-200 bg-slate-50/70 opacity-85 dark:border-emerald-900 dark:bg-[#031A12]'
+                    }`}
+                  >
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5 dark:border-emerald-800/60">
+                      <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
+                        <input
+                          type="checkbox"
+                          disabled={!canManagePayments}
+                          checked={isEnabled}
+                          onChange={(e) => {
+                            const next = draft.paymentMethods.map((m, i) =>
+                              i === idx ? { ...m, enabled: e.target.checked } : m
+                            );
+                            updateField('paymentMethods', next);
+                          }}
+                          className="h-4 w-4 rounded border-slate-300 text-emerald-700"
+                        />
+                        <span>{isEnabled ? 'Tampil di Toko & Checkout' : 'Disembunyikan (Tidak Tampil)'}</span>
+                      </label>
+
+                      <div className="flex items-center gap-2">
+                        <span className="rounded bg-slate-200/80 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-emerald-900/60 dark:text-emerald-200">
+                          {pm.tipe || 'Bank'}
+                        </span>
+                        {canManagePayments && draft.paymentMethods.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateField(
+                                'paymentMethods',
+                                draft.paymentMethods.filter((_, i) => i !== idx)
+                              )
+                            }
+                            className="inline-flex h-7 w-7 items-center justify-center rounded border border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:text-red-400"
+                            title="Hapus metode pembayaran"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid gap-3 md:grid-cols-4">
+                      <div>
+                        <label className={labelClass}>Nama Metode</label>
+                        <input
+                          type="text"
+                          disabled={!canManagePayments}
+                          value={pm.id}
+                          onChange={(e) => {
+                            const next = draft.paymentMethods.map((m, i) =>
+                              i === idx ? { ...m, id: e.target.value } : m
+                            );
+                            updateField('paymentMethods', next);
+                          }}
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Tipe</label>
+                        <select
+                          disabled={!canManagePayments}
+                          value={pm.tipe || 'Bank'}
+                          onChange={(e) => {
+                            const next = draft.paymentMethods.map((m, i) =>
+                              i === idx ? { ...m, tipe: e.target.value as PaymentMethodType } : m
+                            );
+                            updateField('paymentMethods', next);
+                          }}
+                          className={inputClass}
+                        >
+                          {PAYMENT_TYPE_OPTIONS.map((t) => (
+                            <option key={t} value={t}>
+                              {t}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className={labelClass}>Nomor Rekening / Tujuan / NMID</label>
+                        <input
+                          type="text"
+                          disabled={!canManagePayments}
+                          value={pm.nomorTujuan}
+                          onChange={(e) => {
+                            const next = draft.paymentMethods.map((m, i) =>
+                              i === idx ? { ...m, nomorTujuan: e.target.value } : m
+                            );
+                            updateField('paymentMethods', next);
+                          }}
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Atas Nama</label>
+                        <input
+                          type="text"
+                          disabled={!canManagePayments}
+                          value={pm.atasNama}
+                          onChange={(e) => {
+                            const next = draft.paymentMethods.map((m, i) =>
+                              i === idx ? { ...m, atasNama: e.target.value } : m
+                            );
+                            updateField('paymentMethods', next);
+                          }}
+                          className={inputClass}
+                        />
+                      </div>
+                      <div className="md:col-span-4">
+                        <label className={labelClass}>Instruksi Pembayaran</label>
+                        <textarea
+                          rows={2}
+                          disabled={!canManagePayments}
+                          value={pm.instruksi}
+                          onChange={(e) => {
+                            const next = draft.paymentMethods.map((m, i) =>
+                              i === idx ? { ...m, instruksi: e.target.value } : m
+                            );
+                            updateField('paymentMethods', next);
+                          }}
+                          className={inputClass}
+                        />
+                      </div>
+                    </div>
                   </div>
-                  <textarea
-                    rows={2}
-                    value={step.description}
-                    onChange={(e) => updateOrderStep(idx, { description: e.target.value })}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-700 dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-100"
-                  />
-                </div>
-              ))}
+                );
+              })}
             </div>
-          </div>
-
-          {/* Metode Pembayaran */}
-          <div className="space-y-4 rounded-xl border border-slate-200/90 bg-white p-5 lg:col-span-6 dark:border-emerald-900/70 dark:bg-[#062117]">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-emerald-900/60">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Rekening &amp; Metode Pembayaran
-                </h3>
-                <p className="text-[11px] text-slate-500 dark:text-emerald-200/65">
-                  Tampil di halaman awal &amp; saat pembeli melakukan transfer
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  updateField('paymentMethods', PAYMENT_METHODS.map((m) => ({ ...m })))
-                }
-                className="text-[11px] font-semibold text-slate-500 hover:underline dark:text-emerald-200/70"
-              >
-                Default
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              {draft.paymentMethods.map((method, idx) => (
-                <div
-                  key={method.id}
-                  className="space-y-2 rounded-lg border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-emerald-900/60 dark:bg-[#031A12]/60"
-                >
-                  <p className="text-xs font-bold text-slate-900 dark:text-white">{method.id}</p>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <input
-                      type="text"
-                      value={method.nomorTujuan}
-                      onChange={(e) => updatePaymentMethod(idx, { nomorTujuan: e.target.value })}
-                      placeholder="Nomor Rekening / E-Wallet"
-                      className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 dark:border-emerald-800 dark:bg-[#062117] dark:text-white"
-                    />
-                    <input
-                      type="text"
-                      value={method.atasNama}
-                      onChange={(e) => updatePaymentMethod(idx, { atasNama: e.target.value })}
-                      placeholder="Atas Nama"
-                      className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-emerald-800 dark:bg-[#062117] dark:text-white"
-                    />
-                  </div>
-                  <textarea
-                    rows={2}
-                    value={method.instruksi}
-                    onChange={(e) => updatePaymentMethod(idx, { instruksi: e.target.value })}
-                    placeholder="Instruksi pembayaran"
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-700 dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-100"
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
+          </section>
         </div>
       )}
 
-      {/* Catatan kecil lokasi penyimpanan */}
-      <p className="text-[11px] text-slate-500 dark:text-emerald-200/55">
-        Pengaturan ini tersimpan otomatis di browser Anda (dengan kompresi otomatis untuk logo dan gambar) sehingga perubahan langsung terlihat di halaman depan dan dashboard. Gunakan tombol <strong>Simpan Perubahan</strong> setelah selesai mengedit, dan ingat konfigurasi ini menggunakan penyimpanan lokal perangkat ({getDefaultSiteConfig().packages.length} paket).
-      </p>
-    </section>
+      {/* TAB 5: HALAMAN INFO FOOTER */}
+      {activeTab === 'info' && canManageInfoPages && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          {INFO_KEYS.map(({ key, label, desc }) => {
+            const page = draft.infoPages[key];
+            return (
+              <section key={key} className={cardClass}>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Halaman {label}
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-emerald-200/60">
+                      {desc}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateInfoPage(key, 'title', DEFAULT_INFO_PAGES[key].title);
+                      updateInfoPage(key, 'subtitle', DEFAULT_INFO_PAGES[key].subtitle);
+                      updateInfoPage(key, 'body', DEFAULT_INFO_PAGES[key].body);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-emerald-800 dark:text-emerald-200"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    <span>Default</span>
+                  </button>
+                </div>
+                <div className="mt-4 space-y-3">
+                  <div>
+                    <label className={labelClass}>Judul Modal {label}</label>
+                    <input
+                      type="text"
+                      value={page.title}
+                      onChange={(e) => updateInfoPage(key, 'title', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Subjudul</label>
+                    <input
+                      type="text"
+                      value={page.subtitle}
+                      onChange={(e) => updateInfoPage(key, 'subtitle', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Isi Halaman (Pisahkan paragraf dengan baris kosong)</label>
+                    <textarea
+                      rows={6}
+                      value={page.body}
+                      onChange={(e) => updateInfoPage(key, 'body', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      {/* TAB 6: PREFIX LISENSI (RAHASIA KHUSUS ADMIN) */}
+      {activeTab === 'prefix' && canManagePrefixes && (
+        <section className={cardClass}>
+          <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 dark:border-amber-700/80 dark:bg-amber-950/40 dark:text-amber-100">
+            <div className="flex items-start gap-2.5">
+              <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-400" />
+              <div>
+                <p className="font-bold">Rahasia Khusus Admin — Tidak Ditampilkan ke Konsumen</p>
+                <p className="mt-0.5 opacity-90">
+                  Prefix kode lisensi ini hanya terlihat dan dapat dikustomisasi oleh Admin di sini maupun saat menerbitkan/mengonfirmasi lisensi. Halaman depan toko, katalog, dan email pesanan tidak pernah membocorkan format prefix.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                updateField('modulePrefixes', getDefaultModulePrefixMap());
+                onToast('success', 'Prefix modul dikembalikan ke default internal. Klik Simpan untuk menerapkan.');
+              }}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-600 dark:bg-amber-900/50 dark:text-amber-100"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Reset Prefix Default</span>
+            </button>
+          </div>
+
+          <div className="mt-5">
+            <label className={labelClass}>
+              Link Base Folder Download File Modul Default (Opsional, mis. Google Drive)
+            </label>
+            <input
+              type="url"
+              value={draft.defaultModuleFileBaseUrl}
+              onChange={(e) => updateField('defaultModuleFileBaseUrl', e.target.value)}
+              placeholder="https://drive.google.com/drive/folders/..."
+              className={inputClass}
+            />
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/60">
+              Terisi otomatis sebagai link default saat admin mengonfirmasi pesanan pembeli agar file modul ikut terkirim ke email.
+            </p>
+          </div>
+
+          <div className="mt-5 overflow-x-auto rounded-xl border border-slate-200 dark:border-emerald-800">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-700 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-100">
+                <tr>
+                  <th className="px-4 py-2.5">Laboratorium &amp; Modul</th>
+                  <th className="px-4 py-2.5">Status</th>
+                  <th className="px-4 py-2.5">Kode Internal</th>
+                  <th className="px-4 py-2.5">Prefix Kustom Admin</th>
+                  <th className="px-4 py-2.5">Contoh Format</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-emerald-800/70">
+                {getLiveAllModules(draft.catalogGroups).map((mod) => {
+                  const currentPrefix = (draft.modulePrefixes?.[mod.code] || mod.code).toUpperCase();
+                  return (
+                    <tr key={mod.code} className="hover:bg-slate-50/70 dark:hover:bg-emerald-900/20">
+                      <td className="px-4 py-2.5">
+                        <p className="font-semibold text-slate-900 dark:text-white">{mod.name}</p>
+                        <p className="text-[11px] text-slate-500 dark:text-emerald-200/60">
+                          {mod.groupName} → {mod.categoryName}
+                        </p>
+                      </td>
+                      <td className="px-4 py-2.5">
+                        {mod.status === 'available' ? (
+                          <span className="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-200">
+                            Tersedia
+                          </span>
+                        ) : (
+                          <span className="inline-flex rounded-full border border-amber-400 bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900 dark:border-amber-600 dark:bg-amber-900/50 dark:text-amber-200">
+                            Dalam Proses Pengembangan
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono font-semibold text-slate-600 dark:text-emerald-200/80">
+                        {mod.code}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <input
+                          type="text"
+                          maxLength={12}
+                          value={draft.modulePrefixes?.[mod.code] ?? mod.code}
+                          onChange={(e) => {
+                            const cleaned = e.target.value
+                              .toUpperCase()
+                              .replace(/[^A-Z0-9]/g, '')
+                              .slice(0, 12);
+                            updateField('modulePrefixes', {
+                              ...draft.modulePrefixes,
+                              [mod.code]: cleaned,
+                            });
+                          }}
+                          className="min-h-[36px] w-36 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs font-bold uppercase text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-700 dark:bg-[#031A12] dark:text-emerald-200"
+                        />
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+                        {currentPrefix || mod.code}-XXXX-XXXX
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* TAB 7: DASHBOARD ADMIN */}
+      {activeTab === 'dashboard' && (
+        <section className={cardClass}>
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              Elemen yang Ditampilkan di Dashboard Admin
+            </h3>
+          </div>
+          <p className="mt-1 text-xs text-slate-500 dark:text-emerald-200/70">
+            Sembunyikan atau tampilkan panel ringkasan pada halaman utama admin sesuai kebutuhan operasional Anda.
+          </p>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {(
+              [
+                {
+                  key: 'dashboardShowChart',
+                  label: 'Grafik Lisensi Bulanan',
+                  desc: 'Statistik aktivasi & pembuatan kode lisensi.',
+                },
+                {
+                  key: 'dashboardShowPackageStats',
+                  label: 'Kartu Ringkasan Paket',
+                  desc: 'Rekap jumlah lisensi aktif, nonaktif, & perangkat.',
+                },
+                {
+                  key: 'dashboardShowQuickActions',
+                  label: 'Tombol Aksi Cepat',
+                  desc: 'Pintasan tambah lisensi, bulk, & ekspor PDF.',
+                },
+                {
+                  key: 'dashboardShowRecentOrders',
+                  label: 'Pesanan Terbaru',
+                  desc: 'Ringkasan pembelian masuk yang menunggu konfirmasi.',
+                },
+                {
+                  key: 'dashboardShowActivationTrend',
+                  label: 'Tren Aktivasi Perangkat',
+                  desc: 'Visualisasi penggunaan slot perangkat harian.',
+                },
+                {
+                  key: 'dashboardShowHeaderSearch',
+                  label: 'Pencarian Cepat di Header',
+                  desc: 'Kolom cari lisensi/klien langsung dari bilah atas.',
+                },
+              ] as const
+            ).map((item) => (
+              <label
+                key={item.key}
+                className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 transition-colors hover:border-emerald-300 dark:border-emerald-800/70 dark:bg-[#031A12]"
+              >
+                <input
+                  type="checkbox"
+                  checked={Boolean(draft[item.key])}
+                  onChange={(e) => updateField(item.key, e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-700"
+                />
+                <div>
+                  <p className="text-xs font-bold text-slate-900 dark:text-white">{item.label}</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-emerald-200/70">
+                    {item.desc}
+                  </p>
+                </div>
+              </label>
+            ))}
+          </div>
+
+          <div className="mt-5 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100">
+            <span>
+              Semua perubahan disimpan lokal dan langsung diterapkan ke halaman konsumen &amp; dashboard tanpa muat ulang.
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const def = getDefaultSiteConfig();
+                setDraft((prev) => ({
+                  ...prev,
+                  dashboardShowChart: def.dashboardShowChart,
+                  dashboardShowPackageStats: def.dashboardShowPackageStats,
+                  dashboardShowQuickActions: def.dashboardShowQuickActions,
+                  dashboardShowRecentOrders: def.dashboardShowRecentOrders,
+                  dashboardShowActivationTrend: def.dashboardShowActivationTrend,
+                  dashboardShowHeaderSearch: def.dashboardShowHeaderSearch,
+                }));
+                setDirty(true);
+              }}
+              className="shrink-0 font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
+            >
+              Aktifkan Semua
+            </button>
+          </div>
+        </section>
+      )}
+    </form>
   );
 };

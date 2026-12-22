@@ -5,9 +5,68 @@ export interface VersionEntry {
   changes: string[];
 }
 
-export const APP_VERSION = 'v1.9.2';
+export const APP_VERSION = 'v2.3.0';
 
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: 'v2.3.0',
+    date: '2026-12-22',
+    title:
+      'Editor Modul & Sub-Sub Topik, Multi Metode Pembayaran (Toggle Tampil), Pengaturan Tentang/Profil/Kontak/Privasi/Ketentuan, Hak Akses Baru & Code.gs v2.3.0',
+    changes: [
+      'Menambahkan editor lengkap "Modul & Sub-Sub" di Pengaturan Tampilan & Toko agar Admin dapat menambah, mengubah, menghapus, serta mengatur status (Tersedia / Dalam Proses Pengembangan) untuk lab utama, sub-menu, modul, hingga sub-sub topik (seperti Terhadap Sumbu X atau Dengan Sudut 90°) secara langsung.',
+      'Menambahkan dukungan multi-metode pembayaran (Bank BCA aktif default, plus preset Bank Mandiri, Bank BRI, Bank BNI, QRIS, DANA, GoPay, OVO, dan tambah/hapus metode kustom) lengkap dengan centang "Tampil di Toko & Checkout" agar Admin bebas menentukan metode mana saja yang muncul.',
+      'Menambahkan pengaturan halaman "Tentang" di dalam tab Halaman Info bersama Profil, Kontak, Privasi, dan Ketentuan (5 halaman info terintegrasi di footer beserta tombol Download Panduan PDF pada tab Tentang).',
+      'Menghapus tautan "Buka versi halaman penuh" pada modal informasi di halaman awal toko.',
+      'Memperbarui matriks hak akses setiap role (Super Admin & Admin) dengan 3 izin baru: can_manage_catalog (Kelola Modul & Sub-Sub Topik), can_manage_payments (Kelola Metode Pembayaran & Tampil), dan can_manage_info_pages (Kelola Tentang, Profil, Kontak, Privasi & Ketentuan).',
+      'Memperbarui Google Apps Script (Code.gs v2.3.0) dan template database Google Spreadsheet (Template_Kosong_Database_AHA_MATH_LAB_v2.3.xlsx) menjadi 8 tab (+ Metode_Pembayaran), beserta Buku Panduan, galeri tangkapan layar interaktif, dan ekspor Panduan PDF v2.3.0.',
+    ],
+  },
+  {
+    version: 'v2.2.0',
+    date: '2026-12-22',
+    title:
+      'Modul LAB Aktif Khusus Sub-Menu yang Dijual, Code.gs v2.2.0, Skema Spreadsheet v2.2 & Pembaruan Buku Panduan',
+    changes: [
+      'Membatasi pilihan "Modul LAB Aktif" di seluruh aplikasi (Tambah Lisensi, Edit Lisensi, Buat/Impor Banyak, kartu & tabel lisensi, filter dashboard, simulasi API, dan ekspor PDF) hanya untuk sub-menu yang sudah tersedia dan dijual: Transformasi Fungsi (AHA111) dan Rotasi Fungsi (AHA116) pada GEO LAB → Function Lab.',
+      'Menyembunyikan seluruh modul yang masih berstatus "Dalam Proses Pengembangan" dari daftar pemilihan lisensi sehingga tidak bisa diaktifkan secara keliru, serta mendukung penyimpanan multi kode sub-modul pada kolom Kode_Modul (contoh: AHA111,AHA116).',
+      'Memperbarui Google Apps Script (Code.gs v2.2.0): menyimpan & memperbarui kolom ke-11 Kode_Modul pada handleBulkAddLicenses_ dan handleUpdateLicense_, menambahkan daftar SELLABLE_MODULE_CODES_ & SELLABLE_LAB_IDS_, serta menambahkan kolom Dapat_Dipilih pada tab Referensi_Kode_Modul.',
+      'Memperbarui template database Google Spreadsheet (Template_Kosong_Database_AHA_MATH_LAB_v2.2.xlsx) agar selaras dengan Code.gs v2.2.0: 7 tab dengan status jual & flag Pilih_Modul_LAB pada Referensi_Kode_Modul, app_version v2.2.0, dan script_version 2.2.0.',
+      'Memperbarui Buku Panduan (RoleGuideAndAboutView), galeri tangkapan layar interaktif (termasuk pratinjau baru Modul LAB Aktif 2/2 khusus sub-menu yang dijual & Database/Code.gs v2.2.0), serta ekspor Panduan PDF v2.2.0.',
+    ],
+  },
+  {
+    version: 'v2.1.0',
+    date: '2026-12-22',
+    title:
+      'Katalog Modern, Kode Lisensi Kustom Khusus Admin, Pengiriman File Modul, Sheet VBA Per-Sub-Sub-Menu, Pengaturan Dashboard Lengkap & Code.gs v2.1.0',
+    changes: [
+      'Memperkuat warna badge dan watermark "Dalam Proses Pengembangan" dengan kontras amber/oranye agar jelas terlihat pada tema terang maupun gelap.',
+      'Menyembunyikan seluruh format/prefix kode lisensi dari tampilan publik & pembeli — kode lisensi kini hanya diketahui dan dapat dikustomisasi bebas oleh Admin/Super Admin per modul.',
+      'Mengganti gambar utama dashboard/halaman awal dengan foto meja kerja laptop AHA MATH LAB terbaru serta menghapus file llms.txt beserta seluruh tautannya.',
+      'Mengaktifkan tautan footer Profil, Kontak, Privasi, dan Ketentuan melalui modal interaktif yang isinya dapat diedit Admin, serta merapikan copyright menjadi "© 2026 AHA MATH LAB · Where Math Comes Alive ·".',
+      'Memperbarui kalimat pengiriman pasca-konfirmasi sehingga kode lisensi (maks. 2 perangkat) beserta file modul yang dipesan dikirim langsung ke email pembeli.',
+      'Merancang ulang tampilan katalog menjadi lebih modern, memperluas Pengaturan Tampilan Admin untuk seluruh elemen yang dilihat konsumen & pengguna, serta menambahkan hak akses appearance, can_manage_prefixes, dan can_download_sheets.',
+      'Menyesuaikan Menu Modul Lab agar mengikuti hierarki 4 lab yang dijual dengan unduhan sheet satuan siap isi (.xlsx) beserta script VBA (.bas & .vbs) berformat nama seperti AHA_GEO-LAB_FUNC_TRANSFORMASI-FUNGSI.',
+      'Memperbarui pembuatan lisensi & konfirmasi pesanan agar mendukung kode lisensi kustom dan link file modul, serta menyelaraskan Google Apps Script (Code.gs v2.1.0), skema Google Spreadsheet 7 sheet, Buku Panduan, galeri tangkapan layar, dan ekspor PDF.',
+    ],
+  },
+  {
+    version: 'v2.0.0',
+    date: '2026-12-22',
+    title:
+      'Logo Transparan, Slogan Baru, Katalog 4 Judul Hierarki, Lisensi AHAxxx, Bank BCA, Bukti Bayar & Email Konfirmasi (admin@aha-mathlab.com)',
+    changes: [
+      'Memasang logo AHA MathLab berlatar belakang transparan (versi terang & gelap) beserta slogan resmi "Where Math Comes Alive" tepat di bawah tulisan AHA MATH LAB.',
+      'Memperbarui tajuk utama menjadi "Media Pembelajaran Matematika Interaktif" dengan narasi pengalaman belajar eksploratif serta subjudul katalog "Katalog Modul yang Tersedia" tanpa nominal harga pada deskripsi.',
+      'Merombak katalog menjadi tepat 4 judul utama: GEO LAB, MATRIX LAB, STAT LAB, dan QUIZ LAB. Di dalam GEO LAB → Function Lab tersedia Transformasi Fungsi (AHA111) dan Rotasi Fungsi (AHA116) lengkap dengan sub-topiknya, sedangkan seluruh modul lain menampilkan watermark "Dalam Proses Pengembangan".',
+      'Menetapkan harga tunggal Rp 100.000 per modul per tahun dengan pilihan durasi tahun aktivasi fleksibel.',
+      'Menetapkan satu-satunya metode pembayaran resmi: BANK BCA 7640 7979 11 a/n Dominiscus Ponco Wibowo.',
+      'Menerapkan format kode lisensi terstruktur berprefix modul (contoh: AHA111-XXXX-XXXX untuk GEO LAB → Function Lab → Transformasi Fungsi) serta label nama/kode modul pada setiap lisensi dan pesanan.',
+      'Mengubah seluruh alamat email resmi & pengirim notifikasi menjadi admin@aha-mathlab.com, menambahkan upload bukti bayar pada konfirmasi pembayaran, serta pengiriman email otomatis saat pemesanan, konfirmasi pembayaran, dan penerbitan lisensi via Code.gs v2.0.0.',
+      'Memperbarui Google Apps Script (Code.gs v2.0.0), struktur database Google Spreadsheet 5 sheet (Kode_Modul, Nama_Modul, Bukti_Bayar, Referensi_Kode_Modul), Buku Panduan, galeri tangkapan layar, serta ekspor PDF.',
+    ],
+  },
   {
     version: 'v1.9.2',
     date: '2026-12-13',

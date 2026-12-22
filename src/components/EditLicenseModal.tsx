@@ -1,8 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { addDaysToToday, normalizeAllowedLabs } from '../services/licenseApi';
-import { ALL_LAB_IDS, type LabId, type LicenseItem, type LicenseStatus } from '../types/license';
-import { LabSelectorGrid } from './LabAccessMatrix';
+import { type LabId, type LicenseItem, type LicenseStatus } from '../types/license';
+import { SELLABLE_MODULES, getModuleByCode } from '../data/productCatalog';
+import {
+  LabSelectorGrid,
+  SELLABLE_LAB_IDS,
+  deriveAllowedLabsFromModuleCodes,
+  formatModuleNamesFromCodes,
+  parseSellableModuleCodes,
+} from './LabAccessMatrix';
 
 interface EditLicenseModalProps {
   item: LicenseItem | null;
@@ -13,6 +20,8 @@ interface EditLicenseModalProps {
     status: LicenseStatus;
     expired_date: string;
     allowed_labs: LabId[];
+    kode_modul?: string;
+    nama_modul?: string;
   }) => Promise<void>;
 }
 
@@ -31,16 +40,28 @@ export const EditLicenseModal: React.FC<EditLicenseModalProps> = ({
   const [namaKlien, setNamaKlien] = useState('');
   const [status, setStatus] = useState<LicenseStatus>('Aktif');
   const [expiredDate, setExpiredDate] = useState('');
-  const [allowedLabs, setAllowedLabs] = useState<LabId[]>([...ALL_LAB_IDS]);
+  const [allowedLabs, setAllowedLabs] = useState<LabId[]>([...SELLABLE_LAB_IDS]);
+  const [selectedModuleCodes, setSelectedModuleCodes] = useState<string[]>([]);
+  const [kodeModul, setKodeModul] = useState('');
+  const [namaModul, setNamaModul] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (item) {
+      const normalizedLabs = normalizeAllowedLabs(item.allowed_labs);
+      const initialCodes = parseSellableModuleCodes(
+        item.kode_modul,
+        item.license_key,
+        normalizedLabs
+      );
       setNamaKlien(item.nama_klien);
       setStatus(item.status);
       setExpiredDate(item.expired_date || '');
-      setAllowedLabs(normalizeAllowedLabs(item.allowed_labs));
+      setAllowedLabs(normalizedLabs);
+      setSelectedModuleCodes(initialCodes);
+      setKodeModul(initialCodes.length > 0 ? initialCodes[0] : item.kode_modul || '');
+      setNamaModul(item.nama_modul || '');
       setError('');
     }
   }, [item]);
@@ -62,6 +83,11 @@ export const EditLicenseModal: React.FC<EditLicenseModalProps> = ({
         status,
         expired_date: expiredDate.trim(),
         allowed_labs: allowedLabs,
+        kode_modul: selectedModuleCodes.join(','),
+        nama_modul:
+          selectedModuleCodes.length > 0
+            ? formatModuleNamesFromCodes(selectedModuleCodes)
+            : namaModul.trim(),
       });
       onClose();
     } catch (err) {
@@ -164,8 +190,59 @@ export const EditLicenseModal: React.FC<EditLicenseModalProps> = ({
             />
           </div>
 
+          <div>
+            <label
+              htmlFor="edit-module-select"
+              className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
+            >
+              Modul Lisensi (Khusus Admin)
+            </label>
+            <select
+              id="edit-module-select"
+              value={kodeModul}
+              onChange={(e) => {
+                const next = e.target.value;
+                setKodeModul(next);
+                if (!next) {
+                  setSelectedModuleCodes([]);
+                  setNamaModul('');
+                  setAllowedLabs([]);
+                  return;
+                }
+                const found = getModuleByCode(next);
+                if (found && found.status === 'available') {
+                  setSelectedModuleCodes([found.code]);
+                  setNamaModul(found.legacyLabel);
+                  setAllowedLabs(deriveAllowedLabsFromModuleCodes([found.code]));
+                }
+              }}
+              className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
+            >
+              <option value="">-- Tidak Ada Sub-Modul Aktif --</option>
+              {SELLABLE_MODULES.map((m) => (
+                <option key={m.code} value={m.code}>
+                  [{m.code}] {m.legacyLabel}
+                </option>
+              ))}
+              {kodeModul && !SELLABLE_MODULES.some((m) => m.code === kodeModul) && (
+                <option value={kodeModul} disabled>
+                  [{kodeModul}] Data lama (tidak dijual)
+                </option>
+              )}
+            </select>
+          </div>
+
           <div className="rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 dark:border-emerald-800 dark:bg-[#031A12]/60">
-            <LabSelectorGrid value={allowedLabs} onChange={setAllowedLabs} />
+            <LabSelectorGrid
+              value={allowedLabs}
+              onChange={setAllowedLabs}
+              selectedModuleCodes={selectedModuleCodes}
+              onChangeModuleCodes={(codes) => {
+                setSelectedModuleCodes(codes);
+                setKodeModul(codes[0] || '');
+                setNamaModul(formatModuleNamesFromCodes(codes));
+              }}
+            />
           </div>
 
           {error && (

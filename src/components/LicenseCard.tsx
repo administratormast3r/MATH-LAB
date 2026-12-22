@@ -25,6 +25,7 @@ interface LicenseCardProps {
   onToggleSelect: (key: string) => void;
   onToggleStatus: (key: string) => Promise<void>;
   onToggleLab?: (key: string, labId: LabId, enabled: boolean) => Promise<void>;
+  onToggleModuleCode?: (key: string, moduleCode: string, enabled: boolean) => Promise<void>;
   onResetSlot: (key: string, slot: '1' | '2' | 'all') => Promise<void>;
   onDelete: (key: string) => Promise<void>;
   onEditLicense: (item: LicenseItem) => void;
@@ -41,6 +42,7 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
   onToggleSelect,
   onToggleStatus,
   onToggleLab,
+  onToggleModuleCode,
   onResetSlot,
   onDelete,
   onEditLicense,
@@ -269,10 +271,12 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
 
         <InlineLabStrip
           licenseKey={item.license_key}
+          kodeModul={item.kode_modul}
           allowedLabs={item.allowed_labs}
           canToggle={canEdit || canToggleStatus}
           busy={isBusy}
           onToggleLab={onToggleLab}
+          onToggleModuleCode={onToggleModuleCode}
         />
       </div>
 

@@ -56,12 +56,13 @@ interface UsersManagementViewProps {
 
 const TAB_PERMISSION_ITEMS: { key: keyof RoleTabPermissions; label: string; desc: string }[] = [
   { key: 'licenses', label: 'Menu Lisensi & Grafik', desc: 'Dashboard kode lisensi, filter Lab & statistik bulanan' },
-  { key: 'orders', label: 'Menu Pembelian & Konfirmasi', desc: 'Daftar pesanan pembelian lisensi & konfirmasi pembayaran oleh admin' },
+  { key: 'orders', label: 'Menu Pembelian & Konfirmasi', desc: 'Daftar pesanan pembelian, konfirmasi lisensi kustom & link file modul' },
   { key: 'users', label: 'Menu Pengguna & Hak Akses', desc: 'CRUD akun & pengaturan akses role' },
-  { key: 'scripts', label: 'Menu LAB (9 Modul VBA Matematika)', desc: 'Script VBA, file .xls & .xlsm untuk GEO, MATRIX, FUNCTION, ALGEBRA, POLYNOM, CALCULUS, TRIGONO, VECTOR & STATPROB LAB' },
+  { key: 'appearance', label: 'Menu Tampilan & Toko', desc: 'Atur hero, tampilan, modul & sub-sub, metode bayar, halaman info (Tentang/Profil/Kontak/Privasi/Ketentuan), & prefix rahasia' },
+  { key: 'scripts', label: 'Menu Modul Lab (4 Lab Sheet + VBA)', desc: 'Download sheet satuan (.xlsx) per sub-sub-menu ber-VBA kanonik, upload Excel sendiri, & arsip 9 lab' },
   { key: 'logs', label: 'Menu Log Aktivitas', desc: 'Riwayat verifikasi perangkat & modul LAB masuk' },
-  { key: 'database', label: 'Menu Database & Code.gs', desc: 'Link Spreadsheet, GAS URL, Script Code.gs & masa berlaku' },
-  { key: 'guide', label: 'Menu Buku Panduan & Tentang Aplikasi', desc: 'Tentang aplikasi, panduan role, changelog & download PDF' },
+  { key: 'database', label: 'Menu Database & Code.gs', desc: 'Link Spreadsheet 8 tab, GAS URL, Script Code.gs v2.3.0 & masa berlaku' },
+  { key: 'guide', label: 'Menu Buku Panduan & Tentang Aplikasi', desc: 'Tentang aplikasi, panduan role, tangkapan layar, changelog & download PDF' },
 ];
 
 const ACTION_PERMISSION_ITEMS: { key: keyof RoleActionPermissions; label: string }[] = [
@@ -71,7 +72,12 @@ const ACTION_PERMISSION_ITEMS: { key: keyof RoleActionPermissions; label: string
   { key: 'can_reset_slot', label: 'Reset Slot Perangkat' },
   { key: 'can_delete_license', label: 'Hapus Lisensi' },
   { key: 'can_bulk_action', label: 'Aksi Massal (Bulk)' },
-  { key: 'can_confirm_order', label: 'Konfirmasi Pembelian User' },
+  { key: 'can_confirm_order', label: 'Konfirmasi Pembelian & Kirim Modul' },
+  { key: 'can_manage_catalog', label: 'Kelola Modul & Sub-Sub Topik' },
+  { key: 'can_manage_payments', label: 'Kelola Metode Pembayaran & Tampil' },
+  { key: 'can_manage_info_pages', label: 'Kelola Tentang, Profil, Kontak, Privasi & Ketentuan' },
+  { key: 'can_manage_prefixes', label: 'Kelola Prefix Lisensi Kustom (Rahasia)' },
+  { key: 'can_download_sheets', label: 'Download Sheet & VBA Modul' },
   { key: 'can_export_pdf', label: 'Cetak & Ekspor PDF' },
   { key: 'can_clear_logs', label: 'Hapus Log Aktivitas' },
   { key: 'can_test_api', label: 'Simulasi Test API' },
@@ -247,7 +253,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
   };
 
   const handleToggleTabPerm = (targetRole: UserRole, key: keyof RoleTabPermissions) => {
-    if (targetRole === 'Super Admin' && (key === 'users' || key === 'database')) {
+    if (targetRole === 'Super Admin' && (key === 'users' || key === 'database' || key === 'appearance')) {
       return;
     }
     setPermDraft((prev) => ({
@@ -263,6 +269,15 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
   };
 
   const handleToggleActionPerm = (targetRole: UserRole, key: keyof RoleActionPermissions) => {
+    if (
+      targetRole === 'Super Admin' &&
+      (key === 'can_manage_prefixes' ||
+        key === 'can_manage_catalog' ||
+        key === 'can_manage_payments' ||
+        key === 'can_manage_info_pages')
+    ) {
+      return;
+    }
     setPermDraft((prev) => ({
       ...prev,
       [targetRole]: {
@@ -927,7 +942,8 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {TAB_PERMISSION_ITEMS.map((item) => {
-                const lockedSuper = item.key === 'users' || item.key === 'database';
+                const lockedSuper =
+                  item.key === 'users' || item.key === 'database' || item.key === 'appearance';
                 return (
                   <tr key={item.key} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                     <td className="px-4 py-2.5">
@@ -990,9 +1006,15 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                     <input
                       type="checkbox"
                       checked={permDraft['Super Admin'].actions[item.key]}
+                      disabled={item.key === 'can_manage_prefixes'}
                       onChange={() => handleToggleActionPerm('Super Admin', item.key)}
                       aria-label={`Super Admin izin ${item.label}`}
-                      className="h-4 w-4 cursor-pointer rounded border-slate-300 text-emerald-800 focus:ring-emerald-700 dark:border-emerald-700 dark:bg-[#031A12]"
+                      title={
+                        item.key === 'can_manage_prefixes'
+                          ? 'Dikunci aktif untuk Super Admin agar pengelolaan prefix lisensi selalu tersedia'
+                          : undefined
+                      }
+                      className="h-4 w-4 cursor-pointer rounded border-slate-300 text-emerald-800 focus:ring-emerald-700 disabled:cursor-not-allowed disabled:opacity-60 dark:border-emerald-700 dark:bg-[#031A12]"
                     />
                   </td>
                   <td className="px-3 py-2.5 text-center">
