@@ -34,3 +34,14 @@
 .pt-safe {
   padding-top: env(safe-area-inset-top, 0px);
 }
+
+.aha-math-pattern {
+  background-image: url('/patterns/aha-math-pattern-light.svg');
+  background-repeat: repeat;
+  background-size: 240px 240px;
+}
+
+.dark .aha-math-pattern {
+  background-image: url('/patterns/aha-math-pattern-dark.svg');
+}
+

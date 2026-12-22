@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240" fill="none">
+  <!-- Subtle Graph Grid (48px pitch, tileable at 240x240) -->
+  <g stroke="#064E3B" stroke-opacity="0.048" stroke-width="1">
+    <path d="M48 0V240M96 0V240M144 0V240M192 0V240M240 0V240" />
+    <path d="M0 48H240M0 96H240M0 144H240M0 192H240M0 240H240" />
+  </g>
+
+  <!-- Geometric & Mathematical Motifs (No text, clean vector) -->
+  <g stroke="#064E3B" stroke-opacity="0.095" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Cartesian Crosshair & Compass Circle (Top-Left Quadrant) -->
+    <circle cx="48" cy="48" r="22" stroke-dasharray="4 4" />
+    <circle cx="48" cy="48" r="10" />
+    <path d="M48 18V78M18 48H78" />
+    <path d="M45 24H51M45 72H51M24 45V51M72 45V51" />
+
+    <!-- Right Triangle & Altitude (Top-Right Quadrant) -->
+    <polygon points="156,74 214,74 214,28" />
+    <path d="M206,74 V66 H214" />
+    <path d="M185,51 L214,74" stroke-dasharray="3 3" />
+
+    <!-- Parabolic / Function Curve & Reflection Axis (Bottom-Left Quadrant) -->
+    <path d="M18 192 Q 48 122 86 178" />
+    <path d="M24 214 L84 154" stroke-dasharray="4 4" />
+    <polygon points="24,132 34,116 44,132" />
+
+    <!-- Isometric Cube / Solid Geometry & Dot Matrix (Bottom-Right Quadrant) -->
+    <polygon points="168,146 192,132 216,146 216,174 192,188 168,174" />
+    <path d="M168,146 L192,160 L216,146 M192,160 V188" />
+
+    <!-- Tilted Transformation Rhombus (Center) -->
+    <polygon points="120,96 140,116 120,136 100,116" />
+    <circle cx="120" cy="116" r="3" />
+
+    <!-- Smooth Sine Wave Bridge Across Tile Edge -->
+    <path d="M0 120 C 20 100, 40 140, 60 120" stroke-opacity="0.07" />
+    <path d="M180 120 C 200 100, 220 140, 240 120" stroke-opacity="0.07" />
+  </g>
+
+  <!-- Matrix Coordinate Nodes -->
+  <g fill="#064E3B" fill-opacity="0.11">
+    <circle cx="48" cy="48" r="2.2" />
+    <circle cx="156" cy="74" r="2" />
+    <circle cx="214" cy="28" r="2" />
+    <circle cx="120" cy="24" r="1.8" />
+    <circle cx="120" cy="216" r="1.8" />
+    <circle cx="132" cy="198" r="1.8" />
+    <circle cx="144" cy="198" r="1.8" />
+    <circle cx="132" cy="210" r="1.8" />
+    <circle cx="144" cy="210" r="1.8" />
+  </g>
+</svg>

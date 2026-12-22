@@ -1251,6 +1251,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 bg-[#F2F7F4]/90 backdrop-blur-[2px] dark:bg-[#031A12]/90"
         />
+        <div
+          aria-hidden="true"
+          className="aha-math-pattern pointer-events-none fixed inset-0 z-[1]"
+        />
 
         <div
           aria-hidden={isPushingData}

@@ -536,6 +536,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 bg-[#F2F7F4]/85 dark:bg-[#031A12]/88"
       />
+      <div
+        aria-hidden="true"
+        className="aha-math-pattern pointer-events-none fixed inset-0 z-[1]"
+      />
 
       <div className="relative z-10 flex min-h-screen flex-col">
         {/* Header Publik Bersih (Tanpa Form Login & Tanpa Status Teknis) */}
