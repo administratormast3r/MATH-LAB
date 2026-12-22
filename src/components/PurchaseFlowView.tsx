@@ -39,6 +39,10 @@ import {
 interface PurchaseFlowViewProps {
   dbMode: 'gas' | 'demo';
   onBackToLogin: () => void;
+  initialPackageId?: PurchasePackageId;
+  initialLabs?: LabId[];
+  initialSubView?: 'buy' | 'status';
+  backLabel?: string;
 }
 
 function formatRupiah(amount: number): string {
@@ -52,14 +56,24 @@ function formatRupiah(amount: number): string {
 export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
   dbMode,
   onBackToLogin,
+  initialPackageId = 'satuan_1',
+  initialLabs,
+  initialSubView = 'buy',
+  backLabel = 'Kembali ke Beranda',
 }) => {
-  const [subView, setSubView] = useState<'buy' | 'status'>('buy');
+  const [subView, setSubView] = useState<'buy' | 'status'>(initialSubView);
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
   // Step 1: Paket & Data Pembeli
-  const [selectedPackageId, setSelectedPackageId] = useState<PurchasePackageId>('satuan_1');
+  const [selectedPackageId, setSelectedPackageId] = useState<PurchasePackageId>(initialPackageId);
   const [selectedYears, setSelectedYears] = useState<1 | 2 | 3>(1);
-  const [selectedLabs, setSelectedLabs] = useState<LabId[]>(['GEO_LAB']);
+  const [selectedLabs, setSelectedLabs] = useState<LabId[]>(
+    initialLabs && initialLabs.length > 0
+      ? initialLabs
+      : initialPackageId === 'full_9'
+        ? [...ALL_LAB_IDS]
+        : ['GEO_LAB']
+  );
   const [namaPembeli, setNamaPembeli] = useState('');
   const [emailPembeli, setEmailPembeli] = useState('');
   const [noWhatsapp, setNoWhatsapp] = useState('');
@@ -373,7 +387,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-100 dark:hover:bg-emerald-900/60 whitespace-nowrap"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Login Admin</span>
+              <span>{backLabel}</span>
             </button>
           </div>
         </div>

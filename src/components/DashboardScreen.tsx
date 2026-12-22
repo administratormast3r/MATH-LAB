@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MotionConfig, motion } from 'motion/react';
+import { MotionConfig } from 'motion/react';
 import {
   Activity,
   BookOpen,
@@ -14,12 +14,13 @@ import {
   HardDrive,
   KeyRound,
   Layers,
+  LayoutDashboard,
   LayoutGrid,
   Loader2,
   Lock,
   LogOut,
+  Menu,
   Moon,
-  Play,
   Plus,
   Printer,
   RefreshCw,
@@ -32,6 +33,7 @@ import {
   UserCircle2,
   Users,
   WifiOff,
+  X,
 } from 'lucide-react';
 import bgImage from '../assets/images/aha_math_bg_1797102624571.jpg';
 import {
@@ -97,7 +99,6 @@ import {
   type UserRole,
   type UserSession,
 } from '../types/license';
-import { ActivationTrendChart } from './ActivationTrendChart';
 import { ActivityLogsView } from './ActivityLogsView';
 import { AddLicenseModal } from './AddLicenseModal';
 import { BulkAddLicenseModal } from './BulkAddLicenseModal';
@@ -109,6 +110,7 @@ import { OrdersManagementView } from './OrdersManagementView';
 import { PaginationBar } from './PaginationBar';
 import { PWAInstallButton } from './PWAInstallButton';
 import { RoleGuideAndAboutView } from './RoleGuideAndAboutView';
+import { SalesOverviewView } from './SalesOverviewView';
 import { ScriptsVaultView } from './ScriptsVaultView';
 import { UsersManagementView } from './UsersManagementView';
 import { VerifySimulatorModal } from './VerifySimulatorModal';
@@ -125,6 +127,8 @@ interface DashboardScreenProps {
 
 const LICENSE_PAGE_SIZE = 10;
 
+type DashboardView = 'overview' | ActiveTab;
+
 export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   session,
   onUpdateSessionMode,
@@ -134,7 +138,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   theme,
   onToggleTheme,
 }) => {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('licenses');
+  const [activeTab, setActiveTab] = useState<DashboardView>('overview');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [viewMode, setViewMode] = useState<LicenseViewMode>('grid');
   const [licensePage, setLicensePage] = useState(1);
 
@@ -341,7 +346,20 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   }, [session.mode, session.username, session.role, gasUrl, spreadsheetUrl]);
 
   useEffect(() => {
+    const canSeeOverview = Boolean(tabPerms.orders || tabPerms.licenses);
+    if (activeTab === 'overview') {
+      if (!canSeeOverview) {
+        const order: ActiveTab[] = ['users', 'scripts', 'logs', 'database', 'guide'];
+        const fallback = order.find((tab) => tabPerms[tab]) || 'guide';
+        setActiveTab(fallback);
+      }
+      return;
+    }
     if (!tabPerms[activeTab]) {
+      if (canSeeOverview) {
+        setActiveTab('overview');
+        return;
+      }
       const order: ActiveTab[] = [
         'licenses',
         'orders',
@@ -898,21 +916,147 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     [orders]
   );
 
-  const navItems: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
-    { id: 'licenses', label: 'Lisensi', icon: <KeyRound className="h-4 w-4" /> },
+  const canSeeOverview = Boolean(tabPerms.orders || tabPerms.licenses);
+
+  const navGroups: {
+    groupLabel: string;
+    items: {
+      id: DashboardView;
+      label: string;
+      icon: React.ReactNode;
+      badge?: number;
+      visible: boolean;
+    }[];
+  }[] = [
     {
-      id: 'orders',
-      label: pendingOrderCount > 0 ? `Pembelian (${pendingOrderCount})` : 'Pembelian',
-      icon: <ShoppingBag className="h-4 w-4" />,
+      groupLabel: 'Utama',
+      items: [
+        {
+          id: 'overview',
+          label: 'Ringkasan',
+          icon: <LayoutDashboard className="h-4 w-4 shrink-0" />,
+          visible: canSeeOverview,
+        },
+        {
+          id: 'orders',
+          label: 'Pesanan',
+          icon: <ShoppingBag className="h-4 w-4 shrink-0" />,
+          badge: pendingOrderCount > 0 ? pendingOrderCount : undefined,
+          visible: tabPerms.orders,
+        },
+        {
+          id: 'licenses',
+          label: 'Produk & Lisensi',
+          icon: <KeyRound className="h-4 w-4 shrink-0" />,
+          visible: tabPerms.licenses,
+        },
+      ],
     },
-    { id: 'users', label: 'Pengguna', icon: <Users className="h-4 w-4" /> },
-    { id: 'scripts', label: 'LAB', icon: <Code2 className="h-4 w-4" /> },
-    { id: 'logs', label: 'Log', icon: <Activity className="h-4 w-4" /> },
-    { id: 'database', label: 'Database', icon: <Database className="h-4 w-4" /> },
-    { id: 'guide', label: 'Panduan', icon: <BookOpen className="h-4 w-4" /> },
+    {
+      groupLabel: 'Manajemen',
+      items: [
+        {
+          id: 'users',
+          label: 'Pengguna',
+          icon: <Users className="h-4 w-4 shrink-0" />,
+          visible: tabPerms.users,
+        },
+        {
+          id: 'scripts',
+          label: 'Modul LAB',
+          icon: <Code2 className="h-4 w-4 shrink-0" />,
+          visible: tabPerms.scripts,
+        },
+        {
+          id: 'logs',
+          label: 'Log Aktivitas',
+          icon: <Activity className="h-4 w-4 shrink-0" />,
+          visible: tabPerms.logs,
+        },
+      ],
+    },
+    {
+      groupLabel: 'Sistem',
+      items: [
+        {
+          id: 'database',
+          label: 'Database',
+          icon: <Database className="h-4 w-4 shrink-0" />,
+          visible: tabPerms.database,
+        },
+        {
+          id: 'guide',
+          label: 'Panduan',
+          icon: <BookOpen className="h-4 w-4 shrink-0" />,
+          visible: tabPerms.guide,
+        },
+      ],
+    },
   ];
 
-  const visibleNavItems = navItems.filter((n) => tabPerms[n.id]);
+  const pageMeta: Record<DashboardView, { title: string; subtitle: string }> = {
+    overview: {
+      title: 'Dashboard Penjualan',
+      subtitle: 'Ringkasan omzet, pesanan, dan lisensi aktif',
+    },
+    orders: {
+      title: 'Pesanan & Pembelian',
+      subtitle: 'Kelola transaksi masuk dan konfirmasi pembayaran',
+    },
+    licenses: {
+      title: 'Produk & Lisensi',
+      subtitle: 'Kelola kode lisensi, kuota perangkat, dan modul LAB',
+    },
+    users: {
+      title: 'Manajemen Pengguna',
+      subtitle: 'Atur akun admin dan hak akses setiap peran',
+    },
+    scripts: {
+      title: 'Modul & Skrip LAB',
+      subtitle: 'Daftar modul MATH LAB dan paket integrasi',
+    },
+    logs: {
+      title: 'Log Aktivitas',
+      subtitle: 'Riwayat verifikasi perangkat dan penggunaan lisensi',
+    },
+    database: {
+      title: 'Pengaturan Database',
+      subtitle: 'Koneksi Google Sheets, sinkronisasi, dan konfigurasi',
+    },
+    guide: {
+      title: 'Panduan & Informasi',
+      subtitle: 'Dokumentasi peran admin dan profil AHA MATH LAB',
+    },
+  };
+
+  const handleSelectView = (view: DashboardView) => {
+    setActiveTab(view);
+    setMobileMenuOpen(false);
+  };
+
+  const mobileBottomItems: {
+    id: DashboardView;
+    label: string;
+    icon: React.ReactNode;
+    badge?: number;
+  }[] = [
+    ...(canSeeOverview
+      ? [{ id: 'overview' as const, label: 'Ringkasan', icon: <LayoutDashboard className="h-4 w-4" /> }]
+      : []),
+    ...(tabPerms.orders
+      ? [
+          {
+            id: 'orders' as const,
+            label: 'Pesanan',
+            icon: <ShoppingBag className="h-4 w-4" />,
+            badge: pendingOrderCount > 0 ? pendingOrderCount : undefined,
+          },
+        ]
+      : []),
+    ...(tabPerms.licenses
+      ? [{ id: 'licenses' as const, label: 'Lisensi', icon: <KeyRound className="h-4 w-4" /> }]
+      : []),
+  ];
 
   const renderDbConnectionBadge = () => {
     const commonClass =
@@ -997,297 +1141,501 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
         <div
           aria-hidden={isPushingData}
-          className={`relative z-10 ${isPushingData ? 'pointer-events-none select-none' : ''}`}
+          className={`relative z-10 min-h-screen ${isPushingData ? 'pointer-events-none select-none' : ''}`}
         >
-          {/* Top Bar Contract + Status Koneksi + Kirim & Tarik Data */}
-          <header className="sticky top-0 z-30 border-b border-emerald-900/15 bg-white/90 backdrop-blur-md dark:border-emerald-800/70 dark:bg-[#062117]/95">
-            <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
-              {/* Zona 1: Brand Wordmark + Status Koneksi + Ikon Kirim/Tarik Database */}
-              <div className="flex items-center gap-2 whitespace-nowrap shrink-0">
-                <div className="flex items-center gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#064E3B] text-white">
-                    <ShieldCheck className="h-4 w-4" />
-                  </div>
-                  <span className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
-                    AHA MATH LAB
-                  </span>
-                </div>
-                {renderDbConnectionBadge()}
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    disabled={syncBusy !== null}
-                    onClick={() => void handlePushToDatabase()}
-                    title="Kirim Data ke Database Google Sheets (Push)"
-                    aria-label="Kirim Data ke Database"
-                    className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:border-emerald-700/40 hover:bg-emerald-50 hover:text-emerald-900 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:border-emerald-500 dark:hover:bg-emerald-900/60 dark:hover:text-emerald-200"
-                  >
-                    <UploadCloud
-                      className={`h-4 w-4 ${syncBusy === 'push' ? 'animate-pulse text-emerald-700 dark:text-emerald-400' : ''}`}
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={syncBusy !== null}
-                    onClick={() => void handlePullFromDatabase()}
-                    title="Tarik Data terbaru dari Database Google Sheets (Pull)"
-                    aria-label="Tarik Data dari Database"
-                    className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:border-emerald-700/40 hover:bg-emerald-50 hover:text-emerald-900 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:border-emerald-500 dark:hover:bg-emerald-900/60 dark:hover:text-emerald-200"
-                  >
-                    <DownloadCloud
-                      className={`h-4 w-4 ${
-                        syncBusy === 'pull' ? 'animate-pulse text-emerald-700 dark:text-emerald-400' : ''
-                      }`}
-                    />
-                  </button>
-                </div>
+          {/* Sidebar Desktop (Khas Seller / Sales Dashboard) */}
+          <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-emerald-950/10 bg-[#052B20] text-emerald-50 lg:flex dark:border-emerald-900/70 dark:bg-[#041C14]">
+            <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-emerald-800/40 px-5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300">
+                <ShieldCheck className="h-5 w-5" />
               </div>
-
-              {/* Zona 2: Nav Links Desktop */}
-              <nav className="hidden items-center gap-4 text-sm font-medium md:flex">
-                {visibleNavItems.map((nav) => (
-                  <button
-                    key={nav.id}
-                    type="button"
-                    onClick={() => setActiveTab(nav.id)}
-                    className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
-                      activeTab === nav.id
-                        ? 'font-semibold text-emerald-900 underline decoration-emerald-700 decoration-2 underline-offset-8 dark:text-emerald-300 dark:decoration-emerald-400'
-                        : 'text-slate-600 hover:text-emerald-900 dark:text-emerald-200/70 dark:hover:text-white'
-                    }`}
-                  >
-                    {nav.label}
-                  </button>
-                ))}
-              </nav>
-
-              {/* Zona 3: PWA Install + Tombol Informasi Pengguna */}
-              <div className="flex items-center gap-2 shrink-0">
-                <PWAInstallButton />
-                <div className="relative" ref={userMenuRef}>
-                  <button
-                    type="button"
-                    onClick={() => setShowUserMenu((prev) => !prev)}
-                    aria-expanded={showUserMenu}
-                    aria-haspopup="menu"
-                    className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:border-emerald-700/40 hover:bg-emerald-50/70 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-50 dark:hover:border-emerald-500 dark:hover:bg-emerald-900/60 whitespace-nowrap shrink-0"
-                  >
-                    <UserCircle2 className="h-4 w-4 text-emerald-800 dark:text-emerald-300" />
-                    <span className="hidden sm:inline">Informasi Pengguna</span>
-                    <span className="sm:hidden">{session.username}</span>
-                    <ChevronDown
-                      className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-150 ${
-                        showUserMenu ? 'rotate-180' : ''
-                      }`}
-                    />
-                  </button>
-
-                  {showUserMenu && (
-                    <div
-                      role="menu"
-                      className="absolute right-0 z-50 mt-2 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-emerald-800 dark:bg-[#062117]"
-                    >
-                      <div className="border-b border-slate-200 bg-emerald-50/60 px-4 py-3 dark:border-emerald-800 dark:bg-[#031A12]/80">
-                        <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
-                          Informasi Profil Akun
-                        </p>
-                        <div className="mt-1.5 flex items-center justify-between gap-2">
-                          <span className="font-mono text-sm font-bold text-slate-900 dark:text-white">
-                            {session.username}
-                          </span>
-                          <span className="rounded-md border border-emerald-300 bg-emerald-100/70 px-2 py-0.5 text-[11px] font-semibold text-emerald-900 dark:border-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-200">
-                            {session.role}
-                          </span>
-                        </div>
-                        <dl className="mt-2 space-y-1 text-[11px] text-slate-600 dark:text-slate-400">
-                          <div className="flex justify-between gap-2">
-                            <dt>Mode Koneksi:</dt>
-                            <dd className="font-semibold text-slate-800 dark:text-slate-200">
-                              {session.mode === 'gas' ? 'Google Sheets' : 'Demo Lokal'}
-                            </dd>
-                          </div>
-                          <div className="flex justify-between gap-2">
-                            <dt>Waktu Login:</dt>
-                            <dd className="font-mono tabular-nums">{session.loggedInAt}</dd>
-                          </div>
-                        </dl>
-                      </div>
-
-                      <div className="space-y-1 p-2">
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setShowUserMenu(false);
-                            setResetPwError('');
-                            setOldPwInput('');
-                            setNewPwInput('');
-                            setConfirmPwInput('');
-                            setShowResetOwnPwModal(true);
-                          }}
-                          className="flex min-h-[40px] w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-900 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
-                        >
-                          <Lock className="h-4 w-4 text-emerald-800 dark:text-emerald-300" />
-                          <span>Reset Password Akun</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            onToggleTheme();
-                          }}
-                          className="flex min-h-[40px] w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
-                        >
-                          <span className="flex items-center gap-2.5">
-                            {theme === 'dark' ? (
-                              <Sun className="h-4 w-4 text-amber-500" />
-                            ) : (
-                              <Moon className="h-4 w-4 text-slate-600" />
-                            )}
-                            <span>Tampilan: {theme === 'dark' ? 'Mode Gelap' : 'Mode Terang'}</span>
-                          </span>
-                          <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
-                            Ubah
-                          </span>
-                        </button>
-
-                        <div className="my-1 border-t border-slate-200 dark:border-emerald-800" />
-
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setShowUserMenu(false);
-                            onLogout();
-                          }}
-                          className="flex min-h-[40px] w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-red-700 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/50"
-                        >
-                          <LogOut className="h-4 w-4" />
-                          <span>Keluar dari Dashboard</span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold tracking-tight text-white">
+                  AHA MATH LAB
+                </p>
+                <p className="truncate text-[11px] text-emerald-300/75">
+                  Seller Dashboard
+                </p>
               </div>
             </div>
-          </header>
 
-          <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
-            {/* Bar Info Sesi */}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-emerald-200/80">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="font-semibold text-slate-900 dark:text-white">
-                  {session.username} ({session.role})
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono text-emerald-800 dark:text-emerald-300">{APP_VERSION}</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono tabular-nums">
-                  Masa Berlaku Default:{' '}
-                  {settings.default_validity_days
-                    ? `${settings.default_validity_days} Hari`
-                    : 'Selamanya'}
-                </span>
-                {session.mode === 'gas' && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="text-emerald-800 dark:text-emerald-300">
-                      Auto-Sync 1 Menit{lastSyncAt ? ` (${lastSyncAt.slice(11)})` : ''}
-                    </span>
-                  </>
-                )}
+            <nav aria-label="Menu utama dashboard" className="flex-1 space-y-5 overflow-y-auto px-3 py-5">
+              {navGroups.map((group) => {
+                const items = group.items.filter((it) => it.visible);
+                if (items.length === 0) return null;
+                return (
+                  <div key={group.groupLabel}>
+                    <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-emerald-300/55">
+                      {group.groupLabel}
+                    </p>
+                    <ul className="mt-1.5 space-y-1">
+                      {items.map((nav) => {
+                        const isActive = activeTab === nav.id;
+                        return (
+                          <li key={nav.id}>
+                            <button
+                              type="button"
+                              onClick={() => handleSelectView(nav.id)}
+                              className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors ${
+                                isActive
+                                  ? 'bg-emerald-500/20 font-semibold text-white'
+                                  : 'text-emerald-100/75 hover:bg-emerald-900/50 hover:text-white'
+                              }`}
+                            >
+                              <span className="flex min-w-0 items-center gap-2.5">
+                                <span className={isActive ? 'text-emerald-300' : 'text-emerald-300/70'}>
+                                  {nav.icon}
+                                </span>
+                                <span className="truncate">{nav.label}</span>
+                              </span>
+                              {nav.badge !== undefined && (
+                                <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-amber-300">
+                                  {nav.badge}
+                                </span>
+                              )}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                );
+              })}
+            </nav>
+
+            <div className="shrink-0 space-y-3 border-t border-emerald-800/40 p-4">
+              <div className="rounded-lg bg-[#031F17] p-3 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-emerald-200">
+                    {dbStatus === 'connected'
+                      ? 'Google Sheets Aktif'
+                      : dbStatus === 'error'
+                        ? 'Koneksi Terputus'
+                        : dbStatus === 'checking'
+                          ? 'Menghubungkan...'
+                          : 'Mode Demo Lokal'}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={syncBusy !== null}
+                      onClick={() => void handlePushToDatabase()}
+                      title="Kirim Data ke Database (Push)"
+                      aria-label="Kirim Data ke Database"
+                      className="rounded-md p-1 text-emerald-300 transition-colors hover:bg-emerald-900/60 hover:text-white disabled:opacity-50"
+                    >
+                      <UploadCloud className={`h-3.5 w-3.5 ${syncBusy === 'push' ? 'animate-pulse' : ''}`} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={syncBusy !== null}
+                      onClick={() => void handlePullFromDatabase()}
+                      title="Tarik Data dari Database (Pull)"
+                      aria-label="Tarik Data dari Database"
+                      className="rounded-md p-1 text-emerald-300 transition-colors hover:bg-emerald-900/60 hover:text-white disabled:opacity-50"
+                    >
+                      <DownloadCloud className={`h-3.5 w-3.5 ${syncBusy === 'pull' ? 'animate-pulse' : ''}`} />
+                    </button>
+                  </div>
+                </div>
+                <p className="mt-1 font-mono text-[10px] tabular-nums text-emerald-300/65">
+                  {APP_VERSION}
+                  {lastSyncAt ? ` · Sync ${lastSyncAt.slice(11)}` : ''}
+                </p>
               </div>
 
-              <div className="flex items-center gap-3">
-                {actionPerms.can_test_api && (
+              <button
+                type="button"
+                onClick={onLogout}
+                className="flex min-h-[38px] w-full items-center justify-center gap-2 rounded-lg border border-emerald-800/70 px-3 py-1.5 text-xs font-semibold text-emerald-100/85 transition-colors hover:bg-red-950/60 hover:text-red-200"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Keluar</span>
+              </button>
+            </div>
+          </aside>
+
+          {/* Drawer Navigasi Mobile */}
+          {mobileMenuOpen && (
+            <div className="fixed inset-0 z-50 flex lg:hidden">
+              <div
+                aria-hidden="true"
+                onClick={() => setMobileMenuOpen(false)}
+                className="fixed inset-0 bg-[#031A12]/70 backdrop-blur-xs"
+              />
+              <aside className="relative z-10 flex w-72 max-w-[82vw] flex-col bg-[#052B20] text-emerald-50 shadow-2xl dark:bg-[#041C14]">
+                <div className="flex h-16 items-center justify-between border-b border-emerald-800/40 px-4">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300">
+                      <ShieldCheck className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-white">AHA MATH LAB</p>
+                      <p className="text-[10px] text-emerald-300/75">Seller Dashboard</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setMobileMenuOpen(false)}
+                    aria-label="Tutup menu"
+                    className="rounded-lg p-2 text-emerald-200 hover:bg-emerald-900/60 hover:text-white"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+
+                <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+                  {navGroups.map((group) => {
+                    const items = group.items.filter((it) => it.visible);
+                    if (items.length === 0) return null;
+                    return (
+                      <div key={group.groupLabel}>
+                        <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-emerald-300/55">
+                          {group.groupLabel}
+                        </p>
+                        <ul className="mt-1.5 space-y-1">
+                          {items.map((nav) => {
+                            const isActive = activeTab === nav.id;
+                            return (
+                              <li key={nav.id}>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectView(nav.id)}
+                                  className={`flex min-h-[42px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium ${
+                                    isActive
+                                      ? 'bg-emerald-500/20 font-semibold text-white'
+                                      : 'text-emerald-100/80 hover:bg-emerald-900/50 hover:text-white'
+                                  }`}
+                                >
+                                  <span className="flex items-center gap-2.5">
+                                    {nav.icon}
+                                    <span>{nav.label}</span>
+                                  </span>
+                                  {nav.badge !== undefined && (
+                                    <span className="font-mono text-xs font-bold tabular-nums text-amber-300">
+                                      {nav.badge}
+                                    </span>
+                                  )}
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    );
+                  })}
+                </nav>
+
+                <div className="border-t border-emerald-800/40 p-4">
                   <button
                     type="button"
                     onClick={() => {
-                      setVerifyInitialKey('');
-                      setShowVerifyModal(true);
+                      setMobileMenuOpen(false);
+                      onLogout();
                     }}
-                    className="inline-flex items-center gap-1 font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
+                    className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg border border-emerald-800/70 text-xs font-semibold text-emerald-100 hover:bg-red-950/60"
                   >
-                    <Play className="h-3.5 w-3.5" />
-                    <span>Test API (Per-Lab)</span>
+                    <LogOut className="h-4 w-4" />
+                    <span>Keluar dari Dashboard</span>
                   </button>
-                )}
-              </div>
+                </div>
+              </aside>
             </div>
+          )}
 
-            {errorBanner && (
-              <div
-                role="alert"
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50/95 px-4 py-3 text-xs font-medium text-red-900 dark:border-red-900/60 dark:bg-red-950/90 dark:text-red-200"
-              >
-                <span>{errorBanner}</span>
-                <button
-                  type="button"
-                  onClick={loadDashboard}
-                  className="font-semibold underline hover:no-underline"
-                >
-                  Coba Lagi
-                </button>
-              </div>
-            )}
-
-            {/* 4 Kartu Statistik dengan Animasi Halus & Efek Hover Interaktif */}
-            <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-              {[
-                {
-                  label: 'Total Lisensi',
-                  value: stats.total,
-                  colorClass: 'text-slate-900 dark:text-white',
-                },
-                {
-                  label: 'Lisensi Aktif',
-                  value: stats.active,
-                  colorClass: 'text-emerald-800 dark:text-emerald-300',
-                },
-                {
-                  label: 'Lisensi Penuh (2/2)',
-                  value: stats.full,
-                  colorClass: 'text-amber-700 dark:text-amber-400',
-                },
-                {
-                  label: 'Akses Hari Ini',
-                  value: stats.todayAccess,
-                  colorClass: 'text-emerald-900 dark:text-emerald-200',
-                },
-              ].map((stat, idx) => (
-                <motion.div
-                  key={stat.label}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    duration: 0.2,
-                    delay: idx * 0.04,
-                    ease: [0.16, 1, 0.3, 1],
-                  }}
-                  className="rounded-xl border border-slate-200 bg-white/95 p-4 backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-700/40 hover:shadow-md sm:p-5 dark:border-emerald-800/80 dark:bg-[#062117]/95 dark:hover:border-emerald-500"
-                >
-                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    {stat.label}
-                  </p>
-                  <p
-                    className={`mt-2 font-mono text-2xl font-bold tabular-nums sm:text-3xl ${stat.colorClass}`}
+          {/* Area Kanan: Header + Konten */}
+          <div className="flex min-h-screen flex-col lg:pl-64">
+            <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md dark:border-emerald-900/70 dark:bg-[#062117]/95">
+              <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
+                {/* Kiri: Tombol Menu Mobile + Judul Halaman */}
+                <div className="flex min-w-0 items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setMobileMenuOpen(true)}
+                    aria-label="Buka menu navigasi"
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 lg:hidden dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
                   >
-                    {stat.value}
-                  </p>
-                </motion.div>
-              ))}
-            </section>
+                    <Menu className="h-5 w-5" />
+                  </button>
+                  <div className="min-w-0">
+                    <h1 className="truncate text-base font-bold text-slate-900 sm:text-lg dark:text-white">
+                      {pageMeta[activeTab].title}
+                    </h1>
+                    <p className="hidden truncate text-xs text-slate-500 sm:block dark:text-emerald-200/65">
+                      {pageMeta[activeTab].subtitle}
+                    </p>
+                  </div>
+                </div>
 
-            {/* Tab 1: Grafik Tren & Daftar Lisensi */}
-            {activeTab === 'licenses' && tabPerms.licenses && (
-              <section className="space-y-4">
-                <ActivationTrendChart licenses={licenses} logs={logs} theme={theme} />
+                {/* Kanan: Search Cepat + Status Koneksi + Tema + PWA + Menu Akun */}
+                <div className="flex shrink-0 items-center gap-2">
+                  {tabPerms.licenses && (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        setActiveTab('licenses');
+                      }}
+                      className="relative hidden xl:block"
+                    >
+                      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Cari lisensi / klien..."
+                        className="h-9 w-52 rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-700 focus:bg-white focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white dark:placeholder:text-emerald-200/40"
+                      />
+                    </form>
+                  )}
 
-                <div className="space-y-3 rounded-xl border border-slate-200 bg-white/95 p-4 backdrop-blur-md transition-colors duration-200 dark:border-emerald-800/80 dark:bg-[#062117]/95">
-                  <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="relative flex-1">
+                  <div className="hidden sm:block">{renderDbConnectionBadge()}</div>
+
+                  <div className="hidden items-center gap-1 sm:flex lg:hidden">
+                    <button
+                      type="button"
+                      disabled={syncBusy !== null}
+                      onClick={() => void handlePushToDatabase()}
+                      title="Kirim Data ke Database (Push)"
+                      aria-label="Kirim Data ke Database"
+                      className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
+                    >
+                      <UploadCloud
+                        className={`h-4 w-4 ${syncBusy === 'push' ? 'animate-pulse text-emerald-700' : ''}`}
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={syncBusy !== null}
+                      onClick={() => void handlePullFromDatabase()}
+                      title="Tarik Data dari Database (Pull)"
+                      aria-label="Tarik Data dari Database"
+                      className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
+                    >
+                      <DownloadCloud
+                        className={`h-4 w-4 ${syncBusy === 'pull' ? 'animate-pulse text-emerald-700' : ''}`}
+                      />
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={onToggleTheme}
+                    aria-label={theme === 'dark' ? 'Ubah ke Mode Terang' : 'Ubah ke Mode Gelap'}
+                    title={theme === 'dark' ? 'Mode Terang' : 'Mode Gelap'}
+                    className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/60"
+                  >
+                    {theme === 'dark' ? (
+                      <Sun className="h-4 w-4 text-amber-400" />
+                    ) : (
+                      <Moon className="h-4 w-4" />
+                    )}
+                  </button>
+
+                  <div className="hidden md:block">
+                    <PWAInstallButton />
+                  </div>
+
+                  <div className="relative" ref={userMenuRef}>
+                    <button
+                      type="button"
+                      onClick={() => setShowUserMenu((prev) => !prev)}
+                      aria-expanded={showUserMenu}
+                      aria-haspopup="menu"
+                      className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:border-emerald-700/40 hover:bg-emerald-50/70 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-50 dark:hover:border-emerald-500 dark:hover:bg-emerald-900/60 whitespace-nowrap shrink-0"
+                    >
+                      <UserCircle2 className="h-4 w-4 text-emerald-800 dark:text-emerald-300" />
+                      <span className="hidden sm:inline">{session.username}</span>
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-150 ${
+                          showUserMenu ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {showUserMenu && (
+                      <div
+                        role="menu"
+                        className="absolute right-0 z-50 mt-2 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-emerald-800 dark:bg-[#062117]"
+                      >
+                        <div className="border-b border-slate-200 bg-emerald-50/60 px-4 py-3 dark:border-emerald-800 dark:bg-[#031A12]/80">
+                          <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+                            Informasi Profil Akun
+                          </p>
+                          <div className="mt-1.5 flex items-center justify-between gap-2">
+                            <span className="font-mono text-sm font-bold text-slate-900 dark:text-white">
+                              {session.username}
+                            </span>
+                            <span className="font-mono text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+                              {session.role}
+                            </span>
+                          </div>
+                          <dl className="mt-2 space-y-1 text-[11px] text-slate-600 dark:text-slate-400">
+                            <div className="flex justify-between gap-2">
+                              <dt>Mode Koneksi:</dt>
+                              <dd className="font-semibold text-slate-800 dark:text-slate-200">
+                                {session.mode === 'gas' ? 'Google Sheets' : 'Demo Lokal'}
+                              </dd>
+                            </div>
+                            <div className="flex justify-between gap-2">
+                              <dt>Waktu Login:</dt>
+                              <dd className="font-mono tabular-nums">{session.loggedInAt}</dd>
+                            </div>
+                            <div className="flex justify-between gap-2">
+                              <dt>Default Masa Berlaku:</dt>
+                              <dd className="font-mono tabular-nums">
+                                {settings.default_validity_days
+                                  ? `${settings.default_validity_days} Hari`
+                                  : 'Selamanya'}
+                              </dd>
+                            </div>
+                          </dl>
+                        </div>
+
+                        <div className="space-y-1 p-2">
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setShowUserMenu(false);
+                              setResetPwError('');
+                              setOldPwInput('');
+                              setNewPwInput('');
+                              setConfirmPwInput('');
+                              setShowResetOwnPwModal(true);
+                            }}
+                            className="flex min-h-[40px] w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-900 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
+                          >
+                            <Lock className="h-4 w-4 text-emerald-800 dark:text-emerald-300" />
+                            <span>Reset Password Akun</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={onToggleTheme}
+                            className="flex min-h-[40px] w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
+                          >
+                            <span className="flex items-center gap-2.5">
+                              {theme === 'dark' ? (
+                                <Sun className="h-4 w-4 text-amber-500" />
+                              ) : (
+                                <Moon className="h-4 w-4 text-slate-600" />
+                              )}
+                              <span>Tampilan: {theme === 'dark' ? 'Mode Gelap' : 'Mode Terang'}</span>
+                            </span>
+                            <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+                              Ubah
+                            </span>
+                          </button>
+
+                          <div className="my-1 border-t border-slate-200 dark:border-emerald-800" />
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setShowUserMenu(false);
+                              onLogout();
+                            }}
+                            className="flex min-h-[40px] w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-red-700 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/50"
+                          >
+                            <LogOut className="h-4 w-4" />
+                            <span>Keluar dari Dashboard</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </header>
+
+            <main className="mx-auto w-full max-w-[1400px] flex-1 space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+              {errorBanner && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50/95 px-4 py-3 text-xs font-medium text-red-900 dark:border-red-900/60 dark:bg-red-950/90 dark:text-red-200"
+                >
+                  <span>{errorBanner}</span>
+                  <button
+                    type="button"
+                    onClick={loadDashboard}
+                    className="font-semibold underline hover:no-underline"
+                  >
+                    Coba Lagi
+                  </button>
+                </div>
+              )}
+
+              {/* Tab 0: Ringkasan Penjualan (Landing Default Seller Dashboard) */}
+              {activeTab === 'overview' && canSeeOverview && (
+                <SalesOverviewView
+                  orders={orders}
+                  licenses={licenses}
+                  logs={logs}
+                  theme={theme}
+                  loading={loading}
+                  canViewOrders={tabPerms.orders}
+                  canViewLicenses={tabPerms.licenses}
+                  canAddLicense={actionPerms.can_add_license}
+                  canExportPdf={actionPerms.can_export_pdf}
+                  canTestApi={actionPerms.can_test_api}
+                  onOpenOrders={() => setActiveTab('orders')}
+                  onOpenLicenses={() => setActiveTab('licenses')}
+                  onAddLicense={() => setShowAddModal(true)}
+                  onOpenBulk={() => setShowBulkModal(true)}
+                  onOpenVerify={() => {
+                    setVerifyInitialKey('');
+                    setShowVerifyModal(true);
+                  }}
+                  onExportPdf={() => exportLicensesReportPdf(licenses)}
+                />
+              )}
+
+              {/* Tab 1: Daftar Lisensi & Produk */}
+              {activeTab === 'licenses' && tabPerms.licenses && (
+                <section className="space-y-4">
+                  {/* Ringkasan Angka Lisensi Ringkas */}
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {[
+                      {
+                        label: 'Total Lisensi',
+                        value: stats.total,
+                        colorClass: 'text-slate-900 dark:text-white',
+                      },
+                      {
+                        label: 'Lisensi Aktif',
+                        value: stats.active,
+                        colorClass: 'text-emerald-800 dark:text-emerald-300',
+                      },
+                      {
+                        label: 'Penuh (2/2)',
+                        value: stats.full,
+                        colorClass: 'text-amber-700 dark:text-amber-400',
+                      },
+                      {
+                        label: 'Akses Hari Ini',
+                        value: stats.todayAccess,
+                        colorClass: 'text-emerald-900 dark:text-emerald-200',
+                      },
+                    ].map((stat) => (
+                      <div
+                        key={stat.label}
+                        className="rounded-xl border border-slate-200/90 bg-white px-4 py-3.5 dark:border-emerald-900/70 dark:bg-[#062117]"
+                      >
+                        <p className="text-xs font-medium text-slate-500 dark:text-emerald-200/65">
+                          {stat.label}
+                        </p>
+                        <p className={`mt-1 font-mono text-2xl font-bold tabular-nums ${stat.colorClass}`}>
+                          {stat.value}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="space-y-3 rounded-xl border border-slate-200 bg-white/95 p-4 backdrop-blur-md transition-colors duration-200 dark:border-emerald-800/80 dark:bg-[#062117]/95">
+                    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                      <div className="relative flex-1">
                       <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                       <input
                         type="search"
@@ -1703,19 +2051,20 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               />
             )}
           </main>
+          </div>
         </div>
 
         {/* Bottom Tab Navigation Mobile */}
         <nav
           aria-label="Navigasi utama mobile"
-          className="fixed bottom-0 left-0 right-0 z-40 flex h-14 items-center justify-around border-t border-slate-200 bg-white/95 backdrop-blur-md pb-safe md:hidden dark:border-emerald-800 dark:bg-[#062117]/95"
+          className="fixed bottom-0 left-0 right-0 z-40 flex h-14 items-center justify-around border-t border-slate-200 bg-white/95 backdrop-blur-md pb-safe lg:hidden dark:border-emerald-800 dark:bg-[#062117]/95"
         >
-          {visibleNavItems.map((nav) => (
+          {mobileBottomItems.map((nav) => (
             <button
               key={nav.id}
               type="button"
-              onClick={() => setActiveTab(nav.id)}
-              className={`flex h-full flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
+              onClick={() => handleSelectView(nav.id)}
+              className={`relative flex h-full flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
                 activeTab === nav.id
                   ? 'font-semibold text-emerald-900 dark:text-emerald-300'
                   : 'text-slate-500 dark:text-emerald-200/70'
@@ -1723,8 +2072,21 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             >
               {nav.icon}
               <span>{nav.label}</span>
+              {nav.badge !== undefined && (
+                <span className="absolute right-[24%] top-1 font-mono text-[10px] font-bold tabular-nums text-amber-600 dark:text-amber-300">
+                  {nav.badge}
+                </span>
+              )}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            className="flex h-full flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-slate-500 dark:text-emerald-200/70"
+          >
+            <Menu className="h-4 w-4" />
+            <span>Menu</span>
+          </button>
         </nav>
 
         {/* Toast Umpan Balik */}

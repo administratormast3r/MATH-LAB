@@ -1,15 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ArrowRight,
   BookOpen,
+  Check,
   CheckCircle2,
   Database,
-  DownloadCloud,
   ExternalLink,
   Eye,
   EyeOff,
   FileDown,
   HardDrive,
   KeyRound,
+  Link2,
   Loader2,
   Moon,
   RefreshCw,
@@ -18,9 +20,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   Sun,
-  Link2,
   UploadCloud,
-  WifiOff,
   X,
 } from 'lucide-react';
 import bgImage from '../assets/images/aha_math_bg_1797102624571.jpg';
@@ -34,8 +34,6 @@ import {
   getSavedSpreadsheetUrl,
   isShortlinkUrl,
   loginAdmin,
-  pullDataFromDatabase,
-  pushDataToDatabase,
   resetConnectionDefaults,
   resolveShortlinkUrl,
   saveGasUrl,
@@ -46,7 +44,9 @@ import { exportRoleGuideAndDocsPdf } from '../services/pdfExport';
 import {
   calculateMonthlyRate,
   calculatePurchasePrice,
+  PAYMENT_METHODS,
   PURCHASE_PACKAGES,
+  type LabId,
   type PurchasePackageId,
   type UserRole,
   type UserSession,
@@ -60,18 +60,183 @@ interface LoginScreenProps {
   onToggleTheme: () => void;
 }
 
+interface CatalogProduct {
+  id: LabId;
+  index: string;
+  name: string;
+  subtitle: string;
+  summary: string;
+  sheets: string[];
+}
+
+const SELLABLE_LAB_PRODUCTS: CatalogProduct[] = [
+  {
+    id: 'GEO_LAB',
+    index: '01',
+    name: 'GEO LAB',
+    subtitle: 'Transformasi Geometri',
+    summary: 'Workbook Excel VBA interaktif untuk visualisasi dan perhitungan transformasi titik maupun fungsi.',
+    sheets: [
+      'Transformasi Titik (Translasi, Refleksi, Dilatasi, Rotasi)',
+      'Translasi Fungsi oleh T(a, b)',
+      'Refleksi Fungsi (x=h, y=k, O, x=y, x=-y)',
+      'Dilatasi Fungsi berpusat O & P(p, q)',
+      'Rotasi Fungsi (sudut θ, 90°, 180°, 270°, -90°)',
+    ],
+  },
+  {
+    id: 'MATRIX_LAB',
+    index: '02',
+    name: 'MATRIX LAB',
+    subtitle: 'Aljabar Matriks & Sistem Linear',
+    summary: 'Otomasi perhitungan matriks 2×2 hingga 3×3 lengkap dengan eliminasi dan metode Cramer.',
+    sheets: [
+      'Operasi Matriks 3×3 (A+B, A−B, k·A, A×B)',
+      'Determinan & Invers Matriks',
+      'Sistem Linear Metode Cramer',
+      'Transpose, Trace & Pangkat Matriks',
+      'Transformasi Matriks',
+    ],
+  },
+  {
+    id: 'FUNCTION_LAB',
+    index: '03',
+    name: 'FUNCTION LAB',
+    subtitle: 'Analisis Fungsi & Logaritma',
+    summary: 'Lembar kerja otomatis untuk evaluasi domain, komposisi, invers, serta fungsi eksponen dan logaritma.',
+    sheets: [
+      'Evaluasi & Domain Fungsi',
+      'Komposisi Fungsi (f∘g)',
+      'Fungsi Invers',
+      'Eksponen & Logaritma',
+      'Fungsi Piecewise & Nilai Mutlak',
+    ],
+  },
+  {
+    id: 'ALGEBRA_LAB',
+    index: '04',
+    name: 'ALGEBRA LAB',
+    subtitle: 'Aljabar, Deret & Program Linear',
+    summary: 'Suite praktikum aljabar sekolah menengah untuk persamaan, deret aritmatika/geometri, dan optimasi.',
+    sheets: [
+      'Persamaan Kuadrat',
+      'Pertidaksamaan & Nilai Mutlak',
+      'Eksponen & Bentuk Akar',
+      'Barisan & Deret',
+      'Program Linear & Nilai Optimum',
+    ],
+  },
+  {
+    id: 'POLYNOM_LAB',
+    index: '05',
+    name: 'POLYNOM LAB',
+    subtitle: 'Polinomial & Teorema',
+    summary: 'Kalkulasi suku banyak cepat menggunakan skema Horner, teorema sisa, faktor, hingga Vieta kubik.',
+    sheets: [
+      'Operasi Polinomial',
+      'Metode Horner & Teorema Sisa',
+      'Teorema Faktor',
+      'Hubungan Akar Vieta Kubik',
+      'Ekspansi Binomial',
+    ],
+  },
+  {
+    id: 'CALCULUS_LAB',
+    index: '06',
+    name: 'CALCULUS LAB',
+    subtitle: 'Limit, Turunan & Integral',
+    summary: 'Bantu siswa dan guru menganalisis perubahan fungsi, nilai stasioner, luas daerah, dan volume putar.',
+    sheets: [
+      'Limit Fungsi',
+      'Turunan & Garis Singgung',
+      'Nilai Stasioner & Ekstrem',
+      'Integral Tentu',
+      'Volume Benda Putar',
+    ],
+  },
+  {
+    id: 'TRIGONO_LAB',
+    index: '07',
+    name: 'TRIGONO LAB',
+    subtitle: 'Trigonometri & Gelombang',
+    summary: 'Eksplorasi identitas, sudut rangkap, penyelesaian segitiga, serta pemodelan gelombang dan elevasi.',
+    sheets: [
+      'Sudut Istimewa & Kuadran',
+      'Identitas & Sudut Rangkap',
+      'Aturan Sinus & Cosinus',
+      'Gelombang Trigonometri',
+      'Masalah Sudut Elevasi',
+    ],
+  },
+  {
+    id: 'VECTOR_LAB',
+    index: '08',
+    name: 'VECTOR LAB',
+    subtitle: 'Vektor Bidang (R²) & Ruang (R³)',
+    summary: 'Hitung operasi vektor, sudut antar vektor, proyeksi, hingga perkalian silang secara otomatis.',
+    sheets: [
+      'Operasi Vektor R² & R³',
+      'Dot Product & Sudut',
+      'Proyeksi Vektor Ortogonal',
+      'Cross Product (R³)',
+      'Vektor Posisi & Kolinear',
+    ],
+  },
+  {
+    id: 'STATPROB_LAB',
+    index: '09',
+    name: 'STATPROB LAB',
+    subtitle: 'Statistika & Peluang',
+    summary: 'Pengolahan data tunggal maupun berkelompok dilengkapi distribusi binomial dan normal.',
+    sheets: [
+      'Statistika Data Tunggal',
+      'Statistika Data Kelompok',
+      'Permutasi & Kombinasi',
+      'Peluang Kejadian',
+      'Distribusi Binomial & Normal',
+    ],
+  },
+];
+
+function formatRupiah(amount: number): string {
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0,
+  }).format(amount);
+}
+
+function shouldOpenAdminFromUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  const hash = window.location.hash.toLowerCase();
+  const params = new URLSearchParams(window.location.search);
+  return hash === '#admin' || hash === '#login' || params.get('admin') === '1';
+}
+
 export const LoginScreen: React.FC<LoginScreenProps> = ({
   onLoginSuccess,
   theme,
   onToggleTheme,
 }) => {
+  // Status tampilan toko & modal login tersembunyi
+  const [showPurchaseView, setShowPurchaseView] = useState(false);
+  const [purchasePreset, setPurchasePreset] = useState<{
+    packageId: PurchasePackageId;
+    labs?: LabId[];
+    subView: 'buy' | 'status';
+  }>({ packageId: 'satuan_1', subView: 'buy' });
+
+  const [showAdminLoginModal, setShowAdminLoginModal] = useState<boolean>(() =>
+    shouldOpenAdminFromUrl()
+  );
+  const [showAboutModal, setShowAboutModal] = useState(false);
+
+  // State login admin (hanya muncul di dalam modal tersembunyi)
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [showAboutModal, setShowAboutModal] = useState(false);
-  const [showPurchaseView, setShowPurchaseView] = useState(false);
 
   // Kalkulator estimasi harga tahunan (deklaratif WebMCP)
   const [calcPackageId, setCalcPackageId] = useState<PurchasePackageId>('satuan_1');
@@ -79,7 +244,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [calcLabCount, setCalcLabCount] = useState<number>(1);
   const [calcResult, setCalcResult] = useState<string>('');
 
-  // Pengaturan Database & GS tersembunyi di halaman login
+  // Pengaturan Database & GS tersembunyi di dalam modal login admin
   const [showHiddenSettings, setShowHiddenSettings] = useState(false);
   const [gasUrlInput, setGasUrlInput] = useState<string>(() => getSavedGasUrl());
   const [spreadsheetUrlInput, setSpreadsheetUrlInput] = useState<string>(() =>
@@ -91,11 +256,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [dbMessage, setDbMessage] = useState<string>('');
   const [serverPreconnected, setServerPreconnected] = useState(false);
   const [syncingDb, setSyncingDb] = useState(false);
-  const [syncActionBusy, setSyncActionBusy] = useState<'push' | 'pull' | null>(null);
-  const [syncNotice, setSyncNotice] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
   const [settingsFeedback, setSettingsFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -125,6 +285,43 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       mounted = false;
     };
   }, []);
+
+  // Buka modal login bila hash berubah ke #admin / #login
+  useEffect(() => {
+    const handleHashChange = () => {
+      if (shouldOpenAdminFromUrl()) {
+        setShowAdminLoginModal(true);
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  // Tutup modal login dengan Escape
+  useEffect(() => {
+    if (!showAdminLoginModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !loading) {
+        setShowAdminLoginModal(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showAdminLoginModal, loading]);
+
+  const openPurchase = (options?: {
+    packageId?: PurchasePackageId;
+    labs?: LabId[];
+    subView?: 'buy' | 'status';
+  }) => {
+    setPurchasePreset({
+      packageId: options?.packageId || 'satuan_1',
+      labs: options?.labs,
+      subView: options?.subView || 'buy',
+    });
+    setShowPurchaseView(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleSaveAndTestConnection = async () => {
     setSettingsFeedback(null);
@@ -222,90 +419,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     }
   };
 
-  const isPushingData = syncActionBusy === 'push';
-
-  useEffect(() => {
-    if (!isPushingData) return;
-    const blockKeyboard = (event: KeyboardEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-    };
-    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('keydown', blockKeyboard, true);
-    window.addEventListener('keyup', blockKeyboard, true);
-    window.addEventListener('keypress', blockKeyboard, true);
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => {
-      window.removeEventListener('keydown', blockKeyboard, true);
-      window.removeEventListener('keyup', blockKeyboard, true);
-      window.removeEventListener('keypress', blockKeyboard, true);
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-    };
-  }, [isPushingData]);
-
-  const handlePushToDatabase = async () => {
-    const targetGas = gasUrlInput.trim() || getSavedGasUrl().trim();
-    if (!targetGas) {
-      setSyncNotice({
-        type: 'error',
-        text: 'URL Web App Apps Script belum tersedia. Buka ikon pengaturan untuk menghubungkan database.',
-      });
-      return;
-    }
-
-    setSyncActionBusy('push');
-    setSyncNotice(null);
-    try {
-      const res = await pushDataToDatabase(targetGas, spreadsheetUrlInput || getSavedSpreadsheetUrl());
-      setDbStatus('connected');
-      setServerPreconnected(true);
-      setSyncNotice({
-        type: 'success',
-        text: `${res.message} (${res.syncedAt})`,
-      });
-    } catch (err) {
-      setSyncNotice({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Gagal mengirim data ke database.',
-      });
-    } finally {
-      setSyncActionBusy(null);
-    }
-  };
-
-  const handlePullFromDatabase = async () => {
-    const targetGas = gasUrlInput.trim() || getSavedGasUrl().trim();
-    if (!targetGas) {
-      setSyncNotice({
-        type: 'error',
-        text: 'URL Web App Apps Script belum tersedia. Buka ikon pengaturan untuk menghubungkan database.',
-      });
-      return;
-    }
-
-    setSyncActionBusy('pull');
-    setSyncNotice(null);
-    try {
-      const res = await pullDataFromDatabase(targetGas, spreadsheetUrlInput || getSavedSpreadsheetUrl());
-      setDbStatus('connected');
-      setServerPreconnected(true);
-      setSyncNotice({
-        type: 'success',
-        text: `${res.message} (${res.syncedAt})`,
-      });
-    } catch (err) {
-      setSyncNotice({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Gagal menarik data dari database.',
-      });
-    } finally {
-      setSyncActionBusy(null);
-    }
-  };
-
   const handleUseDemoMode = async () => {
     setSettingsFeedback(null);
     saveGasUrl('');
@@ -325,9 +438,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
     if (!trimmedUser || !trimmedPass) {
       if (bypassEmptyCheck && targetMode === 'demo') {
-        setError(
-          'Masukkan username dan password lokal untuk Masuk Lokal (misal: superadmin / super123 atau admin / admin123).'
-        );
+        setError('Masukkan username dan password lokal untuk melanjutkan.');
         return;
       }
       setError('Username dan password wajib diisi.');
@@ -349,6 +460,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         (!res.role && ['superadmin', 'admin'].includes(finalUsername.toLowerCase()))
           ? 'Super Admin'
           : 'Admin';
+      setShowAdminLoginModal(false);
       onLoginSuccess({
         username: finalUsername,
         role: resolvedRole,
@@ -373,328 +485,693 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     await executeLogin('demo', true);
   };
 
-  const renderConnectionBadge = () => {
-    const base =
-      'inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold backdrop-blur-md transition-colors whitespace-nowrap shrink-0';
-
-    if (dbStatus === 'checking') {
-      return (
-        <button
-          type="button"
-          onClick={() => void verifyConnection(getSavedGasUrl(), getSavedSpreadsheetUrl())}
-          title="Memeriksa keterhubungan dengan database Google Sheets"
-          className={`${base} border-white/20 bg-white/10 text-white hover:bg-white/20`}
-        >
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          <span className="hidden sm:inline">Cek Database...</span>
-        </button>
-      );
-    }
-
-    if (dbStatus === 'connected') {
-      return (
-        <button
-          type="button"
-          onClick={() => void verifyConnection(getSavedGasUrl(), getSavedSpreadsheetUrl())}
-          title={dbMessage || 'Aplikasi terhubung dengan database Google Sheets'}
-          className={`${base} border-emerald-400/40 bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/30`}
-        >
-          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-300" />
-          <span className="hidden sm:inline">Database Terhubung</span>
-          <span className="sm:hidden">Terhubung</span>
-        </button>
-      );
-    }
-
-    if (dbStatus === 'error') {
-      return (
-        <button
-          type="button"
-          onClick={() => setShowHiddenSettings(true)}
-          title={dbMessage || 'Tidak terhubung ke database — klik untuk periksa pengaturan'}
-          className={`${base} border-red-400/45 bg-red-500/25 text-red-100 hover:bg-red-500/35`}
-        >
-          <WifiOff className="h-3.5 w-3.5 text-red-200" />
-          <span className="hidden sm:inline">Database Tidak Terhubung</span>
-          <span className="sm:hidden">Terputus</span>
-        </button>
-      );
-    }
-
-    return (
-      <button
-        type="button"
-        onClick={() => setShowHiddenSettings(true)}
-        title={dbMessage || 'Mode Demo Lokal aktif'}
-        className={`${base} border-amber-300/35 bg-amber-500/20 text-amber-100 hover:bg-amber-500/30`}
-      >
-        <HardDrive className="h-3.5 w-3.5 text-amber-200" />
-        <span className="hidden sm:inline">Mode Demo Lokal</span>
-        <span className="sm:hidden">Lokal</span>
-      </button>
-    );
-  };
-
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#031A12] text-slate-900 dark:text-emerald-50">
+    <div className="relative min-h-screen bg-[#F2F7F4] text-slate-900 dark:bg-[#031A12] dark:text-emerald-50">
+      {/* Latar Halus Konsisten */}
       <img
         src={bgImage}
         alt=""
         aria-hidden="true"
         referrerPolicy="no-referrer"
-        className="pointer-events-none fixed inset-0 h-full w-full object-cover"
+        className="pointer-events-none fixed inset-0 h-full w-full object-cover opacity-20 dark:opacity-30"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[#031A12]/80 backdrop-blur-[2px] dark:bg-[#02120C]/88"
+        className="pointer-events-none fixed inset-0 bg-[#F2F7F4]/85 dark:bg-[#031A12]/88"
       />
 
-      <div
-        aria-hidden={isPushingData}
-        className={`relative z-10 flex min-h-screen flex-col ${
-          isPushingData ? 'pointer-events-none select-none' : ''
-        }`}
-      >
-        <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-2.5 text-white">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-800 text-white shadow-sm ring-1 ring-emerald-400/30">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-            <span className="text-lg font-bold tracking-tight whitespace-nowrap shrink-0">
-              AHA MATH LAB
-            </span>
-          </div>
+      <div className="relative z-10 flex min-h-screen flex-col">
+        {/* Header Publik Bersih (Tanpa Form Login & Tanpa Status Teknis) */}
+        <header className="sticky top-0 z-30 border-b border-emerald-950/10 bg-white/95 backdrop-blur-md dark:border-emerald-900/70 dark:bg-[#062117]/95">
+          <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+            <button
+              type="button"
+              onClick={() => setShowPurchaseView(false)}
+              className="flex shrink-0 items-center gap-2.5 text-left"
+            >
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#064E3B] text-white">
+                <ShieldCheck className="h-5 w-5" />
+              </div>
+              <span className="text-base font-bold tracking-tight text-slate-900 sm:text-lg dark:text-white">
+                AHA MATH LAB
+              </span>
+            </button>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowPurchaseView((prev) => !prev)}
-              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                showPurchaseView
-                  ? 'border-emerald-300 bg-white text-emerald-950 hover:bg-emerald-50'
-                  : 'border-emerald-400/40 bg-emerald-800 text-white hover:bg-emerald-700'
-              }`}
-            >
-              <ShoppingBag className="h-4 w-4" />
-              <span>{showPurchaseView ? 'Kembali ke Login' : 'Beli Lisensi'}</span>
-            </button>
-            {renderConnectionBadge()}
-            <button
-              type="button"
-              disabled={syncActionBusy !== null || dbStatus === 'checking'}
-              onClick={() => void handlePushToDatabase()}
-              title="Kirim Data lokal ke Database Google Sheets"
-              aria-label="Kirim Data ke Database"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/20 bg-white/10 text-white backdrop-blur-md transition-colors hover:bg-white/20 disabled:opacity-50"
-            >
-              <UploadCloud
-                className={`h-4 w-4 ${syncActionBusy === 'push' ? 'animate-pulse text-emerald-300' : ''}`}
-              />
-            </button>
-            <button
-              type="button"
-              disabled={syncActionBusy !== null || dbStatus === 'checking'}
-              onClick={() => void handlePullFromDatabase()}
-              title="Tarik Data terbaru dari Database Google Sheets"
-              aria-label="Tarik Data dari Database"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/20 bg-white/10 text-white backdrop-blur-md transition-colors hover:bg-white/20 disabled:opacity-50"
-            >
-              <DownloadCloud
-                className={`h-4 w-4 ${
-                  syncActionBusy === 'pull' ? 'animate-pulse text-emerald-300' : ''
-                }`}
-              />
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowAboutModal(true)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md hover:bg-white/20 whitespace-nowrap"
-            >
-              <BookOpen className="h-4 w-4" />
-              <span className="hidden md:inline">Tentang AHA MATH LAB</span>
-              <span className="md:hidden">Tentang</span>
-            </button>
-            <PWAInstallButton />
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-label="Ubah tema tampilan"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/20 bg-white/10 text-white backdrop-blur-md hover:bg-white/20"
-            >
-              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
+            {!showPurchaseView && (
+              <nav
+                aria-label="Navigasi katalog produk"
+                className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex dark:text-emerald-100/80"
+              >
+                <a href="#katalog" className="transition-colors hover:text-[#064E3B] hover:underline hover:underline-offset-8 dark:hover:text-emerald-300">
+                  9 Modul LAB
+                </a>
+                <a href="#harga" className="transition-colors hover:text-[#064E3B] hover:underline hover:underline-offset-8 dark:hover:text-emerald-300">
+                  Paket &amp; Harga
+                </a>
+                <a href="#cara-beli" className="transition-colors hover:text-[#064E3B] hover:underline hover:underline-offset-8 dark:hover:text-emerald-300">
+                  Cara Pesan
+                </a>
+              </nav>
+            )}
+
+            <div className="flex shrink-0 items-center gap-2">
+              {!showPurchaseView && (
+                <button
+                  type="button"
+                  onClick={() => openPurchase({ subView: 'status' })}
+                  className="hidden min-h-[38px] items-center rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-emerald-50 hover:text-[#064E3B] sm:inline-flex dark:text-emerald-100 dark:hover:bg-emerald-900/50"
+                >
+                  Cek Pesanan
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (showPurchaseView) {
+                    setShowPurchaseView(false);
+                  } else {
+                    openPurchase({ packageId: 'full_9', subView: 'buy' });
+                  }
+                }}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] whitespace-nowrap"
+              >
+                <ShoppingBag className="h-4 w-4" />
+                <span>{showPurchaseView ? 'Kembali ke Beranda' : 'Beli Lisensi'}</span>
+              </button>
+
+              <div className="hidden sm:block">
+                <PWAInstallButton />
+              </div>
+
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                aria-label="Ubah tema tampilan"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/60"
+              >
+                {theme === 'dark' ? (
+                  <Sun className="h-4 w-4 text-amber-400" />
+                ) : (
+                  <Moon className="h-4 w-4" />
+                )}
+              </button>
+            </div>
           </div>
         </header>
 
-        {syncNotice && (
-          <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
-            <div
-              role="status"
-              className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs font-semibold backdrop-blur-md ${
-                syncNotice.type === 'success'
-                  ? 'border-emerald-400/40 bg-emerald-500/20 text-emerald-100'
-                  : 'border-red-400/45 bg-red-500/25 text-red-100'
-              }`}
-            >
-              <span>{syncNotice.text}</span>
-              <button
-                type="button"
-                onClick={() => setSyncNotice(null)}
-                aria-label="Tutup notifikasi sinkronisasi"
-                className="rounded p-1 hover:bg-white/15"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-        )}
-
         {showPurchaseView ? (
           <PurchaseFlowView
+            key={`${purchasePreset.packageId}-${purchasePreset.subView}-${(purchasePreset.labs || []).join(',')}`}
             dbMode={dbStatus === 'connected' ? 'gas' : 'demo'}
+            initialPackageId={purchasePreset.packageId}
+            initialLabs={purchasePreset.labs}
+            initialSubView={purchasePreset.subView}
+            backLabel="Kembali ke Beranda"
             onBackToLogin={() => setShowPurchaseView(false)}
           />
         ) : (
-        <main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-8 px-4 py-6 sm:px-6 lg:grid-cols-12 lg:py-10">
-          {/* Panel Showcase Kiri */}
-          <section className="overflow-hidden rounded-2xl border border-emerald-400/20 bg-[#052419]/85 text-white shadow-2xl backdrop-blur-xl lg:col-span-5">
-            <div className="relative h-48 w-full bg-[#031A12]">
-              <img
-                src={showcaseImg}
-                alt="Visualisasi geometris AHA MATH LAB"
-                referrerPolicy="no-referrer"
-                className="h-full w-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#052419] via-[#052419]/40 to-transparent" />
-            </div>
+          <main className="flex-1">
+            {/* Hero Penjualan Produk */}
+            <section className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pt-12 pb-14 sm:px-6 lg:grid-cols-12 lg:pt-16 lg:pb-20">
+              <div className="lg:col-span-7">
+                <p className="text-xs font-semibold text-[#064E3B] dark:text-emerald-300">
+                  Koleksi Modul Excel VBA · 9 Suite Matematika · 45 Sheet Interaktif
+                </p>
+                <h1
+                  className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl lg:text-5xl dark:text-white"
+                  style={{ textWrap: 'balance' }}
+                >
+                  Media Praktikum Matematika Excel VBA Siap Pakai
+                </h1>
+                <p className="mt-4 max-w-xl text-sm leading-relaxed text-slate-600 sm:text-base dark:text-emerald-100/80">
+                  AHA MATH LAB menyediakan 9 modul Excel VBA berumus otomatis untuk guru, siswa, laboratorium sekolah, dan tim MGMP. Ubah sel input, hasil dan langkah perhitungan langsung muncul rapi tanpa perlu install software tambahan.
+                </p>
 
-            <div className="p-6 sm:p-7">
-              <p className="text-xs font-semibold text-emerald-300">
-                Manajemen Lisensi &amp; Aktivasi Perangkat · <span className="font-mono">{APP_VERSION}</span>
-              </p>
-              <h1
-                className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl"
-                style={{ textWrap: 'balance' }}
-              >
-                AHA MATH LAB License Control
-              </h1>
-              <p className="mt-3 text-sm leading-relaxed text-emerald-100/80">
-                Pantau kode lisensi, batasi aktivasi maksimal 2 perangkat per lisensi, kelola pembelian &amp; konfirmasi pembayaran admin, dan cetak sertifikat PDF langsung dari dashboard.
-              </p>
-
-              <button
-                type="button"
-                onClick={() => setShowPurchaseView(true)}
-                className="mt-5 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg border border-emerald-400/40 bg-emerald-800/80 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
-              >
-                <ShoppingBag className="h-4 w-4" />
-                <span>Beli Lisensi / Cek Status Pembayaran</span>
-              </button>
-
-              <dl className="mt-5 space-y-2.5 border-t border-white/15 pt-4 text-xs">
-                <div className="flex items-baseline justify-between gap-4">
-                  <dt className="text-emerald-200/70">Batas Perangkat</dt>
-                  <dd className="font-mono font-semibold text-white tabular-nums">
-                    2 Slot / Lisensi
-                  </dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-4">
-                  <dt className="text-emerald-200/70">Role Pengguna</dt>
-                  <dd className="font-semibold text-white">Super Admin &amp; Admin</dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-4">
-                  <dt className="text-emerald-200/70">Status Database</dt>
-                  <dd
-                    className={`font-semibold ${
-                      dbStatus === 'connected'
-                        ? 'text-emerald-300'
-                        : dbStatus === 'error'
-                        ? 'text-red-300'
-                        : dbStatus === 'demo'
-                        ? 'text-amber-300'
-                        : 'text-emerald-100'
-                    }`}
+                <div className="mt-7 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => openPurchase({ packageId: 'full_9', subView: 'buy' })}
+                    className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-[#064E3B] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#065F46]"
                   >
-                    {dbStatus === 'checking' && 'Memeriksa koneksi...'}
-                    {dbStatus === 'connected' && 'Terhubung ke Google Sheets'}
-                    {dbStatus === 'error' && 'Tidak terhubung ke Database'}
-                    {dbStatus === 'demo' && 'Mode Demo Lokal'}
-                  </dd>
+                    <ShoppingBag className="h-4 w-4" />
+                    <span>Beli Lisensi Sekarang</span>
+                  </button>
+                  <a
+                    href="#katalog"
+                    className="inline-flex min-h-[46px] items-center gap-1.5 px-4 py-3 text-sm font-semibold text-[#064E3B] transition-colors hover:underline dark:text-emerald-300"
+                  >
+                    <span>Lihat Semua Produk</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </a>
                 </div>
-              </dl>
-            </div>
-          </section>
 
-          {/* Panel Form Login Kanan — Default Hanya Username & Password, Setting DB & GS Disembunyikan */}
-          <section className="rounded-2xl border border-emerald-900/15 bg-white/95 p-6 shadow-2xl backdrop-blur-xl transition-colors duration-200 sm:p-8 lg:col-span-7 dark:border-emerald-800/70 dark:bg-[#062117]/95">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <KeyRound className="h-5 w-5 text-emerald-800 dark:text-emerald-400" />
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                  Masuk Dashboard AHA MATH LAB
-                </h2>
+                <dl className="mt-9 grid max-w-xl grid-cols-3 gap-4 border-t border-emerald-950/10 pt-6 dark:border-emerald-900/70">
+                  <div>
+                    <dt className="text-xs text-slate-500 dark:text-emerald-200/70">Modul Tersedia</dt>
+                    <dd className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-white">
+                      9 Suite
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-slate-500 dark:text-emerald-200/70">Sheet Rumus</dt>
+                    <dd className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-white">
+                      45 Sheet
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-slate-500 dark:text-emerald-200/70">Slot Lisensi</dt>
+                    <dd className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-white">
+                      2 Perangkat
+                    </dd>
+                  </div>
+                </dl>
               </div>
 
-              {/* Tombol tersembunyi/ringkas untuk membuka Setting Database & GS */}
+              <div className="lg:col-span-5">
+                <div className="overflow-hidden rounded-2xl border border-emerald-950/10 bg-white shadow-xl dark:border-emerald-800/70 dark:bg-[#062117]">
+                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#031A12]">
+                    <img
+                      src={showcaseImg}
+                      alt="Pratinjau visual suite praktikum matematika AHA MATH LAB"
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <div className="p-5">
+                    <p className="text-xs font-semibold text-[#064E3B] dark:text-emerald-300">
+                      Isi Setiap Pembelian Modul
+                    </p>
+                    <ul className="mt-2.5 space-y-2 text-xs text-slate-700 dark:text-emerald-100/85">
+                      <li className="flex items-start gap-2">
+                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#064E3B] dark:text-emerald-400" />
+                        <span>File workbook Excel interaktif (.xls / .xlsm) siap dijalankan</span>
+                      </li>
+                      <li className="flex items-start gap-2">
+                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#064E3B] dark:text-emerald-400" />
+                        <span>Generator otomatis &amp; proteksi skrip VBA resmi</span>
+                      </li>
+                      <li className="flex items-start gap-2">
+                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#064E3B] dark:text-emerald-400" />
+                        <span>Kode lisensi aktif di maksimal 2 perangkat komputer</span>
+                      </li>
+                    </ul>
+                    <p className="mt-4 border-t border-slate-100 pt-3 font-mono text-xs tabular-nums text-slate-600 dark:border-emerald-900/60 dark:text-emerald-200/75">
+                      Mulai {formatRupiah(37500)}/modul/bln · ditagih tahunan
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Katalog Lengkap 9 Modul yang Dijual */}
+            <section
+              id="katalog"
+              className="border-t border-emerald-950/10 bg-white/80 py-14 sm:py-16 dark:border-emerald-900/70 dark:bg-[#051F16]/80"
+            >
+              <div className="mx-auto max-w-6xl px-4 sm:px-6">
+                <div className="max-w-2xl">
+                  <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
+                    Katalog 9 Modul Matematika yang Dijual
+                  </h2>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-emerald-100/75">
+                    Pilih satuan sesuai materi yang diajarkan, atau hemat lebih banyak dengan paket bundling 3, 5, hingga seluruh 9 modul.
+                  </p>
+                </div>
+
+                <div className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+                  {SELLABLE_LAB_PRODUCTS.map((product) => (
+                    <article
+                      key={product.id}
+                      className="flex flex-col rounded-xl border border-slate-200 bg-white p-5 transition-colors hover:border-[#064E3B]/45 dark:border-emerald-900/70 dark:bg-[#062117] dark:hover:border-emerald-600/70"
+                    >
+                      <div className="flex items-baseline justify-between gap-2">
+                        <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                          {product.index}. {product.name}
+                        </h3>
+                        <span className="shrink-0 font-mono text-[11px] font-medium text-slate-500 dark:text-emerald-200/60">
+                          5 Sheet
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs font-semibold text-[#064E3B] dark:text-emerald-300">
+                        {product.subtitle}
+                      </p>
+                      <p className="mt-2.5 text-xs leading-relaxed text-slate-600 dark:text-emerald-100/75">
+                        {product.summary}
+                      </p>
+
+                      <ul className="mt-4 flex-1 space-y-1.5 border-t border-slate-100 pt-3.5 text-xs text-slate-700 dark:border-emerald-900/60 dark:text-emerald-100/85">
+                        {product.sheets.map((sheetTitle) => (
+                          <li key={sheetTitle} className="flex items-start gap-2">
+                            <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                            <span>{sheetTitle}</span>
+                          </li>
+                        ))}
+                      </ul>
+
+                      <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-3.5 dark:border-emerald-900/60">
+                        <span className="font-mono text-xs tabular-nums text-slate-600 dark:text-emerald-200/75">
+                          {formatRupiah(37500)}/bln · {formatRupiah(450000)}/thn
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openPurchase({
+                              packageId: 'satuan_1',
+                              labs: [product.id],
+                              subView: 'buy',
+                            })
+                          }
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#064E3B] hover:underline dark:text-emerald-300"
+                        >
+                          <span>Pesan</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            {/* Paket & Harga Tahunan */}
+            <section id="harga" className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-16">
+              <div className="max-w-2xl">
+                <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
+                  Pilihan Paket &amp; Harga
+                </h2>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-emerald-100/75">
+                  Harga ditampilkan per bulan agar mudah dibandingkan, dan pembelian dilakukan per tahun (tersedia opsi 1, 2, atau 3 tahun).
+                </p>
+              </div>
+
+              <div className="mt-8 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
+                {PURCHASE_PACKAGES.map((pkg) => {
+                  const isFeatured = pkg.id === 'full_9';
+                  const savings =
+                    pkg.hargaNormalTahunan && pkg.hargaNormalTahunan > pkg.hargaTahunan
+                      ? pkg.hargaNormalTahunan - pkg.hargaTahunan
+                      : 0;
+                  return (
+                    <div
+                      key={pkg.id}
+                      className={`flex flex-col rounded-xl border p-5 ${
+                        isFeatured
+                          ? 'border-[#064E3B] bg-[#052B20] text-white dark:border-emerald-400/70 dark:bg-[#052419]'
+                          : 'border-slate-200 bg-white text-slate-900 dark:border-emerald-900/70 dark:bg-[#062117] dark:text-emerald-50'
+                      }`}
+                    >
+                      <p
+                        className={`text-xs font-medium ${
+                          isFeatured
+                            ? 'text-emerald-300'
+                            : 'text-slate-500 dark:text-emerald-200/70'
+                        }`}
+                      >
+                        {pkg.audience}
+                      </p>
+                      <h3 className="mt-1.5 text-base font-bold leading-snug">{pkg.nama}</h3>
+
+                      <div className="mt-4">
+                        <p className="font-mono text-2xl font-bold tabular-nums">
+                          {formatRupiah(pkg.hargaBulanan)}
+                          <span
+                            className={`text-xs font-normal ${
+                              isFeatured
+                                ? 'text-emerald-200/80'
+                                : 'text-slate-500 dark:text-emerald-200/65'
+                            }`}
+                          >
+                            {' '}
+                            / bln{pkg.pricingMode === 'per_module' ? ' per modul' : ''}
+                          </span>
+                        </p>
+                        <p
+                          className={`mt-1 font-mono text-xs tabular-nums ${
+                            isFeatured
+                              ? 'text-emerald-200/85'
+                              : 'text-slate-600 dark:text-emerald-100/75'
+                          }`}
+                        >
+                          Ditagih {formatRupiah(pkg.hargaTahunan)} / tahun
+                        </p>
+                        {savings > 0 && (
+                          <p
+                            className={`mt-1 font-mono text-[11px] font-semibold tabular-nums ${
+                              isFeatured
+                                ? 'text-amber-300'
+                                : 'text-emerald-700 dark:text-emerald-300'
+                            }`}
+                          >
+                            Hemat {formatRupiah(savings)} per tahun
+                          </p>
+                        )}
+                      </div>
+
+                      <p
+                        className={`mt-4 flex-1 border-t pt-3.5 text-xs leading-relaxed ${
+                          isFeatured
+                            ? 'border-emerald-800/60 text-emerald-100/85'
+                            : 'border-slate-100 text-slate-600 dark:border-emerald-900/60 dark:text-emerald-100/75'
+                        }`}
+                      >
+                        {pkg.fiturUtama}
+                      </p>
+
+                      <button
+                        type="button"
+                        onClick={() => openPurchase({ packageId: pkg.id, subView: 'buy' })}
+                        className={`mt-5 inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
+                          isFeatured
+                            ? 'bg-emerald-500 text-emerald-950 hover:bg-emerald-400'
+                            : 'bg-[#064E3B] text-white hover:bg-[#065F46]'
+                        }`}
+                      >
+                        <span>Pilih Paket</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Kalkulator Estimasi Biaya Tahunan (WebMCP Declarative Form) */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const pkg =
+                    PURCHASE_PACKAGES.find((p) => p.id === calcPackageId) || PURCHASE_PACKAGES[0];
+                  const labs = Math.min(pkg.maxLabs, Math.max(pkg.minLabs, calcLabCount));
+                  const monthly = calculateMonthlyRate(pkg, labs);
+                  const total = calculatePurchasePrice(pkg, calcYears, labs);
+                  setCalcResult(
+                    `${pkg.nama} · ${formatRupiah(monthly)}/bln × ${calcYears * 12} bln = ${formatRupiah(total)}`
+                  );
+                }}
+                {...({
+                  toolname: 'calculate_license_price',
+                  tooldescription:
+                    'Hitung estimasi total biaya lisensi tahunan AHA MATH LAB (nominal per bulan, pembelian wajib per tahun).',
+                } as Record<string, string>)}
+                className="mt-8 flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-5 text-xs sm:flex-row sm:flex-wrap sm:items-end dark:border-emerald-900/70 dark:bg-[#062117]"
+              >
+                <div className="min-w-[200px] flex-1">
+                  <label
+                    htmlFor="calc-package"
+                    className="block font-semibold text-slate-700 dark:text-emerald-200"
+                  >
+                    Simulasi Estimasi Biaya Lisensi
+                  </label>
+                  <select
+                    id="calc-package"
+                    name="packageId"
+                    value={calcPackageId}
+                    onChange={(e) => {
+                      const nextId = e.target.value as PurchasePackageId;
+                      setCalcPackageId(nextId);
+                      const nextPkg = PURCHASE_PACKAGES.find((p) => p.id === nextId);
+                      if (nextPkg) {
+                        setCalcLabCount(nextPkg.pricingMode === 'per_module' ? 1 : nextPkg.maxLabs);
+                      }
+                    }}
+                    className="mt-1.5 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#064E3B] focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
+                  >
+                    {PURCHASE_PACKAGES.map((pkg) => (
+                      <option key={pkg.id} value={pkg.id}>
+                        {pkg.nama}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="w-full sm:w-40">
+                  <label
+                    htmlFor="calc-years"
+                    className="block font-semibold text-slate-700 dark:text-emerald-200"
+                  >
+                    Durasi
+                  </label>
+                  <select
+                    id="calc-years"
+                    name="years"
+                    value={calcYears}
+                    onChange={(e) => setCalcYears(Number(e.target.value) as 1 | 2 | 3)}
+                    className="mt-1.5 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#064E3B] focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
+                  >
+                    <option value={1}>1 Tahun (12 Bln)</option>
+                    <option value={2}>2 Tahun (24 Bln)</option>
+                    <option value={3}>3 Tahun (36 Bln)</option>
+                  </select>
+                </div>
+                <div className="w-full sm:w-28">
+                  <label
+                    htmlFor="calc-labs"
+                    className="block font-semibold text-slate-700 dark:text-emerald-200"
+                  >
+                    Jumlah Modul
+                  </label>
+                  <input
+                    id="calc-labs"
+                    name="labCount"
+                    type="number"
+                    min={1}
+                    max={9}
+                    value={calcLabCount}
+                    onChange={(e) =>
+                      setCalcLabCount(Math.max(1, Math.min(9, Number(e.target.value) || 1)))
+                    }
+                    className="mt-1.5 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 focus:border-[#064E3B] focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="min-h-[40px] rounded-lg bg-[#064E3B] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#065F46]"
+                >
+                  Hitung Biaya
+                </button>
+                {calcResult && (
+                  <p className="w-full border-t border-slate-100 pt-2.5 font-mono text-xs font-semibold tabular-nums text-[#064E3B] dark:border-emerald-900/60 dark:text-emerald-300">
+                    {calcResult}
+                  </p>
+                )}
+              </form>
+            </section>
+
+            {/* Cara Pemesanan & Metode Pembayaran */}
+            <section
+              id="cara-beli"
+              className="border-t border-emerald-950/10 bg-white/80 py-14 sm:py-16 dark:border-emerald-900/70 dark:bg-[#051F16]/80"
+            >
+              <div className="mx-auto max-w-6xl px-4 sm:px-6">
+                <div className="grid gap-10 lg:grid-cols-12">
+                  <div className="lg:col-span-8">
+                    <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
+                      Cara Pemesanan &amp; Aktivasi
+                    </h2>
+                    <div className="mt-6 grid gap-6 sm:grid-cols-2">
+                      {[
+                        {
+                          step: '01. Pilih Paket & Modul',
+                          desc: 'Tentukan pembelian satuan, bundling 3/5 modul, atau full suite 9 modul beserta durasi 1–3 tahun.',
+                        },
+                        {
+                          step: '02. Isi Data Pembeli',
+                          desc: 'Lengkapi nama, email, nomor WhatsApp, dan instansi/sekolah agar bukti lisensi tercatat rapi.',
+                        },
+                        {
+                          step: '03. Lakukan Pembayaran',
+                          desc: 'Transfer sesuai nominal tagihan melalui bank, QRIS Nasional, atau e-wallet resmi lalu kirim konfirmasi.',
+                        },
+                        {
+                          step: '04. Terima Kode Lisensi',
+                          desc: 'Setelah pembayaran dikonfirmasi, kode lisensi langsung aktif untuk digunakan di maksimal 2 perangkat.',
+                        },
+                      ].map((item) => (
+                        <div key={item.step} className="space-y-1.5">
+                          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                            {item.step}
+                          </h3>
+                          <p className="text-xs leading-relaxed text-slate-600 dark:text-emerald-100/75">
+                            {item.desc}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 bg-white p-6 lg:col-span-4 dark:border-emerald-900/70 dark:bg-[#062117]">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Metode Pembayaran Resmi
+                    </h3>
+                    <ul className="mt-3 space-y-2 text-xs text-slate-600 dark:text-emerald-100/80">
+                      {PAYMENT_METHODS.map((method) => (
+                        <li
+                          key={method.id}
+                          className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2 last:border-b-0 last:pb-0 dark:border-emerald-900/50"
+                        >
+                          <span className="font-medium text-slate-800 dark:text-emerald-50">
+                            {method.id}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+
+                    <div className="mt-5 space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => openPurchase({ subView: 'buy' })}
+                        className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#065F46]"
+                      >
+                        <ShoppingBag className="h-4 w-4" />
+                        <span>Mulai Pesan Sekarang</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openPurchase({ subView: 'status' })}
+                        className="inline-flex min-h-[40px] w-full items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:text-emerald-100 dark:hover:bg-emerald-900/50"
+                      >
+                        Cek Status Pembayaran
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </main>
+        )}
+
+        {/* Footer Publik dengan Akses Admin Tersembunyi / Halus */}
+        <footer className="border-t border-emerald-950/10 bg-white/90 py-6 text-xs text-slate-600 dark:border-emerald-900/70 dark:bg-[#041C14] dark:text-emerald-200/70">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6">
+            <p>&copy; 2026 AHA MATH LAB · Suite Praktikum Matematika Excel VBA</p>
+            <nav aria-label="Informasi dan kebijakan" className="flex flex-wrap items-center gap-4">
               <button
                 type="button"
-                onClick={() => setShowHiddenSettings((prev) => !prev)}
-                aria-expanded={showHiddenSettings}
-                aria-label="Pengaturan Database dan Google Apps Script"
-                title="Pengaturan Database & GS"
-                className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors ${
-                  showHiddenSettings
-                    ? 'border-emerald-700 bg-emerald-50 text-emerald-800 dark:border-emerald-500 dark:bg-emerald-950/60 dark:text-emerald-300'
-                    : 'border-transparent text-slate-400 hover:border-slate-200 hover:bg-slate-100 hover:text-slate-700 dark:text-emerald-300/60 dark:hover:border-emerald-800 dark:hover:bg-emerald-900/50 dark:hover:text-emerald-200'
-                }`}
+                onClick={() => setShowAboutModal(true)}
+                className="inline-flex items-center gap-1 hover:text-[#064E3B] hover:underline dark:hover:text-white"
               >
-                <Settings2 className="h-4 w-4" />
+                <BookOpen className="h-3.5 w-3.5" />
+                <span>Tentang</span>
               </button>
+              <a href="/about" className="hover:text-[#064E3B] hover:underline dark:hover:text-white">
+                Profil
+              </a>
+              <a href="/contact" className="hover:text-[#064E3B] hover:underline dark:hover:text-white">
+                Kontak
+              </a>
+              <a href="/privacy" className="hover:text-[#064E3B] hover:underline dark:hover:text-white">
+                Privasi
+              </a>
+              <a href="/terms" className="hover:text-[#064E3B] hover:underline dark:hover:text-white">
+                Ketentuan
+              </a>
+              <a href="/llms.txt" className="hover:text-[#064E3B] hover:underline dark:hover:text-white">
+                llms.txt
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  setError('');
+                  setShowAdminLoginModal(true);
+                }}
+                className="text-slate-400 transition-colors hover:text-slate-700 hover:underline dark:text-emerald-300/45 dark:hover:text-emerald-200"
+              >
+                Masuk Admin
+              </button>
+            </nav>
+          </div>
+        </footer>
+      </div>
+
+      {/* Modal Login Admin (Tersembunyi dari halaman awal) */}
+      {showAdminLoginModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-login-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#031A12]/80 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl sm:p-7 dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-50">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <KeyRound className="h-5 w-5 text-[#064E3B] dark:text-emerald-400" />
+                <div>
+                  <h2 id="admin-login-title" className="text-base font-bold text-slate-900 dark:text-white">
+                    Akses Pengelola AHA MATH LAB
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-emerald-200/65">
+                    Khusus Super Admin &amp; Admin
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setShowHiddenSettings((prev) => !prev)}
+                  aria-expanded={showHiddenSettings}
+                  aria-label="Pengaturan Database dan Google Apps Script"
+                  title="Pengaturan Database & GS"
+                  className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors ${
+                    showHiddenSettings
+                      ? 'border-emerald-700 bg-emerald-50 text-emerald-800 dark:border-emerald-500 dark:bg-emerald-950/60 dark:text-emerald-300'
+                      : 'border-transparent text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-emerald-300/60 dark:hover:bg-emerald-900/50'
+                  }`}
+                >
+                  <Settings2 className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAdminLoginModal(false)}
+                  aria-label="Tutup jendela login"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-emerald-200 dark:hover:bg-emerald-900/60"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
               <div>
                 <label
-                  htmlFor="username"
+                  htmlFor="admin-username"
                   className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
                 >
                   Username / Email
                 </label>
                 <input
-                  id="username"
+                  id="admin-username"
                   type="text"
                   required
                   autoComplete="username"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="Masukkan username atau email"
-                  className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-50 dark:placeholder:text-emerald-200/40"
+                  className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#064E3B] focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-50 dark:placeholder:text-emerald-200/40"
                 />
               </div>
 
               <div>
                 <label
-                  htmlFor="password"
+                  htmlFor="admin-password"
                   className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
                 >
                   Password
                 </label>
                 <div className="relative mt-1.5">
                   <input
-                    id="password"
+                    id="admin-password"
                     type={showPassword ? 'text' : 'password'}
                     required
                     autoComplete="current-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Masukkan password"
-                    className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-3.5 pr-11 text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-50 dark:placeholder:text-emerald-200/40"
+                    className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-3.5 pr-11 text-sm text-slate-900 focus:border-[#064E3B] focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-50 dark:placeholder:text-emerald-200/40"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
-                    className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-emerald-300/70 dark:hover:text-emerald-100"
+                    className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-emerald-300/70"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -704,27 +1181,30 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               {error && (
                 <div
                   role="alert"
-                  className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-800 dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-200"
+                  className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800 dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-200"
                 >
                   {error}
                 </div>
               )}
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-2.5 sm:grid-cols-2">
                 <button
                   type="submit"
                   disabled={loading}
-                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-900 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 disabled:opacity-60 dark:bg-emerald-700 dark:hover:bg-emerald-600"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#064E3B] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#065F46] disabled:opacity-60"
                 >
-                  <KeyRound className="h-4 w-4" />
+                  {loading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <KeyRound className="h-4 w-4" />
+                  )}
                   <span>{loading ? 'Memverifikasi...' : 'Masuk'}</span>
                 </button>
                 <button
                   type="button"
                   disabled={loading}
                   onClick={() => void handleLocalLogin()}
-                  title="Masuk menggunakan database lokal di browser (tanpa menunggu Google Sheets)"
-                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-5 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-100 disabled:opacity-60 dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-100 dark:hover:bg-emerald-900/70"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-100 disabled:opacity-60 dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-100"
                 >
                   <HardDrive className="h-4 w-4 text-amber-600 dark:text-amber-400" />
                   <span>Masuk Lokal</span>
@@ -732,296 +1212,139 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               </div>
             </form>
 
-            {/* Panel Tersembunyi: Setting Database & GS (hanya tampil saat tombol pengaturan ditekan) */}
             {showHiddenSettings && (
-              <div className="mt-6 space-y-4 rounded-xl border border-slate-200 bg-slate-50/90 p-4 text-xs transition-all duration-200 dark:border-emerald-800 dark:bg-emerald-950/80">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-emerald-900">
-                  <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
-                    <Database className="h-4 w-4 text-emerald-800 dark:text-emerald-400" />
-                    <span>Pengaturan Database &amp; Google Apps Script</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowHiddenSettings(false)}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 dark:text-emerald-300/70 dark:hover:bg-emerald-900 dark:hover:text-emerald-100"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                    <span>Sembunyikan</span>
-                  </button>
-                </div>
-
-                {/* Status Koneksi Detail */}
-                <div
-                  className={`flex items-start justify-between gap-3 rounded-lg border px-3 py-2.5 ${
-                    dbStatus === 'connected'
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200'
-                      : dbStatus === 'error'
-                      ? 'border-red-200 bg-red-50 text-red-900 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-200'
-                      : dbStatus === 'demo'
-                      ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200'
-                      : 'border-slate-200 bg-white text-slate-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-100'
-                  }`}
-                >
-                  <div className="space-y-0.5">
-                    <p className="font-semibold">
-                      Status:{' '}
-                      {dbStatus === 'checking' && 'Memeriksa Koneksi...'}
-                      {dbStatus === 'connected' &&
-                        (serverPreconnected
-                          ? 'Server Terhubung Otomatis ke Database'
-                          : 'Terhubung ke Database')}
-                      {dbStatus === 'error' && 'Tidak Terhubung'}
-                      {dbStatus === 'demo' && 'Mode Demo Lokal'}
-                    </p>
-                    {dbMessage && <p className="text-[11px] opacity-90">{dbMessage}</p>}
+              <div className="mt-5 max-h-64 space-y-3 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/90 p-3.5 text-xs dark:border-emerald-800 dark:bg-emerald-950/80">
+                <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2 dark:border-emerald-900">
+                  <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+                    <Database className="h-3.5 w-3.5 text-[#064E3B] dark:text-emerald-400" />
+                    <span>Pengaturan Database &amp; GS</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => void verifyConnection(gasUrlInput, spreadsheetUrlInput)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-current/25 px-2 py-1 text-[11px] font-semibold hover:bg-black/5 dark:hover:bg-white/10"
+                    className="inline-flex items-center gap-1 font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
                   >
-                    <RefreshCw
-                      className={`h-3 w-3 ${dbStatus === 'checking' ? 'animate-spin' : ''}`}
-                    />
+                    <RefreshCw className={`h-3 w-3 ${dbStatus === 'checking' ? 'animate-spin' : ''}`} />
                     <span>Cek</span>
                   </button>
                 </div>
 
+                <p className="text-[11px] text-slate-600 dark:text-emerald-200/75">
+                  Status:{' '}
+                  <strong>
+                    {dbStatus === 'checking' && 'Memeriksa...'}
+                    {dbStatus === 'connected' &&
+                      (serverPreconnected ? 'Terhubung Otomatis' : 'Terhubung')}
+                    {dbStatus === 'error' && 'Tidak Terhubung'}
+                    {dbStatus === 'demo' && 'Mode Demo Lokal'}
+                  </strong>
+                  {dbMessage ? ` — ${dbMessage}` : ''}
+                </p>
+
                 <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="login-sheet-url"
-                      className="block font-semibold text-slate-700 dark:text-emerald-100"
-                    >
-                      Link Database Google Spreadsheet
+                  <div className="flex items-center justify-between">
+                    <label htmlFor="modal-sheet-url" className="font-semibold text-slate-700 dark:text-emerald-100">
+                      Link Spreadsheet
                     </label>
                     {spreadsheetUrlInput.trim() && (
                       <a
                         href={spreadsheetUrlInput.trim()}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
+                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
                       >
-                        <span>Buka Sheet</span>
-                        <ExternalLink className="h-3 w-3" />
+                        <span>Buka</span>
+                        <ExternalLink className="h-2.5 w-2.5" />
                       </a>
                     )}
                   </div>
                   <input
-                    id="login-sheet-url"
+                    id="modal-sheet-url"
                     type="text"
                     value={spreadsheetUrlInput}
                     onChange={(e) => setSpreadsheetUrlInput(e.target.value)}
-                    placeholder="https://docs.google.com/spreadsheets/d/... atau https://s.id/..."
-                    className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-[11px] text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-50"
+                    placeholder="https://docs.google.com/spreadsheets/d/..."
+                    className="mt-1 min-h-[36px] w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-[11px] text-slate-900 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-50"
                   />
                   {isShortlinkUrl(spreadsheetUrlInput.trim()) && (
                     <p className="mt-1 flex items-center gap-1 text-[10px] text-emerald-700 dark:text-emerald-300">
                       <Link2 className="h-3 w-3" />
-                      <span>Shortlink (s.id/bit.ly) terdeteksi. Otomatis diurai saat diuji.</span>
+                      <span>Shortlink terdeteksi.</span>
                     </p>
                   )}
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="login-gas-url"
-                    className="block font-semibold text-slate-700 dark:text-emerald-100"
-                  >
-                    URL Web App Google Apps Script (GS /exec)
+                  <label htmlFor="modal-gas-url" className="font-semibold text-slate-700 dark:text-emerald-100">
+                    URL Apps Script (/exec)
                   </label>
                   <input
-                    id="login-gas-url"
+                    id="modal-gas-url"
                     type="text"
                     value={gasUrlInput}
                     onChange={(e) => setGasUrlInput(e.target.value)}
-                    placeholder="https://script.google.com/macros/s/.../exec atau https://s.id/..."
-                    className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-[11px] text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-50"
+                    placeholder="https://script.google.com/macros/s/.../exec"
+                    className="mt-1 min-h-[36px] w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-[11px] text-slate-900 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-50"
                   />
-                  {isShortlinkUrl(gasUrlInput.trim()) && (
-                    <p className="mt-1 flex items-center gap-1 text-[10px] text-emerald-700 dark:text-emerald-300">
-                      <Link2 className="h-3 w-3" />
-                      <span>Shortlink Web App terdeteksi. Otomatis diurai ke endpoint /exec.</span>
-                    </p>
-                  )}
                 </div>
 
                 {settingsFeedback && (
-                  <div
-                    className={`rounded-lg border px-3 py-2 text-[11px] font-medium ${
+                  <p
+                    className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium ${
                       settingsFeedback.type === 'success'
                         ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/60 dark:text-emerald-200'
                         : 'border-red-200 bg-red-50 text-red-800 dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-200'
                     }`}
                   >
                     {settingsFeedback.text}
-                  </div>
+                  </p>
                 )}
 
-                <div className="flex flex-wrap gap-2 pt-1">
+                <div className="flex flex-wrap gap-1.5">
                   <button
                     type="button"
                     onClick={() => void handleSaveAndTestConnection()}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-emerald-900 px-3.5 py-2 font-semibold text-white hover:bg-emerald-800 dark:bg-emerald-700"
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#064E3B] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#065F46]"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    <span>Simpan &amp; Uji Koneksi</span>
+                    <CheckCircle2 className="h-3 w-3" />
+                    <span>Simpan &amp; Uji</span>
                   </button>
                   <button
                     type="button"
                     disabled={syncingDb}
                     onClick={() => void handleSyncDatabase()}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100 dark:hover:bg-emerald-900"
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100"
                   >
-                    <RefreshCw className={`h-3.5 w-3.5 ${syncingDb ? 'animate-spin' : ''}`} />
-                    <span>{syncingDb ? 'Menyelaraskan...' : 'Sinkronkan Sheet'}</span>
+                    <UploadCloud className="h-3 w-3" />
+                    <span>{syncingDb ? 'Sinkron...' : 'Sinkron Sheet'}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleResetDefaults()}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100 dark:hover:bg-emerald-900"
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
+                    <RotateCcw className="h-3 w-3" />
                     <span>Default</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleUseDemoMode()}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-950/80"
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200"
                   >
-                    <HardDrive className="h-3.5 w-3.5" />
-                    <span>Mode Demo</span>
+                    <HardDrive className="h-3 w-3" />
+                    <span>Demo</span>
                   </button>
                 </div>
               </div>
             )}
-          </section>
-        </main>
-        )}
+          </div>
+        </div>
+      )}
 
-        {!showPurchaseView && (
-          <section className="mx-auto mt-6 w-full max-w-6xl px-4 sm:px-6">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const pkg =
-                  PURCHASE_PACKAGES.find((p) => p.id === calcPackageId) || PURCHASE_PACKAGES[0];
-                const labs = Math.min(pkg.maxLabs, Math.max(pkg.minLabs, calcLabCount));
-                const monthly = calculateMonthlyRate(pkg, labs);
-                const total = calculatePurchasePrice(pkg, calcYears, labs);
-                const fmt = (n: number) =>
-                  new Intl.NumberFormat('id-ID', {
-                    style: 'currency',
-                    currency: 'IDR',
-                    maximumFractionDigits: 0,
-                  }).format(n);
-                setCalcResult(
-                  `${pkg.nama} · ${fmt(monthly)}/bln × ${calcYears * 12} bln = ${fmt(total)}`
-                );
-              }}
-              {...({
-                toolname: 'calculate_license_price',
-                tooldescription:
-                  'Hitung estimasi total biaya lisensi tahunan AHA MATH LAB (nominal per bulan, pembelian wajib per tahun).',
-              } as Record<string, string>)}
-              className="flex flex-col gap-3 rounded-xl border border-emerald-400/20 bg-[#052419]/85 p-4 text-xs text-emerald-50 backdrop-blur-xl sm:flex-row sm:flex-wrap sm:items-end"
-            >
-              <div className="min-w-[180px] flex-1">
-                <label htmlFor="calc-package" className="block font-semibold text-emerald-200">
-                  Estimasi Paket Lisensi
-                </label>
-                <select
-                  id="calc-package"
-                  name="packageId"
-                  value={calcPackageId}
-                  onChange={(e) => {
-                    const nextId = e.target.value as PurchasePackageId;
-                    setCalcPackageId(nextId);
-                    const nextPkg = PURCHASE_PACKAGES.find((p) => p.id === nextId);
-                    if (nextPkg) {
-                      setCalcLabCount(nextPkg.pricingMode === 'per_module' ? 1 : nextPkg.maxLabs);
-                    }
-                  }}
-                  className="mt-1 min-h-[38px] w-full rounded-lg border border-emerald-700/70 bg-[#031A12] px-2.5 py-1.5 text-xs text-white focus:border-emerald-400 focus:outline-none"
-                >
-                  {PURCHASE_PACKAGES.map((pkg) => (
-                    <option key={pkg.id} value={pkg.id}>
-                      {pkg.nama}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="w-full sm:w-36">
-                <label htmlFor="calc-years" className="block font-semibold text-emerald-200">
-                  Periode (Tahun)
-                </label>
-                <select
-                  id="calc-years"
-                  name="years"
-                  value={calcYears}
-                  onChange={(e) => setCalcYears(Number(e.target.value) as 1 | 2 | 3)}
-                  className="mt-1 min-h-[38px] w-full rounded-lg border border-emerald-700/70 bg-[#031A12] px-2.5 py-1.5 text-xs text-white focus:border-emerald-400 focus:outline-none"
-                >
-                  <option value={1}>1 Tahun (12 Bln)</option>
-                  <option value={2}>2 Tahun (24 Bln)</option>
-                  <option value={3}>3 Tahun (36 Bln)</option>
-                </select>
-              </div>
-              <div className="w-full sm:w-28">
-                <label htmlFor="calc-labs" className="block font-semibold text-emerald-200">
-                  Jumlah Modul
-                </label>
-                <input
-                  id="calc-labs"
-                  name="labCount"
-                  type="number"
-                  min={1}
-                  max={9}
-                  value={calcLabCount}
-                  onChange={(e) => setCalcLabCount(Math.max(1, Math.min(9, Number(e.target.value) || 1)))}
-                  className="mt-1 min-h-[38px] w-full rounded-lg border border-emerald-700/70 bg-[#031A12] px-2.5 py-1.5 font-mono text-xs text-white focus:border-emerald-400 focus:outline-none"
-                />
-              </div>
-              <button
-                type="submit"
-                className="min-h-[38px] rounded-lg bg-emerald-700 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-600"
-              >
-                Hitung Biaya
-              </button>
-              {calcResult && (
-                <p className="w-full font-mono text-xs font-semibold text-emerald-200">
-                  {calcResult}
-                </p>
-              )}
-            </form>
-          </section>
-        )}
-
-        <footer className="mx-auto mt-6 flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 border-t border-white/15 px-4 pt-4 pb-2 text-xs text-emerald-100/80 sm:px-6">
-          <p>&copy; 2026 AHA MATH LAB · Manajemen Lisensi &amp; Aktivasi Perangkat</p>
-          <nav aria-label="Informasi dan kebijakan" className="flex flex-wrap items-center gap-4">
-            <a href="/about" className="hover:text-white hover:underline">
-              Tentang Kami
-            </a>
-            <a href="/contact" className="hover:text-white hover:underline">
-              Kontak
-            </a>
-            <a href="/privacy" className="hover:text-white hover:underline">
-              Kebijakan Privasi
-            </a>
-            <a href="/terms" className="hover:text-white hover:underline">
-              Syarat &amp; Ketentuan
-            </a>
-            <a href="/llms.txt" className="hover:text-white hover:underline">
-              llms.txt
-            </a>
-          </nav>
-        </footer>
-      </div>
-
+      {/* Modal Tentang Aplikasi */}
       {showAboutModal && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#031A12]/80 p-0 backdrop-blur-sm transition-opacity duration-200 sm:items-center sm:p-4">
-          <div className="w-full max-w-lg rounded-t-2xl border border-slate-200 bg-white p-6 shadow-2xl transition-colors duration-200 sm:rounded-2xl dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-50">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#031A12]/80 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+          <div className="w-full max-w-lg rounded-t-2xl border border-slate-200 bg-white p-6 shadow-2xl sm:rounded-2xl dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-50">
             <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-4 dark:border-emerald-900">
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
                 Tentang Aplikasi AHA MATH LAB
@@ -1030,29 +1353,22 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 type="button"
                 onClick={() => setShowAboutModal(false)}
                 aria-label="Tutup modal"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 dark:text-emerald-300 dark:hover:bg-emerald-900"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-emerald-300 dark:hover:bg-emerald-900"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
             <div className="mt-4 space-y-3 text-sm leading-relaxed text-slate-600 dark:text-emerald-100/80">
               <p>
-                <strong>AHA MATH LAB ({APP_VERSION})</strong> adalah aplikasi kontrol aktivasi lisensi berbasis PWA dan Google Sheets untuk 9 suite praktikum matematika berbasis Excel VBA (<strong>GEO_LAB</strong>, <strong>MATRIX_LAB</strong>, <strong>FUNCTION_LAB</strong>, <strong>ALGEBRA_LAB</strong>, <strong>POLYNOM_LAB</strong>, <strong>CALCULUS_LAB</strong>, <strong>TRIGONO_LAB</strong>, <strong>VECTOR_LAB</strong>, dan <strong>STATPROB_LAB</strong>).
-              </p>
-              <p>
-                Mendukung pembelian lisensi langsung oleh pengguna, konfirmasi pembayaran oleh Admin, pembatasan maksimal 2 perangkat aktif, Bulk Generator &amp; Import CSV hingga 50 kode, serta pengaturan hak akses role <strong>Super Admin</strong> &amp; <strong>Admin</strong>.
+                <strong>AHA MATH LAB ({APP_VERSION})</strong> adalah paket 9 suite praktikum matematika berbasis Excel VBA (<strong>GEO_LAB</strong>, <strong>MATRIX_LAB</strong>, <strong>FUNCTION_LAB</strong>, <strong>ALGEBRA_LAB</strong>, <strong>POLYNOM_LAB</strong>, <strong>CALCULUS_LAB</strong>, <strong>TRIGONO_LAB</strong>, <strong>VECTOR_LAB</strong>, dan <strong>STATPROB_LAB</strong>) yang dilengkapi kontrol aktivasi lisensi hingga 2 perangkat.
               </p>
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 text-xs dark:border-emerald-800 dark:bg-emerald-950/60">
                 <p className="font-bold text-emerald-900 dark:text-emerald-300">
                   Pembuat &amp; Pengembang Aplikasi
                 </p>
                 <ul className="mt-1.5 space-y-1 text-slate-800 dark:text-emerald-100">
-                  <li>
-                    &bull; <strong>Dominicus Ponco Wibowo, S.Pd</strong>
-                  </li>
-                  <li>
-                    &bull; <strong>Antonius Seno Pratomo, S.Kom</strong>
-                  </li>
+                  <li>&bull; <strong>Dominicus Ponco Wibowo, S.Pd</strong></li>
+                  <li>&bull; <strong>Antonius Seno Pratomo, S.Kom</strong></li>
                 </ul>
               </div>
             </div>
@@ -1066,7 +1382,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     gasUrlInput
                   )
                 }
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200 dark:hover:bg-emerald-900"
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200"
               >
                 <FileDown className="h-4 w-4" />
                 <span>Download Panduan (PDF)</span>
@@ -1074,39 +1390,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               <button
                 type="button"
                 onClick={() => setShowAboutModal(false)}
-                className="min-h-[44px] flex-1 rounded-lg bg-emerald-900 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 dark:bg-emerald-700"
+                className="min-h-[44px] flex-1 rounded-lg bg-[#064E3B] py-2.5 text-sm font-semibold text-white hover:bg-[#065F46]"
               >
                 Tutup
               </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {isPushingData && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-busy="true"
-          aria-labelledby="login-pushing-db-title"
-          className="fixed inset-0 z-[100] flex cursor-wait select-none items-center justify-center bg-[#031A12]/85 p-4 backdrop-blur-md"
-        >
-          <div className="w-full max-w-md rounded-2xl border border-emerald-200/80 bg-white p-6 text-center shadow-2xl dark:border-emerald-800 dark:bg-[#062117]">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-400">
-              <Loader2 className="h-7 w-7 animate-spin" />
-            </div>
-            <h2
-              id="login-pushing-db-title"
-              className="mt-4 text-base font-bold text-slate-900 dark:text-white"
-            >
-              Sedang Mengirim Data ke Database...
-            </h2>
-            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-emerald-100/80">
-              Seluruh aksi dan formulir dikunci sementara hingga pengiriman data ke Google Sheets selesai agar integritas database tetap terjaga.
-            </p>
-            <div className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5 text-[11px] font-semibold text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
-              <UploadCloud className="h-4 w-4 shrink-0 animate-pulse" />
-              <span>Mohon tunggu dan jangan tutup halaman ini</span>
             </div>
           </div>
         </div>
