@@ -28,13 +28,12 @@ import {
   calculatePurchasePrice,
   formatOrderDurationLabel,
   LAB_CATALOG,
-  PAYMENT_METHODS,
-  PURCHASE_PACKAGES,
   type LabId,
   type PaymentMethod,
   type PurchaseOrder,
   type PurchasePackageId,
 } from '../types/license';
+import { useSiteConfig } from '../services/siteConfig';
 
 interface PurchaseFlowViewProps {
   dbMode: 'gas' | 'demo';
@@ -61,6 +60,9 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
   initialSubView = 'buy',
   backLabel = 'Kembali ke Beranda',
 }) => {
+  const siteConfig = useSiteConfig();
+  const activePackages = siteConfig.packages;
+  const activePaymentMethods = siteConfig.paymentMethods;
   const [subView, setSubView] = useState<'buy' | 'status'>(initialSubView);
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
@@ -98,8 +100,8 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const selectedPackage = useMemo(
-    () => PURCHASE_PACKAGES.find((p) => p.id === selectedPackageId) || PURCHASE_PACKAGES[0],
-    [selectedPackageId]
+    () => activePackages.find((p) => p.id === selectedPackageId) || activePackages[0],
+    [activePackages, selectedPackageId]
   );
 
   const monthlyRate = useMemo(
@@ -122,15 +124,16 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
 
   const activePaymentInfo = useMemo(
     () =>
-      PAYMENT_METHODS.find((m) => m.id === (activeOrder?.metode_pembayaran || metodePembayaran)) ||
-      PAYMENT_METHODS[0],
-    [activeOrder, metodePembayaran]
+      activePaymentMethods.find(
+        (m) => m.id === (activeOrder?.metode_pembayaran || metodePembayaran)
+      ) || activePaymentMethods[0],
+    [activePaymentMethods, activeOrder, metodePembayaran]
   );
 
   const handleSelectPackage = (pkgId: PurchasePackageId) => {
     setErrorMsg('');
     setSelectedPackageId(pkgId);
-    const pkg = PURCHASE_PACKAGES.find((p) => p.id === pkgId);
+    const pkg = activePackages.find((p) => p.id === pkgId);
     if (!pkg) return;
 
     if (pkg.id === 'satuan_1') {
@@ -437,7 +440,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                       Pilih Pembelian Satuan atau Paket Bundling
                     </h2>
                     <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                      {PURCHASE_PACKAGES.map((pkg) => {
+                      {activePackages.map((pkg) => {
                         const active = pkg.id === selectedPackageId;
                         return (
                           <button
@@ -659,7 +662,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                       onChange={(e) => setMetodePembayaran(e.target.value as PaymentMethod)}
                       className="mt-1 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
                     >
-                      {PAYMENT_METHODS.map((m) => (
+                      {activePaymentMethods.map((m) => (
                         <option key={m.id} value={m.id}>
                           {m.id}
                         </option>
@@ -827,7 +830,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                       onChange={(e) => setMetodePembayaran(e.target.value as PaymentMethod)}
                       className="mt-1 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
                     >
-                      {PAYMENT_METHODS.map((m) => (
+                      {activePaymentMethods.map((m) => (
                         <option key={m.id} value={m.id}>
                           {m.id}
                         </option>

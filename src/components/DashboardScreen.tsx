@@ -21,6 +21,9 @@ import {
   LogOut,
   Menu,
   Moon,
+  Palette,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Printer,
   RefreshCw,
@@ -110,8 +113,15 @@ import { OrdersManagementView } from './OrdersManagementView';
 import { PaginationBar } from './PaginationBar';
 import { PWAInstallButton } from './PWAInstallButton';
 import { RoleGuideAndAboutView } from './RoleGuideAndAboutView';
+import {
+  getAccentPalette,
+  getSavedSidebarHidden,
+  saveSidebarHidden,
+  useSiteConfig,
+} from '../services/siteConfig';
 import { SalesOverviewView } from './SalesOverviewView';
 import { ScriptsVaultView } from './ScriptsVaultView';
+import { SiteAppearanceSettingsView } from './SiteAppearanceSettingsView';
 import { UsersManagementView } from './UsersManagementView';
 import { VerifySimulatorModal } from './VerifySimulatorModal';
 
@@ -127,7 +137,7 @@ interface DashboardScreenProps {
 
 const LICENSE_PAGE_SIZE = 10;
 
-type DashboardView = 'overview' | ActiveTab;
+type DashboardView = 'overview' | 'appearance' | ActiveTab;
 
 export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   session,
@@ -138,10 +148,21 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   theme,
   onToggleTheme,
 }) => {
+  const siteConfig = useSiteConfig();
+  const accent = getAccentPalette(siteConfig.accentTheme);
   const [activeTab, setActiveTab] = useState<DashboardView>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarHidden, setSidebarHidden] = useState<boolean>(() => getSavedSidebarHidden());
   const [viewMode, setViewMode] = useState<LicenseViewMode>('grid');
   const [licensePage, setLicensePage] = useState(1);
+
+  const toggleSidebarHidden = () => {
+    setSidebarHidden((prev) => {
+      const next = !prev;
+      saveSidebarHidden(next);
+      return next;
+    });
+  };
 
   const [gasUrl, setGasUrl] = useState<string>(() => getSavedGasUrl());
   const [spreadsheetUrl, setSpreadsheetUrl] = useState<string>(() => getSavedSpreadsheetUrl());
@@ -347,11 +368,18 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   useEffect(() => {
     const canSeeOverview = Boolean(tabPerms.orders || tabPerms.licenses);
+    const canSeeAppearance = session.role === 'Super Admin' || Boolean(tabPerms.database);
     if (activeTab === 'overview') {
       if (!canSeeOverview) {
         const order: ActiveTab[] = ['users', 'scripts', 'logs', 'database', 'guide'];
         const fallback = order.find((tab) => tabPerms[tab]) || 'guide';
         setActiveTab(fallback);
+      }
+      return;
+    }
+    if (activeTab === 'appearance') {
+      if (!canSeeAppearance) {
+        setActiveTab(canSeeOverview ? 'overview' : 'guide');
       }
       return;
     }
@@ -979,6 +1007,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       groupLabel: 'Sistem',
       items: [
         {
+          id: 'appearance',
+          label: 'Tampilan & Toko',
+          icon: <Palette className="h-4 w-4 shrink-0" />,
+          visible: session.role === 'Super Admin' || Boolean(tabPerms.database),
+        },
+        {
           id: 'database',
           label: 'Database',
           icon: <Database className="h-4 w-4 shrink-0" />,
@@ -1018,6 +1052,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     logs: {
       title: 'Log Aktivitas',
       subtitle: 'Riwayat verifikasi perangkat dan penggunaan lisensi',
+    },
+    appearance: {
+      title: 'Tampilan, Harga & Media',
+      subtitle: 'Atur dashboard, upload logo/gambar, paket harga, dan cara pesan',
     },
     database: {
       title: 'Pengaturan Database',
@@ -1128,7 +1166,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     <MotionConfig reducedMotion="user">
       <div className="relative min-h-screen bg-[#F2F7F4] pb-20 text-slate-900 md:pb-10 dark:bg-[#031A12] dark:text-emerald-50">
         <img
-          src={bgImage}
+          src={siteConfig.backgroundImageUrl || bgImage}
           alt=""
           aria-hidden="true"
           referrerPolicy="no-referrer"
@@ -1143,20 +1181,43 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           aria-hidden={isPushingData}
           className={`relative z-10 min-h-screen ${isPushingData ? 'pointer-events-none select-none' : ''}`}
         >
-          {/* Sidebar Desktop (Khas Seller / Sales Dashboard) */}
-          <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-emerald-950/10 bg-[#052B20] text-emerald-50 lg:flex dark:border-emerald-900/70 dark:bg-[#041C14]">
-            <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-emerald-800/40 px-5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300">
-                <ShieldCheck className="h-5 w-5" />
+          {/* Sidebar Desktop (Dapat Disembunyikan / Di-hide) */}
+          {!sidebarHidden && (
+          <aside
+            className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-emerald-950/10 text-emerald-50 transition-transform duration-200 lg:flex dark:border-emerald-900/70"
+            style={{ backgroundColor: theme === 'dark' ? accent.sidebarBgDark : accent.sidebarBg }}
+          >
+            <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4">
+              <div className="flex min-w-0 items-center gap-2.5">
+                {siteConfig.logoDataUrl ? (
+                  <img
+                    src={siteConfig.logoDataUrl}
+                    alt={siteConfig.brandName}
+                    className="h-9 w-9 shrink-0 rounded-lg bg-white/10 object-contain p-0.5"
+                  />
+                ) : (
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300">
+                    <ShieldCheck className="h-5 w-5" />
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold tracking-tight text-white">
+                    {siteConfig.brandName}
+                  </p>
+                  <p className="truncate text-[11px] text-emerald-200/75">
+                    {siteConfig.brandSubtitle}
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold tracking-tight text-white">
-                  AHA MATH LAB
-                </p>
-                <p className="truncate text-[11px] text-emerald-300/75">
-                  Seller Dashboard
-                </p>
-              </div>
+              <button
+                type="button"
+                onClick={toggleSidebarHidden}
+                title="Sembunyikan side menu"
+                aria-label="Sembunyikan side menu"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-emerald-200/75 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <PanelLeftClose className="h-4 w-4" />
+              </button>
             </div>
 
             <nav aria-label="Menu utama dashboard" className="flex-1 space-y-5 overflow-y-auto px-3 py-5">
@@ -1254,6 +1315,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               </button>
             </div>
           </aside>
+          )}
 
           {/* Drawer Navigasi Mobile */}
           {mobileMenuOpen && (
@@ -1263,15 +1325,28 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 onClick={() => setMobileMenuOpen(false)}
                 className="fixed inset-0 bg-[#031A12]/70 backdrop-blur-xs"
               />
-              <aside className="relative z-10 flex w-72 max-w-[82vw] flex-col bg-[#052B20] text-emerald-50 shadow-2xl dark:bg-[#041C14]">
-                <div className="flex h-16 items-center justify-between border-b border-emerald-800/40 px-4">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300">
-                      <ShieldCheck className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-white">AHA MATH LAB</p>
-                      <p className="text-[10px] text-emerald-300/75">Seller Dashboard</p>
+              <aside
+                className="relative z-10 flex w-72 max-w-[82vw] flex-col text-emerald-50 shadow-2xl"
+                style={{ backgroundColor: theme === 'dark' ? accent.sidebarBgDark : accent.sidebarBg }}
+              >
+                <div className="flex h-16 items-center justify-between border-b border-white/10 px-4">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    {siteConfig.logoDataUrl ? (
+                      <img
+                        src={siteConfig.logoDataUrl}
+                        alt={siteConfig.brandName}
+                        className="h-8 w-8 shrink-0 rounded-lg bg-white/10 object-contain p-0.5"
+                      />
+                    ) : (
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300">
+                        <ShieldCheck className="h-4 w-4" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-white">{siteConfig.brandName}</p>
+                      <p className="truncate text-[10px] text-emerald-200/75">
+                        {siteConfig.brandSubtitle}
+                      </p>
                     </div>
                   </div>
                   <button
@@ -1344,10 +1419,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           )}
 
           {/* Area Kanan: Header + Konten */}
-          <div className="flex min-h-screen flex-col lg:pl-64">
+          <div className={`flex min-h-screen flex-col transition-all duration-200 ${sidebarHidden ? 'lg:pl-0' : 'lg:pl-64'}`}>
             <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md dark:border-emerald-900/70 dark:bg-[#062117]/95">
               <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
-                {/* Kiri: Tombol Menu Mobile + Judul Halaman */}
+                {/* Kiri: Tombol Menu Mobile + Toggle Hide Sidebar Desktop + Judul Halaman */}
                 <div className="flex min-w-0 items-center gap-3">
                   <button
                     type="button"
@@ -1356,6 +1431,19 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                     className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 lg:hidden dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
                   >
                     <Menu className="h-5 w-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleSidebarHidden}
+                    title={sidebarHidden ? 'Tampilkan side menu' : 'Sembunyikan side menu'}
+                    aria-label={sidebarHidden ? 'Tampilkan side menu' : 'Sembunyikan side menu'}
+                    className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 lg:inline-flex dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/60"
+                  >
+                    {sidebarHidden ? (
+                      <PanelLeftOpen className="h-4 w-4" />
+                    ) : (
+                      <PanelLeftClose className="h-4 w-4" />
+                    )}
                   </button>
                   <div className="min-w-0">
                     <h1 className="truncate text-base font-bold text-slate-900 sm:text-lg dark:text-white">
@@ -1369,7 +1457,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
                 {/* Kanan: Search Cepat + Status Koneksi + Tema + PWA + Menu Akun */}
                 <div className="flex shrink-0 items-center gap-2">
-                  {tabPerms.licenses && (
+                  {tabPerms.licenses && siteConfig.dashboardShowHeaderSearch && (
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
@@ -1589,6 +1677,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                     setShowVerifyModal(true);
                   }}
                   onExportPdf={() => exportLicensesReportPdf(licenses)}
+                  siteConfig={siteConfig}
                 />
               )}
 
@@ -2018,6 +2107,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             {activeTab === 'scripts' && tabPerms.scripts && (
               <ScriptsVaultView gasUrl={gasUrl} />
             )}
+
+            {/* Tab 4B: Pengaturan Tampilan, Harga, Cara Pesan & Upload Gambar */}
+            {activeTab === 'appearance' &&
+              (session.role === 'Super Admin' || Boolean(tabPerms.database)) && (
+                <SiteAppearanceSettingsView onToast={showToast} />
+              )}
 
             {/* Tab 5: Pengaturan Database, Code.gs & Masa Berlaku */}
             {activeTab === 'database' && tabPerms.database && (

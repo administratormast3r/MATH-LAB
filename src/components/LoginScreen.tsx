@@ -44,13 +44,12 @@ import { exportRoleGuideAndDocsPdf } from '../services/pdfExport';
 import {
   calculateMonthlyRate,
   calculatePurchasePrice,
-  PAYMENT_METHODS,
-  PURCHASE_PACKAGES,
   type LabId,
   type PurchasePackageId,
   type UserRole,
   type UserSession,
 } from '../types/license';
+import { getAccentPalette, useSiteConfig } from '../services/siteConfig';
 import { PurchaseFlowView } from './PurchaseFlowView';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -218,6 +217,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   theme,
   onToggleTheme,
 }) => {
+  const siteConfig = useSiteConfig();
+  const accent = getAccentPalette(siteConfig.accentTheme);
+  const activePackages = siteConfig.packages;
+  const activePaymentMethods = siteConfig.paymentMethods;
+  const satuanPkg = activePackages.find((p) => p.id === 'satuan_1') || activePackages[0];
+
   // Status tampilan toko & modal login tersembunyi
   const [showPurchaseView, setShowPurchaseView] = useState(false);
   const [purchasePreset, setPurchasePreset] = useState<{
@@ -489,7 +494,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     <div className="relative min-h-screen bg-[#F2F7F4] text-slate-900 dark:bg-[#031A12] dark:text-emerald-50">
       {/* Latar Halus Konsisten */}
       <img
-        src={bgImage}
+        src={siteConfig.backgroundImageUrl || bgImage}
         alt=""
         aria-hidden="true"
         referrerPolicy="no-referrer"
@@ -509,11 +514,22 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               onClick={() => setShowPurchaseView(false)}
               className="flex shrink-0 items-center gap-2.5 text-left"
             >
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#064E3B] text-white">
-                <ShieldCheck className="h-5 w-5" />
-              </div>
+              {siteConfig.logoDataUrl ? (
+                <img
+                  src={siteConfig.logoDataUrl}
+                  alt={siteConfig.brandName}
+                  className="h-9 w-9 shrink-0 rounded-lg object-contain"
+                />
+              ) : (
+                <div
+                  className="flex h-9 w-9 items-center justify-center rounded-lg text-white"
+                  style={{ backgroundColor: accent.primary }}
+                >
+                  <ShieldCheck className="h-5 w-5" />
+                </div>
+              )}
               <span className="text-base font-bold tracking-tight text-slate-900 sm:text-lg dark:text-white">
-                AHA MATH LAB
+                {siteConfig.brandName}
               </span>
             </button>
 
@@ -554,7 +570,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     openPurchase({ packageId: 'full_9', subView: 'buy' });
                   }
                 }}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] whitespace-nowrap"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 whitespace-nowrap"
+                style={{ backgroundColor: accent.primary }}
               >
                 <ShoppingBag className="h-4 w-4" />
                 <span>{showPurchaseView ? 'Kembali ke Beranda' : 'Beli Lisensi'}</span>
@@ -596,26 +613,27 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             <section className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pt-12 pb-14 sm:px-6 lg:grid-cols-12 lg:pt-16 lg:pb-20">
               <div className="lg:col-span-7">
                 <p className="text-xs font-semibold text-[#064E3B] dark:text-emerald-300">
-                  Koleksi Modul Excel VBA · 9 Suite Matematika · 45 Sheet Interaktif
+                  {siteConfig.heroEyebrow}
                 </p>
                 <h1
                   className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl lg:text-5xl dark:text-white"
                   style={{ textWrap: 'balance' }}
                 >
-                  Media Praktikum Matematika Excel VBA Siap Pakai
+                  {siteConfig.heroTitle}
                 </h1>
                 <p className="mt-4 max-w-xl text-sm leading-relaxed text-slate-600 sm:text-base dark:text-emerald-100/80">
-                  AHA MATH LAB menyediakan 9 modul Excel VBA berumus otomatis untuk guru, siswa, laboratorium sekolah, dan tim MGMP. Ubah sel input, hasil dan langkah perhitungan langsung muncul rapi tanpa perlu install software tambahan.
+                  {siteConfig.heroDescription}
                 </p>
 
                 <div className="mt-7 flex flex-wrap items-center gap-3">
                   <button
                     type="button"
                     onClick={() => openPurchase({ packageId: 'full_9', subView: 'buy' })}
-                    className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-[#064E3B] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#065F46]"
+                    className="inline-flex min-h-[46px] items-center gap-2 rounded-lg px-6 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+                    style={{ backgroundColor: accent.primary }}
                   >
                     <ShoppingBag className="h-4 w-4" />
-                    <span>Beli Lisensi Sekarang</span>
+                    <span>{siteConfig.heroCtaLabel}</span>
                   </button>
                   <a
                     href="#katalog"
@@ -652,8 +670,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 <div className="overflow-hidden rounded-2xl border border-emerald-950/10 bg-white shadow-xl dark:border-emerald-800/70 dark:bg-[#062117]">
                   <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#031A12]">
                     <img
-                      src={showcaseImg}
-                      alt="Pratinjau visual suite praktikum matematika AHA MATH LAB"
+                      src={siteConfig.showcaseImageUrl || showcaseImg}
+                      alt={`Pratinjau visual suite praktikum matematika ${siteConfig.brandName}`}
                       referrerPolicy="no-referrer"
                       className="h-full w-full object-cover"
                     />
@@ -677,7 +695,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       </li>
                     </ul>
                     <p className="mt-4 border-t border-slate-100 pt-3 font-mono text-xs tabular-nums text-slate-600 dark:border-emerald-900/60 dark:text-emerald-200/75">
-                      Mulai {formatRupiah(37500)}/modul/bln · ditagih tahunan
+                      Mulai {formatRupiah(satuanPkg.hargaBulanan)}/modul/bln · ditagih tahunan
                     </p>
                   </div>
                 </div>
@@ -690,6 +708,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               className="border-t border-emerald-950/10 bg-white/80 py-14 sm:py-16 dark:border-emerald-900/70 dark:bg-[#051F16]/80"
             >
               <div className="mx-auto max-w-6xl px-4 sm:px-6">
+                {siteConfig.catalogBannerUrl && (
+                  <div className="mb-8 overflow-hidden rounded-2xl border border-slate-200 dark:border-emerald-900/70">
+                    <img
+                      src={siteConfig.catalogBannerUrl}
+                      alt={`Banner katalog ${siteConfig.brandName}`}
+                      className="max-h-64 w-full object-cover"
+                    />
+                  </div>
+                )}
+
                 <div className="max-w-2xl">
                   <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
                     Katalog 9 Modul Matematika yang Dijual
@@ -731,7 +759,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
                       <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-3.5 dark:border-emerald-900/60">
                         <span className="font-mono text-xs tabular-nums text-slate-600 dark:text-emerald-200/75">
-                          {formatRupiah(37500)}/bln · {formatRupiah(450000)}/thn
+                          {formatRupiah(satuanPkg.hargaBulanan)}/bln · {formatRupiah(satuanPkg.hargaTahunan)}/thn
                         </span>
                         <button
                           type="button"
@@ -766,7 +794,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               </div>
 
               <div className="mt-8 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-                {PURCHASE_PACKAGES.map((pkg) => {
+                {activePackages.map((pkg) => {
                   const isFeatured = pkg.id === 'full_9';
                   const savings =
                     pkg.hargaNormalTahunan && pkg.hargaNormalTahunan > pkg.hargaTahunan
@@ -860,7 +888,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 onSubmit={(e) => {
                   e.preventDefault();
                   const pkg =
-                    PURCHASE_PACKAGES.find((p) => p.id === calcPackageId) || PURCHASE_PACKAGES[0];
+                    activePackages.find((p) => p.id === calcPackageId) || activePackages[0];
                   const labs = Math.min(pkg.maxLabs, Math.max(pkg.minLabs, calcLabCount));
                   const monthly = calculateMonthlyRate(pkg, labs);
                   const total = calculatePurchasePrice(pkg, calcYears, labs);
@@ -889,14 +917,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     onChange={(e) => {
                       const nextId = e.target.value as PurchasePackageId;
                       setCalcPackageId(nextId);
-                      const nextPkg = PURCHASE_PACKAGES.find((p) => p.id === nextId);
+                      const nextPkg = activePackages.find((p) => p.id === nextId);
                       if (nextPkg) {
                         setCalcLabCount(nextPkg.pricingMode === 'per_module' ? 1 : nextPkg.maxLabs);
                       }
                     }}
                     className="mt-1.5 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#064E3B] focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
                   >
-                    {PURCHASE_PACKAGES.map((pkg) => (
+                    {activePackages.map((pkg) => (
                       <option key={pkg.id} value={pkg.id}>
                         {pkg.nama}
                       </option>
@@ -968,30 +996,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       Cara Pemesanan &amp; Aktivasi
                     </h2>
                     <div className="mt-6 grid gap-6 sm:grid-cols-2">
-                      {[
-                        {
-                          step: '01. Pilih Paket & Modul',
-                          desc: 'Tentukan pembelian satuan, bundling 3/5 modul, atau full suite 9 modul beserta durasi 1–3 tahun.',
-                        },
-                        {
-                          step: '02. Isi Data Pembeli',
-                          desc: 'Lengkapi nama, email, nomor WhatsApp, dan instansi/sekolah agar bukti lisensi tercatat rapi.',
-                        },
-                        {
-                          step: '03. Lakukan Pembayaran',
-                          desc: 'Transfer sesuai nominal tagihan melalui bank, QRIS Nasional, atau e-wallet resmi lalu kirim konfirmasi.',
-                        },
-                        {
-                          step: '04. Terima Kode Lisensi',
-                          desc: 'Setelah pembayaran dikonfirmasi, kode lisensi langsung aktif untuk digunakan di maksimal 2 perangkat.',
-                        },
-                      ].map((item) => (
-                        <div key={item.step} className="space-y-1.5">
+                      {siteConfig.orderSteps.map((item, idx) => (
+                        <div key={`${item.title}-${idx}`} className="space-y-1.5">
                           <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                            {item.step}
+                            {item.title}
                           </h3>
                           <p className="text-xs leading-relaxed text-slate-600 dark:text-emerald-100/75">
-                            {item.desc}
+                            {item.description}
                           </p>
                         </div>
                       ))}
@@ -1003,13 +1014,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       Metode Pembayaran Resmi
                     </h3>
                     <ul className="mt-3 space-y-2 text-xs text-slate-600 dark:text-emerald-100/80">
-                      {PAYMENT_METHODS.map((method) => (
+                      {activePaymentMethods.map((method) => (
                         <li
                           key={method.id}
-                          className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2 last:border-b-0 last:pb-0 dark:border-emerald-900/50"
+                          className="flex flex-col border-b border-slate-100 pb-2 last:border-b-0 last:pb-0 dark:border-emerald-900/50"
                         >
                           <span className="font-medium text-slate-800 dark:text-emerald-50">
                             {method.id}
+                          </span>
+                          <span className="font-mono text-[11px] text-slate-500 dark:text-emerald-200/65">
+                            {method.nomorTujuan}
                           </span>
                         </li>
                       ))}
@@ -1042,7 +1056,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         {/* Footer Publik dengan Akses Admin Tersembunyi / Halus */}
         <footer className="border-t border-emerald-950/10 bg-white/90 py-6 text-xs text-slate-600 dark:border-emerald-900/70 dark:bg-[#041C14] dark:text-emerald-200/70">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6">
-            <p>&copy; 2026 AHA MATH LAB · Suite Praktikum Matematika Excel VBA</p>
+            <p>&copy; 2026 {siteConfig.brandName} · Suite Praktikum Matematika Excel VBA</p>
             <nav aria-label="Informasi dan kebijakan" className="flex flex-wrap items-center gap-4">
               <button
                 type="button"

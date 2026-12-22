@@ -33,6 +33,7 @@ import {
   type PurchaseOrder,
 } from '../types/license';
 import { ActivationTrendChart } from './ActivationTrendChart';
+import { getAccentPalette, type SiteConfig } from '../services/siteConfig';
 
 interface SalesOverviewViewProps {
   orders: PurchaseOrder[];
@@ -51,6 +52,7 @@ interface SalesOverviewViewProps {
   onOpenBulk: () => void;
   onOpenVerify: () => void;
   onExportPdf: () => void;
+  siteConfig?: SiteConfig;
 }
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -104,10 +106,20 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
   onOpenBulk,
   onOpenVerify,
   onExportPdf,
+  siteConfig,
 }) => {
   const [chartMetric, setChartMetric] = useState<'revenue' | 'orders'>('revenue');
   const [rangeMonths, setRangeMonths] = useState<6 | 12>(6);
   const isDark = theme === 'dark';
+
+  const showChart = siteConfig ? siteConfig.dashboardShowChart : true;
+  const showPackageStats = siteConfig ? siteConfig.dashboardShowPackageStats : true;
+  const showQuickActions = siteConfig ? siteConfig.dashboardShowQuickActions : true;
+  const showRecentOrders = siteConfig ? siteConfig.dashboardShowRecentOrders : true;
+  const showActivationTrend = siteConfig ? siteConfig.dashboardShowActivationTrend : true;
+  const accent = siteConfig ? getAccentPalette(siteConfig.accentTheme) : null;
+  const activePackages =
+    siteConfig && siteConfig.packages.length > 0 ? siteConfig.packages : PURCHASE_PACKAGES;
 
   const summary = useMemo(() => {
     const confirmedOrders = orders.filter((o) => o.status === 'Dikonfirmasi');
@@ -186,7 +198,7 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
   );
 
   const packageBreakdown = useMemo(() => {
-    const rows = PURCHASE_PACKAGES.map((pkg) => {
+    const rows = activePackages.map((pkg) => {
       const pkgOrders = orders.filter((o) => o.paket_id === pkg.id);
       const confirmed = pkgOrders.filter((o) => o.status === 'Dikonfirmasi');
       const revenue = confirmed.reduce((acc, o) => acc + (Number(o.total_harga) || 0), 0);
@@ -207,7 +219,7 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
           ? Math.round((row.revenue / maxRevenue) * 100)
           : Math.round((row.totalOrders / maxOrders) * 100),
     }));
-  }, [orders, summary.totalRevenue]);
+  }, [orders, summary.totalRevenue, activePackages]);
 
   const recentOrders = useMemo(() => {
     return [...orders]
@@ -254,7 +266,7 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
 
   const gridColor = isDark ? '#0b3a29' : '#e2e8f0';
   const axisTextColor = isDark ? '#94d3b8' : '#64748b';
-  const barFill = isDark ? '#34d399' : '#065f46';
+  const barFill = isDark ? '#34d399' : accent?.primary || '#065f46';
 
   return (
     <div className="space-y-6">
@@ -414,9 +426,11 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
       </section>
 
       {/* Grafik Penjualan + Ringkasan Paket Terlaris */}
+      {(showChart || showPackageStats || showQuickActions) && (
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Kiri (8 kolom): Grafik Pendapatan / Pesanan */}
-        <div className="rounded-xl border border-slate-200/90 bg-white p-5 xl:col-span-8 dark:border-emerald-900/70 dark:bg-[#062117]">
+        {showChart && (
+        <div className={`rounded-xl border border-slate-200/90 bg-white p-5 dark:border-emerald-900/70 dark:bg-[#062117] ${showPackageStats || showQuickActions ? 'xl:col-span-8' : 'xl:col-span-12'}`}>
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 dark:border-emerald-900/60">
             <div className="flex items-center gap-2.5">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300">
@@ -545,9 +559,12 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
             </div>
           )}
         </div>
+        )}
 
         {/* Kanan (4 kolom): Performa Paket & Aksi Cepat */}
-        <div className="flex flex-col gap-6 xl:col-span-4">
+        {(showPackageStats || showQuickActions) && (
+        <div className={`flex flex-col gap-6 ${showChart ? 'xl:col-span-4' : 'xl:col-span-12 md:grid md:grid-cols-2'}`}>
+          {showPackageStats && (
           <div className="rounded-xl border border-slate-200/90 bg-white p-5 dark:border-emerald-900/70 dark:bg-[#062117]">
             <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3.5 dark:border-emerald-900/60">
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300">
@@ -587,7 +604,9 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
               ))}
             </div>
           </div>
+          )}
 
+          {showQuickActions && (
           <div className="rounded-xl border border-slate-200/90 bg-white p-5 dark:border-emerald-900/70 dark:bg-[#062117]">
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">Aksi Cepat</h3>
             <div className="mt-3 grid grid-cols-2 gap-2.5">
@@ -634,10 +653,14 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
               )}
             </div>
           </div>
+          )}
         </div>
+        )}
       </section>
+      )}
 
       {/* Tabel Pesanan Terbaru (Standar E-Commerce / Seller Center) */}
+      {showRecentOrders && (
       <section className="rounded-xl border border-slate-200/90 bg-white dark:border-emerald-900/70 dark:bg-[#062117]">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-emerald-900/60">
           <div>
@@ -738,9 +761,10 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
           </div>
         )}
       </section>
+      )}
 
       {/* Tren Aktivasi Lisensi */}
-      {canViewLicenses && (
+      {canViewLicenses && showActivationTrend && (
         <ActivationTrendChart licenses={licenses} logs={logs} theme={theme} />
       )}
     </div>
