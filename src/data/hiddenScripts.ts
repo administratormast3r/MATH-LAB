@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * Brankas Script Tersembunyi — AHA MATH LAB (v2.5.0)
+ * Brankas Script Tersembunyi — AHA MATH LAB (v2.6.0)
  * Hanya dapat diakses oleh Super Admin setelah login.
  * ============================================================================
  */
@@ -16,6 +16,27 @@ function extractSheetIdClient(urlOrId: string): string {
   return FALLBACK_SPREADSHEET_ID;
 }
 
+export const APPSSCRIPT_JSON_MANIFEST = JSON.stringify(
+  {
+    timeZone: 'Asia/Jakarta',
+    dependencies: {},
+    exceptionLogging: 'STACKDRIVER',
+    runtimeVersion: 'V8',
+    webapp: {
+      executeAs: 'USER_DEPLOYING',
+      access: 'ANYONE_ANONYMOUS',
+    },
+    oauthScopes: [
+      'https://www.googleapis.com/auth/spreadsheets',
+      'https://www.googleapis.com/auth/script.external_request',
+      'https://www.googleapis.com/auth/script.send_mail',
+      'https://www.googleapis.com/auth/userinfo.email',
+    ],
+  },
+  null,
+  2
+);
+
 export function buildCodeGsScript(spreadsheetUrl?: string): string {
   const targetUrl = (spreadsheetUrl || '').trim() || FALLBACK_SPREADSHEET_URL;
   const targetId = extractSheetIdClient(targetUrl);
@@ -23,9 +44,18 @@ export function buildCodeGsScript(spreadsheetUrl?: string): string {
   return `/**
  * ============================================================================
  * AHA MATH LAB - Google Apps Script Backend (Code.gs)
- * @version 2.5.0
+ * @version 2.6.0
  *
  * Riwayat Versi Code.gs:
+ * - v2.6.0 : Sinkronisasi Workbook .XLSM Langsung, UserForm Anti-Terpotong & Pengiriman Instan:
+ *            - Menambahkan kunci pengaturan vba_module_version ('2.6.0'),
+ *              direct_xlsm_enabled ('true'), dan userform_resizable ('true')
+ *              saat setupDatabase() dijalankan.
+ *            - Endpoint confirm_order kini mengembalikan attachments_names
+ *              (daftar nama file .xlsm yang dilampirkan & dikirim ke pembeli)
+ *              serta mendukung konfirmasi pembayaran + kirim .xlsm 1-klik.
+ *            - Menyelaraskan teks email konfirmasi agar memandu pembeli membuka
+ *              lampiran .xlsm (Enable Content -> kode lisensi / Admin).
  * - v2.5.0 : Perbaikan Menyeluruh Pengiriman Email & Lampiran .XLSM VBA:
  *            - Pengecekan izin MailApp (checkMailAuth_) otomatis berjalan di
  *              setupDatabase() & testEmailSetup() agar dialog otorisasi email
@@ -104,7 +134,7 @@ export function buildCodeGsScript(spreadsheetUrl?: string): string {
  * ============================================================================
  */
 
-var SCRIPT_VERSION = '2.5.0';
+var SCRIPT_VERSION = '2.6.0';
 var ADMIN_EMAIL = 'admin@aha-mathlab.com';
 var ADMIN_NOTIFY_EMAILS = ['admin@aha-mathlab.com', 'poncow@aha-mathlab.com'];
 var BRAND_NAME = 'AHA MATH LAB';
@@ -436,6 +466,31 @@ function checkMailAuth_() {
   }
 }
 
+function otorisasiEmail() {
+  var quota = MailApp.getRemainingDailyQuota();
+  var ownerEmail = '';
+  try {
+    ownerEmail = Session.getEffectiveUser().getEmail() || '';
+  } catch (e) {
+    ownerEmail = '';
+  }
+  var target = ownerEmail || ADMIN_EMAIL;
+  MailApp.sendEmail({
+    to: target,
+    replyTo: ADMIN_EMAIL,
+    name: BRAND_NAME,
+    subject: '[AHA MATH LAB] Otorisasi Pengiriman Email Berhasil (v' + SCRIPT_VERSION + ')',
+    body: 'Izin MailApp (script.send_mail) berhasil diaktifkan pada Web App AHA MATH LAB. Sisa kuota harian: ' + quota + '. Jangan lupa klik Deploy > Manage deployments > Edit > New version (Execute as: Me, Who has access: Anyone).'
+  });
+  Logger.log('Otorisasi email berhasil ke ' + target + '. Kuota harian tersisa: ' + quota);
+  return {
+    success: true,
+    recipient: target,
+    remaining_quota: quota,
+    message: 'Izin script.send_mail aktif! Sekarang wajib Deploy > Manage deployments > Edit > New version.'
+  };
+}
+
 function testEmailSetup(recipientEmail) {
   var target = String(recipientEmail || ADMIN_EMAIL).trim() || ADMIN_EMAIL;
   var auth = checkMailAuth_();
@@ -490,6 +545,9 @@ function setupDatabase(params) {
   ensureDefaultSettings_(settingsSheet, customUrl || DEFAULT_SPREADSHEET_URL);
   upsertSetting_(settingsSheet, 'app_version', 'v' + SCRIPT_VERSION);
   upsertSetting_(settingsSheet, 'script_version', SCRIPT_VERSION);
+  upsertSetting_(settingsSheet, 'vba_module_version', SCRIPT_VERSION);
+  upsertSetting_(settingsSheet, 'direct_xlsm_enabled', 'true');
+  upsertSetting_(settingsSheet, 'userform_resizable', 'true');
   upsertSetting_(settingsSheet, 'sellable_module_codes', SELLABLE_MODULE_CODES_.join(','));
   upsertSetting_(settingsSheet, 'sellable_lab_ids', SELLABLE_LAB_IDS_.join(','));
   upsertSetting_(settingsSheet, 'active_payment_methods', 'Transfer Bank BCA');
@@ -2096,6 +2154,12 @@ function sendEmailSafe_(toEmail, subject, htmlBody, plainBody, attachments) {
     }
   }
 
+  if (mailErrMsg && (mailErrMsg.indexOf('script.send_mail') !== -1 || mailErrMsg.indexOf('permission') !== -1)) {
+    mailErrMsg =
+      'Izin kirim email Apps Script (script.send_mail) belum aktif pada Web App ini. Jalankan fungsi "otorisasiEmail" di Apps Script Editor (klik Review Permissions > centang Send email as you > Allow), pastikan "Execute as: Me", lalu Deploy > Manage deployments > Edit > New version. Detail: ' +
+      mailErrMsg;
+  }
+
   return { ok: false, error: mailErrMsg || 'Gagal mengirim email melalui MailApp/GmailApp.', to: cleanTo, method: 'failed' };
 }
 
@@ -2622,11 +2686,22 @@ function handleConfirmOrder_(params) {
     excelAttachments
   );
 
+  var attachmentNames = [];
+  for (var ai = 0; ai < excelAttachments.length; ai++) {
+    try {
+      attachmentNames.push(excelAttachments[ai].getName());
+    } catch (nameErr) {
+      attachmentNames.push('AHA_MATH_LAB_' + (ai + 1) + '.xlsm');
+    }
+  }
+
   return {
     success: true,
+    version: SCRIPT_VERSION,
     email_sent: buyerEmailRes.ok,
     email_error: buyerEmailRes.error || '',
     attachments_sent: excelAttachments.length,
+    attachments_names: attachmentNames,
     message: buyerEmailRes.ok
       ? 'Lisensi diterbitkan, kode lisensi & ' + excelAttachments.length + ' file Excel VBA (.xlsm) dikirim ke email pembeli.'
       : 'Lisensi aktif, tetapi email gagal dikirim: ' + (buyerEmailRes.error || 'Periksa izin MailApp di Apps Script.')

@@ -1,6 +1,8 @@
 import * as XLSX from 'xlsx';
 import {
   MODULE_CATALOG_GROUPS,
+  OFFICIAL_ADMIN_EMAIL,
+  OFFICIAL_SLOGAN,
   getCanonicalSheetName,
   getExcelSafeTabName,
   type CatalogGroupNode,
@@ -8,7 +10,12 @@ import {
   type CatalogLeafModule,
   type CatalogSubTopic,
 } from './productCatalog';
-import { convertWorkbookToXlsmBytes, triggerUint8ArrayDownload } from './vbaProjectBuilder';
+import {
+  convertWorkbookToXlsmBytes,
+  fetchAhaLogoPngBytes,
+  triggerUint8ArrayDownload,
+} from './vbaProjectBuilder';
+import { AHA_LOGO_EXCEL_JPG_BASE64 } from './ahaLogoBase64';
 import { APP_VERSION } from './versionHistory';
 
 export interface CatalogSheetEntry {
@@ -51,13 +58,13 @@ function createEntry(
     status: mod.status,
     primaryLabId: mod.labMapping[0] || 'FUNCTION_LAB',
     summary: subTopic
-      ? `Sheet satuan siap diisi konten untuk ${mod.name} — ${subTopic.label}.`
+      ? `Lembar kerja interaktif ${mod.name} - ${subTopic.label}.`
       : mod.summary,
   };
 }
 
 /**
- * Bangun daftar sheet satuan (level modul & sub-sub-menu) dari struktur katalog dinamis.
+ * Bangun daftar entry katalog (level modul induk & sub-judul) dari struktur katalog dinamis.
  */
 export function buildCatalogSheetEntries(
   groups: CatalogGroupNode[] = MODULE_CATALOG_GROUPS
@@ -82,14 +89,17 @@ export function buildCatalogSheetEntries(
 }
 
 /**
- * Daftar lengkap seluruh sheet satuan dari 4 lab utama (level modul & sub-sub-menu).
+ * Daftar lengkap seluruh entry katalog dari 4 lab utama.
  */
 export const CATALOG_SHEET_ENTRIES: CatalogSheetEntry[] = buildCatalogSheetEntries(
   MODULE_CATALOG_GROUPS
 );
 
 function escapeVbaString(input: string): string {
-  return String(input || '').replace(/"/g, '""').replace(/\r?\n/g, ' ');
+  return String(input || '')
+    .replace(/[^\x20-\x7E]/g, (ch) => (ch === '°' ? ' deg' : '-'))
+    .replace(/"/g, '""')
+    .replace(/\r?\n/g, ' ');
 }
 
 function escapeVbsString(input: string): string {
@@ -112,39 +122,112 @@ export interface LicenseWorkbookMeta {
   licenseKey?: string;
   clientName?: string;
   expiredDate?: string;
+  userRole?: string;
+}
+
+const GATE_TAB_NAME = 'Gerbang_Akses';
+const DASHBOARD_TAB_NAME = 'Dashboard';
+const CONTROL_TAB_NAME = 'AHA_LIC_CTRL';
+
+function assignUniqueTabNames(entries: CatalogSheetEntry[]): {
+  entry: CatalogSheetEntry;
+  tabName: string;
+}[] {
+  const usedTabs = new Set<string>([
+    GATE_TAB_NAME.toUpperCase(),
+    DASHBOARD_TAB_NAME.toUpperCase(),
+    CONTROL_TAB_NAME.toUpperCase(),
+  ]);
+  return entries.map((entry) => {
+    let tabName = entry.excelTabName || 'AHA_SHEET';
+    if (usedTabs.has(tabName.toUpperCase())) {
+      const suffix = `_${usedTabs.size + 1}`;
+      tabName = `${tabName.slice(0, Math.max(1, 31 - suffix.length))}${suffix}`;
+    }
+    usedTabs.add(tabName.toUpperCase());
+    return { entry, tabName };
+  });
 }
 
 /**
- * Hasilkan skrip VBA (.bas) khusus sheet satuan kanonik agar siap dipasang
- * dan otomatis terhubung ke verifikasi lisensi AHA MATH LAB (maks. 2 perangkat).
+ * Hasilkan skrip VBA (.bas) untuk Modul Induk beserta Gerbang Akses (Lisensi / Admin),
+ * Dashboard terkelompok berbasis kartu visual, & navigasi ke sheet Sub Judul kosong.
  */
 export function buildCatalogSheetVbaScript(
   entry: CatalogSheetEntry,
   gasUrl: string,
-  licenseMeta?: LicenseWorkbookMeta
+  licenseMeta?: LicenseWorkbookMeta,
+  contentTabInfos?: {
+    label: string;
+    tabName: string;
+    moduleName?: string;
+    groupName?: string;
+    categoryName?: string;
+  }[],
+  overrideSummary?: {
+    moduleTitle?: string;
+    hierarchyText?: string;
+    categoryLabel?: string;
+    summaryText?: string;
+  }
 ): string {
   const safeGas = escapeVbaString((gasUrl || '').trim());
   const safeCanonical = escapeVbaString(entry.canonicalName);
   const safeTab = escapeVbaString(entry.excelTabName);
   const safeLab = escapeVbaString(entry.primaryLabId);
   const safeKey = escapeVbaString((licenseMeta?.licenseKey || '').trim().toUpperCase());
+  const safeClient = escapeVbaString((licenseMeta?.clientName || '').trim());
+  const safeExp = escapeVbaString((licenseMeta?.expiredDate || '').trim());
   const safeTitle = escapeVbaString(
-    entry.subTopicLabel ? `${entry.moduleName} - ${entry.subTopicLabel}` : entry.moduleName
+    overrideSummary?.moduleTitle ||
+      (entry.subTopicLabel ? `${entry.moduleName} - ${entry.subTopicLabel}` : entry.moduleName)
   );
   const safePath = escapeVbaString(
-    entry.subTopicLabel
-      ? `${entry.groupName} > ${entry.categoryName} > ${entry.moduleName} > ${entry.subTopicLabel}`
-      : `${entry.groupName} > ${entry.categoryName} > ${entry.moduleName}`
+    overrideSummary?.hierarchyText ||
+      (entry.subTopicLabel
+        ? `${entry.groupName} - ${entry.categoryName} - ${entry.moduleName} - ${entry.subTopicLabel}`
+        : `${entry.groupName} - ${entry.categoryName} - ${entry.moduleName}`)
   );
+  const safeCategory = escapeVbaString(
+    overrideSummary?.categoryLabel || `${entry.groupName} / ${entry.categoryName}`
+  );
+  const safeGroupTitle = escapeVbaString(entry.groupName || 'GEO LAB');
+  const safeSummary = escapeVbaString((overrideSummary?.summaryText || entry.summary || '').slice(0, 140));
 
-  return `'==============================================================================
-' AHA MATH LAB (${APP_VERSION}) - Modul VBA Sheet Satuan Terproteksi
+  const resolvedTabs =
+    contentTabInfos && contentTabInfos.length > 0
+      ? contentTabInfos
+      : [
+          {
+            label: entry.subTopicLabel || entry.moduleName,
+            tabName: entry.excelTabName,
+            moduleName: entry.moduleName,
+            groupName: entry.groupName,
+            categoryName: entry.categoryName,
+          },
+        ];
+  const safeTabList = escapeVbaString(
+    resolvedTabs
+      .map(
+        (t) =>
+          `${t.tabName}|${t.label}|${t.moduleName || entry.moduleName}|${t.groupName || entry.groupName}|${t.categoryName || entry.categoryName}`
+      )
+      .join(';;')
+  );
+  const dynamicSubNavMacros = resolvedTabs
+    .map(
+      (t, idx) => `Public Sub BukaSub${idx + 1}()
+    Call BukaSheetSubJudul("${escapeVbaString(t.tabName)}")
+End Sub`
+    )
+    .join('\n\n');
+
+  const rawVba = `'==============================================================================
+' AHA MATH LAB (${APP_VERSION}) - ${OFFICIAL_SLOGAN}
+' Modul Induk  : ${safeTitle}
 ' Nama Kanonik : ${safeCanonical}
-' Nama Tab XLS : ${safeTab}
 ' Hierarki     : ${safePath}
-' Kode Modul   : ${entry.moduleCode}
-' Lisensi      : ${safeKey || '(Diisi saat aktivasi)'}
-' Status       : ${entry.status === 'available' ? 'Tersedia' : 'Dalam Proses Pengembangan'}
+' Lisensi      : ${safeKey || '(Wajib verifikasi lisensi atau login admin saat dibuka)'}
 '==============================================================================
 Option Explicit
 
@@ -152,12 +235,50 @@ Public Const AHA_SHEET_CANONICAL As String = "${safeCanonical}"
 Public Const AHA_SHEET_TAB_NAME As String = "${safeTab}"
 Public Const AHA_MODULE_CODE As String = "${entry.moduleCode}"
 Public Const AHA_LAB_ID As String = "${safeLab}"
-Public Const AHA_CONTROL_SHEET As String = "AHA_LIC_CTRL"
+Public Const AHA_DEFAULT_GROUP As String = "${safeGroupTitle}"
+Public Const AHA_GATE_SHEET As String = "${GATE_TAB_NAME}"
+Public Const AHA_DASHBOARD_SHEET As String = "${DASHBOARD_TAB_NAME}"
+Public Const AHA_CONTROL_SHEET As String = "${CONTROL_TAB_NAME}"
 Public Const AHA_GAS_URL As String = "${safeGas}"
 Public Const AHA_DEFAULT_LICENSE_KEY As String = "${safeKey}"
+Public Const AHA_DEFAULT_CLIENT_NAME As String = "${safeClient}"
+Public Const AHA_DEFAULT_EXPIRED_DATE As String = "${safeExp}"
+Public Const AHA_DEFAULT_SUB_TABS As String = "${safeTabList}"
+Public Const AHA_MOD_TITLE As String = "${safeTitle}"
+Public Const AHA_MOD_HIERARCHY As String = "${safePath}"
+Public Const AHA_MOD_CATEGORY As String = "${safeCategory}"
+Public Const AHA_MOD_SUMMARY As String = "${safeSummary}"
+Public Const AHA_APP_VERSION As String = "${APP_VERSION}"
+Public Const AHA_ADMIN_EMAIL As String = "${escapeVbaString(OFFICIAL_ADMIN_EMAIL)}"
+Public Const AHA_SLOGAN As String = "${escapeVbaString(OFFICIAL_SLOGAN)}"
 Public Const AHA_PROTECT_PASSWORD As String = "AHA-MATH-ADMIN"
 
-Private gAdminEditMode As Boolean
+' Konstanta numerik eksplisit agar bebas error TypeLib (MSO.DLL/EXCEL.EXE) di 32/64-bit
+Private Const AHA_MSO_TRUE As Long = -1
+Private Const AHA_MSO_FALSE As Long = 0
+Private Const AHA_MSO_RECT As Long = 1
+Private Const AHA_MSO_ROUND_RECT As Long = 5
+Private Const AHA_MSO_TRIANGLE As Long = 7
+Private Const AHA_MSO_OVAL As Long = 9
+Private Const AHA_MSO_STAR5 As Long = 92
+Private Const AHA_MSO_LINE_DASH As Long = 4
+Private Const AHA_MSO_BRING_FRONT As Long = 0
+Private Const AHA_MSO_SEND_BACK As Long = 1
+Private Const AHA_XL_LEFT As Long = -4131
+Private Const AHA_XL_CENTER As Long = -4108
+Private Const AHA_XL_RIGHT As Long = -4152
+Private Const AHA_XL_TOP As Long = -4160
+Private Const AHA_XL_VISIBLE As Long = -1
+Private Const AHA_XL_VERY_HIDDEN As Long = 2
+Private Const AHA_XL_MOVE As Long = 2
+Private Const AHA_XL_NO_RESTRICTIONS As Long = 0
+Private Const AHA_XL_UNLOCKED_CELLS As Long = 1
+
+Public gAdminEditMode As Boolean
+Public gSessionAccessMode As String
+Private gClockNextTime As Double
+Private gClockRunning As Boolean
+Private mAW As Worksheet, mAM As String, mAT As String, mAP As String
 
 Private Function GetDeviceId() As String
     On Error Resume Next
@@ -174,17 +295,47 @@ Private Function GetControlSheet() As Worksheet
     Set ws = ThisWorkbook.Worksheets(AHA_CONTROL_SHEET)
     On Error GoTo 0
     If ws Is Nothing Then
+        ThisWorkbook.Unprotect Password:=AHA_PROTECT_PASSWORD
         Set ws = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
         ws.Name = AHA_CONTROL_SHEET
-        ws.Range("A1:B6").Value = Array("Parameter", "Nilai")
+        ws.Range("A1:B1").Value = Array("Parameter", "Nilai")
         ws.Range("A2").Value = "CANONICAL_NAME": ws.Range("B2").Value = AHA_SHEET_CANONICAL
-        ws.Range("A3").Value = "LICENSE_KEY": ws.Range("B3").Value = AHA_DEFAULT_LICENSE_KEY
-        ws.Range("A4").Value = "DEVICE_ID": ws.Range("B4").Value = ""
-        ws.Range("A5").Value = "LAST_STATUS": ws.Range("B5").Value = "UNVERIFIED"
-        ws.Range("A6").Value = "LAST_CHECK": ws.Range("B6").Value = ""
-        ws.Visible = xlSheetVeryHidden
+        ws.Range("A3").Value = "MODULE_CODE": ws.Range("B3").Value = AHA_MODULE_CODE
+        ws.Range("A4").Value = "LAB_ID": ws.Range("B4").Value = AHA_LAB_ID
+        ws.Range("A5").Value = "LICENSE_KEY": ws.Range("B5").Value = AHA_DEFAULT_LICENSE_KEY
+        ws.Range("A6").Value = "CLIENT_NAME": ws.Range("B6").Value = AHA_DEFAULT_CLIENT_NAME
+        ws.Range("A7").Value = "EXPIRED_DATE": ws.Range("B7").Value = AHA_DEFAULT_EXPIRED_DATE
+        ws.Range("A8").Value = "DEVICE_ID": ws.Range("B8").Value = ""
+        ws.Range("A9").Value = "LAST_STATUS": ws.Range("B9").Value = "UNVERIFIED"
+        ws.Range("A10").Value = "LAST_CHECK": ws.Range("B10").Value = ""
+        ws.Range("A11").Value = "GAS_URL": ws.Range("B11").Value = AHA_GAS_URL
+        ws.Range("A12").Value = "SUB_TABS": ws.Range("B12").Value = AHA_DEFAULT_SUB_TABS
+        ws.Protect Password:=AHA_PROTECT_PASSWORD
+        ws.Visible = AHA_XL_VERY_HIDDEN
     End If
     Set GetControlSheet = ws
+End Function
+
+Private Function GetOrCreateGateSheet() As Worksheet
+    Dim ws As Worksheet
+    On Error Resume Next
+    Set ws = ThisWorkbook.Worksheets(AHA_GATE_SHEET)
+    On Error GoTo 0
+    If ws Is Nothing Then
+        ThisWorkbook.Unprotect Password:=AHA_PROTECT_PASSWORD
+        Set ws = ThisWorkbook.Worksheets.Add(Before:=ThisWorkbook.Worksheets(1))
+        ws.Name = AHA_GATE_SHEET
+    End If
+    Set GetOrCreateGateSheet = ws
+End Function
+
+Private Function GetSubTabsSpec() As String
+    On Error Resume Next
+    Dim wsCtrl As Worksheet, v As String
+    Set wsCtrl = GetControlSheet()
+    v = Trim$(CStr(wsCtrl.Range("B12").Value))
+    If v = "" Then v = AHA_DEFAULT_SUB_TABS
+    GetSubTabsSpec = v
 End Function
 
 Private Function JsonGetField(ByVal jsonText As String, ByVal fieldName As String) As String
@@ -198,31 +349,952 @@ Private Function JsonGetField(ByVal jsonText As String, ByVal fieldName As Strin
     End If
 End Function
 
-Public Function VerifikasiLisensiSheet(Optional ByVal showSuccess As Boolean = True) As Boolean
-    Dim wsCtrl As Worksheet
-    Dim licKey As String, devId As String, devName As String
-    Dim http As Object, reqUrl As String, respText As String, st As String
+Private Sub ClearManagedShapes(ByVal ws As Worksheet)
+    On Error Resume Next
+    Dim i As Long, shpName As String
+    For i = ws.Shapes.Count To 1 Step -1
+        shpName = ws.Shapes(i).Name
+        If Left$(shpName, 4) = "BAR_" Or Left$(shpName, 5) = "SIDE_" Or Left$(shpName, 3) = "BP_" Or _
+           Left$(shpName, 4) = "ACC_" Or Left$(shpName, 4) = "ICO_" Or Left$(shpName, 5) = "CARD_" Or _
+           Left$(shpName, 4) = "HDR_" Or Left$(shpName, 4) = "TXT_" Or Left$(shpName, 4) = "BTN_" Or _
+           Left$(shpName, 4) = "SUB_" Or Left$(shpName, 4) = "MOD_" Or Left$(shpName, 6) = "BADGE_" Or _
+           Left$(shpName, 4) = "PNL_" Then
+            ws.Shapes(i).Delete
+        End If
+    Next i
+End Sub
 
+Private Sub SetShapeTextStyled(ByVal shp As Shape, ByVal txt As String, ByVal fontSize As Double, ByVal isBold As Boolean, ByVal isItalic As Boolean, ByVal fontRgb As Long, ByVal alignH As Long, ByVal alignV As Long)
+    On Error Resume Next
+    shp.TextFrame2.WordWrap = AHA_MSO_TRUE
+    shp.TextFrame2.MarginLeft = 6
+    shp.TextFrame2.MarginRight = 6
+    shp.TextFrame2.MarginTop = 4
+    shp.TextFrame2.MarginBottom = 4
+    shp.TextFrame2.TextRange.Text = txt
+    shp.TextFrame2.TextRange.Font.Name = "Segoe UI"
+    shp.TextFrame2.TextRange.Font.Size = fontSize
+    shp.TextFrame2.TextRange.Font.Bold = IIf(isBold, AHA_MSO_TRUE, AHA_MSO_FALSE)
+    shp.TextFrame2.TextRange.Font.Italic = IIf(isItalic, AHA_MSO_TRUE, AHA_MSO_FALSE)
+    shp.TextFrame2.TextRange.Font.Fill.ForeColor.RGB = fontRgb
+    shp.TextFrame2.VerticalAnchor = IIf(alignV = AHA_XL_TOP, 1, 3)
+    shp.TextFrame.HorizontalAlignment = alignH
+    If Err.Number <> 0 Then
+        Err.Clear
+        shp.TextFrame.Characters.Text = Left$(txt, 250)
+        shp.TextFrame.Characters.Font.Name = "Segoe UI"
+        shp.TextFrame.Characters.Font.Size = fontSize
+        shp.TextFrame.Characters.Font.Bold = isBold
+        shp.TextFrame.Characters.Font.Italic = isItalic
+        shp.TextFrame.Characters.Font.Color = fontRgb
+        shp.TextFrame.HorizontalAlignment = alignH
+        shp.TextFrame.VerticalAlignment = alignV
+    End If
+End Sub
+
+Private Function AddVisualShape(ByVal ws As Worksheet, ByVal shpType As Long, ByVal shpName As String, ByVal leftPos As Double, ByVal topPos As Double, ByVal widthVal As Double, ByVal heightVal As Double, ByVal hasFill As Boolean, ByVal fillRgb As Long, ByVal hasLine As Boolean, ByVal lineRgb As Long, ByVal lineWeight As Double, ByVal cornerAdj As Double, ByVal macroName As String) As Shape
+    On Error Resume Next
+    Dim shp As Shape
+    ws.Shapes(shpName).Delete
+    Set shp = ws.Shapes.AddShape(shpType, leftPos, topPos, widthVal, heightVal)
+    If Not shp Is Nothing Then
+        shp.Name = shpName
+        shp.Placement = AHA_XL_MOVE
+        If shpType = AHA_MSO_ROUND_RECT And cornerAdj >= 0 Then shp.Adjustments(1) = cornerAdj
+        If hasFill Then
+            shp.Fill.Visible = AHA_MSO_TRUE
+            shp.Fill.Solid
+            shp.Fill.ForeColor.RGB = fillRgb
+        Else
+            shp.Fill.Visible = AHA_MSO_FALSE
+        End If
+        If hasLine Then
+            shp.Line.Visible = AHA_MSO_TRUE
+            shp.Line.ForeColor.RGB = lineRgb
+            shp.Line.Weight = IIf(lineWeight > 0, lineWeight, 1)
+        Else
+            shp.Line.Visible = AHA_MSO_FALSE
+        End If
+        If macroName <> "" Then shp.OnAction = macroName
+    End If
+    Set AddVisualShape = shp
+End Function
+
+Private Sub AddLineSeg(ByVal ws As Worksheet, ByVal shpName As String, ByVal x1 As Double, ByVal y1 As Double, ByVal x2 As Double, ByVal y2 As Double, ByVal lineRgb As Long, ByVal weightVal As Double, ByVal macroName As String, Optional ByVal isDashed As Boolean = False)
+    On Error Resume Next
+    Dim shp As Shape
+    ws.Shapes(shpName).Delete
+    Set shp = ws.Shapes.AddLine(x1, y1, x2, y2)
+    If Not shp Is Nothing Then
+        shp.Name = shpName
+        shp.Placement = AHA_XL_MOVE
+        shp.Line.ForeColor.RGB = lineRgb
+        shp.Line.Weight = weightVal
+        If isDashed Then shp.Line.DashStyle = AHA_MSO_LINE_DASH
+        If macroName <> "" Then shp.OnAction = macroName
+    End If
+End Sub
+
+Private Function AddVisualPanel(ByVal ws As Worksheet, ByVal shpName As String, ByVal leftPos As Double, ByVal topPos As Double, ByVal widthVal As Double, ByVal heightVal As Double, ByVal hasFill As Boolean, ByVal fillRgb As Long, ByVal hasLine As Boolean, ByVal lineRgb As Long, ByVal cornerAdj As Double) As Shape
+    Set AddVisualPanel = AddVisualShape(ws, AHA_MSO_ROUND_RECT, shpName, leftPos, topPos, widthVal, heightVal, hasFill, fillRgb, hasLine, lineRgb, 1, cornerAdj, "")
+End Function
+
+Private Sub AddDashboardActionButton(ByVal ws As Worksheet, ByVal btnName As String, ByVal leftPos As Double, ByVal topPos As Double, ByVal widthVal As Double, ByVal heightVal As Double, ByVal caption As String, ByVal macroName As String, ByVal altTab As String, ByVal fillRgb As Long)
+    On Error Resume Next
+    Dim shp As Shape
+    Dim safeWidth As Double
+    safeWidth = widthVal
+    If safeWidth < 50 Then safeWidth = 140
+    ws.Shapes(btnName).Delete
+    Set shp = ws.Shapes.AddShape(AHA_MSO_ROUND_RECT, leftPos, topPos, safeWidth, heightVal)
+    If Not shp Is Nothing Then
+        shp.Name = btnName
+        shp.AlternativeText = altTab
+        shp.Placement = AHA_XL_MOVE
+        shp.Adjustments(1) = 0.2
+        shp.Fill.Visible = AHA_MSO_TRUE
+        shp.Fill.Solid
+        shp.Fill.ForeColor.RGB = fillRgb
+        shp.Line.Visible = AHA_MSO_FALSE
+        Call SetShapeTextStyled(shp, caption, 9, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
+        shp.OnAction = macroName
+    End If
+End Sub
+
+Private Function GetThemeColor(ByVal themeIdx As Long, ByVal slot As Long) As Long
+    Dim k As Long, rows() As String
+    If themeIdx = 0 Then k = 0 Else k = ((themeIdx - 1) Mod 8) + 1
+    rows = Split("3B4E06,81B910,577804,F5FDEC,99D334,699605,B7E76E,4C640C|66300C,F6823B,D84E1D,FFF6EF,FAA560,EB6325,FDC593,804418|6C1A3E,F65C8B,D9286D,FFF3F5,FA8BA7,ED3A7C,FDB5C4,862A52|0F3578,0B9EF5,0953B4,EBFBFF,24BFFB,0677D9,47E0FD,1A4892|595E11,A6B814,6E760F,FAFDF0,D4EA5E,88940D,E4F699,70761C|371388,5E3FF4,3C12BE,F2F1FF,8571FB,481DE1,AFA4FD,48229E|812E31,F16663,CA3843,FFF2EE,F88C81,E5464F,FCB4A5,983E40|6E4A0C,E9A50E,A16903,FFF9F0,F8BD38,C78402,FCD37D,8A5E14|145336,16CC84,0F7C4D,E7FEF7,35E6A3,0DA365,64F2BE,1E6A48", "|")
+    GetThemeColor = CLng("&H" & Split(rows(k), ",")(slot))
+End Function
+
+Private Sub GetSessionDisplayInfo(ByRef clientVal As String, ByRef licKeyVal As String, ByRef expVal As String, ByRef statusVal As String, ByRef modeLabel As String, ByRef devVal As String)
+    On Error Resume Next
+    Dim wsCtrl As Worksheet
     Set wsCtrl = GetControlSheet()
-    licKey = Trim$(CStr(wsCtrl.Range("B3").Value))
-    If licKey = "" Then licKey = AHA_DEFAULT_LICENSE_KEY
-    If licKey = "" Then
-        licKey = Trim$(InputBox("Masukkan Kode Lisensi AHA MATH LAB untuk modul:" & vbCrLf & "${safeTitle}", "Aktivasi " & AHA_SHEET_CANONICAL))
-        If licKey = "" Then
-            VerifikasiLisensiSheet = False
-            Exit Function
+    clientVal = Trim$(CStr(wsCtrl.Range("B6").Value))
+    licKeyVal = Trim$(CStr(wsCtrl.Range("B5").Value))
+    expVal = Trim$(CStr(wsCtrl.Range("B7").Value))
+    devVal = Trim$(CStr(wsCtrl.Range("B8").Value))
+    statusVal = Trim$(CStr(wsCtrl.Range("B9").Value))
+
+    If devVal = "" Then devVal = GetDeviceId()
+
+    If gAdminEditMode Or gSessionAccessMode = "ADMIN" Then
+        clientVal = "Admin AHA MathLab"
+        licKeyVal = "(Mode Admin)"
+        expVal = "Akses Penuh (Admin)"
+        statusVal = "BEBAS UBAH EXCEL"
+        modeLabel = "MODE ADMIN (AKSES PENUH)"
+    ElseIf gSessionAccessMode = "LICENSE" Then
+        If clientVal = "" Or InStr(1, clientVal, "Administrator AHA", vbTextCompare) > 0 Then
+            If AHA_DEFAULT_CLIENT_NAME <> "" Then
+                clientVal = AHA_DEFAULT_CLIENT_NAME
+            Else
+                clientVal = "Pengguna Lisensi"
+            End If
+        End If
+        If licKeyVal = "" Then licKeyVal = AHA_DEFAULT_LICENSE_KEY
+        If licKeyVal = "" Then licKeyVal = "(Lisensi Aktif)"
+        If expVal = "" Then expVal = IIf(AHA_DEFAULT_EXPIRED_DATE <> "", AHA_DEFAULT_EXPIRED_DATE, "Selamanya")
+        statusVal = "AKTIF (TERVERIFIKASI)"
+        modeLabel = "PENGGUNA LISENSI"
+    Else
+        If clientVal = "" Then clientVal = IIf(AHA_DEFAULT_CLIENT_NAME <> "", AHA_DEFAULT_CLIENT_NAME, "Belum Login")
+        If licKeyVal = "" Then licKeyVal = AHA_DEFAULT_LICENSE_KEY
+        If licKeyVal = "" Then licKeyVal = "-"
+        If expVal = "" Then expVal = IIf(AHA_DEFAULT_EXPIRED_DATE <> "", AHA_DEFAULT_EXPIRED_DATE, "-")
+        statusVal = "MENUNGGU AKTIVASI"
+        modeLabel = "TERKUNCI (AKTIVASI)"
+    End If
+End Sub
+
+Private Sub EnsureLogoOnSheet(ByVal ws As Worksheet, ByVal leftPos As Double, ByVal topPos As Double, ByVal widthVal As Double, ByVal heightVal As Double)
+    On Error Resume Next
+    Dim logoShp As Shape, wsGate As Worksheet, tmpLogo As String, fso As Object, shp As Shape
+    Set logoShp = ws.Shapes("AHA_MATH_LAB_Logo")
+    If logoShp Is Nothing Then
+        Set wsGate = ThisWorkbook.Worksheets(AHA_GATE_SHEET)
+        If Not wsGate Is Nothing And wsGate.Name <> ws.Name Then
+            Err.Clear
+            wsGate.Shapes("AHA_MATH_LAB_Logo").Copy
+            If Err.Number = 0 Then
+                ws.Paste
+                Set logoShp = ws.Shapes(ws.Shapes.Count)
+                logoShp.Name = "AHA_MATH_LAB_Logo"
+            End If
         End If
     End If
+    If logoShp Is Nothing Then
+        Set fso = CreateObject("Scripting.FileSystemObject")
+        tmpLogo = Environ$("TEMP") & "\\aha_mathlab_logo.jpg"
+        If Not fso.FileExists(tmpLogo) Then tmpLogo = Environ$("TEMP") & "\\aha_mathlab_logo.png"
+        If fso.FileExists(tmpLogo) Then
+            Err.Clear
+            Set logoShp = ws.Shapes.AddPicture(tmpLogo, AHA_MSO_FALSE, AHA_MSO_TRUE, leftPos, topPos, widthVal, heightVal)
+            If Not logoShp Is Nothing Then logoShp.Name = "AHA_MATH_LAB_Logo"
+        End If
+    End If
+    If Not logoShp Is Nothing Then
+        logoShp.LockAspectRatio = AHA_MSO_TRUE
+        logoShp.Left = leftPos
+        logoShp.Top = topPos
+        logoShp.Width = widthVal
+        logoShp.Height = heightVal
+        logoShp.Placement = AHA_XL_MOVE
+        logoShp.ZOrder AHA_MSO_BRING_FRONT
+    Else
+        Call AddVisualShape(ws, AHA_MSO_OVAL, "BADGE_LOGO_CIR", leftPos + (widthVal - 30) / 2, topPos + 2, 30, 30, True, RGB(240, 253, 244), True, RGB(22, 163, 74), 2, 0, "")
+        Set shp = AddVisualPanel(ws, "TXT_LOGO_MARK", leftPos + (widthVal - 30) / 2, topPos + 2, 30, 30, False, 0, False, 0, 0)
+        Call SetShapeTextStyled(shp, "+x", 10, True, False, RGB(22, 163, 74), AHA_XL_CENTER, AHA_XL_CENTER)
+        Set shp = AddVisualPanel(ws, "TXT_LOGO_CAP", leftPos - 6, topPos + 34, widthVal + 12, 18, False, 0, False, 0, 0)
+        Call SetShapeTextStyled(shp, "AHA MathLab", 6.5, True, False, RGB(15, 23, 42), AHA_XL_CENTER, AHA_XL_CENTER)
+    End If
+End Sub
 
-    If Trim$(AHA_GAS_URL) = "" Then
-        MsgBox "URL server Apps Script belum dikonfigurasi pada modul VBA ini.", vbExclamation, "AHA MATH LAB"
-        VerifikasiLisensiSheet = False
+Public Sub BangunGerbangAkses()
+    On Error Resume Next
+    Dim wsGate As Worksheet, shp As Shape
+    Dim clientVal As String, licKeyVal As String, expVal As String
+    Dim statusVal As String, modeLabel As String, devVal As String
+    Dim heroRgb As Long, canvasRgb As Long, borderRgb As Long
+    Set wsGate = GetOrCreateGateSheet()
+    If wsGate Is Nothing Then Exit Sub
+
+    heroRgb = GetThemeColor(0, 0)
+    canvasRgb = GetThemeColor(0, 3)
+    borderRgb = GetThemeColor(0, 4)
+    Call GetSessionDisplayInfo(clientVal, licKeyVal, expVal, statusVal, modeLabel, devVal)
+
+    wsGate.Unprotect Password:=AHA_PROTECT_PASSWORD
+    wsGate.Visible = AHA_XL_VISIBLE
+    wsGate.Tab.Color = heroRgb
+    wsGate.Activate
+    ActiveWindow.DisplayGridlines = False
+    wsGate.Range("A1:Z80").ClearContents
+    wsGate.Range("A1:Z80").Interior.Color = canvasRgb
+    wsGate.Range("A1:Z80").Font.Color = canvasRgb
+    Call ClearManagedShapes(wsGate)
+
+    ' Hero banner hijau emerald sesuai website AHA MathLab
+    Call DrawSharedHeroBanner(wsGate, clientVal, licKeyVal, expVal, "TERKUNCI (WAJIB AKTIVASI)", devVal, False, 0)
+
+    ' Judul besar Gerbang Akses
+    Set shp = AddVisualPanel(wsGate, "TXT_GATE_HEAD", 24, 228, 912, 34, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, "GERBANG AKSES  -  " & UCase$(AHA_MOD_TITLE), 18, True, False, RGB(6, 78, 59), AHA_XL_CENTER, AHA_XL_CENTER)
+
+    ' Wadah putih utama Gerbang Akses
+    Call AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "CARD_GATE_BOX", 24, 270, 912, 236, True, RGB(255, 255, 255), True, borderRgb, 1.5, 0.03, "")
+    Call AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "HDR_GATE_TOP", 24, 270, 912, 36, True, RGB(3, 56, 42), False, 0, 0, 0.04, "")
+    Set shp = AddVisualPanel(wsGate, "TXT_GATE_HDR", 40, 274, 880, 28, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, "Pilih metode untuk membuka workbook  |  Pastikan Anda telah klik 'Enable Content / Macros' di bar atas Excel", 9.5, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
+
+    ' Kartu Kiri: Pengguna Lisensi
+    Call AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "CARD_GATE_LIC", 56, 324, 408, 162, True, RGB(240, 253, 244), True, RGB(16, 185, 129), 1.6, 0.05, "")
+    Set shp = AddVisualShape(wsGate, AHA_MSO_OVAL, "BADGE_GATE_LIC", 78, 342, 42, 42, True, RGB(5, 150, 105), False, 0, 0, 0, "")
+    Call SetShapeTextStyled(shp, "KEY", 9, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
+    Set shp = AddVisualPanel(wsGate, "TXT_GATE_LIC_TTL", 132, 340, 312, 24, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, "Pengguna Lisensi", 13, True, False, RGB(6, 78, 59), AHA_XL_LEFT, AHA_XL_CENTER)
+    Set shp = AddVisualPanel(wsGate, "TXT_GATE_LIC_DSC", 132, 366, 312, 48, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, "Masukkan kode lisensi resmi Anda untuk mengakses Dashboard dan seluruh sheet Sub Judul (mode terproteksi).", 9, False, False, RGB(51, 65, 85), AHA_XL_LEFT, AHA_XL_TOP)
+    Call AddDashboardActionButton(wsGate, "BTN_GATE_LICENSE", 78, 428, 364, 38, "Masukkan Kode Lisensi", "ProsesAktivasiLisensi", "", RGB(5, 150, 105))
+
+    ' Kartu Kanan: Login Admin
+    Call AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "CARD_GATE_ADM", 496, 324, 408, 162, True, RGB(255, 251, 235), True, RGB(245, 158, 11), 1.6, 0.05, "")
+    Set shp = AddVisualShape(wsGate, AHA_MSO_OVAL, "BADGE_GATE_ADM", 518, 342, 42, 42, True, RGB(6, 78, 59), False, 0, 0, 0, "")
+    Call SetShapeTextStyled(shp, "ADM", 9, True, False, RGB(245, 176, 45), AHA_XL_CENTER, AHA_XL_CENTER)
+    Set shp = AddVisualPanel(wsGate, "TXT_GATE_ADM_TTL", 572, 340, 312, 24, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, "Login Administrator", 13, True, False, RGB(15, 23, 42), AHA_XL_LEFT, AHA_XL_CENTER)
+    Set shp = AddVisualPanel(wsGate, "TXT_GATE_ADM_DSC", 572, 366, 312, 48, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, "Tidak memiliki lisensi? Masuk dengan kata sandi Admin untuk membuka akses penuh mengubah seluruh Excel.", 9, False, False, RGB(51, 65, 85), AHA_XL_LEFT, AHA_XL_TOP)
+    Call AddDashboardActionButton(wsGate, "BTN_GATE_ADMIN", 518, 428, 364, 38, "Login Admin (Password)", "BukaModeEditAdmin", "", RGB(6, 78, 59))
+
+    ' Footer bar Gerbang Akses
+    Call AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "CARD_GATE_FTR", 24, 520, 912, 30, True, RGB(209, 250, 229), True, borderRgb, 1.2, 0.25, "")
+    Set shp = AddVisualPanel(wsGate, "TXT_GATE_DATE", 40, 523, 250, 24, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, FormatTanggalIndo(Now), 9, True, False, RGB(6, 78, 59), AHA_XL_LEFT, AHA_XL_CENTER)
+    Set shp = AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "BADGE_GATE_MODE", 365, 524, 230, 22, True, RGB(100, 116, 139), False, 0, 0, 0.35, "")
+    Call SetShapeTextStyled(shp, "TERKUNCI (AKTIVASI)", 8.5, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
+    Set shp = AddVisualPanel(wsGate, "TXT_GATE_VER", 670, 523, 250, 24, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, "AHA MATH LAB " & AHA_APP_VERSION, 9, True, False, RGB(6, 78, 59), AHA_XL_RIGHT, AHA_XL_CENTER)
+
+    wsGate.Range("A1").Select
+    ActiveWindow.ScrollRow = 1
+    ActiveWindow.ScrollColumn = 1
+    wsGate.Protect Password:=AHA_PROTECT_PASSWORD, DrawingObjects:=True, Contents:=True, Scenarios:=True, UserInterfaceOnly:=True
+    wsGate.EnableSelection = AHA_XL_UNLOCKED_CELLS
+End Sub
+
+Public Sub KunciGerbangWorkbook()
+    On Error Resume Next
+    Call HentikanJamDigital
+    Dim wsGate As Worksheet, ws As Worksheet
+    ThisWorkbook.Unprotect Password:=AHA_PROTECT_PASSWORD
+    Set wsGate = GetOrCreateGateSheet()
+    If Not wsGate Is Nothing Then
+        wsGate.Visible = AHA_XL_VISIBLE
+        wsGate.Activate
+        ActiveWindow.DisplayGridlines = False
+    End If
+    For Each ws In ThisWorkbook.Worksheets
+        If ws.Name <> AHA_GATE_SHEET Then
+            ws.Visible = AHA_XL_VERY_HIDDEN
+        End If
+    Next ws
+    gAdminEditMode = False
+    gSessionAccessMode = ""
+    ThisWorkbook.Protect Password:=AHA_PROTECT_PASSWORD, Structure:=True, Windows:=False
+End Sub
+
+Public Sub KunciDanTampilkanGerbang()
+    Call BangunGerbangAkses
+    Call KunciGerbangWorkbook
+    MsgBox "Workbook berhasil dikunci kembali. Masukkan Kode Lisensi atau Login Admin untuk membuka.", vbInformation, "AHA MATH LAB"
+End Sub
+
+Private Function TryShowStyledUserForm() As Boolean
+    On Error Resume Next
+    Dim frm As Object
+    Err.Clear
+    Set frm = VBA.UserForms.Add("frmGerbangAkses")
+    If Err.Number <> 0 Or frm Is Nothing Then
+        TryShowStyledUserForm = False
+        Exit Function
+    End If
+    frm.Show
+    TryShowStyledUserForm = True
+End Function
+
+Public Sub GerbangAksesWorkbook()
+    On Error Resume Next
+    Dim wsCtrl As Worksheet, defaultHint As String, userEntry As String
+    If gSessionAccessMode = "ADMIN" Or gSessionAccessMode = "LICENSE" Then Exit Sub
+
+    ' 1. Coba tampilkan pop-up UserForm modern (tersedia otomatis dari Generator .VBS)
+    If TryShowStyledUserForm() Then
+        If gSessionAccessMode = "" Then Call KunciGerbangWorkbook
+        Exit Sub
+    End If
+
+    ' 2. Fallback rapi apabila UserForm belum tersedia
+    Set wsCtrl = GetControlSheet()
+    defaultHint = Trim$(CStr(wsCtrl.Range("B5").Value))
+    If defaultHint = "" Then defaultHint = AHA_DEFAULT_LICENSE_KEY
+
+    userEntry = InputBox( _
+        "==========================================" & vbCrLf & _
+        "   AHA MATH LAB  -  GERBANG AKSES" & vbCrLf & _
+        "==========================================" & vbCrLf & vbCrLf & _
+        "Modul: " & AHA_MOD_TITLE & vbCrLf & vbCrLf & _
+        "-> Masukkan KODE LISENSI untuk membuka sebagai Pengguna Lisensi," & vbCrLf & _
+        "-> Atau ketik ADMIN untuk login Administrator (akses penuh):", _
+        "Selamat Datang - AHA MATH LAB", _
+        defaultHint)
+
+    userEntry = Trim$(userEntry)
+    If userEntry = "" Then
+        Call KunciGerbangWorkbook
+        Exit Sub
+    End If
+
+    If UCase$(userEntry) = "ADMIN" Then
+        Call BukaModeEditAdmin
+    Else
+        If Not VerifikasiLisensiKey(userEntry, True) Then
+            Call KunciGerbangWorkbook
+        End If
+    End If
+End Sub
+
+Public Sub ProsesAktivasiLisensi()
+    Dim wsCtrl As Worksheet, defaultHint As String, enteredKey As String
+    Set wsCtrl = GetControlSheet()
+    defaultHint = Trim$(CStr(wsCtrl.Range("B5").Value))
+    If defaultHint = "" Then defaultHint = AHA_DEFAULT_LICENSE_KEY
+
+    enteredKey = Trim$(InputBox( _
+        "Masukkan KODE LISENSI AHA MATH LAB untuk membuka workbook:" & vbCrLf & AHA_MOD_TITLE, _
+        "Aktivasi Kode Lisensi", _
+        defaultHint))
+    If enteredKey = "" Then Exit Sub
+
+    If Not VerifikasiLisensiKey(enteredKey, True) Then
+        Call KunciGerbangWorkbook
+    End If
+End Sub
+
+Public Sub KembaliKeDashboard()
+    On Error Resume Next
+    If gSessionAccessMode = "" Then
+        MsgBox "Workbook masih terkunci. Silakan masukkan Kode Lisensi atau Login Admin.", vbExclamation, "AHA MATH LAB"
+        Exit Sub
+    End If
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Worksheets(AHA_DASHBOARD_SHEET)
+    If Not ws Is Nothing Then
+        ws.Visible = AHA_XL_VISIBLE
+        ws.Activate
+        ActiveWindow.DisplayGridlines = False
+        ws.Range("A1").Select
+        ActiveWindow.ScrollRow = 1
+        ActiveWindow.ScrollColumn = 1
+        Call MulaiJamDigital
+    End If
+End Sub
+
+Public Sub BukaSheetSubJudul(ByVal targetTabName As String)
+    On Error Resume Next
+    If gSessionAccessMode = "" Then
+        MsgBox "Akses ditolak. Masukkan Kode Lisensi atau Login Admin terlebih dahulu.", vbExclamation, "AHA MATH LAB"
+        Exit Sub
+    End If
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Worksheets(Trim$(targetTabName))
+    If Not ws Is Nothing Then
+        ws.Visible = AHA_XL_VISIBLE
+        ws.Activate
+        ActiveWindow.DisplayGridlines = False
+        ws.Range("A1").Select
+        ActiveWindow.ScrollRow = 1
+        ActiveWindow.ScrollColumn = 1
+    Else
+        MsgBox "Sheet '" & targetTabName & "' tidak ditemukan.", vbExclamation, "AHA MATH LAB"
+    End If
+End Sub
+
+Public Sub BukaSheetDariTombol()
+    On Error Resume Next
+    Dim callerName As String, wsDash As Worksheet, shp As Shape, targetTab As String
+    callerName = CStr(Application.Caller)
+    Set wsDash = ThisWorkbook.Worksheets(AHA_DASHBOARD_SHEET)
+    If Not wsDash Is Nothing And callerName <> "" Then
+        Set shp = wsDash.Shapes(callerName)
+        If Not shp Is Nothing Then
+            targetTab = Trim$(shp.AlternativeText)
+            If targetTab <> "" Then
+                Call BukaSheetSubJudul(targetTab)
+                Exit Sub
+            End If
+        End If
+    End If
+    MsgBox "Navigasi sheet gagal dipetakan.", vbExclamation, "AHA MATH LAB"
+End Sub
+
+${dynamicSubNavMacros}
+
+Public Sub JalankanVerifikasiLisensi()
+    Call ProsesAktivasiLisensi
+End Sub
+
+Public Sub RefreshDashboardWithProtection()
+    Call BangunDashboardInteraktif
+    If Not gAdminEditMode And gSessionAccessMode = "LICENSE" Then
+        Call TerapkanModePenggunaLisensi
+    End If
+End Sub
+
+Public Sub PilihSemuaLab()
+    Call RefreshDashboardWithProtection
+End Sub
+
+Public Sub FokusPanelSubJudul()
+    On Error Resume Next
+    Dim wsDash As Worksheet
+    Set wsDash = ThisWorkbook.Worksheets(AHA_DASHBOARD_SHEET)
+    If Not wsDash Is Nothing Then
+        wsDash.Activate
+        wsDash.Range("B1").Select
+    End If
+End Sub
+
+Private Function FormatTanggalIndo(ByVal d As Date) As String
+    Dim hariArr As Variant, blnArr As Variant
+    hariArr = Array("Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu")
+    blnArr = Array("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
+    FormatTanggalIndo = hariArr(Weekday(d, vbSunday) - 1) & ", " & Format$(Day(d), "00") & " " & blnArr(Month(d) - 1) & " " & Year(d)
+End Function
+
+Public Sub UpdateJamDigital()
+    On Error Resume Next
+    Dim wsDash As Worksheet, shpClock As Shape, shpDate As Shape
+    If Not gClockRunning Then Exit Sub
+    Set wsDash = ThisWorkbook.Worksheets(AHA_DASHBOARD_SHEET)
+    If wsDash Is Nothing Then
+        gClockRunning = False
+        Exit Sub
+    End If
+    If wsDash.Visible <> AHA_XL_VISIBLE Then
+        gClockRunning = False
+        Exit Sub
+    End If
+    Set shpDate = wsDash.Shapes("TXT_FOOTER_DATE")
+    If Not shpDate Is Nothing Then
+        shpDate.TextFrame2.TextRange.Text = FormatTanggalIndo(Now)
+    End If
+    Set shpClock = wsDash.Shapes("TXT_FOOTER_CLOCK")
+    If Not shpClock Is Nothing Then
+        shpClock.TextFrame2.TextRange.Text = Format$(Now, "hh:nn:ss")
+    End If
+    gClockNextTime = Now + TimeValue("00:00:01")
+    Application.OnTime EarliestTime:=gClockNextTime, Procedure:="UpdateJamDigital", Schedule:=True
+End Sub
+
+Public Sub MulaiJamDigital()
+    On Error Resume Next
+    Call HentikanJamDigital
+    gClockRunning = True
+    Call UpdateJamDigital
+End Sub
+
+Public Sub HentikanJamDigital()
+    On Error Resume Next
+    gClockRunning = False
+    If gClockNextTime > 0 Then
+        Application.OnTime EarliestTime:=gClockNextTime, Procedure:="UpdateJamDigital", Schedule:=False
+        gClockNextTime = 0
+    End If
+End Sub
+
+Public Sub InfoPenggunaLisensi()
+    Dim clientVal As String, licKeyVal As String, expVal As String, statusVal As String, modeLabel As String, devVal As String
+    Call GetSessionDisplayInfo(clientVal, licKeyVal, expVal, statusVal, modeLabel, devVal)
+    MsgBox "INFORMASI PENGGUNA & LISENSI" & vbCrLf & vbCrLf & _
+           "Pengguna    : " & clientVal & vbCrLf & _
+           "Lisensi     : " & licKeyVal & vbCrLf & _
+           "Masa Aktif  : " & expVal & vbCrLf & _
+           "Perangkat   : " & devVal & vbCrLf & _
+           "Mode Akses  : " & modeLabel & vbCrLf & _
+           "Status      : " & statusVal, vbInformation, "AHA MATH LAB"
+End Sub
+
+Private Sub DrawSharedHeroBanner(ByVal ws As Worksheet, ByVal clientVal As String, ByVal licKeyVal As String, ByVal expVal As String, ByVal statusVal As String, ByVal devVal As String, ByVal showBackBtn As Boolean, ByVal themeIdx As Long)
+    On Error Resume Next
+    Dim shp As Shape, userLine As String, goldAccent As Long
+    Dim heroRgb As Long, topBarRgb As Long, infoRgb As Long
+    Dim borderRgb As Long, sketchRgb As Long, gridRgb As Long
+    heroRgb = GetThemeColor(themeIdx, 0)
+    topBarRgb = GetThemeColor(themeIdx, 1)
+    infoRgb = GetThemeColor(themeIdx, 2)
+    borderRgb = GetThemeColor(themeIdx, 4)
+    sketchRgb = GetThemeColor(themeIdx, 6)
+    gridRgb = GetThemeColor(themeIdx, 7)
+    goldAccent = RGB(245, 176, 45)
+
+    ' --- TOP ACCENT BAR ---
+    Call AddVisualShape(ws, AHA_MSO_RECT, "BAR_TOP_SKY", 24, 8, 912, 28, True, topBarRgb, False, 0, 0, 0, "")
+    If showBackBtn Then
+        Call AddDashboardActionButton(ws, "BTN_BACK_DASH", 744, 11, 180, 22, "<- Kembali ke Dashboard", "KembaliKeDashboard", AHA_DASHBOARD_SHEET, heroRgb)
+    End If
+
+    ' --- HERO BLUEPRINT BANNER ---
+    Call AddVisualShape(ws, AHA_MSO_RECT, "CARD_HERO_BG", 24, 36, 912, 152, True, heroRgb, False, 0, 0, 0, "")
+    Call AddLineSeg(ws, "BP_GRID_H1", 24, 74, 936, 74, gridRgb, 0.75, "")
+    Call AddLineSeg(ws, "BP_GRID_H2", 24, 112, 936, 112, gridRgb, 0.75, "")
+    Call AddLineSeg(ws, "BP_GRID_H3", 24, 150, 936, 150, gridRgb, 0.75, "")
+    Call AddLineSeg(ws, "BP_GRID_V1", 136, 36, 136, 188, gridRgb, 0.75, "")
+    Call AddLineSeg(ws, "BP_GRID_V2", 340, 36, 340, 188, gridRgb, 0.75, "")
+    Call AddLineSeg(ws, "BP_GRID_V3", 620, 36, 620, 188, gridRgb, 0.75, "")
+    Call AddLineSeg(ws, "BP_GRID_V4", 824, 36, 824, 188, gridRgb, 0.75, "")
+
+    ' Dekorasi Blueprint Kiri
+    Call AddVisualShape(ws, AHA_MSO_TRIANGLE, "BP_TRI_L", 44, 102, 34, 42, False, 0, True, sketchRgb, 1.3, 0, "")
+    Call AddLineSeg(ws, "BP_AX_Y", 122, 48, 122, 144, sketchRgb, 1.3, "")
+    Call AddLineSeg(ws, "BP_AX_X", 68, 124, 168, 124, sketchRgb, 1.3, "")
+    Call AddLineSeg(ws, "BP_CURV_1", 84, 138, 122, 82, topBarRgb, 1.8, "")
+    Call AddLineSeg(ws, "BP_CURV_2", 122, 82, 156, 60, topBarRgb, 1.8, "")
+    Call AddVisualShape(ws, AHA_MSO_OVAL, "BP_CIR_L", 174, 58, 56, 56, False, 0, True, sketchRgb, 1.3, 0, "")
+    Set shp = AddVisualPanel(ws, "TXT_BP_PI", 124, 126, 26, 22, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, ChrW(&H3C0), 12, False, True, sketchRgb, AHA_XL_CENTER, AHA_XL_CENTER)
+
+    ' Dekorasi Blueprint Kanan
+    Set shp = AddVisualPanel(ws, "TXT_BP_SIGMA", 718, 44, 34, 26, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, ChrW(&H2211), 14, True, False, sketchRgb, AHA_XL_CENTER, AHA_XL_CENTER)
+    Set shp = AddVisualPanel(ws, "TXT_BP_SQRT", 760, 46, 46, 24, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, ChrW(&H221A) & "x", 12.5, False, True, sketchRgb, AHA_XL_CENTER, AHA_XL_CENTER)
+    Call AddLineSeg(ws, "BP_R_V", 832, 42, 832, 146, sketchRgb, 1.3, "")
+    Call AddLineSeg(ws, "BP_R_H", 782, 102, 892, 102, sketchRgb, 1.3, "")
+    Call AddLineSeg(ws, "BP_R_D", 798, 102, 832, 54, topBarRgb, 1.8, "")
+    Call AddVisualShape(ws, AHA_MSO_OVAL, "BP_ARC_R", 710, 114, 58, 38, False, 0, True, sketchRgb, 1.3, 0, "")
+
+    ' Kotak Putih Tengah untuk Logo Resmi AHA MathLab (Rasio Persegi Rapi)
+    Call AddVisualShape(ws, AHA_MSO_ROUND_RECT, "CARD_HERO_LOGO_BG", 450, 42, 60, 60, True, RGB(255, 255, 255), True, borderRgb, 1.2, 0.14, "")
+    Call EnsureLogoOnSheet(ws, 453, 45, 54, 54)
+
+    ' Judul Tengah Banner
+    Set shp = AddVisualPanel(ws, "TXT_HERO_BRAND", 270, 104, 420, 38, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, "AHA MATH LAB", 26, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
+    On Error Resume Next
+    shp.TextFrame2.TextRange.Characters(1, 8).Font.Fill.ForeColor.RGB = goldAccent
+    shp.TextFrame2.TextRange.Characters(9, 4).Font.Fill.ForeColor.RGB = RGB(255, 255, 255)
+
+    Set shp = AddVisualPanel(ws, "TXT_HERO_SLOGAN", 270, 140, 420, 22, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, AHA_SLOGAN, 12.5, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
+
+    Set shp = AddVisualPanel(ws, "TXT_HERO_SUB", 250, 162, 460, 20, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, "Media Pembelajaran Matematika Interaktif", 9.5, False, False, RGB(226, 232, 240), AHA_XL_CENTER, AHA_XL_CENTER)
+
+    ' Strip Info Pengguna & Lisensi
+    userLine = "Pengguna: " & clientVal & "   |   Lisensi: " & licKeyVal & "   |   Masa Aktif: " & expVal & "   |   Status: " & statusVal & "   |   Perangkat: " & devVal
+    Set shp = AddVisualShape(ws, AHA_MSO_ROUND_RECT, "BTN_HERO_USERBAR", 24, 194, 912, 26, True, infoRgb, True, borderRgb, 1.1, 0.35, "InfoPenggunaLisensi")
+    Call SetShapeTextStyled(shp, userLine, 7.8, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
+End Sub
+
+Private Function DetectSubCardArtKey(ByVal subLabel As String, ByVal modName As String) As String
+    Dim k As String
+    k = LCase$(subLabel & " " & modName)
+    If InStr(k, "x = h") > 0 Or InStr(k, "x=h") > 0 Or InStr(k, "garis x") > 0 Or InStr(k, "sumbu x = h") > 0 Or InStr(k, "sumbu x=h") > 0 Then
+        DetectSubCardArtKey = "REFLECT_XH"
+    ElseIf InStr(k, "y = k") > 0 Or InStr(k, "y=k") > 0 Or InStr(k, "garis y") > 0 Or InStr(k, "sumbu y = k") > 0 Or InStr(k, "sumbu y=k") > 0 Then
+        DetectSubCardArtKey = "REFLECT_YK"
+    ElseIf InStr(k, "sumbu x") > 0 Then
+        DetectSubCardArtKey = "REFLECT_X"
+    ElseIf InStr(k, "sumbu y") > 0 Then
+        DetectSubCardArtKey = "REFLECT_Y"
+    ElseIf InStr(k, "translasi") > 0 Or InStr(k, "geser") > 0 Then
+        DetectSubCardArtKey = "TRANSLATE"
+    ElseIf InStr(k, "rotasi") > 0 Or InStr(k, "putar") > 0 Then
+        DetectSubCardArtKey = "ROTATE"
+    ElseIf InStr(k, "dilatasi") > 0 Or InStr(k, "skala") > 0 Then
+        DetectSubCardArtKey = "DILATE"
+    ElseIf InStr(k, "matriks") > 0 Or InStr(k, "determinan") > 0 Or InStr(k, "invers") > 0 Or InStr(k, "spl") > 0 Then
+        DetectSubCardArtKey = "MATRIX"
+    ElseIf InStr(k, "stat") > 0 Or InStr(k, "diagram") > 0 Or InStr(k, "histogram") > 0 Or InStr(k, "mean") > 0 Or InStr(k, "median") > 0 Or InStr(k, "modus") > 0 Or InStr(k, "peluang") > 0 Or InStr(k, "data") > 0 Then
+        DetectSubCardArtKey = "STAT"
+    ElseIf InStr(k, "kuis") > 0 Or InStr(k, "quiz") > 0 Or InStr(k, "latihan") > 0 Or InStr(k, "evaluasi") > 0 Or InStr(k, "ujian") > 0 Or InStr(k, "soal") > 0 Then
+        DetectSubCardArtKey = "QUIZ"
+    ElseIf InStr(k, "limit") > 0 Or InStr(k, "turunan") > 0 Or InStr(k, "integral") > 0 Or InStr(k, "kalkulus") > 0 Or InStr(k, "singgung") > 0 Or InStr(k, "gradien") > 0 Then
+        DetectSubCardArtKey = "CALCULUS"
+    ElseIf InStr(k, "lingkaran") > 0 Or InStr(k, "sudut") > 0 Or InStr(k, "segitiga") > 0 Or InStr(k, "bangun") > 0 Or InStr(k, "trigo") > 0 Or InStr(k, "vektor") > 0 Then
+        DetectSubCardArtKey = "GEO"
+    Else
+        DetectSubCardArtKey = "FUNC"
+    End If
+End Function
+
+Private Function ASh(ByVal t As Long, ByVal nm As String, ByVal l As Double, ByVal tp As Double, ByVal w As Double, ByVal h As Double, ByVal fc As Long, ByVal lc As Long, Optional ByVal adj As Double = 0, Optional ByVal lw As Double = 1.3) As Shape
+    Set ASh = AddVisualShape(mAW, t, mAP & nm, l, tp, w, h, fc >= 0, IIf(fc >= 0, fc, 0), lc >= 0, IIf(lc >= 0, lc, 0), lw, adj, mAM)
+    If Not ASh Is Nothing Then ASh.AlternativeText = mAT
+End Function
+Private Sub ALn(ByVal nm As String, ByVal x1 As Double, ByVal y1 As Double, ByVal x2 As Double, ByVal y2 As Double, ByVal lc As Long, ByVal lw As Double, Optional ByVal dsh As Boolean = False)
+    Call AddLineSeg(mAW, mAP & nm, x1, y1, x2, y2, lc, lw, mAM, dsh)
+End Sub
+
+Private Sub DrawSubJudulCardArtwork(ByVal ws As Worksheet, ByVal artKey As String, ByVal acc As Long, ByVal x As Double, ByVal y As Double, ByVal mac As String, ByVal tn As String, ByVal seqNum As Long)
+    On Error Resume Next
+    Const TR As Long = 7, OV As Long = 9, RC As Long = 1, RR As Long = 5, ST As Long = 92
+    Dim ink As Long, sky As Long, gld As Long, gry As Long, cx As Double, cy As Double, s As Shape
+    Set mAW = ws: mAM = mac: mAT = tn: mAP = "ICO_" & seqNum & "_"
+    ink = RGB(15, 23, 42): sky = RGB(186, 230, 253): gld = RGB(245, 176, 45): gry = RGB(148, 163, 184)
+    cx = x + 103: cy = y + 55
+    Select Case artKey
+        Case "REFLECT_X"
+            ALn "AY", cx, cy - 38, cx, cy + 38, gry, 1.4: ALn "AX", cx - 58, cy, cx + 58, cy, gld, 2.8
+            ASh TR, "T1", cx - 34, cy - 30, 32, 22, acc, ink
+            Set s = ASh(TR, "T2", cx - 34, cy + 8, 32, 22, gld, ink): s.Rotation = 180
+            ALn "DL", cx + 22, cy - 22, cx + 22, cy + 22, ink, 1.5, True
+            ASh OV, "P1", cx + 17, cy - 28, 10, 10, acc, ink, 0, 1
+            ASh OV, "P2", cx + 17, cy + 18, 10, 10, gld, ink, 0, 1
+            Set s = ASh(RC, "LB", cx + 34, cy - 18, 28, 14, -1, -1)
+            SetShapeTextStyled s, "S.X", 7, True, False, gld, AHA_XL_LEFT, AHA_XL_CENTER
+        Case "REFLECT_Y"
+            ALn "AX", cx - 58, cy, cx + 58, cy, gry, 1.4: ALn "AY", cx, cy - 38, cx, cy + 38, gld, 2.8
+            ASh TR, "T1", cx - 42, cy - 24, 28, 26, acc, ink
+            Set s = ASh(TR, "T2", cx + 14, cy - 24, 28, 26, gld, ink): s.Flip 0
+            ALn "DL", cx - 26, cy + 20, cx + 26, cy + 20, ink, 1.5, True
+            ASh OV, "P1", cx - 32, cy + 15, 10, 10, acc, ink, 0, 1
+            ASh OV, "P2", cx + 22, cy + 15, 10, 10, gld, ink, 0, 1
+            Set s = ASh(RC, "LB", cx + 6, cy - 40, 34, 14, -1, -1)
+            SetShapeTextStyled s, "S.Y", 7, True, False, gld, AHA_XL_LEFT, AHA_XL_CENTER
+        Case "REFLECT_XH"
+            ALn "AY", cx - 46, cy - 36, cx - 46, cy + 36, gry, 1.4: ALn "AX", cx - 60, cy + 20, cx + 60, cy + 20, gry, 1.4
+            ALn "XH", cx + 6, cy - 38, cx + 6, cy + 36, gld, 2.5, True
+            ASh RC, "B1", cx - 30, cy - 22, 22, 28, acc, ink: ASh RC, "B2", cx + 20, cy - 22, 22, 28, gld, ink
+            ALn "DL", cx - 8, cy - 8, cx + 20, cy - 8, ink, 1.3, True
+            Set s = ASh(RC, "LB", cx - 18, cy - 42, 48, 14, -1, -1)
+            SetShapeTextStyled s, "x = h", 7.5, True, True, ink, AHA_XL_CENTER, AHA_XL_CENTER
+        Case "REFLECT_YK"
+            ALn "AY", cx - 44, cy - 36, cx - 44, cy + 36, gry, 1.4: ALn "AX", cx - 58, cy + 30, cx + 58, cy + 30, gry, 1.4
+            ALn "YK", cx - 58, cy - 4, cx + 58, cy - 4, gld, 2.5, True
+            ASh RR, "B1", cx - 22, cy - 30, 44, 18, acc, ink, 0.25: ASh RR, "B2", cx - 22, cy + 4, 44, 18, gld, ink, 0.25
+            ALn "DL", cx + 32, cy - 22, cx + 32, cy + 14, ink, 1.3, True
+            Set s = ASh(RC, "LB", cx + 24, cy - 20, 42, 14, -1, -1)
+            SetShapeTextStyled s, "y = k", 7.5, True, True, ink, AHA_XL_CENTER, AHA_XL_CENTER
+        Case "TRANSLATE"
+            ALn "AY", cx - 50, cy - 36, cx - 50, cy + 36, gry, 1.3: ALn "AX", cx - 58, cy + 28, cx + 58, cy + 28, gry, 1.3
+            ASh RC, "S1", cx - 40, cy - 2, 26, 22, sky, ink: ASh RC, "S2", cx + 14, cy - 30, 26, 22, acc, ink
+            ALn "VC", cx - 14, cy + 8, cx + 14, cy - 18, gld, 2.5, True
+            ASh OV, "PT", cx + 10, cy - 22, 8, 8, gld, ink, 0, 1
+        Case "ROTATE"
+            Set s = ASh(OV, "RG", cx - 32, cy - 32, 64, 64, -1, acc, 0, 1.6): s.Line.DashStyle = AHA_MSO_LINE_DASH
+            ASh TR, "T1", cx - 38, cy - 10, 24, 24, sky, ink
+            Set s = ASh(TR, "T2", cx + 12, cy - 26, 24, 24, gld, ink): s.Rotation = 45
+            ASh OV, "PV", cx - 5, cy - 5, 10, 10, ink, -1
+        Case "DILATE"
+            ALn "R1", cx - 48, cy + 30, cx + 48, cy - 32, gry, 1.3, True: ALn "R2", cx - 48, cy + 30, cx + 52, cy + 28, gry, 1.3, True
+            ASh RC, "S1", cx - 22, cy + 4, 20, 20, gld, ink: ASh RC, "S2", cx + 6, cy - 24, 42, 42, acc, ink, 0, 1.4
+            ASh OV, "O0", cx - 52, cy + 26, 8, 8, ink, -1
+        Case "MATRIX"
+            Set s = ASh(RR, "MX", x + 20, y + 28, 52, 56, RGB(248, 250, 252), ink, 0.16, 1.4)
+            SetShapeTextStyled s, "[ X ]", 14, True, False, ink, AHA_XL_CENTER, AHA_XL_CENTER
+            Set s = ASh(RR, "MG", x + 86, y + 20, 96, 46, RGB(255, 255, 255), ink, 0.12, 1.4)
+            SetShapeTextStyled s, "1  2  3" & vbCrLf & "4  5  6" & vbCrLf & "0  1  0", 8.5, True, False, ink, AHA_XL_CENTER, AHA_XL_CENTER
+            ASh RC, "B1", x + 100, y + 72, 16, 10, sky, ink, 0, 1: ASh RC, "B2", x + 122, y + 72, 16, 10, gld, ink, 0, 1
+            ASh RC, "B3", x + 144, y + 72, 16, 10, acc, ink, 0, 1: ASh RC, "B4", x + 100, y + 86, 16, 10, RGB(226, 232, 240), ink, 0, 1
+            ASh RC, "B5", x + 122, y + 86, 16, 10, sky, ink, 0, 1: ASh RC, "B6", x + 144, y + 86, 16, 10, RGB(226, 232, 240), ink, 0, 1
+        Case "STAT"
+            ALn "AY", x + 40, y + 22, x + 40, y + 94, ink, 2: ALn "AX", x + 36, y + 94, x + 168, y + 94, ink, 2
+            ASh RC, "C1", x + 52, y + 68, 18, 26, ink, ink, 0, 1: ASh RC, "C2", x + 78, y + 54, 18, 40, gld, ink, 0, 1
+            ASh RC, "C3", x + 104, y + 60, 18, 34, sky, ink, 0, 1: ASh RC, "C4", x + 130, y + 36, 18, 58, acc, ink, 0, 1
+            ALn "L1", x + 61, y + 50, x + 87, y + 32, ink, 1.6: ALn "L2", x + 87, y + 32, x + 113, y + 40, ink, 1.6: ALn "L3", x + 113, y + 40, x + 139, y + 20, ink, 1.6
+            ASh OV, "N1", x + 57, y + 46, 8, 8, sky, ink, 0, 1.2: ASh OV, "N2", x + 83, y + 28, 8, 8, gld, ink, 0, 1.2
+            ASh OV, "N3", x + 109, y + 36, 8, 8, gld, ink, 0, 1.2: ASh OV, "N4", x + 135, y + 16, 8, 8, sky, ink, 0, 1.2
+        Case "QUIZ"
+            ASh OV, "SL", x + 34, y + 30, 52, 52, sky, ink, 0, 1.6
+            Set s = ASh(OV, "CK", x + 45, y + 41, 30, 30, gld, ink)
+            SetShapeTextStyled s, ChrW(&H2713), 14, True, False, ink, AHA_XL_CENTER, AHA_XL_CENTER
+            ASh OV, "EL", x + 110, y + 34, 14, 24, -1, ink, 0, 1.5: ASh OV, "ER", x + 154, y + 34, 14, 24, -1, ink, 0, 1.5
+            ASh RR, "CP", x + 118, y + 26, 42, 42, gld, ink, 0.25, 1.5: ASh ST, "ST", x + 129, y + 36, 20, 20, RGB(255, 255, 255), ink, 0, 1
+            ASh RC, "SM", x + 134, y + 68, 10, 14, gld, ink: ASh RC, "BS", x + 120, y + 82, 38, 12, acc, ink, 0, 1.4
+        Case "CALCULUS"
+            ALn "AY", cx - 44, cy - 36, cx - 44, cy + 36, ink, 1.6: ALn "AX", cx - 54, cy + 28, cx + 56, cy + 28, ink, 1.6
+            ALn "C1", cx - 38, cy + 22, cx - 8, cy + 2, acc, 2.4: ALn "C2", cx - 8, cy + 2, cx + 18, cy - 20, acc, 2.4: ALn "C3", cx + 18, cy - 20, cx + 44, cy - 32, acc, 2.4
+            ALn "TG", cx - 26, cy + 16, cx + 28, cy - 28, gld, 1.8, True: ASh OV, "PT", cx - 1, cy - 7, 10, 10, gld, ink, 0, 1.2
+            Set s = ASh(RC, "LB", cx - 40, cy - 40, 48, 16, -1, -1)
+            SetShapeTextStyled s, "f'(x)", 9, True, True, ink, AHA_XL_LEFT, AHA_XL_CENTER
+        Case "GEO"
+            ALn "AX", cx - 50, cy, cx + 50, cy, ink, 2: ALn "AY", cx, cy - 38, cx, cy + 38, ink, 2
+            ASh TR, "TRI", cx - 38, cy - 34, 28, 26, acc, ink, 0, 1.4: ASh OV, "CIR", cx + 12, cy - 34, 26, 26, sky, ink, 0, 1.4
+            ASh RC, "SQR", cx - 38, cy + 10, 26, 24, gld, ink, 0, 1.4: ASh RR, "PRO", cx + 10, cy + 12, 34, 22, gld, ink, 0.45, 1.4
+        Case Else
+            ALn "AY", cx, cy - 38, cx, cy + 38, gry, 1.4: ALn "AX", cx - 56, cy + 10, cx + 56, cy + 10, gry, 1.4
+            ALn "L1", cx - 42, cy - 26, cx - 12, cy + 8, acc, 2.5: ALn "L2", cx - 12, cy + 8, cx + 12, cy + 8, acc, 2.5: ALn "L3", cx + 12, cy + 8, cx + 42, cy - 26, acc, 2.5
+            ASh OV, "P1", cx - 4, cy + 4, 8, 8, gld, ink, 0, 1.1
+            Set s = ASh(RC, "LB", cx + 14, cy - 38, 42, 16, -1, -1)
+            SetShapeTextStyled s, "f(x)", 9, True, True, acc, AHA_XL_LEFT, AHA_XL_CENTER
+    End Select
+    Set mAW = Nothing
+End Sub
+
+Private Sub BangunHeaderSubJudul(ByVal wsSub As Worksheet, ByVal subLabel As String, ByVal modName As String, ByVal clientVal As String, ByVal licKeyVal As String, ByVal expVal As String, ByVal statusVal As String, ByVal devVal As String, ByVal themeIdx As Long)
+    On Error Resume Next
+    Dim shp As Shape, pageTitle As String
+    Dim heroRgb As Long, canvasRgb As Long, borderRgb As Long, accentRgb As Long
+    If wsSub Is Nothing Then Exit Sub
+
+    heroRgb = GetThemeColor(themeIdx, 0)
+    canvasRgb = GetThemeColor(themeIdx, 3)
+    borderRgb = GetThemeColor(themeIdx, 4)
+    accentRgb = GetThemeColor(themeIdx, 5)
+
+    wsSub.Unprotect Password:=AHA_PROTECT_PASSWORD
+    wsSub.Tab.Color = accentRgb
+    wsSub.Range("A1:Z80").Interior.Color = canvasRgb
+    Call ClearManagedShapes(wsSub)
+
+    ' Bingkai putih besar bersih (di belakang konten pengguna)
+    Set shp = AddVisualShape(wsSub, AHA_MSO_ROUND_RECT, "CARD_SUB_CONTAINER", 24, 272, 912, 420, True, RGB(255, 255, 255), True, borderRgb, 1.6, 0.03, "")
+    shp.ZOrder AHA_MSO_SEND_BACK
+    Set shp = AddVisualShape(wsSub, AHA_MSO_ROUND_RECT, "HDR_SUB_CONTAINER", 24, 272, 912, 36, True, heroRgb, False, 0, 0, 0.04, "")
+
+    ' Header banner dengan warna unik tiap sheet + tombol kembali di kanan atas bar aksen
+    Call DrawSharedHeroBanner(wsSub, clientVal, licKeyVal, expVal, statusVal, devVal, True, themeIdx)
+
+    ' Judul besar Sub Judul terpusat
+    pageTitle = UCase$(IIf(modName <> "", modName & " - " & subLabel, subLabel))
+    Set shp = AddVisualPanel(wsSub, "TXT_PAGE_TITLE", 24, 228, 912, 36, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, pageTitle, 19, True, False, heroRgb, AHA_XL_CENTER, AHA_XL_CENTER)
+End Sub
+
+Public Sub BangunDashboardInteraktif()
+    On Error Resume Next
+    Dim wsDash As Worksheet, wsSub As Worksheet
+    Dim spec As String, items() As String, parts() As String
+    Dim i As Long, idxMatch As Long, totalCount As Long
+    Dim tabName As String, subLabel As String, modName As String, macroTarget As String
+    Dim matchedTabs() As String, matchedLabels() As String, matchedMods() As String, matchedMacros() As String
+    Dim clientVal As String, licKeyVal As String, expVal As String, statusVal As String, modeLabel As String, devVal As String
+    Dim shp As Shape, pageTitle As String, artKey As String
+    Dim numRows As Long, colsPerRow As Long, cardW As Double, cardH As Double, gapX As Double, gapY As Double
+    Dim rowCountItems As Long, startX As Double, cardX As Double, cardY As Double
+    Dim r As Long, c As Long, drawerTop As Double, drawerH As Double
+    Dim actTop As Double, actBtnW As Double, actGap As Double, footerTop As Double
+    Dim heroRgb As Long, canvasRgb As Long, borderRgb As Long
+    Dim cardTop As Long, cardAcc As Long
+
+    Set wsDash = ThisWorkbook.Worksheets(AHA_DASHBOARD_SHEET)
+    If wsDash Is Nothing Then Exit Sub
+
+    heroRgb = GetThemeColor(0, 0)
+    canvasRgb = GetThemeColor(0, 3)
+    borderRgb = GetThemeColor(0, 4)
+    Call GetSessionDisplayInfo(clientVal, licKeyVal, expVal, statusVal, modeLabel, devVal)
+
+    spec = GetSubTabsSpec()
+    items = Split(spec, ";;")
+    totalCount = 0
+    ReDim matchedTabs(1 To 1)
+    ReDim matchedLabels(1 To 1)
+    ReDim matchedMods(1 To 1)
+    ReDim matchedMacros(1 To 1)
+
+    For i = LBound(items) To UBound(items)
+        parts = Split(items(i), "|")
+        If UBound(parts) >= 1 Then
+            totalCount = totalCount + 1
+            ReDim Preserve matchedTabs(1 To totalCount)
+            ReDim Preserve matchedLabels(1 To totalCount)
+            ReDim Preserve matchedMods(1 To totalCount)
+            ReDim Preserve matchedMacros(1 To totalCount)
+            matchedTabs(totalCount) = Trim$(parts(0))
+            matchedLabels(totalCount) = Trim$(parts(1))
+            matchedMods(totalCount) = IIf(UBound(parts) >= 2 And Trim$(parts(2)) <> "", Trim$(parts(2)), AHA_MOD_TITLE)
+            If totalCount <= ${resolvedTabs.length} Then
+                matchedMacros(totalCount) = "BukaSub" & totalCount
+            Else
+                matchedMacros(totalCount) = "BukaSheetDariTombol"
+            End If
+        End If
+    Next i
+
+    wsDash.Unprotect Password:=AHA_PROTECT_PASSWORD
+    wsDash.Visible = AHA_XL_VISIBLE
+    wsDash.Tab.Color = heroRgb
+    wsDash.Activate
+    ActiveWindow.DisplayGridlines = False
+    wsDash.Range("A1:Z90").ClearContents
+    wsDash.Range("A1:Z90").Interior.Color = canvasRgb
+    wsDash.Range("A1:Z90").Font.Color = canvasRgb
+    Call ClearManagedShapes(wsDash)
+
+    ' --- 1. HERO BANNER HIJAU WEBSITE + INFO STRIP ---
+    Call DrawSharedHeroBanner(wsDash, clientVal, licKeyVal, expVal, statusVal, devVal, False, 0)
+
+    ' --- 2. JUDUL UTAMA MODUL ---
+    pageTitle = UCase$(AHA_MOD_HIERARCHY)
+    Set shp = AddVisualPanel(wsDash, "TXT_PAGE_TITLE", 24, 228, 912, 36, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, pageTitle, 20, True, False, heroRgb, AHA_XL_CENTER, AHA_XL_CENTER)
+
+    ' --- 3. WADAH KARTU SUB JUDUL (4 KOLOM PER BARIS) ---
+    drawerTop = 272
+    colsPerRow = 4
+    cardW = 206
+    cardH = 176
+    gapX = 18
+    gapY = 20
+
+    If totalCount > 0 Then
+        numRows = Int((totalCount + colsPerRow - 1) / colsPerRow)
+    Else
+        numRows = 1
+    End If
+    drawerH = 38 + 20 + (numRows * cardH) + ((numRows - 1) * gapY) + 20
+
+    Call AddVisualShape(wsDash, AHA_MSO_ROUND_RECT, "CARD_MOD_DRAWER", 24, drawerTop, 912, drawerH, True, RGB(255, 255, 255), True, borderRgb, 1.4, 0.03, "")
+    Call AddVisualShape(wsDash, AHA_MSO_ROUND_RECT, "HDR_MOD_DRAWER", 24, drawerTop, 912, 38, True, RGB(3, 56, 42), False, 0, 0, 0.03, "")
+    Set shp = AddVisualPanel(wsDash, "TXT_DRAWER_HDR", 38, drawerTop + 5, 884, 28, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, "Modul Induk: " & AHA_MOD_TITLE & "   |   Kategori: " & AHA_MOD_CATEGORY & "   |   Klik Sub Judul untuk membuka sheet:", 9.5, True, False, RGB(255, 255, 255), AHA_XL_LEFT, AHA_XL_CENTER)
+
+    For idxMatch = 1 To totalCount
+        r = Int((idxMatch - 1) / colsPerRow)
+        c = (idxMatch - 1) Mod colsPerRow
+
+        rowCountItems = totalCount - (r * colsPerRow)
+        If rowCountItems > colsPerRow Then rowCountItems = colsPerRow
+        startX = 24 + ((912 - ((rowCountItems * cardW) + ((rowCountItems - 1) * gapX))) / 2)
+
+        cardX = startX + (c * (cardW + gapX))
+        cardY = drawerTop + 38 + 20 + (r * (cardH + gapY))
+        tabName = matchedTabs(idxMatch)
+        subLabel = matchedLabels(idxMatch)
+        modName = matchedMods(idxMatch)
+        macroTarget = matchedMacros(idxMatch)
+        artKey = DetectSubCardArtKey(subLabel, modName)
+
+        ' Ambil warna unik tiap sheet Sub Judul agar kartu & sheet selaras
+        cardTop = GetThemeColor(idxMatch, 1)
+        cardAcc = GetThemeColor(idxMatch, 5)
+
+        ' Aksen sudut diagonal di belakang kartu
+        Set shp = AddVisualShape(wsDash, AHA_MSO_ROUND_RECT, "ACC_SUB_TL_" & idxMatch, cardX - 6, cardY - 6, 92, 46, True, cardTop, False, 0, 0, 0.2, macroTarget)
+        shp.AlternativeText = tabName
+        Set shp = AddVisualShape(wsDash, AHA_MSO_ROUND_RECT, "ACC_SUB_BR_" & idxMatch, cardX + cardW - 86, cardY + cardH - 40, 92, 46, True, cardTop, False, 0, 0, 0.2, macroTarget)
+        shp.AlternativeText = tabName
+
+        ' Kartu putih utama Sub Judul
+        Set shp = AddVisualShape(wsDash, AHA_MSO_ROUND_RECT, "SUB_CARD_" & idxMatch, cardX, cardY, cardW, cardH, True, RGB(255, 255, 255), True, cardAcc, IIf(idxMatch = 1, 2.2, 1.6), 0.09, macroTarget)
+        shp.AlternativeText = tabName
+
+        ' Ilustrasi vektor sesuai nama Sub Judul
+        Call DrawSubJudulCardArtwork(wsDash, artKey, cardAcc, cardX, cardY, macroTarget, tabName, idxMatch)
+
+        ' Judul Sub Judul
+        Set shp = AddVisualShape(wsDash, AHA_MSO_RECT, "SUB_LBL_" & idxMatch, cardX + 8, cardY + 102, cardW - 16, 34, False, 0, False, 0, 0, 0, macroTarget)
+        shp.AlternativeText = tabName
+        Call SetShapeTextStyled(shp, subLabel, 9.5, True, False, RGB(15, 23, 42), AHA_XL_CENTER, AHA_XL_CENTER)
+
+        ' Tombol Buka Sheet -> sesuai warna sheet tujuan
+        Call AddDashboardActionButton(wsDash, "BTN_OPEN_SUB_" & idxMatch, cardX + 18, cardY + 140, cardW - 36, 26, "Buka Sheet ->", macroTarget, tabName, cardAcc)
+
+        ' Bangun header & bingkai kosong dengan warna unik pada setiap sheet Sub Judul
+        Set wsSub = ThisWorkbook.Worksheets(tabName)
+        If Not wsSub Is Nothing Then
+            Call BangunHeaderSubJudul(wsSub, subLabel, modName, clientVal, licKeyVal, expVal, statusVal, devVal, idxMatch)
+        End If
+    Next idxMatch
+
+    ' --- 4. BAR 4 TOMBOL AKSI UTAMA ---
+    actTop = drawerTop + drawerH + 16
+    actBtnW = 216
+    actGap = 16
+    Call AddDashboardActionButton(wsDash, "BTN_ACT_VERIFY", 24, actTop, actBtnW, 30, "Cek Lisensi", "JalankanVerifikasiLisensi", "", RGB(5, 150, 105))
+    Call AddDashboardActionButton(wsDash, "BTN_ACT_ADMIN", 24 + (actBtnW + actGap), actTop, actBtnW, 30, "Mode Admin", "BukaModeEditAdmin", "", RGB(217, 119, 6))
+    Call AddDashboardActionButton(wsDash, "BTN_ACT_USER", 24 + 2 * (actBtnW + actGap), actTop, actBtnW, 30, "Mode User", "KunciSheetModeUser", "", RGB(6, 78, 59))
+    Call AddDashboardActionButton(wsDash, "BTN_ACT_LOCK", 24 + 3 * (actBtnW + actGap), actTop, actBtnW, 30, "Kunci", "KunciDanTampilkanGerbang", "", RGB(185, 28, 28))
+
+    ' --- 5. FOOTER TANGGAL | BADGE MODE | JAM DIGITAL ---
+    footerTop = actTop + 42
+    Call AddVisualShape(wsDash, AHA_MSO_ROUND_RECT, "CARD_FOOTER_BAR", 24, footerTop, 912, 30, True, RGB(209, 250, 229), True, borderRgb, 1.2, 0.25, "")
+
+    Set shp = AddVisualPanel(wsDash, "TXT_FOOTER_DATE", 40, footerTop + 3, 250, 24, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, FormatTanggalIndo(Now), 9, True, False, heroRgb, AHA_XL_LEFT, AHA_XL_CENTER)
+
+    Set shp = AddVisualShape(wsDash, AHA_MSO_ROUND_RECT, "BADGE_FOOTER_MODE", 365, footerTop + 4, 230, 22, True, IIf(gAdminEditMode Or gSessionAccessMode = "ADMIN", RGB(245, 176, 45), IIf(gSessionAccessMode = "LICENSE", RGB(5, 150, 105), RGB(100, 116, 139))), False, 0, 0, 0.35, "BukaModeEditAdmin")
+    Call SetShapeTextStyled(shp, modeLabel, 8.5, True, False, IIf(gAdminEditMode Or gSessionAccessMode = "ADMIN", RGB(15, 23, 42), RGB(255, 255, 255)), AHA_XL_CENTER, AHA_XL_CENTER)
+
+    Set shp = AddVisualPanel(wsDash, "TXT_FOOTER_CLOCK", 670, footerTop + 3, 250, 24, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, Format$(Now, "hh:nn:ss"), 9.5, True, False, heroRgb, AHA_XL_RIGHT, AHA_XL_CENTER)
+
+    wsDash.Activate
+    wsDash.Range("A1").Select
+    ActiveWindow.ScrollRow = 1
+    ActiveWindow.ScrollColumn = 1
+    If gSessionAccessMode = "ADMIN" Or gSessionAccessMode = "LICENSE" Then
+        Call MulaiJamDigital
+    End If
+End Sub
+
+Public Function VerifikasiLisensiKey(ByVal candidateKey As String, Optional ByVal showSuccess As Boolean = True) As Boolean
+    Dim wsCtrl As Worksheet, wsDash As Worksheet, wsGate As Worksheet, ws As Worksheet
+    Dim licKey As String, devId As String, devName As String
+    Dim http As Object, reqUrl As String, respText As String, st As String
+    Dim clientVal As String, expVal As String
+
+    licKey = UCase$(Trim$(candidateKey))
+    If licKey = "" Then
+        VerifikasiLisensiKey = False
         Exit Function
     End If
 
+    If Trim$(AHA_GAS_URL) = "" Then
+        MsgBox "URL server Apps Script belum dikonfigurasi pada modul VBA ini. Gunakan Login Admin jika ingin mengedit.", vbExclamation, "AHA MATH LAB"
+        VerifikasiLisensiKey = False
+        Exit Function
+    End If
+
+    Set wsCtrl = GetControlSheet()
     devId = GetDeviceId()
     devName = Environ$("COMPUTERNAME")
-    reqUrl = AHA_GAS_URL & "?action=verify&key=" & UCase$(licKey) & _
+    reqUrl = AHA_GAS_URL & "?action=verify&key=" & licKey & _
              "&dev_id=" & devId & "&dev_name=" & devName & "&lab=" & AHA_LAB_ID
 
     On Error GoTo ErrNet
@@ -234,218 +1306,353 @@ Public Function VerifikasiLisensiSheet(Optional ByVal showSuccess As Boolean = T
     st = UCase$(JsonGetField(respText, "status"))
 
     If st = "VALID" Then
+        clientVal = JsonGetField(respText, "nama_klien")
+        expVal = JsonGetField(respText, "expired_date")
+
+        ThisWorkbook.Unprotect Password:=AHA_PROTECT_PASSWORD
         wsCtrl.Unprotect Password:=AHA_PROTECT_PASSWORD
-        wsCtrl.Range("B3").Value = UCase$(licKey)
-        wsCtrl.Range("B4").Value = devId
-        wsCtrl.Range("B5").Value = "VALID"
-        wsCtrl.Range("B6").Value = Format$(Now, "yyyy-mm-dd hh:nn:ss")
+        wsCtrl.Range("B5").Value = licKey
+        If clientVal <> "" Then wsCtrl.Range("B6").Value = clientVal
+        If expVal <> "" Then wsCtrl.Range("B7").Value = expVal
+        wsCtrl.Range("B8").Value = devId
+        wsCtrl.Range("B9").Value = "VALID"
+        wsCtrl.Range("B10").Value = Format$(Now, "yyyy-mm-dd hh:nn:ss")
         wsCtrl.Protect Password:=AHA_PROTECT_PASSWORD
-        wsCtrl.Visible = xlSheetVeryHidden
-        Call KunciSheetModeUser
+        wsCtrl.Visible = AHA_XL_VERY_HIDDEN
+
+        gAdminEditMode = False
+        gSessionAccessMode = "LICENSE"
+
+        Set wsDash = ThisWorkbook.Worksheets(AHA_DASHBOARD_SHEET)
+        If Not wsDash Is Nothing Then wsDash.Visible = AHA_XL_VISIBLE
+
+        Dim spec As String, items() As String, parts() As String, i As Long
+        spec = GetSubTabsSpec()
+        items = Split(spec, ";;")
+        For i = LBound(items) To UBound(items)
+            parts = Split(items(i), "|")
+            If UBound(parts) >= 0 Then
+                On Error Resume Next
+                Set ws = ThisWorkbook.Worksheets(Trim$(parts(0)))
+                If Not ws Is Nothing Then ws.Visible = AHA_XL_VISIBLE
+                On Error GoTo ErrNet
+            End If
+        Next i
+
+        Call BangunDashboardInteraktif
+
+        On Error Resume Next
+        Set wsGate = ThisWorkbook.Worksheets(AHA_GATE_SHEET)
+        If Not wsGate Is Nothing Then wsGate.Visible = AHA_XL_VERY_HIDDEN
+        On Error GoTo ErrNet
+
+        Call TerapkanModePenggunaLisensi
+
         If showSuccess Then
-            MsgBox "Lisensi VALID untuk " & AHA_SHEET_CANONICAL & vbCrLf & _
-                   "Klien: " & JsonGetField(respText, "nama_klien") & vbCrLf & _
-                   "Masa Aktif: " & JsonGetField(respText, "expired_date"), vbInformation, "AHA MATH LAB"
+            MsgBox "Lisensi VALID untuk " & AHA_MOD_TITLE & vbCrLf & _
+                   "Klien      : " & IIf(clientVal <> "", clientVal, "-") & vbCrLf & _
+                   "Masa Aktif : " & IIf(expVal <> "", expVal, "Selamanya") & vbCrLf & _
+                   "Mode Akses : Pengguna Lisensi (Terproteksi)", vbInformation, "AHA MATH LAB"
         End If
-        VerifikasiLisensiSheet = True
+        VerifikasiLisensiKey = True
         Exit Function
     Else
-        MsgBox "Verifikasi gagal (" & st & "): " & JsonGetField(respText, "message"), vbCritical, "AHA MATH LAB"
-        VerifikasiLisensiSheet = False
+        MsgBox "Verifikasi lisensi gagal (" & st & "): " & JsonGetField(respText, "message") & vbCrLf & _
+               "Workbook tetap terkunci. Hubungi admin atau gunakan Login Admin.", vbCritical, "AHA MATH LAB"
+        VerifikasiLisensiKey = False
         Exit Function
     End If
 
 ErrNet:
     MsgBox "Tidak dapat menghubungi server lisensi. Periksa koneksi internet Anda." & vbCrLf & Err.Description, vbCritical, "AHA MATH LAB"
-    VerifikasiLisensiSheet = False
+    VerifikasiLisensiKey = False
+End Function
+
+Public Function VerifikasiLisensiSheet(Optional ByVal showSuccess As Boolean = True) As Boolean
+    Dim wsCtrl As Worksheet, licKey As String
+    Set wsCtrl = GetControlSheet()
+    licKey = Trim$(CStr(wsCtrl.Range("B5").Value))
+    If licKey = "" Then licKey = AHA_DEFAULT_LICENSE_KEY
+    If licKey = "" Then
+        If showSuccess Then Call ProsesAktivasiLisensi
+        VerifikasiLisensiSheet = (gSessionAccessMode = "LICENSE")
+        Exit Function
+    End If
+    VerifikasiLisensiSheet = VerifikasiLisensiKey(licKey, showSuccess)
 End Function
 
 Public Sub BukaModeEditAdmin()
-    Dim pwd As String
-    pwd = InputBox("Masukkan kata sandi Mode Edit Admin untuk mengedit isi & rumus sheet:" & vbCrLf & AHA_SHEET_CANONICAL, "Mode Edit Admin")
+    Dim pwd As String, spec As String, items() As String, parts() As String, i As Long
+    Dim ws As Worksheet, wsDash As Worksheet, wsGate As Worksheet
+
+    pwd = InputBox( _
+        "Masukkan kata sandi ADMIN untuk membuka akses penuh mengubah seluruh isi, rumus, dan struktur Excel:" & vbCrLf & _
+        AHA_MOD_TITLE, _
+        "Login Admin - AHA MATH LAB")
     If pwd <> AHA_PROTECT_PASSWORD Then
-        If pwd <> "" Then MsgBox "Kata sandi admin tidak sesuai.", vbCritical, "AHA MATH LAB"
+        If pwd <> "" Then MsgBox "Kata sandi admin tidak sesuai. Workbook tetap terkunci.", vbCritical, "AHA MATH LAB"
         Exit Sub
     End If
 
-    Dim ws As Worksheet
     gAdminEditMode = True
+    gSessionAccessMode = "ADMIN"
+
     On Error Resume Next
-    Set ws = ThisWorkbook.Worksheets(AHA_SHEET_TAB_NAME)
-    If Not ws Is Nothing Then
-        ws.Unprotect Password:=AHA_PROTECT_PASSWORD
-        ws.Visible = xlSheetVisible
-        ws.Activate
+    ThisWorkbook.Unprotect Password:=AHA_PROTECT_PASSWORD
+
+    Set wsDash = ThisWorkbook.Worksheets(AHA_DASHBOARD_SHEET)
+    If Not wsDash Is Nothing Then
+        wsDash.Visible = AHA_XL_VISIBLE
+        wsDash.Unprotect Password:=AHA_PROTECT_PASSWORD
+        wsDash.EnableSelection = AHA_XL_NO_RESTRICTIONS
     End If
-    MsgBox "Mode Edit Admin AKTIF. Anda bebas mengisi rumus, grafik, dan konten pada sheet " & AHA_SHEET_TAB_NAME & ".", vbInformation, "AHA MATH LAB"
+
+    spec = GetSubTabsSpec()
+    items = Split(spec, ";;")
+    For i = LBound(items) To UBound(items)
+        parts = Split(items(i), "|")
+        If UBound(parts) >= 0 Then
+            Set ws = ThisWorkbook.Worksheets(Trim$(parts(0)))
+            If Not ws Is Nothing Then
+                ws.Visible = AHA_XL_VISIBLE
+                ws.Unprotect Password:=AHA_PROTECT_PASSWORD
+                ws.EnableSelection = AHA_XL_NO_RESTRICTIONS
+            End If
+        End If
+    Next i
+
+    Call BangunDashboardInteraktif
+
+    Set wsGate = ThisWorkbook.Worksheets(AHA_GATE_SHEET)
+    If Not wsGate Is Nothing Then wsGate.Visible = AHA_XL_VERY_HIDDEN
+
+    MsgBox "Login Admin BERHASIL." & vbCrLf & _
+           "Mode Edit Penuh AKTIF - Anda bebas mengubah Dashboard, rumus, desain, dan seluruh sheet Sub Judul.", vbInformation, "AHA MATH LAB"
+End Sub
+
+Public Sub TerapkanModePenggunaLisensi()
+    Dim spec As String, items() As String, parts() As String, i As Long
+    Dim ws As Worksheet, wsDash As Worksheet, wsGate As Worksheet
+    On Error Resume Next
+    gAdminEditMode = False
+    gSessionAccessMode = "LICENSE"
+
+    ThisWorkbook.Unprotect Password:=AHA_PROTECT_PASSWORD
+
+    Set wsDash = ThisWorkbook.Worksheets(AHA_DASHBOARD_SHEET)
+    If Not wsDash Is Nothing Then
+        wsDash.Visible = AHA_XL_VISIBLE
+        wsDash.Protect Password:=AHA_PROTECT_PASSWORD, DrawingObjects:=True, Contents:=True, Scenarios:=True, UserInterfaceOnly:=True, AllowFormattingCells:=False
+        wsDash.EnableSelection = AHA_XL_UNLOCKED_CELLS
+    End If
+
+    spec = GetSubTabsSpec()
+    items = Split(spec, ";;")
+    For i = LBound(items) To UBound(items)
+        parts = Split(items(i), "|")
+        If UBound(parts) >= 0 Then
+            Set ws = ThisWorkbook.Worksheets(Trim$(parts(0)))
+            If Not ws Is Nothing Then
+                ws.Visible = AHA_XL_VISIBLE
+                ws.Protect Password:=AHA_PROTECT_PASSWORD, DrawingObjects:=True, Contents:=True, Scenarios:=True, UserInterfaceOnly:=True, AllowFormattingCells:=False
+                ws.EnableSelection = AHA_XL_NO_RESTRICTIONS
+            End If
+        End If
+    Next i
+
+    Set wsGate = ThisWorkbook.Worksheets(AHA_GATE_SHEET)
+    If Not wsGate Is Nothing Then wsGate.Visible = AHA_XL_VERY_HIDDEN
+
+    ThisWorkbook.Protect Password:=AHA_PROTECT_PASSWORD, Structure:=True, Windows:=False
 End Sub
 
 Public Sub KunciSheetModeUser()
-    Dim ws As Worksheet
-    On Error Resume Next
-    gAdminEditMode = False
-    Set ws = ThisWorkbook.Worksheets(AHA_SHEET_TAB_NAME)
-    If Not ws Is Nothing Then
-        ws.Protect Password:=AHA_PROTECT_PASSWORD, UserInterfaceOnly:=True, AllowFormattingCells:=False
-    End If
+    Call TerapkanModePenggunaLisensi
+    Call BangunDashboardInteraktif
+    Call TerapkanModePenggunaLisensi
+    MsgBox "Mode Pengguna Lisensi aktif. Pengguna hanya dapat mengakses Dashboard dan area input yang dibuka Admin; struktur & rumus terlindungi.", vbInformation, "AHA MATH LAB"
 End Sub
 
 Public Sub InfoSheetKanonik()
-    MsgBox "Sheet   : " & AHA_SHEET_CANONICAL & vbCrLf & _
-           "Tab XLS : " & AHA_SHEET_TAB_NAME & vbCrLf & _
-           "Modul   : ${safeTitle}" & vbCrLf & _
-           "Lisensi : " & IIf(AHA_DEFAULT_LICENSE_KEY <> "", AHA_DEFAULT_LICENSE_KEY, "-") & vbCrLf & _
-           "Versi   : ${APP_VERSION} (AHA MATH LAB - Where Math Comes Alive)", vbInformation, "Info Modul"
+    Dim wsCtrl As Worksheet, licVal As String
+    On Error Resume Next
+    Set wsCtrl = GetControlSheet()
+    licVal = Trim$(CStr(wsCtrl.Range("B5").Value))
+    If licVal = "" Then licVal = AHA_DEFAULT_LICENSE_KEY
+    MsgBox "Modul   : " & AHA_MOD_TITLE & vbCrLf & _
+           "Lisensi : " & IIf(licVal <> "", licVal, "-") & vbCrLf & _
+           "Mode    : " & IIf(gAdminEditMode, "Admin (Akses Penuh)", "Pengguna Lisensi (Terbatas)") & vbCrLf & _
+           "Versi   : " & AHA_APP_VERSION & " (AHA MATH LAB - " & AHA_SLOGAN & ")", vbInformation, "Info Modul"
 End Sub
 `;
+  return rawVba
+    .split('\n')
+    .filter((line, idx) => idx < 7 || (!/^\s*'/.test(line) && line.trim() !== ''))
+    .map((line) => line.replace(/^( +)/, (m) => (m.length >= 4 ? '  ' : ' ')))
+    .join('\n');
+}
+
+function buildGateWorksheet(
+  _parentModules: CatalogSheetEntry[],
+  _licenseMeta?: LicenseWorkbookMeta
+): XLSX.WorkSheet {
+  // Kosongkan sel agar tidak ada teks bocor di pojok kiri atas; UI dibangun bersih oleh BangunGerbangAkses()
+  const wsGate = XLSX.utils.aoa_to_sheet([
+    ['', '', '', '', ''],
+    ['', '', '', '', ''],
+    ['', '', '', '', ''],
+    ['', '', '', '', ''],
+    ['', '', '', '', ''],
+    ['', '', "AHA MATH LAB - Jika muncul 'Macro has been blocked', tutup Excel -> Klik kanan file -> Properties -> centang Unblock -> OK -> buka ulang & klik Enable Content.", '', ''],
+  ]);
+  wsGate['!cols'] = [{ wch: 4 }, { wch: 4 }, { wch: 112 }, { wch: 20 }, { wch: 20 }];
+  return wsGate;
+}
+
+function buildDashboardWorksheet(
+  _parentModules: CatalogSheetEntry[],
+  _mappedSubSheets: { entry: CatalogSheetEntry; tabName: string }[],
+  _licenseMeta?: LicenseWorkbookMeta
+): XLSX.WorkSheet {
+  // Sel Dashboard sengaja dikosongkan agar tidak ada teks bocor di pojok kiri atas; data disimpan di AHA_LIC_CTRL
+  return XLSX.utils.aoa_to_sheet([]);
 }
 
 function buildMainWorksheetForEntry(
-  entry: CatalogSheetEntry,
-  licenseMeta?: LicenseWorkbookMeta
+  _entry: CatalogSheetEntry,
+  _tabName: string,
+  _licenseMeta?: LicenseWorkbookMeta
 ): XLSX.WorkSheet {
-  const displayTitle = entry.subTopicLabel
-    ? `${entry.moduleName} — ${entry.subTopicLabel}`
-    : entry.moduleName;
-  const hierarchyText = entry.subTopicLabel
-    ? `${entry.groupName} → ${entry.categoryName} → ${entry.moduleName} → ${entry.subTopicLabel}`
-    : `${entry.groupName} → ${entry.categoryName} → ${entry.moduleName}`;
-  const licKey = (licenseMeta?.licenseKey || '').trim().toUpperCase();
-  const clientName = (licenseMeta?.clientName || '').trim();
-  const expiredDate = (licenseMeta?.expiredDate || '').trim();
-
-  const sheetRows: (string | number)[][] = [
-    ['AHA MATH LAB — Where Math Comes Alive', '', '', '', '', ''],
-    [displayTitle, '', '', '', '', ''],
-    ['Nama Kanonik Sheet', entry.canonicalName, 'Versi', APP_VERSION, 'Status', entry.status === 'available' ? 'Tersedia' : 'Dalam Proses Pengembangan'],
-    ['Hierarki Katalog', hierarchyText, 'Kode Internal', entry.moduleCode, 'Tab Excel', entry.excelTabName],
-    [
-      'Pemegang Lisensi',
-      clientName || '(Belum diisi)',
-      'Kode Lisensi',
-      licKey || '(Aktivasi Admin)',
-      'Berlaku Hingga',
-      expiredDate || (licKey ? 'Selamanya' : '-'),
-    ],
-    ['AREA INPUT PARAMETER (BIRU MUDA — SIAP DIISI ADMIN)', '', '', 'AREA HASIL & LANGKAH PERHITUNGAN (SIAP DIISI RUMUS)', '', ''],
-    ['Parameter', 'Nilai Input', 'Satuan / Keterangan', 'Langkah / Output', 'Rumus / Hasil', 'Catatan'],
-    ['Input 1', '', 'Isi variabel/koefisien', 'Hasil Utama', '', 'Masukkan rumus Excel di sini'],
-    ['Input 2', '', 'Isi variabel/koefisien', 'Langkah 1', '', 'Masukkan penjabaran konsep'],
-    ['Input 3', '', 'Isi variabel/koefisien', 'Langkah 2', '', 'Masukkan evaluasi akhir'],
-    ['', '', '', '', '', ''],
-    ['AREA VISUALISASI / GRAFIK / TABEL DATA', '', '', '', '', ''],
-    ['x', 'f(x)', 'Transformasi g(x)', 'Keterangan', '', ''],
-    [-2, '', '', 'Titik sampel 1', '', ''],
-    [-1, '', '', 'Titik sampel 2', '', ''],
-    [0, '', '', 'Titik sampel 3', '', ''],
-    [1, '', '', 'Titik sampel 4', '', ''],
-    [2, '', '', 'Titik sampel 5', '', ''],
-    ['', '', '', '', '', ''],
-    ['PANDUAN PENGGUNAAN WORKBOOK (.XLSM + VBA OTOMATIS)', '', '', '', '', ''],
-    ['1. File ini sudah berformat .XLSM dan berisi skrip VBA proteksi lisensi AHA MATH LAB secara otomatis.', '', '', '', '', ''],
-    ['2. Saat dibuka di Microsoft Excel, klik "Enable Content" / "Enable Macros" agar makro langsung aktif.', '', '', '', '', ''],
-    ['3. Jalankan macro BukaModeEditAdmin (Alt + F8) untuk membuka kunci dan mengisi rumus/konten matematika.', '', '', '', '', ''],
-    ['4. Jalankan VerifikasiLisensiSheet untuk menguji aktivasi lisensi (maks. 2 perangkat).', '', '', '', '', ''],
-    ['5. Workbook_Open sudah terpasang otomatis di ThisWorkbook untuk cek lisensi saat file dibuka.', '', '', '', '', ''],
-    ['Navigasi', 'Sheet ini terhubung ke Dashboard utama workbook AHA MATH LAB.', '', 'Email Resmi', 'admin@aha-mathlab.com', ''],
-  ];
-
-  const wsMain = XLSX.utils.aoa_to_sheet(sheetRows);
-  wsMain['!cols'] = [
-    { wch: 24 },
-    { wch: 36 },
-    { wch: 24 },
-    { wch: 24 },
-    { wch: 28 },
-    { wch: 26 },
-  ];
-  wsMain['!merges'] = [
-    { s: { r: 0, c: 0 }, e: { r: 0, c: 5 } },
-    { s: { r: 1, c: 0 }, e: { r: 1, c: 5 } },
-    { s: { r: 5, c: 0 }, e: { r: 5, c: 2 } },
-    { s: { r: 5, c: 3 }, e: { r: 5, c: 5 } },
-    { s: { r: 11, c: 0 }, e: { r: 11, c: 5 } },
-    { s: { r: 19, c: 0 }, e: { r: 19, c: 5 } },
-  ];
-  return wsMain;
+  // Sheet Sub Judul sengaja dikosongkan total agar admin/pengguna bebas merancang isi sendiri.
+  return XLSX.utils.aoa_to_sheet([]);
 }
 
-function buildWorkbookForEntries(
-  entries: CatalogSheetEntry[],
+function buildWorkbookWithInteractiveDashboard(
+  parentModules: CatalogSheetEntry[],
+  contentEntries: CatalogSheetEntry[],
   gasUrl: string,
   licenseMeta?: LicenseWorkbookMeta
-): XLSX.WorkBook {
+): {
+  wb: XLSX.WorkBook;
+  mappedSubSheets: { entry: CatalogSheetEntry; tabName: string }[];
+} {
   const wb = XLSX.utils.book_new();
-  const safeEntries = entries.length > 0 ? entries : [CATALOG_SHEET_ENTRIES[0]];
-  const usedTabs = new Set<string>();
+  const safeParents = parentModules.length > 0 ? parentModules : [CATALOG_SHEET_ENTRIES[0]];
+  const safeContent = contentEntries.length > 0 ? contentEntries : safeParents;
+  const mappedSubSheets = assignUniqueTabNames(safeContent);
+
   const sheetMetaList: { name: string; Hidden: 0 | 1 | 2 }[] = [];
 
-  for (const entry of safeEntries) {
-    let tabName = entry.excelTabName;
-    if (usedTabs.has(tabName)) {
-      const suffix = `_${usedTabs.size + 1}`;
-      tabName = `${tabName.slice(0, Math.max(1, 31 - suffix.length))}${suffix}`;
-    }
-    usedTabs.add(tabName);
-    const ws = buildMainWorksheetForEntry(entry, licenseMeta);
+  // 1. Sheet Pertama: Gerbang_Akses (Visible saat terkunci; menyembunyikan Dashboard & semua Sub Judul)
+  const wsGate = buildGateWorksheet(safeParents, licenseMeta);
+  XLSX.utils.book_append_sheet(wb, wsGate, GATE_TAB_NAME);
+  sheetMetaList.push({ name: GATE_TAB_NAME, Hidden: 0 });
+
+  // 2. Sheet Dashboard Interaktif (VeryHidden hingga verifikasi lisensi / login admin)
+  const wsDash = buildDashboardWorksheet(safeParents, mappedSubSheets, licenseMeta);
+  XLSX.utils.book_append_sheet(wb, wsDash, DASHBOARD_TAB_NAME);
+  sheetMetaList.push({ name: DASHBOARD_TAB_NAME, Hidden: 2 });
+
+  // 3. Sheet-sheet Sub Judul kosong (VeryHidden hingga terbuka melalui Gerbang_Akses)
+  for (const { entry, tabName } of mappedSubSheets) {
+    const ws = buildMainWorksheetForEntry(entry, tabName, licenseMeta);
     XLSX.utils.book_append_sheet(wb, ws, tabName);
-    sheetMetaList.push({ name: tabName, Hidden: 0 });
+    sheetMetaList.push({ name: tabName, Hidden: 2 });
   }
 
+  // 4. Sheet Kontrol VeryHidden
   const licKey = (licenseMeta?.licenseKey || '').trim().toUpperCase();
   const clientName = (licenseMeta?.clientName || '').trim();
   const expiredDate = (licenseMeta?.expiredDate || '').trim();
-  const primary = safeEntries[0];
+  const primary = safeParents[0];
+  const subTabsSpec = mappedSubSheets
+    .map(
+      ({ entry, tabName }) =>
+        `${tabName}|${entry.subTopicLabel || entry.moduleName}|${entry.moduleName}|${entry.groupName}|${entry.categoryName}`
+    )
+    .join(';;');
 
   const ctrlRows = [
     ['Parameter', 'Nilai'],
     ['CANONICAL_NAME', primary.canonicalName],
-    ['EXCEL_TAB_NAME', primary.excelTabName],
-    ['MODULE_CODE', safeEntries.map((e) => e.moduleCode).filter((v, i, a) => a.indexOf(v) === i).join(',')],
-    ['LAB_ID', safeEntries.map((e) => e.primaryLabId).filter((v, i, a) => a.indexOf(v) === i).join(',')],
+    ['MODULE_CODE', safeParents.map((e) => e.moduleCode).filter((v, i, a) => a.indexOf(v) === i).join(',')],
+    ['LAB_ID', safeParents.map((e) => e.primaryLabId).filter((v, i, a) => a.indexOf(v) === i).join(',')],
     ['LICENSE_KEY', licKey],
     ['CLIENT_NAME', clientName],
     ['EXPIRED_DATE', expiredDate],
     ['DEVICE_ID', ''],
     ['LAST_STATUS', licKey ? 'READY_TO_VERIFY' : 'UNVERIFIED'],
+    ['LAST_CHECK', ''],
     ['GAS_URL', (gasUrl || '').trim()],
+    ['SUB_TABS', subTabsSpec],
     ['APP_VERSION', APP_VERSION],
   ];
   const wsCtrl = XLSX.utils.aoa_to_sheet(ctrlRows);
-  wsCtrl['!cols'] = [{ wch: 22 }, { wch: 56 }];
-  XLSX.utils.book_append_sheet(wb, wsCtrl, 'AHA_LIC_CTRL');
-  sheetMetaList.push({ name: 'AHA_LIC_CTRL', Hidden: 2 });
+  wsCtrl['!cols'] = [{ wch: 22 }, { wch: 64 }];
+  XLSX.utils.book_append_sheet(wb, wsCtrl, CONTROL_TAB_NAME);
+  sheetMetaList.push({ name: CONTROL_TAB_NAME, Hidden: 2 });
 
   wb.Workbook = { Sheets: sheetMetaList };
-  return wb;
+  return { wb, mappedSubSheets };
 }
 
 const CATALOG_WORKBOOK_OPEN_VBA = `Option Explicit
 
 Private Sub Workbook_Open()
+    On Error GoTo ErrOpen
+    Call BangunGerbangAkses
+    Call KunciGerbangWorkbook
+    Call GerbangAksesWorkbook
+    Exit Sub
+ErrOpen:
+    MsgBox "Gagal membuka Gerbang Akses AHA MATH LAB (" & Err.Number & "): " & Err.Description, vbExclamation, "AHA MATH LAB"
+End Sub
+
+Private Sub Workbook_BeforeClose(Cancel As Boolean)
     On Error Resume Next
-    Call VerifikasiLisensiSheet(False)
+    Call HentikanJamDigital
+    Call KunciGerbangWorkbook
 End Sub`;
 
 /**
- * Unduh file Excel Macro-Enabled (.xlsm) satuan dengan nama kanonik & tab aman Excel (<= 31 karakter).
- * Sudah tertanam skrip VBA (Mod_AHA_Sheet + Workbook_Open) dan sheet kontrol VeryHidden (AHA_LIC_CTRL).
+ * Unduh file Excel Macro-Enabled (.xlsm) untuk Modul Induk.
  */
 export async function downloadCatalogSheetXlsx(
   entry: CatalogSheetEntry,
   gasUrl: string,
-  licenseMeta?: LicenseWorkbookMeta
+  licenseMeta?: LicenseWorkbookMeta,
+  includedSubEntries?: CatalogSheetEntry[]
 ): Promise<void> {
-  const wb = buildWorkbookForEntries([entry], gasUrl, licenseMeta);
+  const contentEntries =
+    includedSubEntries && includedSubEntries.length > 0 ? includedSubEntries : [entry];
+  const { wb, mappedSubSheets } = buildWorkbookWithInteractiveDashboard(
+    [entry],
+    contentEntries,
+    gasUrl,
+    licenseMeta
+  );
   const keyTag = licenseMeta?.licenseKey
     ? `_${licenseMeta.licenseKey.replace(/[^A-Z0-9-]+/gi, '')}`
     : '';
-  const moduleCode = buildCatalogSheetVbaScript(entry, gasUrl, licenseMeta);
+  const moduleCode = buildCatalogSheetVbaScript(
+    entry,
+    gasUrl,
+    licenseMeta,
+    mappedSubSheets.map(({ entry: sub, tabName }) => ({
+      label: sub.subTopicLabel || sub.moduleName,
+      tabName,
+      moduleName: sub.moduleName,
+      groupName: sub.groupName,
+      categoryName: sub.categoryName,
+    }))
+  );
+  const logoPngBytes = await fetchAhaLogoPngBytes();
   const xlsmBytes = await convertWorkbookToXlsmBytes(wb, {
     projectName: 'AHA_MATH_LAB',
     moduleName: 'Mod_AHA_Sheet',
     moduleCode,
     workbookCode: CATALOG_WORKBOOK_OPEN_VBA,
+    logoPngBytes,
   });
   triggerUint8ArrayDownload(xlsmBytes, `${entry.canonicalName}${keyTag}.xlsm`);
 }
@@ -458,14 +1665,52 @@ export async function downloadCombinedLicenseWorkbookXlsx(
   licenseMeta?: LicenseWorkbookMeta
 ): Promise<void> {
   if (entries.length === 0) return;
-  const wb = buildWorkbookForEntries(entries, gasUrl, licenseMeta);
+  const parentModules = entries.filter((e) => e.level === 'module');
+  const subEntries = entries.filter((e) => e.level === 'subtopic');
+  const safeParents = parentModules.length > 0 ? parentModules : [entries[0]];
+  const contentEntries =
+    subEntries.length > 0
+      ? [
+          ...subEntries,
+          ...parentModules.filter(
+            (m) => !subEntries.some((s) => s.moduleCode === m.moduleCode)
+          ),
+        ]
+      : safeParents;
+
+  const { wb, mappedSubSheets } = buildWorkbookWithInteractiveDashboard(
+    safeParents,
+    contentEntries,
+    gasUrl,
+    licenseMeta
+  );
   const keyTag = (licenseMeta?.licenseKey || 'PAKET').replace(/[^A-Z0-9-]+/gi, '');
-  const moduleCode = buildCatalogSheetVbaScript(entries[0], gasUrl, licenseMeta);
+  const moduleCode = buildCatalogSheetVbaScript(
+    safeParents[0],
+    gasUrl,
+    licenseMeta,
+    mappedSubSheets.map(({ entry: sub, tabName }) => ({
+      label: sub.subTopicLabel || sub.moduleName,
+      tabName,
+      moduleName: sub.moduleName,
+      groupName: sub.groupName,
+      categoryName: sub.categoryName,
+    })),
+    safeParents.length > 1
+      ? {
+          moduleTitle: `Paket Multi-Modul (${safeParents.map((m) => m.moduleName).join(', ')})`,
+          hierarchyText: safeParents.map((m) => m.moduleName).join(' - '),
+          categoryLabel: 'Bundel Multi-Lab',
+        }
+      : undefined
+  );
+  const logoPngBytes = await fetchAhaLogoPngBytes();
   const xlsmBytes = await convertWorkbookToXlsmBytes(wb, {
     projectName: 'AHA_MATH_LAB',
     moduleName: 'Mod_AHA_Sheet',
     moduleCode,
     workbookCode: CATALOG_WORKBOOK_OPEN_VBA,
+    logoPngBytes,
   });
   triggerUint8ArrayDownload(xlsmBytes, `AHA_MATH_LAB_BUNDEL_${keyTag}.xlsm`);
 }
@@ -475,38 +1720,124 @@ export const downloadCombinedLicenseWorkbookXlsm = downloadCombinedLicenseWorkbo
 export function downloadCatalogSheetBas(
   entry: CatalogSheetEntry,
   gasUrl: string,
-  licenseMeta?: LicenseWorkbookMeta
+  licenseMeta?: LicenseWorkbookMeta,
+  includedSubEntries?: CatalogSheetEntry[]
 ): void {
-  const code = buildCatalogSheetVbaScript(entry, gasUrl, licenseMeta);
+  const contentTabs =
+    includedSubEntries && includedSubEntries.length > 0
+      ? assignUniqueTabNames(includedSubEntries).map(({ entry: sub, tabName }) => ({
+          label: sub.subTopicLabel || sub.moduleName,
+          tabName,
+          moduleName: sub.moduleName,
+          groupName: sub.groupName,
+          categoryName: sub.categoryName,
+        }))
+      : undefined;
+  const code = buildCatalogSheetVbaScript(entry, gasUrl, licenseMeta, contentTabs);
   downloadBlob(code, `${entry.canonicalName}.bas`, 'text/plain;charset=utf-8');
 }
 
-/**
- * Unduh skrip Windows VBScript (.vbs) yang otomatis membangun file .xlsm siap pakai
- * dengan satu sheet satuan kanonik + kode VBA terinjeksi + sheet kontrol VeryHidden.
- */
-export function downloadCatalogSheetVbsBuilder(
-  entry: CatalogSheetEntry,
+function buildVbsScriptForWorkbook(
+  primary: CatalogSheetEntry,
+  mappedTabs: { entry: CatalogSheetEntry; tabName: string }[],
   gasUrl: string,
-  licenseMeta?: LicenseWorkbookMeta
-): void {
-  const vbaCode = buildCatalogSheetVbaScript(entry, gasUrl, licenseMeta);
+  licenseMeta: LicenseWorkbookMeta | undefined,
+  outputBaseName: string,
+  overrideSummary?: {
+    moduleTitle?: string;
+    hierarchyText?: string;
+    categoryLabel?: string;
+    summaryText?: string;
+  },
+  allParentModules?: CatalogSheetEntry[]
+): string {
+  const vbaCode = buildCatalogSheetVbaScript(
+    primary,
+    gasUrl,
+    licenseMeta,
+    mappedTabs.map(({ entry: sub, tabName }) => ({
+      label: sub.subTopicLabel || sub.moduleName,
+      tabName,
+      moduleName: sub.moduleName,
+      groupName: sub.groupName,
+      categoryName: sub.categoryName,
+    })),
+    overrideSummary
+  );
   const vbaLines = vbaCode.split(/\r?\n/);
   const vbaConcat = vbaLines
     .map((line) => `vba = vba & "${escapeVbsString(line)}" & vbCrLf`)
     .join('\r\n');
   const safeLicKey = escapeVbsString((licenseMeta?.licenseKey || '').trim().toUpperCase());
+  const safeClient = escapeVbsString((licenseMeta?.clientName || '').trim());
+  const safeExp = escapeVbsString((licenseMeta?.expiredDate || '').trim());
+  const subTabsSpec = escapeVbsString(
+    mappedTabs
+      .map(
+        ({ entry: sub, tabName }) =>
+          `${tabName}|${sub.subTopicLabel || sub.moduleName}|${sub.moduleName}|${sub.groupName}|${sub.categoryName}`
+      )
+      .join(';;')
+  );
+  const moduleCodesCsv = escapeVbsString(
+    (allParentModules && allParentModules.length > 0 ? allParentModules : [primary])
+      .map((m) => m.moduleCode)
+      .filter((v, i, a) => a.indexOf(v) === i)
+      .join(',')
+  );
+  const labIdsCsv = escapeVbsString(
+    (allParentModules && allParentModules.length > 0 ? allParentModules : [primary])
+      .map((m) => m.primaryLabId)
+      .filter((v, i, a) => a.indexOf(v) === i)
+      .join(',')
+  );
 
-  const vbs = `'==============================================================================
-' Generator Otomatis Workbook .XLSM — AHA MATH LAB (${APP_VERSION})
-' Target File : ${entry.canonicalName}.xlsm
-' Tab Excel   : ${entry.excelTabName}
+  const subSheetCreators = mappedTabs
+    .map(({ tabName }) => {
+      const safeSubTab = escapeVbsString(tabName);
+      return `Set wsSub = wb.Worksheets.Add(, wb.Worksheets(wb.Worksheets.Count))
+wsSub.Name = "${safeSubTab}"`;
+    })
+    .join('\r\n');
+
+  const safeModuleTitle = escapeVbsString(overrideSummary?.moduleTitle || primary.moduleName);
+
+  // Pecah Base64 Logo JPEG menjadi baris VBScript agar kompatibel dengan LoadPicture (UserForm) & AddPicture (.XLSM)
+  const logoChunks: string[] = [];
+  for (let i = 0; i < AHA_LOGO_EXCEL_JPG_BASE64.length; i += 100) {
+    logoChunks.push(`logoB64 = logoB64 & "${AHA_LOGO_EXCEL_JPG_BASE64.slice(i, i + 100)}"`);
+  }
+  const logoB64Concat = logoChunks.join('\r\n');
+
+  return `'==============================================================================
+' Generator Otomatis Workbook .XLSM - AHA MATH LAB (${APP_VERSION})
+' Target File : ${outputBaseName}.xlsm
+' Keamanan    : Terkunci via ${GATE_TAB_NAME} (Popup UserForm + Kode Lisensi / Admin)
+' Dashboard   : ${DASHBOARD_TAB_NAME} (Tema Hijau Website) -> ${mappedTabs.length} Sheet Sub Judul Warna Berbeda
 '==============================================================================
 Option Explicit
 
-Dim xlApp, wb, ws, wsCtrl, fso, outPath, vba, comp, wbCode
+Dim xlApp, wb, wsGate, wsDash, wsSub, wsCtrl, fso, outPath, vba, comp, wbCode
+Dim logoB64, logoPath, xmlDoc, xmlNode, adoStream, logoPic, frmComp, frmCode, ctl
 Set fso = CreateObject("Scripting.FileSystemObject")
-outPath = fso.GetParentFolderName(WScript.ScriptFullName) & "\\${escapeVbsString(entry.canonicalName)}.xlsm"
+outPath = fso.GetParentFolderName(WScript.ScriptFullName) & "\\${escapeVbsString(outputBaseName)}.xlsm"
+logoPath = fso.GetSpecialFolder(2) & "\\aha_mathlab_logo.jpg"
+
+' Tulis logo resmi AHA MathLab (JPEG 180x180) ke folder TEMP agar selalu tampil offline di Sheet & UserForm
+logoB64 = ""
+${logoB64Concat}
+On Error Resume Next
+Set xmlDoc = CreateObject("MSXML2.DOMDocument")
+Set xmlNode = xmlDoc.createElement("b64")
+xmlNode.DataType = "bin.base64"
+xmlNode.Text = logoB64
+Set adoStream = CreateObject("ADODB.Stream")
+adoStream.Type = 1
+adoStream.Open
+adoStream.Write xmlNode.nodeTypedValue
+adoStream.SaveToFile logoPath, 2
+adoStream.Close
+On Error GoTo 0
 
 On Error Resume Next
 Set xlApp = CreateObject("Excel.Application")
@@ -518,47 +1849,42 @@ On Error GoTo 0
 
 xlApp.Visible = False
 xlApp.DisplayAlerts = False
+On Error Resume Next
+xlApp.AutomationSecurity = 1 ' msoAutomationSecurityLow (agar macro builder dapat berjalan)
+On Error GoTo 0
 
 Set wb = xlApp.Workbooks.Add
-Set ws = wb.Worksheets(1)
-ws.Name = "${escapeVbsString(entry.excelTabName)}"
+Set wsGate = wb.Worksheets(1)
+wsGate.Name = "${GATE_TAB_NAME}"
+wsGate.Range("C6").Value = "AHA MATH LAB - Jika muncul 'Macro has been blocked', tutup Excel -> Klik kanan file -> Properties -> centang Unblock -> OK -> buka ulang & klik Enable Content."
 
-ws.Range("A1:F1").Merge
-ws.Range("A1").Value = "AHA MATH LAB — Where Math Comes Alive (${escapeVbsString(entry.canonicalName)})"
-ws.Range("A1").Font.Bold = True
-ws.Range("A1").Font.Size = 13
-ws.Range("A1").Interior.Color = RGB(6, 78, 59)
-ws.Range("A1").Font.Color = RGB(255, 255, 255)
+' Sematkan logo permanen ke Gerbang_Akses (LinkToFile=False, SaveWithDocument=True)
+On Error Resume Next
+If fso.FileExists(logoPath) Then
+    Set logoPic = wsGate.Shapes.AddPicture(logoPath, False, True, 453, 45, 54, 54)
+    logoPic.Name = "AHA_MATH_LAB_Logo"
+End If
+On Error GoTo 0
 
-ws.Range("A2").Value = "Modul:"
-ws.Range("B2").Value = "${escapeVbsString(entry.subTopicLabel ? `${entry.moduleName} - ${entry.subTopicLabel}` : entry.moduleName)}"
-ws.Range("A3").Value = "Tab Excel:"
-ws.Range("B3").Value = "${escapeVbsString(entry.excelTabName)}"
-ws.Range("A4").Value = "Kode Lisensi:"
-ws.Range("B4").Value = "${safeLicKey || '-'}"
-ws.Range("A5").Value = "Status:"
-ws.Range("B5").Value = "${entry.status === 'available' ? 'Tersedia' : 'Dalam Proses Pengembangan'}"
+Set wsDash = wb.Worksheets.Add(, wb.Worksheets(wb.Worksheets.Count))
+wsDash.Name = "${DASHBOARD_TAB_NAME}"
 
-ws.Range("A6:C6").Merge
-ws.Range("A6").Value = "AREA INPUT (SIAP DIISI ADMIN)"
-ws.Range("A6").Interior.Color = RGB(219, 234, 254)
-ws.Range("A6").Font.Bold = True
-
-ws.Range("D6:F6").Merge
-ws.Range("D6").Value = "AREA HASIL & RUMUS (SIAP DIISI ADMIN)"
-ws.Range("D6").Interior.Color = RGB(209, 250, 229)
-ws.Range("D6").Font.Bold = True
-
-ws.Columns("A:F").AutoFit
+${subSheetCreators}
 
 Set wsCtrl = wb.Worksheets.Add(, wb.Worksheets(wb.Worksheets.Count))
-wsCtrl.Name = "AHA_LIC_CTRL"
+wsCtrl.Name = "${CONTROL_TAB_NAME}"
 wsCtrl.Range("A1").Value = "Parameter": wsCtrl.Range("B1").Value = "Nilai"
-wsCtrl.Range("A2").Value = "CANONICAL_NAME": wsCtrl.Range("B2").Value = "${escapeVbsString(entry.canonicalName)}"
-wsCtrl.Range("A3").Value = "LICENSE_KEY": wsCtrl.Range("B3").Value = "${safeLicKey}"
-wsCtrl.Range("A4").Value = "DEVICE_ID": wsCtrl.Range("B4").Value = ""
-wsCtrl.Range("A5").Value = "LAST_STATUS": wsCtrl.Range("B5").Value = "${safeLicKey ? 'READY_TO_VERIFY' : 'UNVERIFIED'}"
-wsCtrl.Range("A6").Value = "GAS_URL": wsCtrl.Range("B6").Value = "${escapeVbsString((gasUrl || '').trim())}"
+wsCtrl.Range("A2").Value = "CANONICAL_NAME": wsCtrl.Range("B2").Value = "${escapeVbsString(primary.canonicalName)}"
+wsCtrl.Range("A3").Value = "MODULE_CODE": wsCtrl.Range("B3").Value = "${moduleCodesCsv}"
+wsCtrl.Range("A4").Value = "LAB_ID": wsCtrl.Range("B4").Value = "${labIdsCsv}"
+wsCtrl.Range("A5").Value = "LICENSE_KEY": wsCtrl.Range("B5").Value = "${safeLicKey}"
+wsCtrl.Range("A6").Value = "CLIENT_NAME": wsCtrl.Range("B6").Value = "${safeClient}"
+wsCtrl.Range("A7").Value = "EXPIRED_DATE": wsCtrl.Range("B7").Value = "${safeExp}"
+wsCtrl.Range("A8").Value = "DEVICE_ID": wsCtrl.Range("B8").Value = ""
+wsCtrl.Range("A9").Value = "LAST_STATUS": wsCtrl.Range("B9").Value = "${safeLicKey ? 'READY_TO_VERIFY' : 'UNVERIFIED'}"
+wsCtrl.Range("A10").Value = "LAST_CHECK": wsCtrl.Range("B10").Value = ""
+wsCtrl.Range("A11").Value = "GAS_URL": wsCtrl.Range("B11").Value = "${escapeVbsString((gasUrl || '').trim())}"
+wsCtrl.Range("A12").Value = "SUB_TABS": wsCtrl.Range("B12").Value = "${subTabsSpec}"
 wsCtrl.Protect "AHA-MATH-ADMIN"
 wsCtrl.Visible = 2 ' xlSheetVeryHidden
 
@@ -576,22 +1902,297 @@ If Err.Number <> 0 Then
 End If
 comp.Name = "Mod_AHA_Sheet"
 comp.CodeModule.AddFromString vba
+If Err.Number <> 0 Then
+    MsgBox "Gagal menulis modul VBA Mod_AHA_Sheet (" & Err.Number & "): " & Err.Description, 16, "AHA MATH LAB"
+    wb.Close False
+    xlApp.Quit
+    WScript.Quit 1
+End If
+Err.Clear
 
-wbCode = "Private Sub Workbook_Open()" & vbCrLf & _
+' Bangun Pop-up UserForm Modern (frmGerbangAkses) yang luas, anti-terpotong & bisa diperbesar
+Err.Clear
+Set frmComp = wb.VBProject.VBComponents.Add(3)
+If Err.Number = 0 And Not frmComp Is Nothing Then
+    frmComp.Name = "frmGerbangAkses"
+    frmComp.Properties("Caption") = "AHA MATH LAB - Aktivasi & Gerbang Akses"
+    frmComp.Properties("Width") = 472
+    frmComp.Properties("Height") = 378
+    frmComp.Properties("StartUpPosition") = 1
+    frmComp.Properties("BackColor") = &HF5FDEC
+
+    Set ctl = frmComp.Designer.Controls.Add("Forms.Label.1", "lblHdrBg")
+    ctl.Left = 0: ctl.Top = 0: ctl.Width = 540: ctl.Height = 86
+    ctl.BackColor = &H3B4E06: ctl.Caption = ""
+
+    Set ctl = frmComp.Designer.Controls.Add("Forms.Image.1", "imgLogo")
+    ctl.Left = 20: ctl.Top = 14: ctl.Width = 58: ctl.Height = 58
+    ctl.BackColor = &HFFFFFF: ctl.PictureSizeMode = 3
+
+    Set ctl = frmComp.Designer.Controls.Add("Forms.Label.1", "lblBrand")
+    ctl.Left = 90: ctl.Top = 16: ctl.Width = 340: ctl.Height = 26
+    ctl.BackStyle = 0: ctl.Caption = "AHA MATH LAB"
+    ctl.ForeColor = &H2DB0F5: ctl.Font.Name = "Segoe UI": ctl.Font.Size = 16: ctl.Font.Bold = True
+
+    Set ctl = frmComp.Designer.Controls.Add("Forms.Label.1", "lblSlogan")
+    ctl.Left = 90: ctl.Top = 44: ctl.Width = 340: ctl.Height = 32: ctl.WordWrap = True
+    ctl.BackStyle = 0: ctl.Caption = "${escapeVbsString(OFFICIAL_SLOGAN)}  -  ${safeModuleTitle}"
+    ctl.ForeColor = &HFFFFFF: ctl.Font.Name = "Segoe UI": ctl.Font.Size = 8.5
+
+    Set ctl = frmComp.Designer.Controls.Add("Forms.Label.1", "lblPrompt")
+    ctl.Left = 24: ctl.Top = 102: ctl.Width = 404: ctl.Height = 34: ctl.WordWrap = True
+    ctl.BackStyle = 0
+    ctl.Caption = "Masukkan Kode Lisensi untuk membuka workbook, atau klik Login Admin jika tidak memiliki lisensi:"
+    ctl.ForeColor = &H2A170F: ctl.Font.Name = "Segoe UI": ctl.Font.Size = 9
+
+    Set ctl = frmComp.Designer.Controls.Add("Forms.TextBox.1", "txtInput")
+    ctl.Left = 24: ctl.Top = 142: ctl.Width = 404: ctl.Height = 28
+    ctl.Font.Name = "Segoe UI": ctl.Font.Size = 10.5
+    ctl.SpecialEffect = 2
+    ctl.Text = "${safeLicKey}"
+
+    Set ctl = frmComp.Designer.Controls.Add("Forms.Label.1", "lblStatus")
+    ctl.Left = 24: ctl.Top = 176: ctl.Width = 404: ctl.Height = 28: ctl.WordWrap = True
+    ctl.BackStyle = 0: ctl.Caption = "Siap diverifikasi."
+    ctl.ForeColor = &H699605: ctl.Font.Name = "Segoe UI": ctl.Font.Size = 8.5
+
+    Set ctl = frmComp.Designer.Controls.Add("Forms.CommandButton.1", "btnLicense")
+    ctl.Left = 24: ctl.Top = 212: ctl.Width = 194: ctl.Height = 36
+    ctl.Caption = "Aktifkan Lisensi": ctl.BackColor = &H699605: ctl.ForeColor = &HFFFFFF
+    ctl.Font.Name = "Segoe UI": ctl.Font.Size = 9.5: ctl.Font.Bold = True: ctl.Default = True
+
+    Set ctl = frmComp.Designer.Controls.Add("Forms.CommandButton.1", "btnAdmin")
+    ctl.Left = 234: ctl.Top = 212: ctl.Width = 194: ctl.Height = 36
+    ctl.Caption = "Login Admin": ctl.BackColor = &H3B4E06: ctl.ForeColor = &H2DB0F5
+    ctl.Font.Name = "Segoe UI": ctl.Font.Size = 9.5: ctl.Font.Bold = True
+
+    Set ctl = frmComp.Designer.Controls.Add("Forms.CommandButton.1", "btnResize")
+    ctl.Left = 24: ctl.Top = 260: ctl.Width = 194: ctl.Height = 28
+    ctl.Caption = "Perbesar Tampilan (+)": ctl.BackColor = &HE5F7E6: ctl.ForeColor = &H3B4E06
+    ctl.Font.Name = "Segoe UI": ctl.Font.Size = 8.5: ctl.Font.Bold = True
+
+    Set ctl = frmComp.Designer.Controls.Add("Forms.CommandButton.1", "btnClose")
+    ctl.Left = 234: ctl.Top = 260: ctl.Width = 194: ctl.Height = 28
+    ctl.Caption = "Batal (Biarkan Terkunci)": ctl.BackColor = &HF0E8E2: ctl.ForeColor = &H554133
+    ctl.Font.Name = "Segoe UI": ctl.Font.Size = 8.5: ctl.Cancel = True
+
+    Set ctl = frmComp.Designer.Controls.Add("Forms.Label.1", "lblHint")
+    ctl.Left = 24: ctl.Top = 298: ctl.Width = 404: ctl.Height = 24: ctl.WordWrap = True
+    ctl.BackStyle = 0
+    ctl.Caption = "Tips: Klik 'Perbesar Tampilan (+)' jika teks terasa kecil pada resolusi layar Anda."
+    ctl.ForeColor = &H69725C: ctl.Font.Name = "Segoe UI": ctl.Font.Size = 7.5
+
+    frmCode = "Option Explicit" & vbCrLf & _
+              "Private mIsLarge As Boolean" & vbCrLf & vbCrLf & _
+              "Private Sub ApplyFormScale(ByVal z As Long)" & vbCrLf & _
+              "    On Error Resume Next" & vbCrLf & _
+              "    Dim chromeW As Double, chromeH As Double" & vbCrLf & _
+              "    chromeW = Me.Width - Me.InsideWidth" & vbCrLf & _
+              "    chromeH = Me.Height - Me.InsideHeight" & vbCrLf & _
+              "    If chromeW < 10 Then chromeW = 16" & vbCrLf & _
+              "    If chromeH < 24 Then chromeH = 34" & vbCrLf & _
+              "    Me.Zoom = z" & vbCrLf & _
+              "    Me.Width = Int(452 * (z / 100#)) + chromeW" & vbCrLf & _
+              "    Me.Height = Int(336 * (z / 100#)) + chromeH" & vbCrLf & _
+              "    Me.lblHdrBg.Width = 540" & vbCrLf & _
+              "End Sub" & vbCrLf & vbCrLf & _
+              "Private Sub UserForm_Initialize()" & vbCrLf & _
+              "    On Error Resume Next" & vbCrLf & _
+              "    Dim lp As String" & vbCrLf & _
+              "    mIsLarge = False" & vbCrLf & _
+              "    Call ApplyFormScale(100)" & vbCrLf & _
+              "    lp = Environ$(""TEMP"") & ""\\aha_mathlab_logo.jpg""" & vbCrLf & _
+              "    If Dir$(lp) <> """" Then Me.imgLogo.Picture = LoadPicture(lp)" & vbCrLf & _
+              "End Sub" & vbCrLf & vbCrLf & _
+              "Private Sub btnResize_Click()" & vbCrLf & _
+              "    mIsLarge = Not mIsLarge" & vbCrLf & _
+              "    If mIsLarge Then" & vbCrLf & _
+              "        Call ApplyFormScale(125)" & vbCrLf & _
+              "        Me.btnResize.Caption = ""Ukuran Normal (-)""" & vbCrLf & _
+              "    Else" & vbCrLf & _
+              "        Call ApplyFormScale(100)" & vbCrLf & _
+              "        Me.btnResize.Caption = ""Perbesar Tampilan (+)""" & vbCrLf & _
+              "    End If" & vbCrLf & _
+              "    Me.Repaint" & vbCrLf & _
+              "End Sub" & vbCrLf & vbCrLf & _
+              "Private Sub btnLicense_Click()" & vbCrLf & _
+              "    Dim k As String" & vbCrLf & _
+              "    k = Trim$(Me.txtInput.Text)" & vbCrLf & _
+              "    If k = """" Then" & vbCrLf & _
+              "        Me.lblStatus.ForeColor = RGB(185, 28, 28)" & vbCrLf & _
+              "        Me.lblStatus.Caption = ""Silakan isi Kode Lisensi terlebih dahulu.""" & vbCrLf & _
+              "        Exit Sub" & vbCrLf & _
+              "    End If" & vbCrLf & _
+              "    Me.lblStatus.ForeColor = RGB(5, 150, 105)" & vbCrLf & _
+              "    Me.lblStatus.Caption = ""Memverifikasi lisensi...""" & vbCrLf & _
+              "    DoEvents" & vbCrLf & _
+              "    If VerifikasiLisensiKey(k, True) Then" & vbCrLf & _
+              "        Unload Me" & vbCrLf & _
+              "    Else" & vbCrLf & _
+              "        Me.lblStatus.ForeColor = RGB(185, 28, 28)" & vbCrLf & _
+              "        Me.lblStatus.Caption = ""Lisensi belum valid. Coba lagi atau Login Admin.""" & vbCrLf & _
+              "    End If" & vbCrLf & _
+              "End Sub" & vbCrLf & vbCrLf & _
+              "Private Sub btnAdmin_Click()" & vbCrLf & _
+              "    Me.Hide" & vbCrLf & _
+              "    Call BukaModeEditAdmin" & vbCrLf & _
+              "    If gSessionAccessMode = ""ADMIN"" Then" & vbCrLf & _
+              "        Unload Me" & vbCrLf & _
+              "    Else" & vbCrLf & _
+              "        Me.Show" & vbCrLf & _
+              "    End If" & vbCrLf & _
+              "End Sub" & vbCrLf & vbCrLf & _
+              "Private Sub btnClose_Click()" & vbCrLf & _
+              "    Unload Me" & vbCrLf & _
+              "End Sub"
+    frmComp.CodeModule.AddFromString frmCode
+End If
+Err.Clear
+
+wbCode = "Option Explicit" & vbCrLf & vbCrLf & _
+         "Private Sub Workbook_Open()" & vbCrLf & _
+         "    On Error GoTo ErrOpen" & vbCrLf & _
+         "    Call BangunGerbangAkses" & vbCrLf & _
+         "    Call KunciGerbangWorkbook" & vbCrLf & _
+         "    Call GerbangAksesWorkbook" & vbCrLf & _
+         "    Exit Sub" & vbCrLf & _
+         "ErrOpen:" & vbCrLf & _
+         "    MsgBox ""Gagal membuka Gerbang Akses AHA MATH LAB ("" & Err.Number & ""): "" & Err.Description, vbExclamation, ""AHA MATH LAB""" & vbCrLf & _
+         "End Sub" & vbCrLf & vbCrLf & _
+         "Private Sub Workbook_BeforeClose(Cancel As Boolean)" & vbCrLf & _
          "    On Error Resume Next" & vbCrLf & _
-         "    Call VerifikasiLisensiSheet(False)" & vbCrLf & _
+         "    Call HentikanJamDigital" & vbCrLf & _
+         "    Call KunciGerbangWorkbook" & vbCrLf & _
          "End Sub"
-wb.VBProject.VBComponents("ThisWorkbook").CodeModule.AddFromString wbCode
+wb.VBProject.VBComponents(wb.CodeName).CodeModule.AddFromString wbCode
+If Err.Number <> 0 Then
+    MsgBox "Gagal menulis kode ThisWorkbook (" & Err.Number & "): " & Err.Description, 16, "AHA MATH LAB"
+    wb.Close False
+    xlApp.Quit
+    WScript.Quit 1
+End If
+Err.Clear
+
+xlApp.Run "'" & wb.Name & "'!BangunGerbangAkses"
+If Err.Number <> 0 Then
+    MsgBox "Gagal menjalankan BangunGerbangAkses (" & Err.Number & "): " & Err.Description & vbCrLf & "Pastikan pengaturan Excel mengizinkan makro saat generator berjalan.", 16, "AHA MATH LAB"
+    wb.Close False
+    xlApp.Quit
+    WScript.Quit 1
+End If
+Err.Clear
+
+xlApp.Run "'" & wb.Name & "'!BangunDashboardInteraktif"
+If Err.Number <> 0 Then
+    MsgBox "Gagal menjalankan BangunDashboardInteraktif (" & Err.Number & "): " & Err.Description, 16, "AHA MATH LAB"
+    wb.Close False
+    xlApp.Quit
+    WScript.Quit 1
+End If
+Err.Clear
+
+xlApp.Run "'" & wb.Name & "'!KunciGerbangWorkbook"
+If Err.Number <> 0 Then
+    MsgBox "Gagal menjalankan KunciGerbangWorkbook (" & Err.Number & "): " & Err.Description, 16, "AHA MATH LAB"
+    wb.Close False
+    xlApp.Quit
+    WScript.Quit 1
+End If
 On Error GoTo 0
 
 wb.SaveAs outPath, 52 ' xlOpenXMLWorkbookMacroEnabled (.xlsm)
 wb.Close False
 xlApp.Quit
 
-MsgBox "Berhasil membuat file:" & vbCrLf & outPath, 64, "AHA MATH LAB"
-`;
+' Hapus Mark-of-the-Web (Zone.Identifier) agar Excel tidak memblokir makro
+On Error Resume Next
+fso.DeleteFile outPath & ":Zone.Identifier"
+On Error GoTo 0
 
-  downloadBlob(vbs, `Build_${entry.canonicalName}.vbs`, 'text/plain;charset=utf-8');
+MsgBox "Berhasil membuat workbook .XLSM terproteksi:" & vbCrLf & outPath & vbCrLf & vbCrLf & "Saat file .XLSM dibuka, klik 'Enable Content' jika muncul bar kuning." & vbCrLf & "Jika muncul 'Macro has been blocked', tutup Excel -> Klik kanan file -> Properties -> centang Unblock -> OK.", 64, "AHA MATH LAB"
+`;
+}
+
+/**
+ * Unduh utilitas 1-klik Windows (.bat) untuk menghapus blokir Mark-of-the-Web (Zone.Identifier)
+ * pada semua file .xlsm di folder yang sama (mengatasi 'Macro has been blocked' di Excel 365/2021+).
+ */
+export function downloadUnblockMacroBat(): void {
+  const batLines = [
+    '@echo off',
+    'title Buka Blokir Makro Excel - AHA MATH LAB',
+    'echo Membuka blokir makro (Unblock-File) untuk semua file .xlsm di folder ini...',
+    'powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-ChildItem -LiteralPath \'%~dp0\' -Filter \'*.xlsm\' | Unblock-File"',
+    'echo.',
+    'echo Selesai! Silakan buka ulang file .xlsm dan klik Enable Content di Excel.',
+    'pause',
+    '',
+  ];
+  downloadBlob(batLines.join('\r\n'), 'Buka_Blokir_Makro_Excel.bat', 'text/plain;charset=utf-8');
+}
+
+/**
+ * Unduh skrip Windows VBScript (.vbs) yang otomatis membangun file .xlsm siap pakai
+ * lengkap dengan Gerbang Akses (Lisensi/Admin), Dashboard kartu terkelompok, & Sub Judul kosong.
+ */
+export function downloadCatalogSheetVbsBuilder(
+  entry: CatalogSheetEntry,
+  gasUrl: string,
+  licenseMeta?: LicenseWorkbookMeta,
+  includedSubEntries?: CatalogSheetEntry[]
+): void {
+  const contentEntries =
+    includedSubEntries && includedSubEntries.length > 0 ? includedSubEntries : [entry];
+  const mappedTabs = assignUniqueTabNames(contentEntries);
+  const vbs = buildVbsScriptForWorkbook(
+    entry,
+    mappedTabs,
+    gasUrl,
+    licenseMeta,
+    entry.canonicalName
+  );
+  downloadBlob(vbs, `Generator_${entry.canonicalName}.vbs`, 'text/plain;charset=utf-8');
+}
+
+export function downloadCombinedLicenseWorkbookVbsBuilder(
+  entries: CatalogSheetEntry[],
+  gasUrl: string,
+  licenseMeta?: LicenseWorkbookMeta
+): void {
+  if (entries.length === 0) return;
+  const parentModules = entries.filter((e) => e.level === 'module');
+  const subEntries = entries.filter((e) => e.level === 'subtopic');
+  const safeParents = parentModules.length > 0 ? parentModules : [entries[0]];
+  const contentEntries =
+    subEntries.length > 0
+      ? [
+          ...subEntries,
+          ...parentModules.filter(
+            (m) => !subEntries.some((s) => s.moduleCode === m.moduleCode)
+          ),
+        ]
+      : safeParents;
+  const mappedTabs = assignUniqueTabNames(contentEntries);
+  const keyTag = (licenseMeta?.licenseKey || 'PAKET').replace(/[^A-Z0-9-]+/gi, '');
+  const overrideSummary =
+    safeParents.length > 1
+      ? {
+          moduleTitle: `Paket Multi-Modul (${safeParents.map((m) => m.moduleName).join(', ')})`,
+          hierarchyText: safeParents.map((m) => m.moduleName).join(' - '),
+          categoryLabel: 'Bundel Multi-Lab',
+        }
+      : undefined;
+
+  const vbs = buildVbsScriptForWorkbook(
+    safeParents[0],
+    mappedTabs,
+    gasUrl,
+    licenseMeta,
+    `AHA_MATH_LAB_BUNDEL_${keyTag}`,
+    overrideSummary,
+    safeParents
+  );
+  downloadBlob(vbs, `Generator_AHA_MATH_LAB_BUNDEL_${keyTag}.vbs`, 'text/plain;charset=utf-8');
 }
 
 export function getActiveEntriesForLicense(
@@ -632,8 +2233,8 @@ function uint8ToBase64(bytes: Uint8Array): string {
 }
 
 /**
- * Bangun lampiran Excel Macro-Enabled (.xlsm) yang SUDAH tertanam skrip VBA & kode lisensi
- * siap dikirim lewat Google Apps Script ke email pembeli saat Terbitkan Lisensi.
+ * Bangun lampiran Excel Macro-Enabled (.xlsm) yang SUDAH tertanam Gerbang Akses,
+ * Dashboard kartu terkelompok, logo, info pengguna/lisensi, sheet-sheet sub judul kosong, dan VBA.
  */
 export async function buildPersonalizedOrderExcelAttachments(
   kodeModulStr: string | undefined,
@@ -645,19 +2246,37 @@ export async function buildPersonalizedOrderExcelAttachments(
   const { moduleEntries, allEntries } = getActiveEntriesForLicense(kodeModulStr, allowedLabs, groups);
   const attachments: { filename: string; mimeType: string; base64: string }[] = [];
   const safeKey = (licenseMeta.licenseKey || 'LISENSI').replace(/[^A-Z0-9-]+/gi, '');
+  const logoPngBytes = await fetchAhaLogoPngBytes();
 
   for (const modEntry of moduleEntries.slice(0, 4)) {
     const subEntries = allEntries.filter(
       (e) => e.moduleCode === modEntry.moduleCode && e.level === 'subtopic'
     );
-    const workbookEntries = subEntries.length > 0 ? [modEntry, ...subEntries] : [modEntry];
-    const wb = buildWorkbookForEntries(workbookEntries, gasUrl, licenseMeta);
-    const vbaCode = buildCatalogSheetVbaScript(modEntry, gasUrl, licenseMeta);
+    const contentEntries = subEntries.length > 0 ? subEntries : [modEntry];
+    const { wb, mappedSubSheets } = buildWorkbookWithInteractiveDashboard(
+      [modEntry],
+      contentEntries,
+      gasUrl,
+      licenseMeta
+    );
+    const vbaCode = buildCatalogSheetVbaScript(
+      modEntry,
+      gasUrl,
+      licenseMeta,
+      mappedSubSheets.map(({ entry: sub, tabName }) => ({
+        label: sub.subTopicLabel || sub.moduleName,
+        tabName,
+        moduleName: sub.moduleName,
+        groupName: sub.groupName,
+        categoryName: sub.categoryName,
+      }))
+    );
     const xlsmBytes = await convertWorkbookToXlsmBytes(wb, {
       projectName: 'AHA_MATH_LAB',
       moduleName: 'Mod_AHA_Sheet',
       moduleCode: vbaCode,
       workbookCode: CATALOG_WORKBOOK_OPEN_VBA,
+      logoPngBytes,
     });
     attachments.push({
       filename: `${modEntry.canonicalName}_${safeKey}.xlsm`,
@@ -668,5 +2287,3 @@ export async function buildPersonalizedOrderExcelAttachments(
 
   return attachments;
 }
-
-

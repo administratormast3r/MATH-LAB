@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
 import * as XLSX from 'xlsx';
+import { getAhaLogoExcelPngBytes } from './ahaLogoBase64';
 
 /**
  * MS-OVBA Compressor & Decompressor ([MS-OVBA] 2.4.1)
@@ -585,16 +586,11 @@ function buildDirStreamRaw(projectName: string, modules: VbaModuleSpec[]): Uint8
   w.writeU16(0x003c);
   w.writeU32(0);
 
-  // Standard References (VBA, Excel, stdole, Office)
+  // Standard Reference (stdole only; VBA & Excel are built-in hosts, avoiding fragile MSO.DLL paths)
   writeReferenceRecord(
     w,
     'stdole',
     '*\\G{00020430-0000-0000-C000-000000000046}#2.0#0#C:\\Windows\\SysWOW64\\stdole2.tlb#OLE Automation'
-  );
-  writeReferenceRecord(
-    w,
-    'Office',
-    '*\\G{2DF8D04C-5BFA-101B-BDE5-00AA0044DE52}#2.8#0#C:\\Program Files (x86)\\Common Files\\Microsoft Shared\\OFFICE16\\MSO.DLL#Microsoft Office 16.0 Object Library'
   );
 
   // PROJECTMODULES
@@ -745,9 +741,6 @@ export function buildVbaProjectBin(options: VbaProjectBuildOptions): Uint8Array 
     `Name="${projectName}"`,
     'HelpContextID="0"',
     'VersionCompatible32="393222000"',
-    'CMG="050711"',
-    'DPB="0A081E"',
-    'GC="0F0D1B"',
     '',
     '[Host Extender Info]',
     '&H00000001={3832D640-CF90-11CF-8E43-00A0C911005A};VBE;&H00000000',
@@ -799,6 +792,21 @@ export interface ConvertXlsmOptions {
   moduleName: string;
   moduleCode: string;
   workbookCode: string;
+  logoPngBytes?: Uint8Array | null;
+}
+
+let cachedAhaLogoBytes: Uint8Array | null | undefined;
+
+export async function fetchAhaLogoPngBytes(): Promise<Uint8Array | null> {
+  if (cachedAhaLogoBytes !== undefined) return cachedAhaLogoBytes;
+  try {
+    const arr = getAhaLogoExcelPngBytes();
+    cachedAhaLogoBytes = arr.length > 0 ? arr : null;
+    return cachedAhaLogoBytes;
+  } catch {
+    cachedAhaLogoBytes = null;
+    return null;
+  }
 }
 
 /**
@@ -811,13 +819,39 @@ export async function convertXlsxBytesToXlsmWithVba(
 ): Promise<Uint8Array> {
   const zip = await JSZip.loadAsync(xlsxBytes);
 
-  // 1. Deteksi workbookCodeName & sheet codeNames dari XML bawaan
+  // 1. Deteksi & pastikan workbookCodeName + sheet codeNames tertulis valid di OOXML
   let workbookCodeName = 'ThisWorkbook';
   const wbXmlFile = zip.file('xl/workbook.xml');
-  const sheetCountMatches = wbXmlFile ? await wbXmlFile.async('string') : '';
-  const wbCodeMatch = sheetCountMatches.match(/<workbookPr[^>]*codeName="([^"]+)"/i);
-  if (wbCodeMatch?.[1]) {
-    workbookCodeName = wbCodeMatch[1];
+  if (wbXmlFile) {
+    let wbXml = await wbXmlFile.async('string');
+    const wbCodeMatch = wbXml.match(/<workbookPr[^>]*codeName="([^"]+)"/i);
+    if (wbCodeMatch?.[1]) {
+      workbookCodeName = wbCodeMatch[1];
+    } else if (/<workbookPr\b[^>]*\/>/i.test(wbXml)) {
+      wbXml = wbXml.replace(
+        /<workbookPr\b([^>]*)\/>/i,
+        `<workbookPr$1 codeName="${workbookCodeName}"/>`
+      );
+      zip.file('xl/workbook.xml', wbXml);
+    } else if (/<workbookPr\b[^>]*>/i.test(wbXml)) {
+      wbXml = wbXml.replace(
+        /<workbookPr\b([^>]*)>/i,
+        `<workbookPr$1 codeName="${workbookCodeName}">`
+      );
+      zip.file('xl/workbook.xml', wbXml);
+    } else if (/<fileVersion\b[^>]*\/>/i.test(wbXml)) {
+      wbXml = wbXml.replace(
+        /(<fileVersion\b[^>]*\/>)/i,
+        `$1<workbookPr codeName="${workbookCodeName}"/>`
+      );
+      zip.file('xl/workbook.xml', wbXml);
+    } else {
+      wbXml = wbXml.replace(
+        /(<workbook\b[^>]*>)/i,
+        `$1<workbookPr codeName="${workbookCodeName}"/>`
+      );
+      zip.file('xl/workbook.xml', wbXml);
+    }
   }
 
   const sheetFiles = Object.keys(zip.files)
@@ -830,9 +864,29 @@ export async function convertXlsxBytesToXlsmWithVba(
 
   const sheetCodeNames: string[] = [];
   for (let i = 0; i < sheetFiles.length; i++) {
-    const sXml = await zip.file(sheetFiles[i])!.async('string');
+    let sXml = await zip.file(sheetFiles[i])!.async('string');
     const codeMatch = sXml.match(/<sheetPr[^>]*codeName="([^"]+)"/i);
-    sheetCodeNames.push(codeMatch?.[1] || `Sheet${i + 1}`);
+    const codeName = codeMatch?.[1] || `Sheet${i + 1}`;
+    if (!codeMatch) {
+      if (/<sheetPr\b[^>]*\/>/i.test(sXml)) {
+        sXml = sXml.replace(
+          /<sheetPr\b([^>]*)\/>/i,
+          `<sheetPr$1 codeName="${codeName}"/>`
+        );
+      } else if (/<sheetPr\b[^>]*>/i.test(sXml)) {
+        sXml = sXml.replace(
+          /<sheetPr\b([^>]*)>/i,
+          `<sheetPr$1 codeName="${codeName}">`
+        );
+      } else {
+        sXml = sXml.replace(
+          /(<worksheet\b[^>]*>)/i,
+          `$1<sheetPr codeName="${codeName}"/>`
+        );
+      }
+      zip.file(sheetFiles[i], sXml);
+    }
+    sheetCodeNames.push(codeName);
   }
   if (sheetCodeNames.length === 0) {
     sheetCodeNames.push('Sheet1');
@@ -883,6 +937,76 @@ export async function convertXlsxBytesToXlsmWithVba(
     const vbaRel = `<Relationship Id="rId${nextRid}" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/>`;
     relsXml = relsXml.replace('</Relationships>', `${vbaRel}</Relationships>`);
     zip.file(relsPath, relsXml);
+  }
+
+  // 4b. Opsional: Sematkan Logo PNG resmi AHA MATH LAB di Sheet 1 (Dashboard)
+  if (options.logoPngBytes && options.logoPngBytes.length > 0 && zip.file('xl/worksheets/sheet1.xml')) {
+    zip.file('xl/media/logo_aha.png', options.logoPngBytes);
+
+    const drawingXml =
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/spreadsheetml/2006/drawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      '<xdr:oneCellAnchor>' +
+      '<xdr:from><xdr:col>0</xdr:col><xdr:colOff>114300</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>57150</xdr:rowOff></xdr:from>' +
+      '<xdr:ext cx="685800" cy="685800"/>' +
+      '<xdr:pic>' +
+      '<xdr:nvPicPr><xdr:cNvPr id="2" name="AHA_MATH_LAB_Logo"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>' +
+      '<xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>' +
+      '<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="685800" cy="685800"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr>' +
+      '</xdr:pic>' +
+      '<xdr:clientData/>' +
+      '</xdr:oneCellAnchor>' +
+      '</xdr:wsDr>';
+    zip.file('xl/drawings/drawing1.xml', drawingXml);
+
+    const drawingRelsXml =
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/logo_aha.png"/>' +
+      '</Relationships>';
+    zip.file('xl/drawings/_rels/drawing1.xml.rels', drawingRelsXml);
+
+    const sheetRelsPath = 'xl/worksheets/_rels/sheet1.xml.rels';
+    const existingSheetRels = zip.file(sheetRelsPath);
+    let sheetRelsXml = existingSheetRels
+      ? await existingSheetRels.async('string')
+      : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+    const sIds = Array.from(sheetRelsXml.matchAll(/Id="rId(\d+)"/gi)).map((m) => Number(m[1]));
+    const drawingRid = `rId${(sIds.length > 0 ? Math.max(...sIds) : 0) + 1}`;
+    sheetRelsXml = sheetRelsXml.replace(
+      '</Relationships>',
+      `<Relationship Id="${drawingRid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>`
+    );
+    zip.file(sheetRelsPath, sheetRelsXml);
+
+    let sheet1Xml = await zip.file('xl/worksheets/sheet1.xml')!.async('string');
+    if (!/xmlns:r=/.test(sheet1Xml)) {
+      sheet1Xml = sheet1Xml.replace(
+        '<worksheet ',
+        '<worksheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+      );
+    }
+    sheet1Xml = sheet1Xml.replace(/<drawing[^>]*\/>/gi, '');
+    sheet1Xml = sheet1Xml.replace(
+      /<\/worksheet>/,
+      `<drawing r:id="${drawingRid}"/></worksheet>`
+    );
+    zip.file('xl/worksheets/sheet1.xml', sheet1Xml);
+
+    const ctXmlFile = zip.file('[Content_Types].xml');
+    if (ctXmlFile) {
+      let ct2 = await ctXmlFile.async('string');
+      if (!/Extension="png"/i.test(ct2)) {
+        ct2 = ct2.replace('</Types>', '<Default Extension="png" ContentType="image/png"/></Types>');
+      }
+      if (!/PartName="\/xl\/drawings\/drawing1\.xml"/i.test(ct2)) {
+        ct2 = ct2.replace(
+          '</Types>',
+          '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>'
+        );
+      }
+      zip.file('[Content_Types].xml', ct2);
+    }
   }
 
   return await zip.generateAsync({

@@ -1,11 +1,13 @@
-import React, { useMemo } from 'react';
-import { Download, FileSpreadsheet, KeyRound, Layers, Wand2, X } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Download, FileSpreadsheet, KeyRound, Layers, Loader2, ShieldCheck, Wand2, X } from 'lucide-react';
 import {
-  downloadCatalogSheetBas,
   downloadCatalogSheetVbsBuilder,
-  downloadCatalogSheetXlsx,
-  downloadCombinedLicenseWorkbookXlsx,
+  downloadCatalogSheetXlsm,
+  downloadCombinedLicenseWorkbookVbsBuilder,
+  downloadCombinedLicenseWorkbookXlsm,
+  downloadUnblockMacroBat,
   getActiveEntriesForLicense,
+  type CatalogSheetEntry,
   type LicenseWorkbookMeta,
 } from '../data/catalogSheetGenerator';
 import { MODULE_CATALOG_GROUPS } from '../data/productCatalog';
@@ -24,6 +26,8 @@ export const LicenseExcelDownloadModal: React.FC<LicenseExcelDownloadModalProps>
   onClose,
 }) => {
   const siteConfig = useSiteConfig();
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState('');
 
   const liveGroups = useMemo(
     () =>
@@ -33,9 +37,9 @@ export const LicenseExcelDownloadModal: React.FC<LicenseExcelDownloadModalProps>
     [siteConfig.catalogGroups]
   );
 
-  const activeEntries = useMemo(() => {
-    if (!item) return [];
-    return getActiveEntriesForLicense(item.kode_modul, item.allowed_labs, liveGroups).allEntries;
+  const activeData = useMemo(() => {
+    if (!item) return { moduleEntries: [], allEntries: [] };
+    return getActiveEntriesForLicense(item.kode_modul, item.allowed_labs, liveGroups);
   }, [item, liveGroups]);
 
   if (!item) return null;
@@ -46,6 +50,41 @@ export const LicenseExcelDownloadModal: React.FC<LicenseExcelDownloadModalProps>
     expiredDate: item.expired_date || 'Selamanya',
   };
 
+  const handleDownloadCombinedXlsm = async () => {
+    setErrorMsg('');
+    setBusyId('__combined__');
+    try {
+      await downloadCombinedLicenseWorkbookXlsm(activeData.allEntries, gasUrl, licenseMeta);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? `Gagal membuat file gabungan .xlsm: ${err.message}`
+          : 'Gagal membuat file gabungan .xlsm.'
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDownloadModuleXlsm = async (
+    entry: CatalogSheetEntry,
+    subEntries: CatalogSheetEntry[]
+  ) => {
+    setErrorMsg('');
+    setBusyId(entry.id);
+    try {
+      await downloadCatalogSheetXlsm(entry, gasUrl, licenseMeta, subEntries);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? `Gagal membuat file .xlsm: ${err.message}`
+          : 'Gagal membuat file .xlsm.'
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#031A12]/80 p-0 backdrop-blur-sm sm:items-center sm:p-4">
       <div className="flex max-h-[92vh] w-full max-w-2xl flex-col rounded-t-2xl border border-emerald-200 bg-white shadow-2xl sm:rounded-2xl dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-50">
@@ -53,7 +92,7 @@ export const LicenseExcelDownloadModal: React.FC<LicenseExcelDownloadModalProps>
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-xs font-bold text-emerald-800 dark:text-emerald-300">
               <FileSpreadsheet className="h-4 w-4" />
-              <span>Unduh File Excel VBA per Lab Aktif</span>
+              <span>Download Excel VBA (.xlsm) &amp; Generator (.vbs)</span>
             </div>
             <h2 className="mt-0.5 truncate text-base font-bold text-slate-900 dark:text-white">
               {item.nama_klien}
@@ -79,82 +118,134 @@ export const LicenseExcelDownloadModal: React.FC<LicenseExcelDownloadModalProps>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-6">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/75 p-4 dark:border-emerald-800 dark:bg-[#031A12]/80">
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-xs font-bold text-emerald-950 dark:text-emerald-100">
-                Workbook Excel Sudah Terisi Lisensi Otomatis
+                Workbook .XLSM Siap Pakai &amp; Terproteksi Gerbang Lisensi / Admin
               </p>
               <p className="mt-0.5 text-[11px] text-emerald-800/90 dark:text-emerald-200/75">
-                Kode lisensi, nama klien, dan masa berlaku otomatis tertanam di dalam worksheet dan skrip VBA.
+                <strong>Download .xlsm</strong> langsung menyematkan kode VBA, logo resmi, Dashboard hijau, dan seluruh sheet Sub Judul. Gunakan <strong>.vbs</strong> di Windows jika ingin membuat popup grafis <em>UserForm</em>.
               </p>
             </div>
-            {activeEntries.length > 0 && (
-              <button
-                type="button"
-                onClick={() => void downloadCombinedLicenseWorkbookXlsx(activeEntries, gasUrl, licenseMeta)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#065F46] whitespace-nowrap shrink-0"
-              >
-                <Layers className="h-4 w-4" />
-                <span>Unduh Gabungan Semua Lab + VBA (.xlsm)</span>
-              </button>
+            {activeData.allEntries.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={busyId !== null}
+                  onClick={() => void handleDownloadCombinedXlsm()}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#065F46] disabled:opacity-50 whitespace-nowrap"
+                >
+                  {busyId === '__combined__' ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Download className="h-4 w-4" />
+                  )}
+                  <span>
+                    {busyId === '__combined__' ? 'Membuat...' : 'Download Gabungan (.xlsm)'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadCombinedLicenseWorkbookVbsBuilder(
+                      activeData.allEntries,
+                      gasUrl,
+                      licenseMeta
+                    )
+                  }
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-700 bg-white px-3 py-2 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-50 dark:border-emerald-700 dark:bg-[#062117] dark:text-emerald-200 whitespace-nowrap"
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  <span>Gabungan (.vbs)</span>
+                </button>
+              </div>
             )}
           </div>
 
-          {activeEntries.length === 0 ? (
+          {errorMsg && (
+            <p className="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-medium text-rose-800 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200">
+              {errorMsg}
+            </p>
+          )}
+
+          {activeData.moduleEntries.length === 0 ? (
             <div className="rounded-xl border border-amber-300 bg-amber-50 p-5 text-center text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-              Belum ada modul atau sub-modul aktif yang terpasang pada lisensi ini. Aktifkan minimal 1 modul terlebih dahulu melalui tombol Edit atau strip modul.
+              Belum ada modul aktif yang terpasang pada lisensi ini. Aktifkan minimal 1 modul terlebih dahulu melalui tombol Edit atau strip modul.
             </div>
           ) : (
             <div className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 dark:divide-emerald-800/70 dark:border-emerald-800">
-              {activeEntries.map((entry) => (
-                <div
-                  key={entry.id}
-                  className="flex flex-col justify-between gap-3 bg-white p-4 sm:flex-row sm:items-center dark:bg-[#062117]"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
-                      {entry.subTopicLabel || entry.moduleName}
-                    </p>
-                    <p className="text-[11px] text-slate-500 dark:text-emerald-200/70">
-                      {entry.groupName} · {entry.categoryName}
-                    </p>
-                    <p className="mt-0.5 truncate font-mono text-[10px] text-emerald-800 dark:text-emerald-300">
-                      {entry.canonicalName}
-                    </p>
-                  </div>
+              {activeData.moduleEntries.map((entry) => {
+                const subEntries = activeData.allEntries.filter(
+                  (e) => e.moduleCode === entry.moduleCode && e.level === 'subtopic'
+                );
+                const isThisBusy = busyId === entry.id;
+                return (
+                  <div
+                    key={entry.id}
+                    className="flex flex-col justify-between gap-3 bg-white p-4 sm:flex-row sm:items-center dark:bg-[#062117]"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                        {entry.moduleName}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-emerald-200/70">
+                        {entry.groupName} · {entry.categoryName} · {subEntries.length} Sub Judul
+                      </p>
+                      <p className="mt-0.5 truncate font-mono text-[10px] text-emerald-800 dark:text-emerald-300">
+                        {entry.canonicalName}
+                      </p>
+                    </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => void downloadCatalogSheetXlsx(entry, gasUrl, licenseMeta)}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#064E3B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#065F46] whitespace-nowrap"
-                    >
-                      <FileSpreadsheet className="h-3.5 w-3.5" />
-                      <span>.xlsm (VBA)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => downloadCatalogSheetBas(entry, gasUrl, licenseMeta)}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200 whitespace-nowrap"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      <span>.bas</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => downloadCatalogSheetVbsBuilder(entry, gasUrl, licenseMeta)}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-900 hover:bg-teal-100 dark:border-teal-700 dark:bg-teal-950/60 dark:text-teal-200 whitespace-nowrap"
-                    >
-                      <Wand2 className="h-3.5 w-3.5" />
-                      <span>.vbs</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={busyId !== null}
+                        onClick={() => void handleDownloadModuleXlsm(entry, subEntries)}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#065F46] disabled:opacity-50 whitespace-nowrap"
+                      >
+                        {isThisBusy ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" />
+                        )}
+                        <span>{isThisBusy ? 'Membuat...' : 'Download .xlsm'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadCatalogSheetVbsBuilder(
+                            entry,
+                            gasUrl,
+                            licenseMeta,
+                            subEntries
+                          )
+                        }
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-700 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-[#092C1F] dark:text-emerald-200 whitespace-nowrap"
+                      >
+                        <Wand2 className="h-3.5 w-3.5 text-amber-600 dark:text-amber-300" />
+                        <span>.vbs</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
 
-        <div className="flex justify-end border-t border-slate-200 px-6 py-3.5 dark:border-emerald-800">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-6 py-3.5 dark:border-emerald-800">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600 dark:text-emerald-200/80">
+            <button
+              type="button"
+              onClick={() => downloadUnblockMacroBat()}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-emerald-700/40 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-[#092C1F] dark:text-emerald-200 whitespace-nowrap"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+              <span>Buka Blokir Makro (.bat)</span>
+            </button>
+            <span>
+              Atasi <em>Macro has been blocked</em>: klik kanan <code>.xlsm</code> → Properties → centang <strong>Unblock</strong>.
+            </span>
+          </div>
           <button
             type="button"
             onClick={onClose}

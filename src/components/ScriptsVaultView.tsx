@@ -1,26 +1,25 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  Check,
   ChevronDown,
-  Code2,
-  Copy,
+  CornerDownRight,
   Download,
-  Eye,
-  EyeOff,
   FileSpreadsheet,
   FolderOpen,
+  Layers,
+  Loader2,
   Lock,
   Search,
   ShieldAlert,
+  ShieldCheck,
   Wand2,
 } from 'lucide-react';
 import {
   buildCatalogSheetEntries,
-  buildCatalogSheetVbaScript,
-  downloadCatalogSheetBas,
   downloadCatalogSheetVbsBuilder,
-  downloadCatalogSheetXlsx,
+  downloadCatalogSheetXlsm,
+  downloadUnblockMacroBat,
   type CatalogSheetEntry,
+  type LicenseWorkbookMeta,
 } from '../data/catalogSheetGenerator';
 import { MODULE_CATALOG_GROUPS } from '../data/productCatalog';
 import { APP_VERSION } from '../data/versionHistory';
@@ -30,13 +29,30 @@ import { CustomExcelLabUploader } from './CustomExcelLabUploader';
 interface ScriptsVaultViewProps {
   gasUrl: string;
   canDownloadSheets?: boolean;
+  currentUserInfo?: {
+    name?: string;
+    username?: string;
+    role?: string;
+  };
 }
 
 export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
   gasUrl,
   canDownloadSheets = true,
+  currentUserInfo,
 }) => {
   const [vaultTab, setVaultTab] = useState<'sheets4' | 'custom_upload'>('sheets4');
+
+  const workbookMeta: LicenseWorkbookMeta = useMemo(
+    () => ({
+      clientName:
+        (currentUserInfo?.name || currentUserInfo?.username || '').trim() ||
+        'Administrator AHA MATH LAB',
+      userRole: (currentUserInfo?.role || '').trim(),
+      expiredDate: 'Sesuai Lisensi (1 Tahun / Custom)',
+    }),
+    [currentUserInfo]
+  );
 
   const siteConfig = useSiteConfig();
   const liveGroups = useMemo(
@@ -46,101 +62,174 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
         : MODULE_CATALOG_GROUPS,
     [siteConfig.catalogGroups]
   );
-  const liveSheetEntries = useMemo(
-    () => buildCatalogSheetEntries(liveGroups),
-    [liveGroups]
+
+  const allEntries = useMemo(() => buildCatalogSheetEntries(liveGroups), [liveGroups]);
+
+  // Hanya item level 'module' (Modul Induk) yang dapat diunduh / dikonversi menjadi Excel VBA
+  const moduleEntries = useMemo(
+    () => allEntries.filter((entry) => entry.level === 'module'),
+    [allEntries]
   );
 
-  // State tab 1: Katalog Lab (Sheet satuan + VBA)
+  // Item level 'subtopic' (Sub Judul) hanya sebagai rincian materi di bawah Modul Induk
+  const subTopicEntries = useMemo(
+    () => allEntries.filter((entry) => entry.level === 'subtopic'),
+    [allEntries]
+  );
+
   const [selectedGroupId, setSelectedGroupId] = useState<string>('geo-lab');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [previewEntry, setPreviewEntry] = useState<CatalogSheetEntry>(
-    () => liveSheetEntries[0]
-  );
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [showSheetCode, setShowSheetCode] = useState(false);
+  const [collapsedModules, setCollapsedModules] = useState<Record<string, boolean>>({});
+  const [downloadingXlsmId, setDownloadingXlsmId] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string>('');
 
-  // Dropdown 1 Tombol Action di bawah setiap baris modul
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-  const menuContainerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!openMenuId) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
-        setOpenMenuId(null);
-      }
-    };
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenMenuId(null);
-    };
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('keydown', handleEsc);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleEsc);
-    };
-  }, [openMenuId]);
+  const handleDownloadModuleXlsm = async (
+    modEntry: CatalogSheetEntry,
+    subEntries: CatalogSheetEntry[]
+  ) => {
+    setDownloadError('');
+    setDownloadingXlsmId(modEntry.id);
+    try {
+      await downloadCatalogSheetXlsm(modEntry, gasUrl, workbookMeta, subEntries);
+    } catch (err) {
+      setDownloadError(
+        err instanceof Error
+          ? `Gagal membuat file .xlsm: ${err.message}`
+          : 'Gagal membuat file Excel .xlsm.'
+      );
+    } finally {
+      setDownloadingXlsmId(null);
+    }
+  };
 
   const activeGroup = useMemo(
     () => liveGroups.find((g) => g.id === selectedGroupId) || liveGroups[0],
     [liveGroups, selectedGroupId]
   );
 
-  const filteredEntries = useMemo(() => {
+  // Susun struktur Kategori -> Modul Induk (convertible) -> Sub Judul (non-convertible)
+  const structuredCategories = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return liveSheetEntries.filter((entry) => {
-      if (entry.groupId !== activeGroup.id) return false;
-      if (selectedCategoryId !== 'all' && entry.categoryId !== selectedCategoryId) return false;
-      if (!q) return true;
-      return (
-        entry.canonicalName.toLowerCase().includes(q) ||
-        entry.excelTabName.toLowerCase().includes(q) ||
-        entry.moduleName.toLowerCase().includes(q) ||
-        (entry.subTopicLabel || '').toLowerCase().includes(q) ||
-        entry.categoryName.toLowerCase().includes(q)
-      );
-    });
-  }, [liveSheetEntries, activeGroup.id, selectedCategoryId, searchQuery]);
+    return (activeGroup.categories || [])
+      .filter((cat) => selectedCategoryId === 'all' || cat.id === selectedCategoryId)
+      .map((cat) => {
+        const modules = (cat.modules || [])
+          .map((mod) => {
+            const modEntry =
+              moduleEntries.find(
+                (entry) =>
+                  entry.groupId === activeGroup.id &&
+                  entry.categoryId === cat.id &&
+                  entry.id === mod.id
+              ) || null;
 
-  const previewVbaCode = useMemo(
-    () => buildCatalogSheetVbaScript(previewEntry, gasUrl),
-    [previewEntry, gasUrl]
-  );
+            const modSubEntries = subTopicEntries.filter(
+              (entry) =>
+                entry.groupId === activeGroup.id &&
+                entry.categoryId === cat.id &&
+                entry.id.startsWith(`${mod.id}__`)
+            );
 
-  const handleCopySheetVba = async (entry: CatalogSheetEntry) => {
-    const code = buildCatalogSheetVbaScript(entry, gasUrl);
-    await navigator.clipboard.writeText(code);
-    setCopiedId(entry.id);
-    setTimeout(() => setCopiedId(null), 1800);
+            if (!modEntry) return null;
+
+            if (!q) {
+              return { mod, modEntry, subEntries: modSubEntries };
+            }
+
+            const modMatches =
+              cat.name.toLowerCase().includes(q) ||
+              mod.name.toLowerCase().includes(q) ||
+              mod.summary.toLowerCase().includes(q) ||
+              modEntry.canonicalName.toLowerCase().includes(q) ||
+              modEntry.excelTabName.toLowerCase().includes(q);
+
+            if (modMatches) {
+              return { mod, modEntry, subEntries: modSubEntries };
+            }
+
+            const matchedSubs = modSubEntries.filter(
+              (entry) =>
+                (entry.subTopicLabel || '').toLowerCase().includes(q) ||
+                entry.canonicalName.toLowerCase().includes(q) ||
+                entry.excelTabName.toLowerCase().includes(q)
+            );
+
+            if (matchedSubs.length > 0) {
+              return { mod, modEntry, subEntries: matchedSubs };
+            }
+
+            return null;
+          })
+          .filter(
+            (
+              item
+            ): item is {
+              mod: (typeof activeGroup.categories)[number]['modules'][number];
+              modEntry: CatalogSheetEntry;
+              subEntries: CatalogSheetEntry[];
+            } => item !== null
+          );
+
+        return { category: cat, modules };
+      })
+      .filter((block) => block.modules.length > 0);
+  }, [activeGroup, selectedCategoryId, searchQuery, moduleEntries, subTopicEntries]);
+
+  const handleToggleModuleCollapse = (moduleId: string) => {
+    setCollapsedModules((prev) => ({
+      ...prev,
+      [moduleId]: !prev[moduleId],
+    }));
   };
 
-  const handleToggleRowMenu = (entryId: string) => {
-    setOpenMenuId((prev) => (prev === entryId ? null : entryId));
+  const visibleModuleIds = useMemo(
+    () =>
+      structuredCategories.flatMap((block) =>
+        block.modules.map((item) => item.mod.id)
+      ),
+    [structuredCategories]
+  );
+
+  const allVisibleCollapsed = useMemo(
+    () =>
+      visibleModuleIds.length > 0 &&
+      visibleModuleIds.every((id) => Boolean(collapsedModules[id])),
+    [visibleModuleIds, collapsedModules]
+  );
+
+  const handleToggleAllModules = () => {
+    const nextState = !allVisibleCollapsed;
+    setCollapsedModules((prev) => {
+      const updated = { ...prev };
+      for (const id of visibleModuleIds) {
+        updated[id] = nextState;
+      }
+      return updated;
+    });
   };
 
   return (
     <section className="space-y-6">
-      {/* Sub-Navigasi Menu Modul Lab (Tanpa Suite 9 Lab Lama) */}
+      {/* Sub-Navigasi Menu Modul Lab */}
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200/90 bg-white/95 p-2 backdrop-blur-md dark:border-emerald-800/80 dark:bg-[#062117]/95">
         <button
           type="button"
           onClick={() => setVaultTab('sheets4')}
-          className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
+          className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
             vaultTab === 'sheets4'
               ? 'bg-[#064E3B] text-white shadow-xs'
               : 'bg-emerald-50 text-emerald-900 hover:bg-emerald-100 dark:bg-[#092C1F] dark:text-emerald-200 dark:hover:bg-emerald-900'
           }`}
         >
           <FileSpreadsheet className="h-4 w-4" />
-          <span>Katalog 4 Lab (Sheet Satuan + VBA)</span>
+          <span>Katalog 4 Lab (Modul Induk → Excel VBA)</span>
         </button>
 
         <button
           type="button"
           onClick={() => setVaultTab('custom_upload')}
-          className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
+          className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
             vaultTab === 'custom_upload'
               ? 'bg-[#064E3B] text-white shadow-xs'
               : 'bg-emerald-50 text-emerald-900 hover:bg-emerald-100 dark:bg-[#092C1F] dark:text-emerald-200 dark:hover:bg-emerald-900'
@@ -157,13 +246,14 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
           <div>
             <p className="font-bold">Akses Download Sheet &amp; VBA Dibatasi</p>
             <p className="mt-0.5 opacity-90">
-              Role akun Anda saat ini hanya dapat melihat daftar struktur modul. Hubungi Super Admin untuk mengaktifkan izin <strong>Download Sheet &amp; VBA Modul</strong> pada menu Pengguna &amp; Hak Akses.
+              Role akun Anda saat ini hanya dapat melihat struktur modul dan sub judul. Hubungi Super Admin untuk mengaktifkan izin{' '}
+              <strong>Download Sheet &amp; VBA Modul</strong> pada menu Pengguna &amp; Hak Akses.
             </p>
           </div>
         </div>
       )}
 
-      {/* TAB 1: KATALOG 4 LAB (SHEET SATUAN + VBA) */}
+      {/* TAB 1: KATALOG 4 LAB (HIERARKI MODUL INDUK -> SUB JUDUL) */}
       {vaultTab === 'sheets4' && (
         <div className="space-y-6">
           <div className="rounded-xl border border-emerald-200/90 bg-white/95 p-5 backdrop-blur-md sm:p-6 dark:border-emerald-800/80 dark:bg-[#062117]/95">
@@ -171,23 +261,27 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
               <div>
                 <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
                   <Lock className="h-3.5 w-3.5" />
-                  <span>Generator Sheet Satuan Siap Isi + VBA</span>
+                  <span>Struktur Modul Induk &amp; Sub Judul + Konversi Excel VBA</span>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono text-slate-600 dark:text-slate-300">{APP_VERSION}</span>
+                  <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                    {APP_VERSION}
+                  </span>
                 </div>
                 <h2 className="mt-1 text-lg font-bold text-slate-900 dark:text-white">
-                  Download Sheet per Sub-Sub-Menu (GEO, MATRIX, STAT, QUIZ LAB)
+                  Generator VBA .XLSM per Modul Induk (GEO, MATRIX, STAT, QUIZ LAB)
                 </h2>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-emerald-200/70">
-                  Unduh sheet satuannya (<span className="font-mono">.xlsm</span> yang sudah langsung tertanam VBA) dengan nama kanonik seperti{' '}
-                  <span className="font-mono font-semibold text-emerald-800 dark:text-emerald-300">
-                    AHA_GEO-LAB_FUNC_TRANSFORMASI-FUNGSI
-                  </span>{' '}
-                  melalui tombol <strong>Aksi</strong> di bawah setiap modul.
+                <p className="mt-1 max-w-3xl text-xs leading-relaxed text-slate-600 dark:text-emerald-200/75">
+                  Hanya <strong>Modul Induk</strong> yang memiliki tombol{' '}
+                  <strong>Generator VBA .XLSM (.vbs)</strong> untuk membangkitkan workbook Excel berproteksi lisensi lengkap dengan Dashboard interaktif dan seluruh sheet kosong <strong>Sub Judul</strong>.
                 </p>
               </div>
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-900 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-200">
-                {liveSheetEntries.length} Sheet Tersedia
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-right text-xs text-emerald-950 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-100">
+                <p className="font-mono font-bold tabular-nums">
+                  {moduleEntries.length} Modul Induk · {subTopicEntries.length} Sub Judul
+                </p>
+                <p className="text-[11px] text-emerald-700 dark:text-emerald-300/80">
+                  Generator .XLSM khusus Modul Induk
+                </p>
               </div>
             </div>
 
@@ -195,7 +289,8 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
             <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {liveGroups.map((group) => {
                 const selected = activeGroup.id === group.id;
-                const count = liveSheetEntries.filter((e) => e.groupId === group.id).length;
+                const modCount = moduleEntries.filter((e) => e.groupId === group.id).length;
+                const subCount = subTopicEntries.filter((e) => e.groupId === group.id).length;
                 return (
                   <button
                     key={group.id}
@@ -203,8 +298,6 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
                     onClick={() => {
                       setSelectedGroupId(group.id);
                       setSelectedCategoryId('all');
-                      const first = liveSheetEntries.find((e) => e.groupId === group.id);
-                      if (first) setPreviewEntry(first);
                     }}
                     className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors ${
                       selected
@@ -217,36 +310,37 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
                         <FolderOpen className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                         <span>{group.shortTitle}</span>
                       </span>
-                      <span className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700 dark:bg-[#062117] dark:text-emerald-200">
-                        {count}
+                      <span className="font-mono text-[11px] font-bold tabular-nums text-slate-600 dark:text-emerald-200">
+                        {modCount} modul
                       </span>
                     </div>
-                    <span className="mt-1.5">
-                      {group.status === 'available' ? (
-                        <span className="inline-flex rounded-full bg-emerald-200/80 px-2 py-0.5 text-[10px] font-bold text-emerald-950 dark:bg-emerald-800/70 dark:text-emerald-100">
-                          Ada Modul Siap
-                        </span>
-                      ) : (
-                        <span className="inline-flex rounded-full border border-amber-400 bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900 dark:border-amber-600 dark:bg-amber-900/50 dark:text-amber-200">
-                          Dalam Proses Pengembangan
-                        </span>
-                      )}
-                    </span>
+                    <p className="mt-1 font-mono text-[10px] tabular-nums text-slate-500 dark:text-emerald-200/60">
+                      {modCount} Modul Induk · {subCount} Sub Judul
+                    </p>
+                    <p
+                      className={`mt-1.5 text-[11px] font-bold ${
+                        group.status === 'available'
+                          ? 'text-emerald-800 dark:text-emerald-300'
+                          : 'text-amber-700 dark:text-amber-300'
+                      }`}
+                    >
+                      {group.status === 'available' ? 'Ada Modul Siap' : 'Dalam Proses Pengembangan'}
+                    </p>
                   </button>
                 );
               })}
             </div>
 
-            {/* Filter Kategori & Pencarian */}
+            {/* Filter Kategori, Pencarian & Kontrol Minimize Semua */}
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-[#031A12]">
                 <button
                   type="button"
                   onClick={() => setSelectedCategoryId('all')}
-                  className={`min-h-[34px] rounded-full px-3 text-xs font-semibold transition-colors ${
+                  className={`min-h-[34px] rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                     selectedCategoryId === 'all'
-                      ? 'bg-[#064E3B] text-white'
-                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-200'
+                      ? 'bg-[#064E3B] text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-emerald-200/80 dark:hover:text-white'
                   }`}
                 >
                   Semua ({activeGroup.shortTitle})
@@ -256,10 +350,10 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
                     key={cat.id}
                     type="button"
                     onClick={() => setSelectedCategoryId(cat.id)}
-                    className={`min-h-[34px] rounded-full px-3 text-xs font-semibold transition-colors ${
+                    className={`min-h-[34px] rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                       selectedCategoryId === cat.id
-                        ? 'bg-[#064E3B] text-white'
-                        : 'border border-slate-200 bg-white text-slate-700 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-200'
+                        ? 'bg-[#064E3B] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-emerald-200/80 dark:hover:text-white'
                     }`}
                   >
                     {cat.name}
@@ -267,227 +361,258 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
                 ))}
               </div>
 
-              <div className="relative w-full sm:w-64">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari nama sheet kanonik..."
-                  className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-9 pr-3 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-                />
+              <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                <div className="relative flex-1 sm:w-64 sm:flex-initial">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cari modul induk atau sub judul..."
+                    className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-9 pr-3 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
+                  />
+                </div>
+                {visibleModuleIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleToggleAllModules}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-200 dark:hover:bg-emerald-900/50 whitespace-nowrap shrink-0"
+                  >
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                        allVisibleCollapsed ? '' : 'rotate-180'
+                      }`}
+                    />
+                    <span>{allVisibleCollapsed ? 'Buka Semua' : 'Minimize Semua'}</span>
+                  </button>
+                )}
               </div>
             </div>
 
-            {/* Daftar Sheet Satuan — Tombol Aksi di Bawah Setiap Item */}
-            <div className="mt-4 divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 dark:divide-emerald-800/70 dark:border-emerald-800">
-              {filteredEntries.length === 0 ? (
-                <div className="px-4 py-8 text-center text-xs text-slate-500 dark:text-emerald-200/70">
-                  Tidak ada sheet yang cocok dengan pencarian Anda.
+            {/* Daftar Hierarkis Kategori -> Modul Induk -> Sub Judul */}
+            <div className="mt-5 space-y-6">
+              {structuredCategories.length === 0 ? (
+                <div className="rounded-xl border border-slate-200 px-4 py-10 text-center text-xs text-slate-500 dark:border-emerald-800 dark:text-emerald-200/70">
+                  Tidak ada modul atau sub judul yang cocok dengan pencarian Anda.
                 </div>
               ) : (
-                filteredEntries.map((entry) => {
-                  const isSub = entry.level === 'subtopic';
-                  const isPreview = previewEntry.id === entry.id;
-                  const isMenuOpen = openMenuId === entry.id;
+                structuredCategories.map(({ category, modules }) => {
+                  const categorySubCount = modules.reduce(
+                    (sum, item) => sum + item.subEntries.length,
+                    0
+                  );
                   return (
-                    <div
-                      key={entry.id}
-                      className={`p-4 transition-colors ${
-                        isPreview
-                          ? 'bg-emerald-50/70 dark:bg-emerald-900/30'
-                          : 'bg-white hover:bg-slate-50/80 dark:bg-[#062117]/70 dark:hover:bg-emerald-900/20'
-                      }`}
-                    >
-                      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                        <div className={isSub ? 'border-l-2 border-emerald-400 pl-3.5 dark:border-emerald-600' : ''}>
-                          <p className="text-sm font-bold text-slate-900 dark:text-white">
-                            {isSub ? entry.subTopicLabel : entry.moduleName}
-                          </p>
-                          <p className="text-[11px] text-slate-500 dark:text-emerald-200/60">
-                            {entry.categoryName} · {isSub ? `Sub dari ${entry.moduleName}` : 'Sheet Induk Modul'}
-                          </p>
-                          <p className="mt-1.5 font-mono text-[11px] font-bold text-emerald-900 dark:text-emerald-200">
-                            {entry.canonicalName}
-                          </p>
-                          <p className="font-mono text-[10px] text-slate-500 dark:text-emerald-200/60">
-                            Tab Excel: <span className="font-semibold">{entry.excelTabName}</span> ({entry.excelTabName.length}/31)
+                    <div key={category.id} className="space-y-3">
+                      {/* Header Kategori */}
+                      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-2 dark:border-emerald-800/80">
+                        <div>
+                          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                            {activeGroup.shortTitle} / {category.name}
+                          </h3>
+                          <p className="text-xs text-slate-500 dark:text-emerald-200/70">
+                            {category.description}
                           </p>
                         </div>
-
-                        <div className="shrink-0">
-                          {entry.status === 'available' ? (
-                            <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-200">
-                              Siap Diisi
-                            </span>
-                          ) : (
-                            <span className="inline-flex rounded-full border border-amber-400 bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-900 dark:border-amber-600 dark:bg-amber-900/50 dark:text-amber-200">
-                              Dalam Proses Pengembangan
-                            </span>
-                          )}
+                        <div className="flex items-center gap-2 font-mono text-xs tabular-nums text-slate-600 dark:text-emerald-200/80">
+                          <span>{modules.length} Modul Induk</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{categorySubCount} Sub Judul</span>
                         </div>
                       </div>
 
-                      {/* Tombol Aksi & Menu Dropdown Tepat di Bawahnya */}
-                      <div
-                        ref={isMenuOpen ? menuContainerRef : undefined}
-                        className="mt-3 border-t border-slate-100 pt-3 dark:border-emerald-800/60"
-                      >
-                        <button
-                          type="button"
-                          aria-haspopup="menu"
-                          aria-expanded={isMenuOpen}
-                          onClick={() => handleToggleRowMenu(entry.id)}
-                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] whitespace-nowrap"
-                        >
-                          {copiedId === entry.id ? (
-                            <>
-                              <Check className="h-3.5 w-3.5 text-emerald-300" />
-                              <span>Tersalin</span>
-                            </>
-                          ) : (
-                            <>
-                              <span>Aksi</span>
-                              <ChevronDown
-                                className={`h-3.5 w-3.5 transition-transform duration-150 ${
-                                  isMenuOpen ? 'rotate-180' : ''
+                      {/* Daftar Modul Induk dalam Kategori */}
+                      <div className="space-y-4">
+                        {modules.map(({ mod, modEntry, subEntries }, modIndex) => {
+                          const modNumber = String(modIndex + 1).padStart(2, '0');
+                          const isCollapsed = Boolean(collapsedModules[mod.id]);
+                          return (
+                            <div
+                              key={mod.id}
+                              className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-emerald-800/80 dark:bg-[#062117]/80"
+                            >
+                              {/* BAGIAN MODUL INDUK: Info + Minimize di kanan + Tombol Generator VBA .XLSM di bawahnya */}
+                              <div
+                                className={`bg-slate-50/90 px-4 py-4 sm:px-5 dark:bg-[#031A12] ${
+                                  isCollapsed ? '' : 'border-b border-slate-200 dark:border-emerald-800/70'
                                 }`}
-                              />
-                            </>
-                          )}
-                        </button>
+                              >
+                                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                  <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-emerald-200/75">
+                                      <span className="inline-flex items-center gap-1 font-bold text-emerald-900 dark:text-emerald-300">
+                                        <Layers className="h-3.5 w-3.5" />
+                                        <span>Modul Induk {modNumber}</span>
+                                      </span>
+                                      <span aria-hidden="true">·</span>
+                                      <span
+                                        className={`font-bold ${
+                                          mod.status === 'available'
+                                            ? 'text-emerald-700 dark:text-emerald-300'
+                                            : 'text-amber-700 dark:text-amber-300'
+                                        }`}
+                                      >
+                                        {mod.status === 'available'
+                                          ? 'Siap Digenerate ke .XLSM'
+                                          : 'Dalam Proses Pengembangan'}
+                                      </span>
+                                    </div>
 
-                        {isMenuOpen && (
-                          <div
-                            role="menu"
-                            className="mt-2 w-full max-w-[270px] overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg dark:border-emerald-700 dark:bg-[#031A12]"
-                          >
-                            <div className="border-b border-slate-100 px-2.5 py-1.5 dark:border-emerald-800/70">
-                              <p className="truncate font-mono text-[10px] font-bold text-emerald-800 dark:text-emerald-300">
-                                {entry.excelTabName}
-                              </p>
+                                    <h4 className="mt-1 text-base font-bold text-slate-900 dark:text-white">
+                                      {mod.name}
+                                    </h4>
+                                    <p className="mt-0.5 text-xs text-slate-600 dark:text-emerald-200/70">
+                                      {mod.summary}
+                                    </p>
+
+                                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] text-slate-600 dark:text-emerald-200/75">
+                                      <span className="font-semibold text-emerald-900 dark:text-emerald-200">
+                                        {modEntry.canonicalName}
+                                      </span>
+                                      <span aria-hidden="true">·</span>
+                                      <span>
+                                        Tab Excel: {modEntry.excelTabName} ({modEntry.excelTabName.length}/31)
+                                      </span>
+                                    </div>
+                                  </div>
+
+                                  <div className="flex shrink-0 items-center gap-3 self-start">
+                                    <div className="text-left sm:text-right">
+                                      <p className="font-mono text-xs font-bold tabular-nums text-slate-800 dark:text-emerald-100">
+                                        {subEntries.length} Sub Judul
+                                      </p>
+                                      <p className="text-[11px] text-emerald-700 dark:text-emerald-300/80">
+                                        Tergabung di Generator .XLSM
+                                      </p>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      aria-expanded={!isCollapsed}
+                                      onClick={() => handleToggleModuleCollapse(mod.id)}
+                                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-emerald-700 dark:bg-[#062117] dark:text-emerald-200 dark:hover:bg-emerald-900/60 whitespace-nowrap shrink-0"
+                                    >
+                                      <span>{isCollapsed ? 'Buka' : 'Minimize'}</span>
+                                      <ChevronDown
+                                        className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                                          isCollapsed ? '' : 'rotate-180'
+                                        }`}
+                                      />
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {/* Tombol Langsung Download .XLSM & Generator VBA .XLSM (.vbs) di Bawah Modul Induk */}
+                                <div className="mt-3 flex flex-wrap items-center gap-2.5 border-t border-slate-200/80 pt-3 dark:border-emerald-800/60">
+                                  <button
+                                    type="button"
+                                    disabled={!canDownloadSheets || downloadingXlsmId === modEntry.id}
+                                    onClick={() =>
+                                      void handleDownloadModuleXlsm(modEntry, subEntries)
+                                    }
+                                    className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg bg-[#064E3B] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+                                  >
+                                    {downloadingXlsmId === modEntry.id ? (
+                                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-200" />
+                                    ) : (
+                                      <Download className="h-3.5 w-3.5 shrink-0 text-emerald-200" />
+                                    )}
+                                    <span>
+                                      {downloadingXlsmId === modEntry.id
+                                        ? 'Membuat .XLSM...'
+                                        : 'Download Excel (.xlsm)'}
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={!canDownloadSheets}
+                                    onClick={() =>
+                                      downloadCatalogSheetVbsBuilder(
+                                        modEntry,
+                                        gasUrl,
+                                        workbookMeta,
+                                        subEntries
+                                      )
+                                    }
+                                    className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-emerald-700 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-950 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-emerald-700 dark:bg-[#062117] dark:text-emerald-200 dark:hover:bg-emerald-900/60 whitespace-nowrap"
+                                  >
+                                    <Wand2 className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
+                                    <span>Generator UserForm (.vbs)</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => downloadUnblockMacroBat()}
+                                    className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-200 dark:hover:bg-emerald-900/60 whitespace-nowrap"
+                                    title="Unduh utilitas Windows untuk menghapus blokir Mark-of-the-Web (Macro has been blocked)"
+                                  >
+                                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                                    <span>Buka Blokir Makro (.bat)</span>
+                                  </button>
+                                  <span className="text-[11px] text-slate-500 dark:text-emerald-200/65">
+                                    Jika muncul <em>Macro has been blocked</em> di Excel Windows: tutup Excel → klik kanan file <code>.xlsm</code> → <strong>Properties</strong> → centang <strong>Unblock</strong> → OK, atau jalankan <strong>Buka Blokir Makro (.bat)</strong> di folder yang sama.
+                                  </span>
+                                </div>
+                                {downloadError && downloadingXlsmId === null && (
+                                  <p className="mt-2 text-xs font-medium text-rose-700 dark:text-rose-300">
+                                    {downloadError}
+                                  </p>
+                                )}
+                              </div>
+
+                              {/* DAFTAR SUB JUDUL DI DALAM MODUL INDUK (Tidak bisa diunduh satuan) */}
+                              {!isCollapsed &&
+                                (subEntries.length === 0 ? (
+                                  <div className="px-4 py-3.5 text-xs text-slate-500 sm:pl-9 sm:pr-5 dark:text-emerald-200/70">
+                                    Modul ini belum memiliki Sub Judul. Klik tombol <strong>Generator VBA .XLSM (.vbs)</strong> di atas untuk membuat workbook Excel-nya.
+                                  </div>
+                                ) : (
+                                  <div className="divide-y divide-slate-200/80 dark:divide-emerald-800/60">
+                                    {subEntries.map((entry, subIdx) => {
+                                      const subNum = String(subIdx + 1).padStart(2, '0');
+                                      return (
+                                        <div
+                                          key={entry.id}
+                                          className="bg-white px-4 py-3.5 sm:pl-9 sm:pr-5 dark:bg-[#062117]/60"
+                                        >
+                                          <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+                                            <div className="min-w-0">
+                                              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-emerald-200/70">
+                                                <CornerDownRight className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                                                <span className="font-mono font-bold tabular-nums text-emerald-800 dark:text-emerald-300">
+                                                  Sub Judul {modNumber}.{subNum}
+                                                </span>
+                                                <span aria-hidden="true">·</span>
+                                                <span>Bagian dari {mod.name}</span>
+                                              </div>
+
+                                              <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
+                                                {entry.subTopicLabel}
+                                              </p>
+
+                                              <p className="mt-1 font-mono text-[11px] text-slate-500 dark:text-emerald-200/65">
+                                                Tab Worksheet: {entry.excelTabName} ({entry.excelTabName.length}/31)
+                                              </p>
+                                            </div>
+
+                                            <div className="shrink-0 text-left sm:text-right">
+                                              <p className="text-xs font-semibold text-slate-500 dark:text-emerald-200/70">
+                                                Sub Judul (Sheet Kosong Siap Isi)
+                                              </p>
+                                              <p className="text-[11px] text-slate-400 dark:text-emerald-200/50">
+                                                Termasuk di Excel VBA Modul Induk
+                                              </p>
+                                            </div>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                ))}
                             </div>
-
-                            <div className="mt-1 space-y-0.5">
-                              <button
-                                type="button"
-                                role="menuitem"
-                                disabled={!canDownloadSheets}
-                                onClick={() => {
-                                  void downloadCatalogSheetXlsx(entry, gasUrl);
-                                  setOpenMenuId(null);
-                                }}
-                                className="flex min-h-[38px] w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-800 transition-colors hover:bg-emerald-50 hover:text-emerald-950 disabled:cursor-not-allowed disabled:opacity-45 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
-                              >
-                                <FileSpreadsheet className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
-                                <span>Download Excel + VBA (.xlsm)</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                role="menuitem"
-                                disabled={!canDownloadSheets}
-                                onClick={() => {
-                                  downloadCatalogSheetBas(entry, gasUrl);
-                                  setOpenMenuId(null);
-                                }}
-                                className="flex min-h-[38px] w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-800 transition-colors hover:bg-emerald-50 hover:text-emerald-950 disabled:cursor-not-allowed disabled:opacity-45 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
-                              >
-                                <Download className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
-                                <span>Download VBA (.bas)</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                role="menuitem"
-                                disabled={!canDownloadSheets}
-                                onClick={() => {
-                                  downloadCatalogSheetVbsBuilder(entry, gasUrl);
-                                  setOpenMenuId(null);
-                                }}
-                                className="flex min-h-[38px] w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-800 transition-colors hover:bg-teal-50 hover:text-teal-950 disabled:cursor-not-allowed disabled:opacity-45 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
-                              >
-                                <Wand2 className="h-4 w-4 shrink-0 text-teal-600 dark:text-teal-400" />
-                                <span>Generator .XLSM (.vbs)</span>
-                              </button>
-
-                              <div className="my-1 border-t border-slate-100 dark:border-emerald-800/70" />
-
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                  setPreviewEntry(entry);
-                                  setShowSheetCode(true);
-                                  setOpenMenuId(null);
-                                }}
-                                className="flex min-h-[38px] w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
-                              >
-                                <Code2 className="h-4 w-4 shrink-0 text-slate-600 dark:text-emerald-300" />
-                                <span>Lihat Kode VBA</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                  void handleCopySheetVba(entry);
-                                  setOpenMenuId(null);
-                                }}
-                                className="flex min-h-[38px] w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
-                              >
-                                <Copy className="h-4 w-4 shrink-0 text-slate-600 dark:text-emerald-300" />
-                                <span>Salin Kode VBA</span>
-                              </button>
-                            </div>
-                          </div>
-                        )}
+                          );
+                        })}
                       </div>
                     </div>
                   );
                 })
-              )}
-            </div>
-
-            {/* Pratinjau Kode VBA Sheet Terpilih */}
-            <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50/80 p-4 dark:border-emerald-800/80 dark:bg-[#031A12]">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="font-mono text-xs font-bold text-slate-900 dark:text-white">
-                    {previewEntry.canonicalName}.bas
-                  </p>
-                  <p className="text-[11px] text-slate-500 dark:text-emerald-200/70">
-                    Tab Excel: <span className="font-mono">{previewEntry.excelTabName}</span> · Dilengkapi verifikasi lisensi maks. 2 perangkat &amp; Mode Edit Admin.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowSheetCode((v) => !v)}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
-                  >
-                    {showSheetCode ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                    <span>{showSheetCode ? 'Sembunyikan' : 'Lihat Kode VBA'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopySheetVba(previewEntry)}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-3 text-xs font-semibold text-white hover:bg-[#065F46]"
-                  >
-                    {copiedId === previewEntry.id ? (
-                      <Check className="h-3.5 w-3.5" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5" />
-                    )}
-                    <span>{copiedId === previewEntry.id ? 'Tersalin' : 'Salin VBA'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {showSheetCode && (
-                <pre className="mt-3 max-h-[380px] overflow-auto rounded-xl border border-emerald-800/60 bg-[#02120C] p-4 font-mono text-[11px] leading-relaxed text-emerald-50">
-                  {previewVbaCode}
-                </pre>
               )}
             </div>
           </div>

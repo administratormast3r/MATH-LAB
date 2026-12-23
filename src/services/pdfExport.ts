@@ -744,8 +744,8 @@ export function exportRoleGuideAndDocsPdf(
     },
     {
       v: 'lab',
-      title: 'Gambar 6: Modul LAB — 1 Tombol Aksi Dropdown',
-      cap: 'Baris sheet satuan kini ringkas memakai 1 tombol Aksi (.xlsx, .bas, .vbs, Kode, Copy) tanpa Suite 9 Lab Lama.',
+      title: 'Gambar 6: Modul LAB — Download .XLSM & UserForm .vbs',
+      cap: 'Download langsung file .xlsm siap pakai (Dashboard hijau, 8 warna & logo) atau .vbs dengan UserForm anti-terpotong.',
     },
   ];
 
@@ -768,15 +768,15 @@ export function exportRoleGuideAndDocsPdf(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
   doc.setTextColor(15, 23, 42);
-  doc.text('4. Panduan Operasional Terbaru v2.4.0', margin, y2);
+  doc.text(`4. Panduan Operasional Terbaru ${APP_VERSION}`, margin, y2);
   y2 += 5;
 
   const steps = [
-    '• Modul LAB 1 Tombol Aksi & Pengaturan Sidebar: Tombol unduhan pada tabel sheet digabung ke dropdown Aksi, tab Suite 9 Lab Lama dihapus, dan Modul & Sub-Sub dipindah ke sub-menu Pengaturan di side menu.',
-    '• Tambah Lisensi & Unduh Excel VBA: Isi Nama Klien dan Asal Sekolah/Instansi terpisah, atur siklus per tahun (1-20 tahun), lalu langsung unduh .xlsx/.bas/.vbs atau gabungan per lab aktif setelah lisensi dibuat maupun dari menu Produk & Lisensi.',
-    '• Alur Pesanan ORD.AHA- & Dual Admin Email: Kode pesan memakai format ORD.AHA-<YYYYMMDD><8_HURUF_ACAK>. Bukti pemesanan dikirim ke pembeli dan notifikasi + lampiran bukti bayar dikirim ke admin@aha-mathlab.com dan poncow@aha-mathlab.com.',
-    '• Dua Tahap Aksi Admin Pesanan: Klik Konfirmasi Pesanan untuk menyatakan pesanan & pembayaran valid via email pembeli, lalu klik Terbitkan Lisensi untuk menerbitkan kode sekaligus melampirkan file Excel VBA ke email pembeli.',
-    `• Update Google Apps Script (Code.gs ${APP_VERSION}) & Spreadsheet: Salin Code.gs ${APP_VERSION} dari menu Pengaturan -> Database, jalankan setupDatabase, lalu deploy ulang Web App.`,
+    '• Download Langsung .XLSM & UserForm .vbs: Tersedia di Modul LAB, Tambah Lisensi, Modal Excel VBA, dan Manajemen Pesanan. File .xlsm siap pakai offline (VBA, logo & Dashboard hijau tertanam); .vbs menambah pop-up grafis UserForm 472x378 pt dengan tombol Perbesar (+) 125%.',
+    '• Berlaku untuk Seluruh Modul Induk: Dashboard emerald, 8 variasi warna tab/sheet Sub Judul, gambar kartu sesuai topik, mode PENGGUNA LISENSI, dan bar info live diterapkan otomatis pada seluruh modul induk (AHA111, AHA116, & modul baru).',
+    '• Konfirmasi Pembayaran -> Kirim Instan .XLSM: Saat klik Konfirmasi Pesanan, centang aktif default langsung menerbitkan kode lisensi dan mengirim file .xlsm ke email pembeli dalam 1 langkah (tetap bisa dipisah bila diinginkan).',
+    '• Alur Pesanan ORD.AHA- & Dual Admin Email: Bukti pemesanan dikirim ke pembeli dan notifikasi + lampiran bukti bayar dikirim ke admin@aha-mathlab.com dan poncow@aha-mathlab.com.',
+    `• Update Google Apps Script (Code.gs ${APP_VERSION}) & Spreadsheet v2.6: Salin Code.gs ${APP_VERSION} dari menu Pengaturan -> Database, jalankan setupDatabase, lalu Deploy > New Version agar 8 tab & kunci pengaturan v2.6 aktif.`,
   ];
 
   doc.setFont('helvetica', 'normal');

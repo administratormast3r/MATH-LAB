@@ -20,6 +20,61 @@ const DEFAULT_GAS_URL =
 
 const ORDERS_DATA_DIR = path.resolve(__dirname, '.aha-data');
 const ORDERS_DATA_FILE = path.join(ORDERS_DATA_DIR, 'orders.json');
+const VISITORS_DATA_FILE = path.join(ORDERS_DATA_DIR, 'visitors.json');
+
+interface StoredVisitors {
+  totalVisits: number;
+  uniqueTotal: number;
+  uniqueIds: string[];
+  daily: Record<string, number>;
+  lastUpdated: string;
+}
+
+function getTodayDateKey(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function readStoredVisitors(): StoredVisitors {
+  try {
+    if (!fs.existsSync(VISITORS_DATA_FILE)) {
+      return { totalVisits: 0, uniqueTotal: 0, uniqueIds: [], daily: {}, lastUpdated: '' };
+    }
+    const raw = fs.readFileSync(VISITORS_DATA_FILE, 'utf-8');
+    const parsed = JSON.parse(raw) as Partial<StoredVisitors>;
+    const uniqueIds = Array.isArray(parsed.uniqueIds)
+      ? parsed.uniqueIds.filter((id): id is string => typeof id === 'string')
+      : [];
+    return {
+      totalVisits: Number.isFinite(Number(parsed.totalVisits)) ? Math.max(0, Number(parsed.totalVisits)) : 0,
+      uniqueTotal: Number.isFinite(Number(parsed.uniqueTotal))
+        ? Math.max(uniqueIds.length, Number(parsed.uniqueTotal))
+        : uniqueIds.length,
+      uniqueIds,
+      daily: parsed.daily && typeof parsed.daily === 'object' ? parsed.daily : {},
+      lastUpdated: typeof parsed.lastUpdated === 'string' ? parsed.lastUpdated : '',
+    };
+  } catch {
+    return { totalVisits: 0, uniqueTotal: 0, uniqueIds: [], daily: {}, lastUpdated: '' };
+  }
+}
+
+function writeStoredVisitors(data: StoredVisitors): void {
+  fs.mkdirSync(ORDERS_DATA_DIR, { recursive: true });
+  fs.writeFileSync(VISITORS_DATA_FILE, JSON.stringify(data, null, 2), 'utf-8');
+}
+
+function toVisitorResponse(data: StoredVisitors) {
+  const todayDate = getTodayDateKey();
+  return {
+    success: true,
+    totalVisits: data.totalVisits,
+    uniqueVisitors: Math.max(data.uniqueTotal, data.uniqueIds.length),
+    todayVisits: Number(data.daily[todayDate] || 0),
+    todayDate,
+  };
+}
 
 interface StoredOrder {
   order_id: string;
@@ -110,7 +165,7 @@ function serverConfigPlugin(): Plugin {
     if (rawPath === '/api/server-config') {
       sendJson(res, 200, {
         appName: 'AHA MATH LAB',
-        version: '2.5.0',
+        version: '2.6.0',
         port: Number(process.env.AHA_LOCAL_PORT) || 9510,
         preconnected: Boolean(DEFAULT_GAS_URL),
         gasUrl: DEFAULT_GAS_URL,
@@ -123,6 +178,48 @@ function serverConfigPlugin(): Plugin {
     if (rawPath === '/api/health') {
       sendJson(res, 200, { status: 'ok', port: Number(process.env.AHA_LOCAL_PORT) || 9510 });
       return;
+    }
+
+    if (rawPath === '/api/visitors') {
+      if (method === 'GET') {
+        sendJson(res, 200, toVisitorResponse(readStoredVisitors()));
+        return;
+      }
+      if (method === 'POST') {
+        try {
+          const body = await readJsonBody<{ visitorId?: string }>(req);
+          const rawVisitorId = String(body.visitorId || '').trim();
+          const visitorId = /^[A-Za-z0-9_-]{4,64}$/.test(rawVisitorId) ? rawVisitorId : '';
+          const data = readStoredVisitors();
+          const today = getTodayDateKey();
+          data.totalVisits += 1;
+          data.daily[today] = Number(data.daily[today] || 0) + 1;
+          // Simpan maksimal 90 hari terakhir agar file tetap ramping
+          const dayKeys = Object.keys(data.daily).sort();
+          if (dayKeys.length > 90) {
+            for (const oldKey of dayKeys.slice(0, dayKeys.length - 90)) {
+              delete data.daily[oldKey];
+            }
+          }
+          if (visitorId && !data.uniqueIds.includes(visitorId)) {
+            data.uniqueTotal = Math.max(data.uniqueTotal, data.uniqueIds.length) + 1;
+            data.uniqueIds.push(visitorId);
+            if (data.uniqueIds.length > 5000) {
+              data.uniqueIds = data.uniqueIds.slice(data.uniqueIds.length - 5000);
+            }
+          }
+          data.lastUpdated = formatNow();
+          writeStoredVisitors(data);
+          sendJson(res, 200, toVisitorResponse(data));
+          return;
+        } catch (err) {
+          sendJson(res, 400, {
+            success: false,
+            message: err instanceof Error ? err.message : 'Gagal mencatat kunjungan.',
+          });
+          return;
+        }
+      }
     }
 
     if (rawPath === '/api/orders') {

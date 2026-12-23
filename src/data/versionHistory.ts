@@ -5,9 +5,22 @@ export interface VersionEntry {
   changes: string[];
 }
 
-export const APP_VERSION = 'v2.5.0';
+export const APP_VERSION = 'v2.6.0';
 
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: 'v2.6.0',
+    date: '2026-12-23',
+    title:
+      'Perbaikan UserForm Anti-Terpotong & Perbesar, Download Langsung .XLSM, Pengiriman Instan .XLSM Saat Konfirmasi Pembayaran, Dashboard Hijau + 8 Warna Sheet, serta Code.gs & Spreadsheet v2.6.0',
+    changes: [
+      'Memperbaiki pop-up UserForm frmGerbangAkses (via .vbs) agar berukuran lebih luas (472x378 pt), mendukung WordWrap penuh, auto-fit DPI Windows sehingga tidak terpotong, serta dilengkapi tombol "Perbesar Tampilan (+) / Ukuran Normal (-)" berbasis Zoom 100% <-> 125%.',
+      'Menerapkan Dashboard tema hijau emerald (selaras warna website), logo resmi AHA MathLab offline, 8 variasi warna tab & tema tiap sheet Sub Judul, gambar kartu sesuai topik, indikator mode "PENGGUNA LISENSI", bar info live (pengguna, lisensi, masa aktif, status, perangkat), serta menghilangkan teks nyasar di pojok kiri atas untuk seluruh modul induk.',
+      'Menambahkan tombol "Download Excel (.xlsm)" langsung (VBA, logo & Dashboard tertanam tanpa harus menjalankan .vbs) di halaman Modul LAB, modal Tambah Lisensi, modal Unduh Excel Lisensi, dan Manajemen Pesanan — tombol .vbs tetap tersedia untuk membangun pop-up grafis UserForm di Excel Windows.',
+      'Menyederhanakan pengiriman file .xlsm ke pembeli: saat admin menekan "Konfirmasi Pesanan", tersedia opsi aktif default "Langsung kirim lisensi & file Excel VBA (.xlsm) ke pembeli" sehingga begitu pembayaran dikonfirmasi, file .xlsm langsung ter-generate dan terkirim ke email pembeli dalam 1 langkah.',
+      'Memperbarui Google Apps Script (Code.gs v2.6.0) dan template/backup database Google Spreadsheet 8 tab (Template_Kosong_Database_AHA_MATH_LAB_v2.6.xlsx) dengan kunci pengaturan baru (vba_module_version, direct_xlsm_enabled, userform_resizable), pengembalian daftar nama lampiran (attachments_names), serta sinkronisasi Buku Panduan, tangkapan layar SVG baru, ekspor PDF, dan README.md v2.6.0.',
+    ],
+  },
   {
     version: 'v2.5.0',
     date: '2026-12-22',

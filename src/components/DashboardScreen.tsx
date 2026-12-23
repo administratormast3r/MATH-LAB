@@ -2418,6 +2418,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 onRejectOrder={handleRejectOrder}
                 onDeleteOrder={handleDeleteOrder}
                 onResendOrderEmail={handleResendOrderEmail}
+                onOpenDatabaseSettings={tabPerms.database ? () => handleSelectView('database') : undefined}
               />
             )}
 
@@ -2451,11 +2452,16 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               />
             )}
 
-            {/* Tab 4: Menu Modul Lab (Per-Sub-Sub-Menu Sheet + VBA) */}
+            {/* Tab 4: Menu Modul Lab (Modul Induk -> Excel VBA) */}
             {activeTab === 'scripts' && tabPerms.scripts && (
               <ScriptsVaultView
                 gasUrl={gasUrl}
                 canDownloadSheets={session.role === 'Super Admin' || actionPerms.can_download_sheets}
+                currentUserInfo={{
+                  name: session.username,
+                  username: session.username,
+                  role: session.role,
+                }}
               />
             )}
 

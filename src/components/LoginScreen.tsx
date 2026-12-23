@@ -21,6 +21,7 @@ import {
   ShoppingBag,
   Sun,
   UploadCloud,
+  Users,
   X,
 } from 'lucide-react';
 import bgImage from '../assets/images/aha_math_bg_1797102624571.jpg';
@@ -61,6 +62,7 @@ import {
   useSiteConfig,
   type InfoPagesConfig,
 } from '../services/siteConfig';
+import { recordAndFetchVisitorStats, type VisitorStats } from '../services/visitorCounter';
 import { BrandLogo } from './BrandLogo';
 import { ModuleCatalogBrowser } from './ModuleCatalogBrowser';
 import { PurchaseFlowView } from './PurchaseFlowView';
@@ -258,6 +260,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     moduleCodes?: string[];
     subView: 'buy' | 'status';
   }>({ packageId: 'satuan_1', moduleCodes: ['AHA111'], subView: 'buy' });
+  const [visitorStats, setVisitorStats] = useState<VisitorStats | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void recordAndFetchVisitorStats().then((stats) => {
+      if (active) setVisitorStats(stats);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [showAdminLoginModal, setShowAdminLoginModal] = useState<boolean>(() =>
     shouldOpenAdminFromUrl()
@@ -708,16 +721,48 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     ))}
                   </dl>
                 )}
+
+                <div
+                  aria-label="Statistik pengunjung website"
+                  className="mt-5 flex max-w-xl flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-emerald-950/10 bg-white/80 px-4 py-2.5 text-xs text-slate-700 backdrop-blur-sm dark:border-emerald-800/70 dark:bg-[#062117]/80 dark:text-emerald-100/90"
+                >
+                  <div className="flex items-center gap-1.5 font-semibold text-[#064E3B] dark:text-emerald-300">
+                    <Users className="h-3.5 w-3.5 shrink-0" />
+                    <span>Pengunjung Website</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] tabular-nums">
+                    <span>
+                      Total:{' '}
+                      <strong className="text-slate-900 dark:text-white">
+                        {visitorStats ? visitorStats.totalVisits.toLocaleString('id-ID') : '—'}
+                      </strong>
+                    </span>
+                    <span className="text-slate-300 dark:text-emerald-800" aria-hidden="true">|</span>
+                    <span>
+                      Hari Ini:{' '}
+                      <strong className="text-emerald-800 dark:text-emerald-300">
+                        {visitorStats ? visitorStats.todayVisits.toLocaleString('id-ID') : '—'}
+                      </strong>
+                    </span>
+                    <span className="text-slate-300 dark:text-emerald-800" aria-hidden="true">|</span>
+                    <span>
+                      Unik:{' '}
+                      <strong className="text-slate-900 dark:text-white">
+                        {visitorStats ? visitorStats.uniqueVisitors.toLocaleString('id-ID') : '—'}
+                      </strong>
+                    </span>
+                  </div>
+                </div>
               </div>
 
               <div className="lg:col-span-5">
                 <div className="overflow-hidden rounded-2xl border border-emerald-950/10 bg-white shadow-xl dark:border-emerald-800/70 dark:bg-[#062117]">
-                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#031A12]">
+                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#031A12]">
                     <img
                       src={siteConfig.showcaseImageUrl || DEFAULT_SHOWCASE_IMAGE_URL || showcaseImg}
                       alt={`Pratinjau media pembelajaran matematika interaktif ${siteConfig.brandName}`}
                       referrerPolicy="no-referrer"
-                      className="h-full w-full object-cover"
+                      className="h-full w-full object-cover object-center"
                     />
                   </div>
                   <div className="p-5">

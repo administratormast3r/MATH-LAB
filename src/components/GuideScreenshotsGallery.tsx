@@ -58,13 +58,31 @@ const SCREENSHOTS: ScreenshotItem[] = [
     alt: 'Tangkapan layar halaman Modul LAB dengan satu tombol dropdown Aksi',
   },
   {
-    id: 'database-codegs-v24',
+    id: 'database-codegs-v26',
     number: 'Gambar 6',
     title: `Database 8 Tab & Google Apps Script (Code.gs ${APP_VERSION})`,
     caption:
-      'Skema 8 tab v2.4 beserta Code.gs v2.4.0 dengan generator ORD.AHA-, dual notifikasi admin@aha-mathlab.com & poncow@aha-mathlab.com + lampiran bukti bayar, endpoint confirm_order_payment, dan lampiran Excel VBA pada confirm_order.',
-    src: '/screenshots/06-database-codegs-v24.svg',
-    alt: 'Tangkapan layar struktur 8 tab spreadsheet dan Code.gs v2.4.0',
+      'Skema 8 tab v2.6 beserta Code.gs v2.6.0 dengan kunci pengaturan vba_module_version, direct_xlsm_enabled, userform_resizable, pengembalian attachments_names, uji email MailApp/GmailApp, dan lampiran .xlsm otomatis pada confirm_order.',
+    src: '/screenshots/06-database-codegs-v26.svg',
+    alt: 'Tangkapan layar struktur 8 tab spreadsheet dan Code.gs v2.6.0',
+  },
+  {
+    id: 'excel-dashboard-gerbang-v26',
+    number: 'Gambar 7',
+    title: 'Dashboard Excel Hijau Emerald, 8 Warna Sheet & UserForm Anti-Terpotong',
+    caption:
+      'Berlaku untuk seluruh modul induk: Dashboard hijau selaras website, logo AHA MathLab offline, 8 variasi warna tab/tema Sub Judul, gambar sesuai topik, mode PENGGUNA LISENSI, serta UserForm frmGerbangAkses 472×378 pt dengan tombol Perbesar (+) 125%.',
+    src: '/screenshots/07-excel-dashboard-gerbang-v26.svg',
+    alt: 'Tangkapan layar Dashboard Excel hijau emerald dan UserForm frmGerbangAkses',
+  },
+  {
+    id: 'download-xlsm-kirim-instan-v26',
+    number: 'Gambar 8',
+    title: 'Download Langsung .XLSM & Pengiriman Instan Saat Konfirmasi Pembayaran',
+    caption:
+      'Tersedia tombol Download Excel (.xlsm) langsung di Modul LAB, Tambah Lisensi, Unduh Excel Lisensi, dan Manajemen Pesanan. Saat Konfirmasi Pesanan, opsi aktif default langsung menerbitkan lisensi & mengirim file .xlsm ke email pembeli.',
+    src: '/screenshots/08-download-xlsm-kirim-instan-v26.svg',
+    alt: 'Tangkapan layar tombol download langsung .xlsm dan pengiriman instan saat konfirmasi pembayaran',
   },
 ];
 
@@ -81,7 +99,7 @@ export const GuideScreenshotsGallery: React.FC = () => {
               Tangkapan Layar Antarmuka Aplikasi (AHA MATH LAB {APP_VERSION})
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Panduan visual terbaru {APP_VERSION}: Format ORD.AHA- &amp; bukti pemesanan PDF, Tambah Lisensi (Klien/Instansi + siklus tahun + unduh Excel VBA), 2 tombol Pesanan (Konfirmasi &amp; Terbitkan Lisensi), side menu Pengaturan → Modul &amp; Sub-Sub, Modul LAB 1 tombol Aksi, serta Database 8 tab &amp; Code.gs {APP_VERSION}.
+              Panduan visual terbaru {APP_VERSION}: Format ORD.AHA-, Tambah Lisensi &amp; unduh langsung .xlsm, Konfirmasi Pesanan 1-klik kirim .xlsm ke pembeli, Dashboard Excel hijau emerald + 8 warna sheet, UserForm frmGerbangAkses anti-terpotong + Perbesar (+), serta Database 8 tab &amp; Code.gs {APP_VERSION}.
             </p>
           </div>
         </div>

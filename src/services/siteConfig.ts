@@ -78,8 +78,28 @@ export const ACCENT_PALETTES: Record<AccentThemeId, AccentPalette> = {
   },
 };
 
-export const DEFAULT_SHOWCASE_IMAGE_URL =
+const LEGACY_DEFAULT_SHOWCASE_URL =
   '/assets/aistudio/Gemini_Generated_Image_e10f86afcba890e8_0705d0bd.jpeg';
+
+export const DEFAULT_SHOWCASE_IMAGE_URL = '/images/hero-mathlab-emerald.jpg';
+
+export const SHOWCASE_HERO_PRESETS = [
+  {
+    id: 'emerald-3d',
+    label: 'Emerald 3D (Rekomendasi)',
+    url: '/images/hero-mathlab-emerald.jpg',
+  },
+  {
+    id: 'studio-laptop',
+    label: 'Studio Laptop',
+    url: '/images/hero-mathlab-studio.jpg',
+  },
+  {
+    id: 'classic',
+    label: 'Foto Sebelumnya',
+    url: LEGACY_DEFAULT_SHOWCASE_URL,
+  },
+] as const;
 
 export interface OrderStepItem {
   title: string;
@@ -373,7 +393,9 @@ export function loadSiteConfig(): SiteConfig {
       ...parsed,
       footerCopyrightText: cleanedCopyright,
       showcaseImageUrl:
-        parsed.showcaseImageUrl && parsed.showcaseImageUrl.trim()
+        parsed.showcaseImageUrl &&
+        parsed.showcaseImageUrl.trim() &&
+        parsed.showcaseImageUrl.trim() !== LEGACY_DEFAULT_SHOWCASE_URL
           ? parsed.showcaseImageUrl
           : DEFAULT_SHOWCASE_IMAGE_URL,
       deliveryNoticeText:

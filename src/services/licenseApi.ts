@@ -2234,14 +2234,18 @@ export function downloadEmptyExcelDatabaseTemplate(): void {
       ['admin', 'admin123', 'Admin'],
     ],
     settingsRows: [
-      ['app_version', 'v2.4.0'],
-      ['script_version', '2.4.0'],
+      ['app_version', 'v2.6.0'],
+      ['script_version', '2.6.0'],
+      ['vba_module_version', '2.6.0'],
+      ['direct_xlsm_enabled', 'true'],
+      ['userform_resizable', 'true'],
       ['sellable_module_codes', SELLABLE_MODULES.map((m) => m.code).join(',')],
       ['sellable_lab_ids', Array.from(new Set(SELLABLE_MODULES.flatMap((m) => m.labMapping))).join(',')],
       ['active_payment_methods', activePayments || 'Transfer Bank BCA'],
       ['info_pages_keys', 'tentang,profil,kontak,privasi,ketentuan'],
       ['admin_email', OFFICIAL_ADMIN_EMAIL],
       ['admin_notify_emails', ADMIN_NOTIFY_EMAILS.join(',')],
+      ['format_order_id', 'ORD.AHA-YYYYMMDDXXXXXXXX'],
       ['bank_bca', `${OFFICIAL_BANK_BCA.nomorTujuan} a/n ${OFFICIAL_BANK_BCA.atasNama}`],
       ['price_per_module_year', '100000'],
       ['default_validity_days', '365'],
@@ -2249,7 +2253,7 @@ export function downloadEmptyExcelDatabaseTemplate(): void {
       ['role_permissions', JSON.stringify(DEFAULT_ROLE_PERMISSIONS)],
     ],
   });
-  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v2.4.xlsx');
+  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v2.6.xlsx');
 }
 
 export function exportFullDatabaseToExcel(payload: {
@@ -2322,10 +2326,18 @@ export function exportFullDatabaseToExcel(payload: {
       u.role,
     ]),
     settingsRows: [
-      ['app_version', 'v2.4.0'],
-      ['script_version', '2.4.0'],
+      ['app_version', 'v2.6.0'],
+      ['script_version', '2.6.0'],
+      ['vba_module_version', '2.6.0'],
+      ['direct_xlsm_enabled', 'true'],
+      ['userform_resizable', 'true'],
+      ['sellable_module_codes', SELLABLE_MODULES.map((m) => m.code).join(',')],
+      ['sellable_lab_ids', Array.from(new Set(SELLABLE_MODULES.flatMap((m) => m.labMapping))).join(',')],
+      ['active_payment_methods', (loadSiteConfig().paymentMethods || []).filter((m) => m.enabled !== false).map((m) => m.id).join(', ') || 'Transfer Bank BCA'],
+      ['info_pages_keys', 'tentang,profil,kontak,privasi,ketentuan'],
       ['admin_email', OFFICIAL_ADMIN_EMAIL],
       ['admin_notify_emails', ADMIN_NOTIFY_EMAILS.join(',')],
+      ['format_order_id', 'ORD.AHA-YYYYMMDDXXXXXXXX'],
       ['bank_bca', `${OFFICIAL_BANK_BCA.nomorTujuan} a/n ${OFFICIAL_BANK_BCA.atasNama}`],
       ['price_per_module_year', '100000'],
       ['default_validity_days', payload.settings.default_validity_days ?? '365'],
@@ -2333,7 +2345,7 @@ export function exportFullDatabaseToExcel(payload: {
       ['role_permissions', JSON.stringify(payload.rolePermissions || DEFAULT_ROLE_PERMISSIONS)],
     ],
   });
-  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v2.4_${formatTodayDate()}.xlsx`);
+  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v2.6_${formatTodayDate()}.xlsx`);
 }
 
 export function downloadEmptyCsvTemplate(): void {
@@ -2472,7 +2484,24 @@ function mergeOrderLists(primary: PurchaseOrder[], secondary: PurchaseOrder[]): 
     if (o.order_id) byId.set(o.order_id, normalizeOrderRecord(o));
   }
   for (const o of primary) {
-    if (o.order_id) byId.set(o.order_id, normalizeOrderRecord(o));
+    if (!o.order_id) continue;
+    const norm = normalizeOrderRecord(o);
+    const prev = byId.get(o.order_id);
+    if (prev) {
+      if (norm.email_sent === undefined && prev.email_sent !== undefined) {
+        norm.email_sent = prev.email_sent;
+      }
+      if (!norm.email_error && norm.email_sent !== true && prev.email_error) {
+        norm.email_error = prev.email_error;
+      }
+      if (norm.admin_notified === undefined && prev.admin_notified !== undefined) {
+        norm.admin_notified = prev.admin_notified;
+      }
+      if (!norm.admin_notify_error && norm.admin_notified !== true && prev.admin_notify_error) {
+        norm.admin_notify_error = prev.admin_notify_error;
+      }
+    }
+    byId.set(o.order_id, norm);
   }
   return Array.from(byId.values()).sort((a, b) =>
     b.waktu_dibuat.localeCompare(a.waktu_dibuat)
@@ -2683,7 +2712,7 @@ export async function createPurchaseOrder(
       adminNotifyError = String(gasRes.data.admin_notify_error || '').trim();
       if (!emailSent && !emailError) {
         emailError =
-          'Email tidak terkirim oleh server Apps Script. Pastikan Code.gs v2.5.0 sudah di-deploy dan izin MailApp disetujui (jalankan setupDatabase).';
+          'Email tidak terkirim oleh server Apps Script. Pastikan Code.gs v2.6.0 sudah di-deploy dan izin MailApp disetujui (jalankan setupDatabase).';
       }
     } else {
       emailError = gasRes.error;
@@ -2811,7 +2840,7 @@ export async function submitOrderPayment(
       adminNotifyError = String(gasRes.data.admin_notify_error || '').trim();
       if (!emailSent && !emailError) {
         emailError =
-          'Email konfirmasi tidak terkirim oleh server Apps Script. Pastikan Code.gs v2.5.0 sudah di-deploy dan izin MailApp disetujui.';
+          'Email konfirmasi tidak terkirim oleh server Apps Script. Pastikan Code.gs v2.6.0 sudah di-deploy dan izin MailApp disetujui.';
       }
     } else {
       emailError = gasRes.error;
@@ -2920,7 +2949,7 @@ export async function confirmOrderPaymentOnlyByAdmin(
       emailSent = Boolean(gasRes.data.email_sent);
       emailError = String(gasRes.data.email_error || '').trim();
       if (!emailSent && !emailError) {
-        emailError = 'Email validasi tidak terkirim. Pastikan Code.gs v2.5.0 di-deploy & MailApp diizinkan.';
+        emailError = 'Email validasi tidak terkirim. Pastikan Code.gs v2.6.0 di-deploy & MailApp diizinkan.';
       }
     } else {
       emailError = gasRes.error;
@@ -3078,7 +3107,7 @@ export async function confirmOrderByAdmin(
       emailSent = Boolean(gasRes.data.email_sent);
       emailError = String(gasRes.data.email_error || '').trim();
       if (!emailSent && !emailError) {
-        emailError = 'Email lisensi tidak terkirim. Pastikan Code.gs v2.5.0 sudah di-deploy & MailApp diizinkan.';
+        emailError = 'Email lisensi tidak terkirim. Pastikan Code.gs v2.6.0 sudah di-deploy & MailApp diizinkan.';
       }
     } else {
       emailError = gasRes.error;
@@ -3146,7 +3175,7 @@ export async function testGasEmailDelivery(
         res?.message ||
         (ok
           ? `Email uji berhasil dikirim ke ${recipient}.`
-          : `Gagal mengirim email uji: ${res?.error || 'Pastikan Code.gs v2.5.0 sudah di-deploy dan izin MailApp disetujui.'}`),
+          : `Gagal mengirim email uji: ${res?.error || 'Pastikan Code.gs v2.6.0 sudah di-deploy dan izin MailApp disetujui.'}`),
     };
   } catch (err) {
     return {
@@ -3240,7 +3269,7 @@ export async function resendOrderEmail(
     emailError: emailError || undefined,
     message: emailSent
       ? `Email untuk ${order.order_id} berhasil dikirim ulang ke ${order.email_pembeli}.`
-      : `Gagal mengirim ulang email: ${emailError || 'Periksa izin MailApp dan deploy ulang Code.gs v2.5.0.'}`,
+      : `Gagal mengirim ulang email: ${emailError || 'Periksa izin MailApp dan deploy ulang Code.gs v2.6.0.'}`,
   };
 }
 

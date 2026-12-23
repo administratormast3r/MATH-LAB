@@ -631,9 +631,6 @@ export const CatalogHierarchyEditor: React.FC<CatalogHierarchyEditorProps> = ({
                                           <span className="text-xs font-semibold text-slate-900 dark:text-white">
                                             {mod.name}
                                           </span>
-                                          <span className="font-mono text-[10px] text-slate-500 dark:text-emerald-300/70">
-                                            [{mod.code}]
-                                          </span>
                                           <span
                                             className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
                                               mod.status === 'available'
@@ -674,7 +671,7 @@ export const CatalogHierarchyEditor: React.FC<CatalogHierarchyEditorProps> = ({
                                               />
                                             </div>
                                             <div>
-                                              <label className={labelClass}>Kode Internal</label>
+                                              <label className={labelClass}>Prefix Kode Lisensi</label>
                                               <input
                                                 type="text"
                                                 maxLength={10}

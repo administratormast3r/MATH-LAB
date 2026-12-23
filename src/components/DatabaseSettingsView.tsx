@@ -28,7 +28,7 @@ import {
   Server,
   Terminal,
 } from 'lucide-react';
-import { buildCodeGsScript } from '../data/hiddenScripts';
+import { APPSSCRIPT_JSON_MANIFEST, buildCodeGsScript } from '../data/hiddenScripts';
 import { APP_VERSION } from '../data/versionHistory';
 import {
   DEFAULT_GAS_URL,
@@ -176,7 +176,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
     message: string;
   } | null>(null);
 
-  // Uji Pengiriman Email (MailApp / GmailApp di Code.gs v2.5.0)
+  // Uji Pengiriman Email (MailApp / GmailApp di Code.gs v2.6.0)
   const [testEmailTarget, setTestEmailTarget] = useState('admin@aha-mathlab.com');
   const [testingEmail, setTestingEmail] = useState(false);
   const [emailTestResult, setEmailTestResult] = useState<{
@@ -185,6 +185,8 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
     message: string;
     remainingQuota?: number;
   } | null>(null);
+  const [copiedManifest, setCopiedManifest] = useState(false);
+  const [showMailAuthGuide, setShowMailAuthGuide] = useState(false);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_DB_CODEGS_PREFS, JSON.stringify(codeGsPrefs));
@@ -951,12 +953,68 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
                       <p className="font-semibold">{emailTestResult.message}</p>
                       {!emailTestResult.success && (
                         <p className="mt-0.5 opacity-85">
-                          Solusi: Tempel Code.gs {APP_VERSION} di Extensions &gt; Apps Script, jalankan fungsi <span className="font-mono font-semibold">setupDatabase</span> lalu izinkan akses email Google, dan pilih <span className="font-mono font-semibold">Deploy &gt; Manage deployments &gt; New version</span>.
+                          Ikuti panduan otorisasi <span className="font-mono font-semibold">script.send_mail</span> di bawah ini lalu klik <strong>Tes Kirim Email</strong> lagi.
                         </p>
                       )}
                     </div>
                   </div>
                 )}
+
+                <div className="mt-3 border-t border-emerald-200/70 pt-2.5 dark:border-emerald-800/70">
+                  <button
+                    type="button"
+                    onClick={() => setShowMailAuthGuide((v) => !v)}
+                    className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-900 hover:underline dark:text-emerald-300"
+                  >
+                    {showMailAuthGuide ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                    <span>Panduan Mengatasi Error Izin script.send_mail &amp; Manifest appsscript.json</span>
+                  </button>
+
+                  {(showMailAuthGuide || (emailTestResult && !emailTestResult.success)) && (
+                    <div className="mt-2.5 space-y-2.5 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-[11px] leading-relaxed text-slate-800 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-slate-200">
+                      <p className="font-bold text-amber-950 dark:text-amber-200">
+                        Wajib dilakukan jika muncul error <span className="font-mono">Required permissions: script.send_mail</span>:
+                      </p>
+                      <ol className="list-decimal space-y-1 pl-4">
+                        <li>
+                          Buka Google Spreadsheet &rarr; <span className="font-mono font-semibold">Extensions &gt; Apps Script</span>, lalu pastikan kode <strong>Code.gs ({APP_VERSION})</strong> sudah ditempel dan disimpan (<span className="font-mono">Ctrl+S</span>).
+                        </li>
+                        <li>
+                          Klik ikon roda gigi <strong>Project Settings</strong> &rarr; centang <strong>Show &quot;appsscript.json&quot; manifest file in editor</strong>, buka file <span className="font-mono font-semibold">appsscript.json</span> dan ganti isinya dengan manifest di bawah (agar scope <span className="font-mono">script.send_mail</span> &amp; <span className="font-mono">USER_DEPLOYING</span> aktif).
+                        </li>
+                        <li>
+                          Kembali ke <span className="font-mono font-semibold">Code.gs</span>, pada dropdown fungsi di toolbar atas pilih <span className="font-mono font-semibold">otorisasiEmail</span> (atau <span className="font-mono font-semibold">setupDatabase</span>) lalu klik <strong>Run</strong> &rarr; <strong>Review permissions</strong> &rarr; pilih akun Google &rarr; <strong>Advanced</strong> &rarr; <strong>Go to ...</strong> &rarr; <strong>centang izin kirim email</strong> &rarr; <strong>Allow</strong>.
+                        </li>
+                        <li>
+                          Klik <strong>Deploy &gt; Manage deployments &gt; ikon Edit (pensil) &gt; Version: <code>New version</code></strong> &rarr; pastikan <strong>Execute as: Me</strong> &amp; <strong>Who has access: Anyone</strong> &rarr; klik <strong>Deploy</strong>.
+                        </li>
+                      </ol>
+
+                      <div className="rounded-lg border border-slate-300 bg-[#031A12] p-2.5 text-emerald-50 dark:border-emerald-800">
+                        <div className="mb-1.5 flex items-center justify-between gap-2">
+                          <span className="font-mono text-[10px] font-bold text-emerald-300">
+                            appsscript.json (Manifest OAuth &amp; Web App)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await navigator.clipboard.writeText(APPSSCRIPT_JSON_MANIFEST);
+                              setCopiedManifest(true);
+                              setTimeout(() => setCopiedManifest(false), 2000);
+                            }}
+                            className="inline-flex items-center gap-1 rounded bg-emerald-700 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-emerald-600"
+                          >
+                            {copiedManifest ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                            <span>{copiedManifest ? 'appsscript.json Tersalin' : 'Salin appsscript.json'}</span>
+                          </button>
+                        </div>
+                        <pre className="max-h-40 overflow-auto font-mono text-[10px] leading-snug text-emerald-100">
+                          {APPSSCRIPT_JSON_MANIFEST}
+                        </pre>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 

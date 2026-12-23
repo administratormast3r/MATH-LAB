@@ -49,15 +49,16 @@ export const RoleGuideAndAboutView: React.FC<RoleGuideAndAboutViewProps> = ({
       {/* Tentang Aplikasi AHA MATH LAB */}
       <section className="overflow-hidden rounded-2xl border border-emerald-200/90 bg-white/95 backdrop-blur-md transition-colors duration-200 dark:border-emerald-800/80 dark:bg-[#062117]/95">
         <div className="grid items-stretch lg:grid-cols-12">
-          <div className="relative min-h-[240px] bg-[#031A12] lg:col-span-5">
-            <img
-              src={DEFAULT_SHOWCASE_IMAGE_URL}
-              alt="Tampilan utama AHA MATH LAB"
-              referrerPolicy="no-referrer"
-              className="h-full w-full object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#031A12]/95 via-[#031A12]/40 to-transparent" />
-            <div className="absolute bottom-4 left-5 right-5 text-white">
+          <div className="relative flex flex-col justify-between bg-[#031A12] lg:col-span-5">
+            <div className="flex flex-1 items-center justify-center p-4 pb-2">
+              <img
+                src={DEFAULT_SHOWCASE_IMAGE_URL}
+                alt="Tampilan utama AHA MATH LAB"
+                referrerPolicy="no-referrer"
+                className="aspect-[16/9] w-full rounded-xl object-contain object-center"
+              />
+            </div>
+            <div className="border-t border-emerald-900/60 bg-gradient-to-t from-[#031A12] to-[#062117]/70 px-5 py-4 text-white">
               <p className="text-xs font-semibold text-emerald-300">
                 Where Math Comes Alive · {APP_VERSION}
               </p>
@@ -173,19 +174,19 @@ export const RoleGuideAndAboutView: React.FC<RoleGuideAndAboutViewProps> = ({
 
           <ol className="mt-4 space-y-3 text-sm text-slate-700 dark:text-slate-300">
             <li>
-              <strong>1. Produk &amp; Lisensi (Klien/Instansi, Siklus Tahun &amp; Unduh Excel VBA):</strong> Di modal <span className="font-semibold">Tambah/Edit Lisensi</span>, isi <span className="font-semibold">Nama Klien</span> dan <span className="font-semibold">Asal Sekolah/Instansi</span> secara terpisah lalu atur masa berlaku per tahun (1–5 Tahun, Selamanya, atau stepper 1–20 tahun). Setelah tersimpan atau lewat tombol <span className="font-semibold">Excel VBA</span> pada kartu/tabel lisensi, admin dapat langsung mengunduh file Excel VBA untuk setiap lab aktif klien.
+              <strong>1. Produk &amp; Lisensi (Download .XLSM Langsung &amp; .vbs UserForm):</strong> Di modal <span className="font-semibold">Tambah/Edit Lisensi</span>, isi <span className="font-semibold">Nama Klien</span> dan <span className="font-semibold">Asal Sekolah/Instansi</span> secara terpisah lalu atur masa berlaku per tahun (1–5 Tahun, Selamanya, atau stepper 1–20 tahun). Setelah tersimpan maupun di tombol <span className="font-semibold">Excel VBA</span>, admin dapat langsung klik <span className="font-semibold">Download .xlsm</span> (file siap pakai dengan VBA, Dashboard hijau emerald, 8 warna sheet &amp; logo tertanam) atau <span className="font-semibold">.vbs</span> untuk membuat popup grafis <em>UserForm</em> anti-terpotong di Windows.
             </li>
             <li>
-              <strong>2. Alur Pemesanan ORD.AHA-, Notifikasi Dual Admin &amp; 2 Tombol Proses:</strong> Setiap pesanan berformat <span className="font-mono">ORD.AHA-&lt;YYYYMMDD&gt;&lt;8_HURUF&gt;</span> otomatis mengirim bukti hasil pemesanan PDF/email ke pembeli serta pemberitahuan + lampiran bukti bayar ke <span className="font-mono">admin@aha-mathlab.com</span> dan <span className="font-mono">poncow@aha-mathlab.com</span>. Di menu <span className="font-semibold">Pembelian</span>, gunakan tombol <span className="font-semibold">1. Konfirmasi Pesanan</span> (menandai <em>Pembayaran Valid</em> &amp; menyapa pembeli) lalu tombol <span className="font-semibold">2. Terbitkan Lisensi</span> untuk menghasilkan kode lisensi sekaligus file Excel VBA yang langsung terkirim ke email pembeli.
+              <strong>2. Alur Pemesanan ORD.AHA- &amp; Pengiriman Instan .XLSM:</strong> Setiap pesanan berformat <span className="font-mono">ORD.AHA-&lt;YYYYMMDD&gt;&lt;8_HURUF&gt;</span> otomatis mengirim bukti hasil pemesanan PDF/email ke pembeli serta pemberitahuan + lampiran bukti bayar ke <span className="font-mono">admin@aha-mathlab.com</span> dan <span className="font-mono">poncow@aha-mathlab.com</span>. Saat admin klik <span className="font-semibold">Konfirmasi Pesanan</span>, centang aktif default <em>"Langsung kirim lisensi &amp; file Excel VBA (.xlsm) ke pembeli"</em> langsung menerbitkan kode dan melampirkan file <span className="font-mono">.xlsm</span> ke email pembeli dalam 1 langkah (atau matikan centang jika ingin validasi terpisah lalu klik <span className="font-semibold">Terbitkan Lisensi</span>).
             </li>
             <li>
-              <strong>3. Side Menu Pengaturan (Tampilan, Modul &amp; Sub-Sub &amp; Database):</strong> Menu <span className="font-semibold">Pengaturan</span> di sidebar memuat sub-menu <span className="font-semibold">Tampilan &amp; Toko</span>, <span className="font-semibold">Modul &amp; Sub-Sub</span> (editor lab, sub-menu, modul, dan sub-sub topik), serta <span className="font-semibold">Database</span>.
+              <strong>3. Side Menu Pengaturan (Tampilan, Modul &amp; Sub-Sub &amp; Database):</strong> Menu <span className="font-semibold">Pengaturan</span> di sidebar memuat seluruh tab konfigurasi toko (<span className="font-semibold">Umum &amp; Brand</span>, <span className="font-semibold">Logo &amp; Gambar</span>, <span className="font-semibold">Tampilan &amp; Harga</span>, <span className="font-semibold">Modul &amp; Sub-Sub</span>, <span className="font-semibold">Cara Pesan &amp; Bayar</span>, <span className="font-semibold">Halaman Info</span>, <span className="font-semibold">Prefix Lisensi</span>, dan <span className="font-semibold">Database</span>).
             </li>
             <li>
-              <strong>4. Menu Modul LAB — 1 Tombol Aksi &amp; Tanpa Arsip Lama:</strong> Buka <span className="font-semibold">Modul LAB</span> dan gunakan 1 tombol dropdown <span className="font-semibold">Aksi ▾</span> pada setiap baris sheet (<span className="font-mono">.xlsx</span>, <span className="font-mono">.bas</span>, <span className="font-mono">.vbs</span>, lihat &amp; salin kode VBA) dengan nama kanonik seperti <span className="font-mono">AHA_GEO-LAB_FUNC_TRANSFORMASI-FUNGSI</span>.
+              <strong>4. Menu Modul LAB (Berlaku untuk Seluruh Modul Induk):</strong> Setiap modul induk (seperti <em>Transformasi Fungsi</em>, <em>Rotasi Fungsi</em>, maupun modul baru yang ditambahkan admin) menampilkan tombol <span className="font-semibold">Download Excel (.xlsm)</span> langsung dan <span className="font-semibold">Generator UserForm (.vbs)</span> lengkap dengan Dashboard hijau emerald, logo resmi, 8 warna sheet Sub Judul, gambar sesuai topik, serta UserForm <span className="font-mono">472×378 pt</span> dengan tombol <span className="font-semibold">Perbesar Tampilan (+)</span>.
             </li>
             <li>
-              <strong>5. Database 8 Tab &amp; Google Apps Script (Code.gs {APP_VERSION}):</strong> Salin <span className="font-mono text-xs">Code.gs {APP_VERSION}</span> di menu <span className="font-semibold">Pengaturan &rarr; Database</span> lalu jalankan <span className="font-mono text-xs">setupDatabase</span> dan <em>Deploy &gt; New Version</em> agar endpoint <span className="font-mono">confirm_order_payment</span>, lampiran bukti bayar dual admin, serta pengiriman lampiran Excel VBA aktif penuh.
+              <strong>5. Database 8 Tab &amp; Google Apps Script (Code.gs {APP_VERSION}):</strong> Salin <span className="font-mono text-xs">Code.gs {APP_VERSION}</span> di menu <span className="font-semibold">Pengaturan &rarr; Database</span> lalu jalankan <span className="font-mono text-xs">setupDatabase</span> dan <em>Deploy &gt; New Version</em> agar kunci pengaturan v2.6 (<span className="font-mono">vba_module_version</span>, <span className="font-mono">direct_xlsm_enabled</span>, <span className="font-mono">userform_resizable</span>), uji email <span className="font-mono">test_email</span>, serta laporan lampiran <span className="font-mono">attachments_names</span> aktif penuh.
             </li>
           </ol>
         </article>
@@ -206,10 +207,10 @@ export const RoleGuideAndAboutView: React.FC<RoleGuideAndAboutViewProps> = ({
 
           <ol className="mt-4 space-y-3 text-sm text-slate-700 dark:text-slate-300">
             <li>
-              <strong>1. Verifikasi Pembayaran &amp; Terbitkan Lisensi + Excel VBA:</strong> Buka menu <span className="font-semibold">Pembelian</span>, periksa bukti transfer yang masuk ke <span className="font-mono">admin@aha-mathlab.com</span> / <span className="font-mono">poncow@aha-mathlab.com</span> atau via tombol <span className="font-semibold">Lihat Bukti Bayar</span>. Klik <span className="font-semibold">Konfirmasi Pesanan</span> untuk mengirim pemberitahuan pembayaran valid ke pembeli, lalu klik <span className="font-semibold">Terbitkan Lisensi</span> agar kode (maks. 2 perangkat) beserta file Excel VBA otomatis terkirim ke email pembeli.
+              <strong>1. Verifikasi Pembayaran &amp; Kirim Instan .XLSM:</strong> Buka menu <span className="font-semibold">Pembelian</span>, periksa bukti transfer melalui tombol <span className="font-semibold">Lihat Bukti Bayar</span>. Klik <span className="font-semibold">Konfirmasi Pesanan</span> dengan opsi <em>"Langsung kirim lisensi &amp; file Excel VBA (.xlsm)"</em> agar kode (maks. 2 perangkat) dan file <span className="font-mono">.xlsm</span> langsung sampai ke email pembeli — admin juga dapat menekan <span className="font-semibold">Download Excel (.xlsm)</span> langsung di kartu pesanan.
             </li>
             <li>
-              <strong>2. Kelola Lisensi, Instansi, Siklus Tahun &amp; Unduh Excel VBA:</strong> Gunakan <span className="font-semibold">+ Tambah Lisensi</span> dengan isian Nama Klien, Asal Sekolah/Instansi, serta siklus tahunan, lalu unduh workbook Excel VBA langsung atau kapan saja lewat tombol <span className="font-semibold">Excel VBA</span> pada kartu/tabel lisensi.
+              <strong>2. Kelola Lisensi, Instansi, Siklus Tahun &amp; Unduh .XLSM:</strong> Gunakan <span className="font-semibold">+ Tambah Lisensi</span> dengan isian Nama Klien, Asal Sekolah/Instansi, serta siklus tahunan, lalu langsung unduh file <span className="font-mono">.xlsm</span> (atau <span className="font-mono">.vbs</span> bila butuh UserForm Windows) tanpa harus merakit ulang dari awal.
             </li>
             <li>
               <strong>3. Reset Slot Perangkat &amp; Informasi Pengguna:</strong> Gunakan tombol <span className="font-semibold">Reset 1</span>, <span className="font-semibold">Reset 2</span>, atau <span className="font-semibold">Reset Semua</span> saat klien berpindah perangkat, serta klik <span className="font-semibold">Informasi Pengguna</span> di pojok kanan atas untuk profil &amp; ganti password mandiri.

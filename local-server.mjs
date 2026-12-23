@@ -12,6 +12,7 @@ const PORT = Number(process.env.PORT) || Number(process.env.AHA_LOCAL_PORT) || 9
 const DIST_DIR = path.resolve(__dirname, 'dist');
 const ORDERS_DATA_DIR = path.resolve(__dirname, '.aha-data');
 const ORDERS_DATA_FILE = path.join(ORDERS_DATA_DIR, 'orders.json');
+const VISITORS_DATA_FILE = path.join(ORDERS_DATA_DIR, 'visitors.json');
 
 const DEFAULT_SPREADSHEET_URL =
   process.env.AHA_SPREADSHEET_URL || 'https://s.id/db-mathlab';
@@ -34,6 +35,52 @@ function readStoredOrders() {
 function writeStoredOrders(orders) {
   fs.mkdirSync(ORDERS_DATA_DIR, { recursive: true });
   fs.writeFileSync(ORDERS_DATA_FILE, JSON.stringify(orders, null, 2), 'utf-8');
+}
+
+function getTodayDateKey() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function readStoredVisitors() {
+  try {
+    if (!fs.existsSync(VISITORS_DATA_FILE)) {
+      return { totalVisits: 0, uniqueTotal: 0, uniqueIds: [], daily: {}, lastUpdated: '' };
+    }
+    const raw = fs.readFileSync(VISITORS_DATA_FILE, 'utf-8');
+    const parsed = JSON.parse(raw);
+    const uniqueIds = Array.isArray(parsed.uniqueIds)
+      ? parsed.uniqueIds.filter((id) => typeof id === 'string')
+      : [];
+    return {
+      totalVisits: Number.isFinite(Number(parsed.totalVisits)) ? Math.max(0, Number(parsed.totalVisits)) : 0,
+      uniqueTotal: Number.isFinite(Number(parsed.uniqueTotal))
+        ? Math.max(uniqueIds.length, Number(parsed.uniqueTotal))
+        : uniqueIds.length,
+      uniqueIds,
+      daily: parsed.daily && typeof parsed.daily === 'object' ? parsed.daily : {},
+      lastUpdated: typeof parsed.lastUpdated === 'string' ? parsed.lastUpdated : '',
+    };
+  } catch {
+    return { totalVisits: 0, uniqueTotal: 0, uniqueIds: [], daily: {}, lastUpdated: '' };
+  }
+}
+
+function writeStoredVisitors(data) {
+  fs.mkdirSync(ORDERS_DATA_DIR, { recursive: true });
+  fs.writeFileSync(VISITORS_DATA_FILE, JSON.stringify(data, null, 2), 'utf-8');
+}
+
+function toVisitorResponse(data) {
+  const todayDate = getTodayDateKey();
+  return {
+    success: true,
+    totalVisits: data.totalVisits,
+    uniqueVisitors: Math.max(data.uniqueTotal, data.uniqueIds.length),
+    todayVisits: Number(data.daily[todayDate] || 0),
+    todayDate,
+  };
 }
 
 function formatNow() {
@@ -60,7 +107,7 @@ async function startLocalServer() {
   app.get('/api/server-config', (_req, res) => {
     res.json({
       appName: 'AHA MATH LAB',
-      version: '2.5.0',
+      version: '2.6.0',
       adminEmail: 'admin@aha-mathlab.com',
       port: PORT,
       preconnected: Boolean(DEFAULT_GAS_URL),
@@ -68,6 +115,37 @@ async function startLocalServer() {
       spreadsheetUrl: DEFAULT_SPREADSHEET_URL,
       autoSyncIntervalMs: 60000,
     });
+  });
+
+  // Endpoint Penghitung Pengunjung Website
+  app.get('/api/visitors', (_req, res) => {
+    res.json(toVisitorResponse(readStoredVisitors()));
+  });
+
+  app.post('/api/visitors', (req, res) => {
+    const body = req.body || {};
+    const rawVisitorId = String(body.visitorId || '').trim();
+    const visitorId = /^[A-Za-z0-9_-]{4,64}$/.test(rawVisitorId) ? rawVisitorId : '';
+    const data = readStoredVisitors();
+    const today = getTodayDateKey();
+    data.totalVisits += 1;
+    data.daily[today] = Number(data.daily[today] || 0) + 1;
+    const dayKeys = Object.keys(data.daily).sort();
+    if (dayKeys.length > 90) {
+      for (const oldKey of dayKeys.slice(0, dayKeys.length - 90)) {
+        delete data.daily[oldKey];
+      }
+    }
+    if (visitorId && !data.uniqueIds.includes(visitorId)) {
+      data.uniqueTotal = Math.max(data.uniqueTotal, data.uniqueIds.length) + 1;
+      data.uniqueIds.push(visitorId);
+      if (data.uniqueIds.length > 5000) {
+        data.uniqueIds = data.uniqueIds.slice(data.uniqueIds.length - 5000);
+      }
+    }
+    data.lastUpdated = formatNow();
+    writeStoredVisitors(data);
+    res.json(toVisitorResponse(data));
   });
 
   // Endpoint Database Pembelian & Konfirmasi Admin

@@ -673,6 +673,7 @@ export function generateCustomModuleLicenseKey(
 function slugToken(input: string): string {
   return String(input || '')
     .toUpperCase()
+    .replace(/-(\d+)/g, 'MIN-$1')
     .replace(/∘/g, 'O')
     .replace(/°/g, 'DEG')
     .replace(/&/g, 'DAN')
@@ -705,7 +706,7 @@ function categoryShortToken(categoryName: string): string {
  * Contoh output:
  * - AHA_GEO-LAB_FUNC_TRANSFORMASI-FUNGSI
  * - AHA_GEO-LAB_FUNC_TRANSFORMASI-FUNGSI_SUMBU-X
- * - AHA_GEO-LAB_FUNC_ROTASI-FUNGSI_ROT-90
+ * - AHA_GEO-LAB_FUNC_ROTASI-FUNGSI_SUDUT-90DEG
  */
 export function getCanonicalSheetName(
   mod: Pick<CatalogLeafModule, 'groupName' | 'categoryName' | 'name'>,
@@ -737,18 +738,22 @@ export function getExcelSafeTabName(canonicalName: string): string {
   if (sanitized.length <= 31) return sanitized;
 
   const compact = sanitized
+    .replace(/AHA_GEO-LAB_FUNC_/g, 'AHA_FUNC_')
     .replace(/-LAB_/g, '_')
+    .replace(/TRANSFORMASI-FUNGSI_/g, 'TRANSF_')
     .replace(/TRANSFORMASI-FUNGSI/g, 'TRANSF-FUNGSI')
     .replace(/KOMPOSISI-FUNGSI/g, 'KOMP-FUNGSI')
     .replace(/EKSPONEN-DAN-LOGARITMA/g, 'EKSP-LOG')
     .replace(/DILATASI-FUNGSI/g, 'DILAT-FUNGSI')
     .replace(/TRANSLASI-FUNGSI/g, 'TRANSL-FUNGSI')
+    .replace(/ROTASI-FUNGSI_/g, 'ROTASI_')
     .replace(/ROTASI-FUNGSI/g, 'ROT-FUNGSI')
     .replace(/FUNGSI-KUADRAT/g, 'KUADRAT')
     .replace(/FUNGSI-INVERS/g, 'INVERS')
     .replace(/GEOMETRY/g, 'GEO')
     .replace(/TRIGONOMETRIC/g, 'TRIG')
-    .replace(/SUDUT-/g, '');
+    .replace(/SUDUT-/g, '')
+    .replace(/GARIS-/g, 'GRS-');
 
   if (compact.length <= 31) return compact;
   return compact.slice(0, 31).replace(/[_-]+$/, '');
