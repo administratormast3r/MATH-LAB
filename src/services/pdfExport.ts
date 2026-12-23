@@ -1,7 +1,13 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { APP_VERSION, VERSION_HISTORY } from '../data/versionHistory';
-import { type ActivityLog, type LicenseItem, type RolePermissionsMap } from '../types/license';
+import {
+  formatOrderDurationLabel,
+  type ActivityLog,
+  type LicenseItem,
+  type PurchaseOrder,
+  type RolePermissionsMap,
+} from '../types/license';
 import {
   DEFAULT_GAS_URL,
   DEFAULT_ROLE_PERMISSIONS,
@@ -482,6 +488,111 @@ export function printBulkLicensesPdf(items: LicenseItem[]): void {
   doc.save(`Bulk_Print_${items.length}_Lisensi_AHA_MATH_LAB_${formatTodayDate()}.pdf`);
 }
 
+export function exportOrderReceiptPdf(
+  order: PurchaseOrder,
+  paymentInfo?: {
+    id: string;
+    nomorTujuan?: string;
+    atasNama?: string;
+    instruksi?: string;
+  }
+): void {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const margin = 16;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const contentWidth = pageWidth - margin * 2;
+
+  let y = addDocumentHeader(
+    doc,
+    'Bukti Hasil Pemesanan Resmi (Order Receipt)',
+    `Order ID: ${order.order_id}`
+  );
+
+  doc.setFillColor(236, 253, 245);
+  doc.setDrawColor(110, 231, 183);
+  doc.roundedRect(margin, y, contentWidth, 24, 3, 3, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(6, 78, 59);
+  doc.text('KODE / ID PEMESANAN RESMI AHA MATH LAB', pageWidth / 2, y + 7.5, { align: 'center' });
+
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(17);
+  doc.setTextColor(15, 23, 42);
+  doc.text(order.order_id, pageWidth / 2, y + 17.5, { align: 'center' });
+
+  y += 30;
+
+  const rupiah = new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0,
+  }).format(Number(order.total_harga) || 0);
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    head: [['Rincian Pemesanan', 'Keterangan']],
+    body: [
+      ['ID Pemesanan', order.order_id],
+      ['Status Pesanan', order.status],
+      ['Waktu Dibuat', order.waktu_dibuat || formatNowTimestamp()],
+      ['Nama Pembeli', order.nama_pembeli],
+      ['Asal Sekolah / Instansi', order.instansi || '-'],
+      ['Email Penerima Lisensi', order.email_pembeli],
+      ['No. WhatsApp', order.no_whatsapp || '-'],
+      ['Modul yang Dipesan', order.nama_modul || order.paket_nama],
+      ['Durasi Aktivasi', formatOrderDurationLabel(order.durasi_hari)],
+      ['Total Tagihan', rupiah],
+      [
+        'Metode & Rekening Tujuan',
+        `${paymentInfo?.id || order.metode_pembayaran || 'Transfer Bank BCA'}${
+          paymentInfo?.nomorTujuan ? ` · ${paymentInfo.nomorTujuan}` : ''
+        }${paymentInfo?.atasNama ? ` a/n ${paymentInfo.atasNama}` : ''}`,
+      ],
+      ['Catatan Pembeli', order.catatan_pembeli || '-'],
+    ],
+    styles: { fontSize: 9, cellPadding: 3, textColor: [30, 41, 59] },
+    headStyles: { fillColor: [6, 78, 59], textColor: [255, 255, 255], fontStyle: 'bold' },
+    columnStyles: {
+      0: { cellWidth: 54, fontStyle: 'bold', fillColor: [248, 250, 252] },
+    },
+  });
+
+  const finalY =
+    (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || y + 90;
+
+  doc.setDrawColor(203, 213, 225);
+  doc.setFillColor(248, 250, 252);
+  doc.roundedRect(margin, finalY + 8, contentWidth, 30, 2, 2, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(15, 23, 42);
+  doc.text('Informasi Penting:', margin + 5, finalY + 15);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(71, 85, 105);
+  doc.text(
+    '1. Bukti pemesanan ini telah tercatat pada sistem dan dikirim ke email pembeli.',
+    margin + 5,
+    finalY + 21
+  );
+  doc.text(
+    '2. Setelah transfer sesuai nominal di atas, silakan unggah bukti bayar pada halaman Cek Status / Konfirmasi.',
+    margin + 5,
+    finalY + 26.5
+  );
+  doc.text(
+    '3. Setelah pembayaran valid dikonfirmasi Admin, kode lisensi & file Excel VBA dikirim ke email Anda.',
+    margin + 5,
+    finalY + 32
+  );
+
+  doc.save(`Bukti_Pemesanan_${order.order_id}_AHA_MATH_LAB.pdf`);
+}
+
 export function exportRoleGuideAndDocsPdf(
   rolePermissions: RolePermissionsMap = DEFAULT_ROLE_PERMISSIONS,
   spreadsheetUrl = DEFAULT_SPREADSHEET_URL,
@@ -523,10 +634,11 @@ export function exportRoleGuideAndDocsPdf(
       ['Pembuat & Pengembang', 'Dominicus Ponco Wibowo, S.Pd & Antonius Seno Pratomo, S.Kom'],
       ['Harga & Durasi', 'Rp 100.000 / modul / tahun (opsi durasi tahun dapat diatur admin)'],
       ['Metode Pembayaran', 'Bank BCA 7640 7979 11 a/n Dominiscus Ponco Wibowo (aktif default) + opsi Mandiri, BRI, BNI, QRIS, DANA, GoPay, OVO & kustom'],
-      ['Email Resmi Admin', 'admin@aha-mathlab.com (konfirmasi pesanan, bukti bayar, lisensi & file modul)'],
+      ['Email Resmi Admin', 'admin@aha-mathlab.com & poncow@aha-mathlab.com (pemberitahuan pesanan + lampiran bukti bayar)'],
+      ['Format Kode Order', 'ORD.AHA-<YYYYMMDD><8_HURUF_ACAK> disertai bukti pemesanan PDF & email'],
       ['Halaman Info Footer', 'Tentang, Profil, Kontak, Privasi, & Ketentuan (semua dapat diedit admin)'],
       ['Kebijakan Prefix Lisensi', 'Rahasia khusus Admin & dapat dikustomisasi bebas per modul (tidak tampil di publik)'],
-      ['Pengiriman Modul', 'Kode lisensi (maks. 2 perangkat) + file modul dikirim ke email setelah konfirmasi admin'],
+      ['Pengiriman Modul', 'Konfirmasi Pesanan (validasi bayar) + Terbitkan Lisensi (email kode + lampiran Excel VBA)'],
       ['Skema Database 8 Tab', 'Lisensi (11), Pembelian (25), Log_Aktivitas, Admin, Pengaturan, Referensi_Kode_Modul (9), Prefix_Lisensi, Metode_Pembayaran'],
       ['Spreadsheet URL', spreadsheetUrl || DEFAULT_SPREADSHEET_URL],
       ['Web App Apps Script (/exec)', gasUrl || DEFAULT_GAS_URL],
@@ -553,21 +665,21 @@ export function exportRoleGuideAndDocsPdf(
     margin: { left: margin, right: margin },
     head: [['Menu / Fitur Operasi', 'Super Admin', 'Admin']],
     body: [
-      ['Menu Lisensi, Filter Lab, Grafik & Bulk Import', yn(sa.tabs.licenses), yn(ad.tabs.licenses)],
-      ['Menu Pembelian User & Konfirmasi Pembayaran', yn(sa.tabs.orders), yn(ad.tabs.orders)],
+      ['Menu Lisensi, Siklus Tahunan, & Unduh Excel VBA', yn(sa.tabs.licenses), yn(ad.tabs.licenses)],
+      ['Menu Pesanan (Konfirmasi Pesanan & Terbitkan Lisensi)', yn(sa.tabs.orders), yn(ad.tabs.orders)],
       ['Menu Manajemen Pengguna & Hak Akses', yn(sa.tabs.users), yn(ad.tabs.users)],
-      ['Menu Tampilan & Toko (Katalog, Harga, Info & Prefix)', yn(sa.tabs.appearance), yn(ad.tabs.appearance)],
-      ['Menu Modul Lab (Sheet Satuan 4 Lab + VBA)', yn(sa.tabs.scripts), yn(ad.tabs.scripts)],
+      ['Menu Pengaturan (Tampilan & Toko, Modul & Sub-Sub, DB)', yn(sa.tabs.appearance), yn(ad.tabs.appearance)],
+      ['Menu Modul Lab (1 Tombol Aksi + Upload Excel)', yn(sa.tabs.scripts), yn(ad.tabs.scripts)],
       ['Menu Riwayat Log Aktivitas', yn(sa.tabs.logs), yn(ad.tabs.logs)],
-      ['Menu Database 8 Tab & Code.gs v2.3.0', yn(sa.tabs.database), yn(ad.tabs.database)],
+      ['Menu Database 8 Tab & Code.gs v2.4.0', yn(sa.tabs.database), yn(ad.tabs.database)],
       ['Menu Buku Panduan, Tentang Aplikasi & Tangkapan Layar', yn(sa.tabs.guide), yn(ad.tabs.guide)],
       ['Tambah / Bulk Generator & Import 50 Lisensi', yn(sa.actions.can_add_license), yn(ad.actions.can_add_license)],
-      ['Edit Data, Modul LAB Aktif & Masa Berlaku', yn(sa.actions.can_edit_license), yn(ad.actions.can_edit_license)],
+      ['Edit Data, Modul LAB Aktif & Siklus Tahunan', yn(sa.actions.can_edit_license), yn(ad.actions.can_edit_license)],
       ['Blokir / Aktifkan Status & Toggle Per-Lab', yn(sa.actions.can_toggle_status), yn(ad.actions.can_toggle_status)],
       ['Reset Slot Perangkat (1/2/Semua)', yn(sa.actions.can_reset_slot), yn(ad.actions.can_reset_slot)],
       ['Hapus Lisensi', yn(sa.actions.can_delete_license), yn(ad.actions.can_delete_license)],
       ['Aksi Massal (Bulk CRUD & Bulk Print)', yn(sa.actions.can_bulk_action), yn(ad.actions.can_bulk_action)],
-      ['Konfirmasi Pembelian & Kirim File Modul', yn(sa.actions.can_confirm_order), yn(ad.actions.can_confirm_order)],
+      ['Konfirmasi Pesanan & Terbitkan Lisensi + Excel VBA', yn(sa.actions.can_confirm_order), yn(ad.actions.can_confirm_order)],
       ['Kelola Modul & Sub-Sub Topik', yn(sa.actions.can_manage_catalog), yn(ad.actions.can_manage_catalog)],
       ['Kelola Metode Pembayaran & Tampil', yn(sa.actions.can_manage_payments), yn(ad.actions.can_manage_payments)],
       ['Kelola Tentang, Profil, Kontak, Privasi & Ketentuan', yn(sa.actions.can_manage_info_pages), yn(ad.actions.can_manage_info_pages)],
@@ -607,33 +719,33 @@ export function exportRoleGuideAndDocsPdf(
   }[] = [
     {
       v: 'login',
-      title: 'Gambar 1: Halaman Login & Status Database',
-      cap: 'Status koneksi Google Sheets, tombol Kirim/Tarik Data, Masuk Lokal & Pengaturan DB/GS tersembunyi.',
+      title: 'Gambar 1: Checkout ORD.AHA- & Bukti Pemesanan',
+      cap: 'Order ID format ORD.AHA-<TGL><8_HURUF>, email bukti hasil pemesanan & lampiran bukti bayar ke dua email admin.',
     },
     {
       v: 'dashboard',
-      title: 'Gambar 2: Dashboard & Modul LAB Aktif (2/2 Dijual)',
-      cap: 'Pilihan Modul LAB Aktif & filter hanya menampilkan sub-menu siap jual (Transformasi Fungsi & Rotasi Fungsi).',
+      title: 'Gambar 2: Produk & Lisensi + Unduh Excel VBA',
+      cap: 'Field Nama Klien & Asal Sekolah/Instansi terpisah, siklus tahunan custom, & tombol Excel VBA per lab aktif.',
     },
     {
       v: 'bulk',
-      title: 'Gambar 3: Bulk Generator & Import CSV/Excel (50)',
-      cap: 'Wizard 3 langkah membuat 1-50 lisensi acak atau impor .csv/.xlsx/.xls dengan sub-modul dijual per baris.',
+      title: 'Gambar 3: Pesanan (Konfirmasi & Terbitkan Lisensi)',
+      cap: 'Dua tahap aksi admin: Konfirmasi Pesanan (validasi bayar) & Terbitkan Lisensi sekaligus kirim lampiran Excel VBA.',
     },
     {
       v: 'users',
-      title: 'Gambar 4: Menu Pengguna & Matriks Hak Akses',
-      cap: 'CRUD pengguna, login instan, reset password & pengaturan izin menu/aksi Super Admin & Admin.',
+      title: 'Gambar 4: Menu Pengaturan -> Modul & Sub-Sub',
+      cap: 'Sub-menu Modul & Sub-Sub dipindahkan ke bawah grup Pengaturan pada sidebar bersama Tampilan & Toko & Database.',
     },
     {
       v: 'database',
       title: `Gambar 5: Database 8 Tab & Code.gs ${APP_VERSION}`,
-      cap: 'Lisensi(11), Pembelian(25), Referensi(9), Prefix_Lisensi, & tab baru Metode_Pembayaran.',
+      cap: 'Sinkronisasi ke admin@aha-mathlab.com & poncow@aha-mathlab.com lengkap dengan lampiran bukti bayar & Excel VBA.',
     },
     {
       v: 'lab',
-      title: 'Gambar 6: Menu Modul Lab (Sheet Satuan + VBA)',
-      cap: 'Download sheet satuan (.xlsx) bernama kanonik AHA_GEO-LAB_FUNC_TRANSFORMASI-FUNGSI, .bas, & builder .vbs.',
+      title: 'Gambar 6: Modul LAB — 1 Tombol Aksi Dropdown',
+      cap: 'Baris sheet satuan kini ringkas memakai 1 tombol Aksi (.xlsx, .bas, .vbs, Kode, Copy) tanpa Suite 9 Lab Lama.',
     },
   ];
 
@@ -656,15 +768,15 @@ export function exportRoleGuideAndDocsPdf(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
   doc.setTextColor(15, 23, 42);
-  doc.text('4. Panduan Singkat Penggunaan, Lisensi Per-Lab & Mode Edit .xlsm', margin, y2);
+  doc.text('4. Panduan Operasional Terbaru v2.4.0', margin, y2);
   y2 += 5;
 
   const steps = [
-    '• Editor Modul & Sub-Sub Topik: Admin dapat menambah, mengubah, menghapus, dan mengubah status (Tersedia / Dalam Proses Pengembangan) lab utama, sub-menu, modul, hingga sub-sub topik di menu Tampilan & Toko -> Modul & Sub-Sub.',
-    '• Multi Metode Pembayaran (Toggle Tampil): Bank BCA aktif default; Admin dapat mengaktifkan atau menyembunyikan Mandiri, BRI, BNI, QRIS, DANA, GoPay, OVO, atau menambah metode kustom sesuai kebutuhan.',
-    '• Halaman Info Lengkap (Tentang, Profil, Kontak, Privasi, Ketentuan): Seluruh isi dapat diedit langsung di Admin tanpa tautan eksternal halaman penuh.',
-    '• Download Sheet Satuan + VBA: Di menu Modul Lab, admin dapat mengunduh file .xlsx satuan per sub-sub-menu bernama kanonik (contoh: AHA_GEO-LAB_FUNC_TRANSFORMASI-FUNGSI), file VBA (.bas), dan builder .xlsm otomatis (.vbs).',
-    `• Update Google Apps Script (Code.gs ${APP_VERSION}) & Spreadsheet: Tempel Code.gs ${APP_VERSION} dari menu Database, jalankan setupDatabase untuk membentuk 8 tab (+ Metode_Pembayaran), lalu deploy ulang Web App.`,
+    '• Modul LAB 1 Tombol Aksi & Pengaturan Sidebar: Tombol unduhan pada tabel sheet digabung ke dropdown Aksi, tab Suite 9 Lab Lama dihapus, dan Modul & Sub-Sub dipindah ke sub-menu Pengaturan di side menu.',
+    '• Tambah Lisensi & Unduh Excel VBA: Isi Nama Klien dan Asal Sekolah/Instansi terpisah, atur siklus per tahun (1-20 tahun), lalu langsung unduh .xlsx/.bas/.vbs atau gabungan per lab aktif setelah lisensi dibuat maupun dari menu Produk & Lisensi.',
+    '• Alur Pesanan ORD.AHA- & Dual Admin Email: Kode pesan memakai format ORD.AHA-<YYYYMMDD><8_HURUF_ACAK>. Bukti pemesanan dikirim ke pembeli dan notifikasi + lampiran bukti bayar dikirim ke admin@aha-mathlab.com dan poncow@aha-mathlab.com.',
+    '• Dua Tahap Aksi Admin Pesanan: Klik Konfirmasi Pesanan untuk menyatakan pesanan & pembayaran valid via email pembeli, lalu klik Terbitkan Lisensi untuk menerbitkan kode sekaligus melampirkan file Excel VBA ke email pembeli.',
+    `• Update Google Apps Script (Code.gs ${APP_VERSION}) & Spreadsheet: Salin Code.gs ${APP_VERSION} dari menu Pengaturan -> Database, jalankan setupDatabase, lalu deploy ulang Web App.`,
   ];
 
   doc.setFont('helvetica', 'normal');

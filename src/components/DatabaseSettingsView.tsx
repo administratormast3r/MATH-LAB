@@ -19,10 +19,12 @@ import {
   Link2,
   Loader2,
   Lock,
+  Mail,
   Maximize2,
   Minimize2,
   RefreshCw,
   RotateCcw,
+  Send,
   Server,
   Terminal,
 } from 'lucide-react';
@@ -39,6 +41,7 @@ import {
   isShortlinkUrl,
   resetDemoDatabase,
   resolveShortlinkUrl,
+  testGasEmailDelivery,
 } from '../services/licenseApi';
 import type {
   ActivityLog,
@@ -171,6 +174,16 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
     online: boolean;
     target: string;
     message: string;
+  } | null>(null);
+
+  // Uji Pengiriman Email (MailApp / GmailApp di Code.gs v2.5.0)
+  const [testEmailTarget, setTestEmailTarget] = useState('admin@aha-mathlab.com');
+  const [testingEmail, setTestingEmail] = useState(false);
+  const [emailTestResult, setEmailTestResult] = useState<{
+    tested: boolean;
+    success: boolean;
+    message: string;
+    remainingQuota?: number;
   } | null>(null);
 
   useEffect(() => {
@@ -358,6 +371,23 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
       );
     } finally {
       setSavingValidity(false);
+    }
+  };
+
+  const handleTestEmailDelivery = async () => {
+    setTestingEmail(true);
+    setEmailTestResult(null);
+    try {
+      const targetUrl = urlInput.trim() || gasUrl;
+      const res = await testGasEmailDelivery(targetUrl, testEmailTarget.trim() || 'admin@aha-mathlab.com');
+      setEmailTestResult({
+        tested: true,
+        success: res.success,
+        message: res.message,
+        remainingQuota: res.remainingQuota,
+      });
+    } finally {
+      setTestingEmail(false);
     }
   };
 
@@ -865,13 +895,69 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
                 <li>
                   <strong>2. Pasang &amp; Selaraskan di Apps Script:</strong> Buka Google Sheets &rarr;{' '}
                   <span className="font-mono font-semibold">Extensions &gt; Apps Script</span>, tempel seluruh kode <strong>Code.gs {APP_VERSION}</strong>, simpan, lalu jalankan fungsi{' '}
-                  <span className="font-mono font-semibold">setupDatabase</span> (otomatis membentuk 8 tab termasuk <span className="font-mono">Lisensi</span> 11 kol + multi <span className="font-mono">Kode_Modul</span>, <span className="font-mono">Pembelian</span> 25 kol dengan <span className="font-mono">File_Modul_Url</span>, <span className="font-mono">Referensi_Kode_Modul</span> 9 kol dengan <span className="font-mono">Pilih_Modul_LAB</span>, <span className="font-mono">Prefix_Lisensi</span> rahasia admin, <span className="font-mono">Metode_Pembayaran</span> multi metode, email resmi <span className="font-mono">admin@aha-mathlab.com</span> &amp; Bank BCA).
+                  <span className="font-mono font-semibold">setupDatabase</span> (otomatis membentuk 8 tab termasuk <span className="font-mono">Lisensi</span> 11 kol + multi <span className="font-mono">Kode_Modul</span>, <span className="font-mono">Pembelian</span> 25 kol dengan format <span className="font-mono">ORD.AHA-</span> &amp; <span className="font-mono">File_Modul_Url</span>, <span className="font-mono">Referensi_Kode_Modul</span> 9 kol, <span className="font-mono">Prefix_Lisensi</span> rahasia admin, <span className="font-mono">Metode_Pembayaran</span>, serta pengaturan <span className="font-mono">admin_notify_emails</span>).
                 </li>
                 <li>
-                  <strong>3. Izinkan MailApp &amp; Deploy Web App Terbaru:</strong> Saat menjalankan pertama kali, setujui izin pengiriman email (<span className="font-mono">MailApp</span>) agar notifikasi konfirmasi pesanan, bukti bayar, dan kode lisensi terkirim otomatis. Lalu klik{' '}
-                  <span className="font-mono font-semibold">Deploy &gt; Manage deployments</span> (Execute as: <strong>Me</strong>, Who has access: <strong>Anyone</strong>).
+                  <strong>3. Izinkan MailApp &amp; Deploy Web App Terbaru:</strong> Jalankan fungsi <span className="font-mono font-semibold">setupDatabase</span> (atau <span className="font-mono font-semibold">testEmailSetup</span>) di Apps Script Editor agar dialog izin pengiriman email (<span className="font-mono">MailApp</span>) disetujui. Setelah itu klik{' '}
+                  <span className="font-mono font-semibold">Deploy &gt; Manage deployments &gt; Edit &gt; New version</span> (Execute as: <strong>Me</strong>, Who has access: <strong>Anyone</strong>) agar bukti pesanan, bukti bayar ke <span className="font-mono">admin@aha-mathlab.com</span> &amp; <span className="font-mono">poncow@aha-mathlab.com</span>, validasi pesanan, dan lampiran Excel VBA (.xlsm) terkirim otomatis.
                 </li>
               </ol>
+
+              {/* Panel Uji Pengiriman Email */}
+              <div className="mt-4 rounded-xl border border-emerald-300/70 bg-white/90 p-3.5 dark:border-emerald-800 dark:bg-[#062117]">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
+                  <Mail className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+                  <span>Uji Pengiriman Email Langsung (Endpoint test_email · Code.gs {APP_VERSION})</span>
+                </div>
+                <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
+                  Verifikasi bahwa Web App Google Apps Script Anda sudah memiliki izin <span className="font-mono">MailApp/GmailApp</span> dan dapat mengirim email ke pembeli &amp; admin.
+                </p>
+                <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="email"
+                    value={testEmailTarget}
+                    onChange={(e) => setTestEmailTarget(e.target.value)}
+                    placeholder="Email tujuan uji (mis. admin@aha-mathlab.com)"
+                    className="min-h-[40px] flex-1 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-slate-100"
+                  />
+                  <button
+                    type="button"
+                    disabled={testingEmail || (!urlInput.trim() && !gasUrl.trim())}
+                    onClick={() => void handleTestEmailDelivery()}
+                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] disabled:opacity-50 whitespace-nowrap"
+                  >
+                    {testingEmail ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Send className="h-3.5 w-3.5" />
+                    )}
+                    <span>{testingEmail ? 'Mengirim Email Uji...' : 'Tes Kirim Email'}</span>
+                  </button>
+                </div>
+                {emailTestResult && (
+                  <div
+                    className={`mt-2.5 flex items-start gap-2 rounded-lg border px-3 py-2 text-[11px] ${
+                      emailTestResult.success
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
+                        : 'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200'
+                    }`}
+                  >
+                    {emailTestResult.success ? (
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    ) : (
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                    )}
+                    <div>
+                      <p className="font-semibold">{emailTestResult.message}</p>
+                      {!emailTestResult.success && (
+                        <p className="mt-0.5 opacity-85">
+                          Solusi: Tempel Code.gs {APP_VERSION} di Extensions &gt; Apps Script, jalankan fungsi <span className="font-mono font-semibold">setupDatabase</span> lalu izinkan akses email Google, dan pilih <span className="font-mono font-semibold">Deploy &gt; Manage deployments &gt; New version</span>.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5">

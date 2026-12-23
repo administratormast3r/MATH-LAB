@@ -1,0 +1,917 @@
+import JSZip from 'jszip';
+import * as XLSX from 'xlsx';
+
+/**
+ * MS-OVBA Compressor & Decompressor ([MS-OVBA] 2.4.1)
+ * + MS-CFB v3 OLE2 Compound File Binary Writer ([MS-CFB])
+ * + OPC .xlsx -> .xlsm Patcher with embedded xl/vbaProject.bin
+ */
+
+const SIGNATURE_MS_CFB = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+const SECTOR_SIZE = 512;
+const MINI_SECTOR_SIZE = 64;
+const MINI_STREAM_CUTOFF = 4096;
+const FREESECT = 0xffffffff;
+const ENDOFCHAIN = 0xfffffffe;
+const FATSECT = 0xfffffffd;
+const NOSTREAM = 0xffffffff;
+
+function encodeWin1252(text: string): Uint8Array {
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    bytes[i] = code <= 0xff ? code : 0x3f; // '?' fallback for non-ANSI chars
+  }
+  return bytes;
+}
+
+function encodeUtf16Le(text: string): Uint8Array {
+  const bytes = new Uint8Array(text.length * 2);
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    bytes[i * 2] = code & 0xff;
+    bytes[i * 2 + 1] = (code >> 8) & 0xff;
+  }
+  return bytes;
+}
+
+class ByteWriter {
+  private buf: number[] = [];
+
+  writeU8(v: number): void {
+    this.buf.push(v & 0xff);
+  }
+
+  writeU16(v: number): void {
+    this.buf.push(v & 0xff, (v >> 8) & 0xff);
+  }
+
+  writeU32(v: number): void {
+    this.buf.push(v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >>> 24) & 0xff);
+  }
+
+  writeBytes(bytes: Uint8Array | number[]): void {
+    for (let i = 0; i < bytes.length; i++) {
+      this.buf.push(bytes[i] & 0xff);
+    }
+  }
+
+  writeAnsi(text: string): void {
+    this.writeBytes(encodeWin1252(text));
+  }
+
+  writeUtf16Le(text: string): void {
+    this.writeBytes(encodeUtf16Le(text));
+  }
+
+  toUint8Array(): Uint8Array {
+    return new Uint8Array(this.buf);
+  }
+}
+
+/**
+ * [MS-OVBA] 2.4.1.3 Compression Algorithm
+ */
+export function compressVbaContainer(source: Uint8Array): Uint8Array {
+  const out: number[] = [0x01]; // SignatureByte
+
+  let pos = 0;
+  while (pos < source.length || (source.length === 0 && pos === 0)) {
+    const chunkLen = Math.min(4096, source.length - pos);
+    const chunk = source.subarray(pos, pos + chunkLen);
+    const compressedBody: number[] = [];
+
+    let cur = 0;
+    while (cur < chunk.length) {
+      let flagByte = 0;
+      const tokenBytes: number[] = [];
+
+      for (let bit = 0; bit < 8 && cur < chunk.length; bit++) {
+        let bestLen = 0;
+        let bestOffset = 0;
+
+        if (cur > 0) {
+          let bitCount = 4;
+          if (cur > 16) {
+            bitCount = Math.ceil(Math.log2(cur));
+          }
+          const lengthMask = 0xffff >>> bitCount;
+          const maxMatchLen = Math.min(lengthMask + 3, chunk.length - cur);
+          const maxLookback = Math.min(1 << bitCount, cur);
+
+          if (maxMatchLen >= 3) {
+            for (let dist = 1; dist <= maxLookback; dist++) {
+              const cand = cur - dist;
+              if (
+                chunk[cand] !== chunk[cur] ||
+                chunk[cand + 1] !== chunk[cur + 1] ||
+                chunk[cand + 2] !== chunk[cur + 2]
+              ) {
+                continue;
+              }
+              let len = 3;
+              while (len < maxMatchLen && chunk[cand + len] === chunk[cur + len]) {
+                len++;
+              }
+              if (len > bestLen) {
+                bestLen = len;
+                bestOffset = dist;
+                if (bestLen === maxMatchLen) break;
+              }
+            }
+          }
+        }
+
+        if (bestLen >= 3) {
+          flagByte |= 1 << bit;
+          let bitCount = 4;
+          if (cur > 16) {
+            bitCount = Math.ceil(Math.log2(cur));
+          }
+          const copyToken = (((bestOffset - 1) << (16 - bitCount)) | (bestLen - 3)) & 0xffff;
+          tokenBytes.push(copyToken & 0xff, (copyToken >> 8) & 0xff);
+          cur += bestLen;
+        } else {
+          tokenBytes.push(chunk[cur]);
+          cur += 1;
+        }
+      }
+
+      compressedBody.push(flagByte);
+      for (let i = 0; i < tokenBytes.length; i++) {
+        compressedBody.push(tokenBytes[i]);
+      }
+    }
+
+    if (chunkLen === 4096 && compressedBody.length > 4096) {
+      // Write Uncompressed chunk (CompressedFlag = 0, signature = 0x3000, size - 3 = 4095)
+      const header = 0x3fff;
+      out.push(header & 0xff, (header >> 8) & 0xff);
+      for (let i = 0; i < chunk.length; i++) {
+        out.push(chunk[i]);
+      }
+    } else {
+      // CompressedFlag = 1, signature = 0xB000, CompressedChunkSize = 2 + compressedBody.length
+      // Stored value = CompressedChunkSize - 3 = compressedBody.length - 1
+      const storedSize = Math.max(0, compressedBody.length - 1);
+      const header = 0xb000 | (storedSize & 0x0fff);
+      out.push(header & 0xff, (header >> 8) & 0xff);
+      for (let i = 0; i < compressedBody.length; i++) {
+        out.push(compressedBody[i]);
+      }
+    }
+
+    pos += chunkLen;
+    if (source.length === 0) break;
+  }
+
+  return new Uint8Array(out);
+}
+
+/**
+ * [MS-OVBA] 2.4.1.2 Decompression Algorithm (untuk pengujian round-trip).
+ */
+export function decompressVbaContainer(container: Uint8Array): Uint8Array {
+  if (container.length === 0 || container[0] !== 0x01) {
+    throw new Error('Invalid MS-OVBA compressed container signature.');
+  }
+  const out: number[] = [];
+  let idx = 1;
+
+  while (idx + 1 < container.length) {
+    const header = container[idx] | (container[idx + 1] << 8);
+    idx += 2;
+    const chunkSize = (header & 0x0fff) + 3;
+    const compressedFlag = (header & 0x8000) !== 0;
+    const dataEnd = Math.min(container.length, idx + chunkSize - 2);
+    const chunkStartOut = out.length;
+
+    if (!compressedFlag) {
+      for (let i = 0; i < 4096 && idx < dataEnd; i++) {
+        out.push(container[idx++]);
+      }
+    } else {
+      while (idx < dataEnd) {
+        const flagByte = container[idx++];
+        for (let bit = 0; bit < 8 && idx < dataEnd; bit++) {
+          if ((flagByte & (1 << bit)) === 0) {
+            out.push(container[idx++]);
+          } else {
+            if (idx + 1 >= dataEnd) break;
+            const token = container[idx] | (container[idx + 1] << 8);
+            idx += 2;
+            const decompressedCurrent = out.length - chunkStartOut;
+            let bitCount = 4;
+            if (decompressedCurrent > 16) {
+              bitCount = Math.ceil(Math.log2(decompressedCurrent));
+            }
+            const lengthMask = 0xffff >>> bitCount;
+            const offsetMask = ~lengthMask & 0xffff;
+            const length = (token & lengthMask) + 3;
+            const offset = ((token & offsetMask) >> (16 - bitCount)) + 1;
+            const copyStart = out.length - offset;
+            for (let k = 0; k < length; k++) {
+              out.push(out[copyStart + k]);
+            }
+          }
+        }
+      }
+    }
+    idx = dataEnd;
+  }
+
+  return new Uint8Array(out);
+}
+
+interface CfbNodeInput {
+  name: string;
+  type: 'storage' | 'stream';
+  data?: Uint8Array;
+  children?: CfbNodeInput[];
+}
+
+interface FlatCfbNode {
+  id: number;
+  name: string;
+  objectType: number; // 1=Storage, 2=Stream, 5=Root
+  color: number; // 0=Red, 1=Black
+  leftSiblingId: number;
+  rightSiblingId: number;
+  childId: number;
+  startSector: number;
+  size: number;
+  data: Uint8Array;
+}
+
+function compareCfbNames(a: string, b: string): number {
+  if (a.length !== b.length) return a.length - b.length;
+  const ua = a.toUpperCase();
+  const ub = b.toUpperCase();
+  for (let i = 0; i < ua.length; i++) {
+    const ca = ua.charCodeAt(i);
+    const cb = ub.charCodeAt(i);
+    if (ca !== cb) return ca - cb;
+  }
+  return 0;
+}
+
+/**
+ * Build an MS-CFB Red-Black BST for a sorted sibling list.
+ * All internal nodes BLACK, deepest partial level RED so black-height is uniform and no adjacent reds exist.
+ */
+function buildSiblingTree(
+  nodes: FlatCfbNode[],
+  start: number,
+  end: number,
+  depth: number,
+  maxFullDepth: number
+): number {
+  if (start > end) return NOSTREAM;
+  const mid = Math.floor((start + end) / 2);
+  const node = nodes[mid];
+  node.color = depth > maxFullDepth ? 0 : 1; // 0 = Red, 1 = Black
+  node.leftSiblingId = buildSiblingTree(nodes, start, mid - 1, depth + 1, maxFullDepth);
+  node.rightSiblingId = buildSiblingTree(nodes, mid + 1, end, depth + 1, maxFullDepth);
+  return node.id;
+}
+
+function assignSiblingLinks(siblingNodes: FlatCfbNode[]): number {
+  if (siblingNodes.length === 0) return NOSTREAM;
+  const sorted = [...siblingNodes].sort((a, b) => compareCfbNames(a.name, b.name));
+  const maxFullDepth = Math.floor(Math.log2(sorted.length));
+  const rootId = buildSiblingTree(sorted, 0, sorted.length - 1, 1, maxFullDepth);
+  if (rootId !== NOSTREAM) {
+    const rootNode = sorted.find((n) => n.id === rootId);
+    if (rootNode) rootNode.color = 1; // Root must always be black
+  }
+  return rootId;
+}
+
+/**
+ * Serialize a tree of storages & streams into a compliant MS-CFB v3 binary.
+ */
+export function buildCompoundFileBinary(rootChildren: CfbNodeInput[]): Uint8Array {
+  const flatNodes: FlatCfbNode[] = [];
+
+  const rootNode: FlatCfbNode = {
+    id: 0,
+    name: 'Root Entry',
+    objectType: 5,
+    color: 1,
+    leftSiblingId: NOSTREAM,
+    rightSiblingId: NOSTREAM,
+    childId: NOSTREAM,
+    startSector: ENDOFCHAIN,
+    size: 0,
+    data: new Uint8Array(0),
+  };
+  flatNodes.push(rootNode);
+
+  function addChildren(parent: FlatCfbNode, items: CfbNodeInput[]): void {
+    const created: FlatCfbNode[] = [];
+    for (const item of items) {
+      const node: FlatCfbNode = {
+        id: flatNodes.length,
+        name: item.name,
+        objectType: item.type === 'storage' ? 1 : 2,
+        color: 1,
+        leftSiblingId: NOSTREAM,
+        rightSiblingId: NOSTREAM,
+        childId: NOSTREAM,
+        startSector: item.type === 'stream' && (item.data?.length || 0) === 0 ? ENDOFCHAIN : 0,
+        size: item.type === 'stream' ? item.data?.length || 0 : 0,
+        data: item.data || new Uint8Array(0),
+      };
+      flatNodes.push(node);
+      created.push(node);
+      if (item.type === 'storage' && item.children && item.children.length > 0) {
+        addChildren(node, item.children);
+      }
+    }
+    parent.childId = assignSiblingLinks(created);
+  }
+
+  addChildren(rootNode, rootChildren);
+
+  // Allocate MiniStream for streams < MINI_STREAM_CUTOFF (and > 0)
+  const miniFat: number[] = [];
+  const miniStreamChunks: Uint8Array[] = [];
+  let nextMiniSector = 0;
+
+  for (const node of flatNodes) {
+    if (node.objectType === 2 && node.size > 0 && node.size < MINI_STREAM_CUTOFF) {
+      const sectorCount = Math.ceil(node.size / MINI_SECTOR_SIZE);
+      node.startSector = nextMiniSector;
+      for (let i = 0; i < sectorCount; i++) {
+        const chunk = new Uint8Array(MINI_SECTOR_SIZE);
+        const slice = node.data.subarray(i * MINI_SECTOR_SIZE, (i + 1) * MINI_SECTOR_SIZE);
+        chunk.set(slice);
+        miniStreamChunks.push(chunk);
+        miniFat.push(i === sectorCount - 1 ? ENDOFCHAIN : nextMiniSector + 1);
+        nextMiniSector++;
+      }
+    }
+  }
+
+  const miniStreamBytes = new Uint8Array(miniStreamChunks.length * MINI_SECTOR_SIZE);
+  for (let i = 0; i < miniStreamChunks.length; i++) {
+    miniStreamBytes.set(miniStreamChunks[i], i * MINI_SECTOR_SIZE);
+  }
+  rootNode.size = miniStreamBytes.length;
+
+  // Regular sectors array (512 bytes per sector)
+  const sectors: Uint8Array[] = [];
+  const fat: number[] = [];
+
+  function allocRegularStream(bytes: Uint8Array): number {
+    if (bytes.length === 0) return ENDOFCHAIN;
+    const startSec = sectors.length;
+    const secCount = Math.ceil(bytes.length / SECTOR_SIZE);
+    for (let i = 0; i < secCount; i++) {
+      const sec = new Uint8Array(SECTOR_SIZE);
+      sec.set(bytes.subarray(i * SECTOR_SIZE, (i + 1) * SECTOR_SIZE));
+      const curIdx = sectors.length;
+      sectors.push(sec);
+      fat.push(i === secCount - 1 ? ENDOFCHAIN : curIdx + 1);
+    }
+    return startSec;
+  }
+
+  // 1. MiniStream in Root Entry
+  rootNode.startSector = allocRegularStream(miniStreamBytes);
+
+  // 2. Streams >= MINI_STREAM_CUTOFF
+  for (const node of flatNodes) {
+    if (node.objectType === 2 && node.size >= MINI_STREAM_CUTOFF) {
+      node.startSector = allocRegularStream(node.data);
+    }
+  }
+
+  // 3. MiniFAT sectors
+  let firstMiniFatSector = ENDOFCHAIN;
+  let numMiniFatSectors = 0;
+  if (miniFat.length > 0) {
+    const miniFatEntriesPerSector = SECTOR_SIZE / 4; // 128
+    numMiniFatSectors = Math.ceil(miniFat.length / miniFatEntriesPerSector);
+    const paddedMiniFat = new Uint8Array(numMiniFatSectors * SECTOR_SIZE);
+    const view = new DataView(paddedMiniFat.buffer);
+    for (let i = 0; i < numMiniFatSectors * miniFatEntriesPerSector; i++) {
+      view.setUint32(i * 4, i < miniFat.length ? miniFat[i] : FREESECT, true);
+    }
+    firstMiniFatSector = allocRegularStream(paddedMiniFat);
+  }
+
+  // 4. Directory sectors (4 entries of 128 bytes per 512-byte sector)
+  const dirEntryCountPadded = Math.ceil(flatNodes.length / 4) * 4;
+  const dirBytes = new Uint8Array(dirEntryCountPadded * 128);
+  const dirView = new DataView(dirBytes.buffer);
+
+  for (let i = 0; i < flatNodes.length; i++) {
+    const n = flatNodes[i];
+    const off = i * 128;
+    const nameUtf16 = encodeUtf16Le(n.name.slice(0, 31));
+    dirBytes.set(nameUtf16, off);
+    dirView.setUint16(off + 0x40, nameUtf16.length + 2, true); // includes UTF-16 null
+    dirBytes[off + 0x42] = n.objectType;
+    dirBytes[off + 0x43] = n.color;
+    dirView.setUint32(off + 0x44, n.leftSiblingId, true);
+    dirView.setUint32(off + 0x48, n.rightSiblingId, true);
+    dirView.setUint32(off + 0x4c, n.childId, true);
+    // For Root Entry set Excel VBA standard storage CLSID or leave zero
+    if (n.objectType === 5) {
+      // Zero CLSID is valid in MS-CFB
+    }
+    dirView.setUint32(off + 0x74, n.startSector, true);
+    dirView.setUint32(off + 0x78, n.size >>> 0, true);
+    dirView.setUint32(off + 0x7c, 0, true);
+  }
+  const firstDirSector = allocRegularStream(dirBytes);
+
+  // 5. FAT sectors (128 uint32 entries per 512-byte sector)
+  const entriesPerFatSec = SECTOR_SIZE / 4; // 128
+  let numFatSectors = Math.max(1, Math.ceil(fat.length / entriesPerFatSec));
+  while (Math.ceil((fat.length + numFatSectors) / entriesPerFatSec) > numFatSectors) {
+    numFatSectors++;
+  }
+
+  const fatSectorIndices: number[] = [];
+  for (let i = 0; i < numFatSectors; i++) {
+    const idx = sectors.length;
+    fatSectorIndices.push(idx);
+    sectors.push(new Uint8Array(SECTOR_SIZE));
+    fat.push(FATSECT);
+  }
+
+  for (let s = 0; s < numFatSectors; s++) {
+    const secView = new DataView(sectors[fatSectorIndices[s]].buffer);
+    for (let j = 0; j < entriesPerFatSec; j++) {
+      const globalIdx = s * entriesPerFatSec + j;
+      secView.setUint32(j * 4, globalIdx < fat.length ? fat[globalIdx] : FREESECT, true);
+    }
+  }
+
+  // 6. Header Sector (512 bytes)
+  const header = new Uint8Array(SECTOR_SIZE);
+  const hView = new DataView(header.buffer);
+  header.set(SIGNATURE_MS_CFB, 0);
+  hView.setUint16(0x18, 0x003e, true); // MinorVersion
+  hView.setUint16(0x1a, 0x0003, true); // MajorVersion 3
+  hView.setUint16(0x1c, 0xfffe, true); // Little Endian
+  hView.setUint16(0x1e, 0x0009, true); // SectorShift 512
+  hView.setUint16(0x20, 0x0006, true); // MiniSectorShift 64
+  hView.setUint32(0x28, 0, true); // DirectorySectors (0 for v3)
+  hView.setUint32(0x2c, numFatSectors, true);
+  hView.setUint32(0x30, firstDirSector, true);
+  hView.setUint32(0x34, 0, true);
+  hView.setUint32(0x38, MINI_STREAM_CUTOFF, true);
+  hView.setUint32(0x3c, firstMiniFatSector, true);
+  hView.setUint32(0x40, numMiniFatSectors, true);
+  hView.setUint32(0x44, ENDOFCHAIN, true); // FirstDIFATSectorLocation
+  hView.setUint32(0x48, 0, true); // NumberOfDIFATSectors
+
+  for (let i = 0; i < 109; i++) {
+    hView.setUint32(0x4c + i * 4, i < fatSectorIndices.length ? fatSectorIndices[i] : FREESECT, true);
+  }
+
+  const totalOut = new Uint8Array((1 + sectors.length) * SECTOR_SIZE);
+  totalOut.set(header, 0);
+  for (let i = 0; i < sectors.length; i++) {
+    totalOut.set(sectors[i], (i + 1) * SECTOR_SIZE);
+  }
+  return totalOut;
+}
+
+export interface VbaProjectBuildOptions {
+  projectName?: string;
+  workbookCodeName?: string;
+  sheetCodeNames: string[];
+  moduleName: string;
+  moduleCode: string;
+  workbookCode: string;
+}
+
+interface VbaModuleSpec {
+  name: string;
+  isDocument: boolean;
+  sourceCode: string;
+}
+
+function writeReferenceRecord(
+  w: ByteWriter,
+  name: string,
+  libid: string
+): void {
+  const nameAnsi = encodeWin1252(name);
+  const nameUtf16 = encodeUtf16Le(name);
+  const libidAnsi = encodeWin1252(libid);
+
+  // REFERENCENAME (0x0016)
+  w.writeU16(0x0016);
+  w.writeU32(nameAnsi.length);
+  w.writeBytes(nameAnsi);
+  w.writeU16(0x003e);
+  w.writeU32(nameUtf16.length);
+  w.writeBytes(nameUtf16);
+
+  // REFERENCEREGISTERED (0x000D)
+  w.writeU16(0x000d);
+  w.writeU32(4 + libidAnsi.length + 4 + 2);
+  w.writeU32(libidAnsi.length);
+  w.writeBytes(libidAnsi);
+  w.writeU32(0); // Reserved1
+  w.writeU16(0); // Reserved2
+}
+
+function buildDirStreamRaw(projectName: string, modules: VbaModuleSpec[]): Uint8Array {
+  const w = new ByteWriter();
+  const projAnsi = encodeWin1252(projectName);
+
+  // PROJECTSYSKIND (Win32 = 1)
+  w.writeU16(0x0001);
+  w.writeU32(4);
+  w.writeU32(0x00000001);
+
+  // PROJECTLCID
+  w.writeU16(0x0002);
+  w.writeU32(4);
+  w.writeU32(0x00000409);
+
+  // PROJECTLCIDINVOKE
+  w.writeU16(0x0014);
+  w.writeU32(4);
+  w.writeU32(0x00000409);
+
+  // PROJECTCODEPAGE (1252)
+  w.writeU16(0x0003);
+  w.writeU32(2);
+  w.writeU16(0x04e4);
+
+  // PROJECTNAME
+  w.writeU16(0x0004);
+  w.writeU32(projAnsi.length);
+  w.writeBytes(projAnsi);
+
+  // PROJECTDOCSTRING
+  w.writeU16(0x0005);
+  w.writeU32(0);
+  w.writeU16(0x0040);
+  w.writeU32(0);
+
+  // PROJECTHELPFILEPATH
+  w.writeU16(0x0006);
+  w.writeU32(0);
+  w.writeU16(0x003d);
+  w.writeU32(0);
+
+  // PROJECTHELPCONTEXT
+  w.writeU16(0x0007);
+  w.writeU32(4);
+  w.writeU32(0);
+
+  // PROJECTLIBFLAGS
+  w.writeU16(0x0008);
+  w.writeU32(4);
+  w.writeU32(0);
+
+  // PROJECTVERSION ([MS-OVBA] 2.3.4.2.1.11)
+  w.writeU16(0x0009);
+  w.writeU32(4); // Reserved = 4
+  w.writeU32(1); // VersionMajor
+  w.writeU16(1); // VersionMinor
+
+  // PROJECTCONSTANTS
+  w.writeU16(0x000c);
+  w.writeU32(0);
+  w.writeU16(0x003c);
+  w.writeU32(0);
+
+  // Standard References (VBA, Excel, stdole, Office)
+  writeReferenceRecord(
+    w,
+    'stdole',
+    '*\\G{00020430-0000-0000-C000-000000000046}#2.0#0#C:\\Windows\\SysWOW64\\stdole2.tlb#OLE Automation'
+  );
+  writeReferenceRecord(
+    w,
+    'Office',
+    '*\\G{2DF8D04C-5BFA-101B-BDE5-00AA0044DE52}#2.8#0#C:\\Program Files (x86)\\Common Files\\Microsoft Shared\\OFFICE16\\MSO.DLL#Microsoft Office 16.0 Object Library'
+  );
+
+  // PROJECTMODULES
+  w.writeU16(0x000f);
+  w.writeU32(2);
+  w.writeU16(modules.length);
+
+  // PROJECTCOOKIE
+  w.writeU16(0x0013);
+  w.writeU32(2);
+  w.writeU16(0xffff);
+
+  for (const mod of modules) {
+    const modAnsi = encodeWin1252(mod.name);
+    const modUtf16 = encodeUtf16Le(mod.name);
+
+    // MODULENAME
+    w.writeU16(0x0019);
+    w.writeU32(modAnsi.length);
+    w.writeBytes(modAnsi);
+
+    // MODULENAMEUNICODE
+    w.writeU16(0x0047);
+    w.writeU32(modUtf16.length);
+    w.writeBytes(modUtf16);
+
+    // MODULESTREAMNAME
+    w.writeU16(0x001a);
+    w.writeU32(modAnsi.length);
+    w.writeBytes(modAnsi);
+    w.writeU16(0x0032);
+    w.writeU32(modUtf16.length);
+    w.writeBytes(modUtf16);
+
+    // MODULEDOCSTRING
+    w.writeU16(0x001c);
+    w.writeU32(0);
+    w.writeU16(0x0048);
+    w.writeU32(0);
+
+    // MODULEOFFSET (TextOffset = 0 because no PerformanceCache precedes source)
+    w.writeU16(0x0031);
+    w.writeU32(4);
+    w.writeU32(0);
+
+    // MODULEHELPCONTEXT
+    w.writeU16(0x001e);
+    w.writeU32(4);
+    w.writeU32(0);
+
+    // MODULECOOKIE
+    w.writeU16(0x002c);
+    w.writeU32(2);
+    w.writeU16(0xffff);
+
+    // MODULETYPE: 0x0022 Document, 0x0021 Procedural
+    w.writeU16(mod.isDocument ? 0x0022 : 0x0021);
+    w.writeU32(0);
+
+    // Module Terminator
+    w.writeU16(0x002b);
+    w.writeU32(0);
+  }
+
+  // Dir Terminator
+  w.writeU16(0x0010);
+  w.writeU32(0);
+
+  return w.toUint8Array();
+}
+
+function normalizeVbaCrlf(code: string): string {
+  return String(code || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\n/g, '\r\n');
+}
+
+function makeDocumentModuleSource(name: string, isWorkbook: boolean, bodyCode: string): string {
+  const baseGuid = isWorkbook
+    ? '0{00020819-0000-0000-C000-000000000046}'
+    : '0{00020820-0000-0000-C000-000000000046}';
+  const header = [
+    `Attribute VB_Name = "${name}"`,
+    `Attribute VB_Base = "${baseGuid}"`,
+    'Attribute VB_GlobalNameSpace = False',
+    'Attribute VB_Creatable = False',
+    'Attribute VB_PredeclaredId = True',
+    'Attribute VB_Exposed = True',
+    'Attribute VB_TemplateDerived = False',
+    'Attribute VB_Customizable = True',
+  ].join('\r\n');
+  const cleanBody = normalizeVbaCrlf(bodyCode).trim();
+  return `${header}\r\n${cleanBody || 'Option Explicit'}\r\n`;
+}
+
+function makeStandardModuleSource(moduleName: string, moduleCode: string): string {
+  const cleanBody = normalizeVbaCrlf(moduleCode);
+  return `Attribute VB_Name = "${moduleName}"\r\n${cleanBody}\r\n`;
+}
+
+/**
+ * Bangun binary xl/vbaProject.bin yang valid ([MS-OVBA] + [MS-CFB]).
+ */
+export function buildVbaProjectBin(options: VbaProjectBuildOptions): Uint8Array {
+  const projectName = (options.projectName || 'AHA_MATH_LAB')
+    .replace(/[^A-Za-z0-9_]/g, '_')
+    .slice(0, 31);
+  const workbookCodeName = options.workbookCodeName || 'ThisWorkbook';
+  const cleanModName = (options.moduleName || 'Mod_AHA_Sheet')
+    .replace(/[^A-Za-z0-9_]/g, '_')
+    .slice(0, 31);
+
+  const uniqueSheetNames: string[] = [];
+  const usedNames = new Set<string>([workbookCodeName, cleanModName]);
+  for (let i = 0; i < options.sheetCodeNames.length; i++) {
+    let candidate = (options.sheetCodeNames[i] || `Sheet${i + 1}`)
+      .replace(/[^A-Za-z0-9_]/g, '_')
+      .slice(0, 31);
+    if (!candidate || /^[0-9]/.test(candidate)) candidate = `Sheet${i + 1}`;
+    while (usedNames.has(candidate)) {
+      candidate = `Sheet_${usedNames.size + 1}`;
+    }
+    usedNames.add(candidate);
+    uniqueSheetNames.push(candidate);
+  }
+
+  const modules: VbaModuleSpec[] = [
+    {
+      name: workbookCodeName,
+      isDocument: true,
+      sourceCode: makeDocumentModuleSource(workbookCodeName, true, options.workbookCode),
+    },
+    ...uniqueSheetNames.map((sName) => ({
+      name: sName,
+      isDocument: true,
+      sourceCode: makeDocumentModuleSource(sName, false, 'Option Explicit'),
+    })),
+    {
+      name: cleanModName,
+      isDocument: false,
+      sourceCode: makeStandardModuleSource(cleanModName, options.moduleCode),
+    },
+  ];
+
+  // 1. PROJECT text stream
+  const projectLines = [
+    'ID="{A4A77A11-B202-4C11-9D40-20260A1A0001}"',
+    ...modules.filter((m) => m.isDocument).map((m) => `Document=${m.name}/&H00000000`),
+    ...modules.filter((m) => !m.isDocument).map((m) => `Module=${m.name}`),
+    `Name="${projectName}"`,
+    'HelpContextID="0"',
+    'VersionCompatible32="393222000"',
+    'CMG="050711"',
+    'DPB="0A081E"',
+    'GC="0F0D1B"',
+    '',
+    '[Host Extender Info]',
+    '&H00000001={3832D640-CF90-11CF-8E43-00A0C911005A};VBE;&H00000000',
+    '',
+    '[Workspace]',
+    ...modules.map((m) => `${m.name}=0, 0, 0, 0, C`),
+    '',
+  ];
+  const projectStreamBytes = encodeWin1252(projectLines.join('\r\n'));
+
+  // 2. PROJECTwm stream
+  const pwm = new ByteWriter();
+  for (const m of modules) {
+    pwm.writeAnsi(m.name);
+    pwm.writeU8(0);
+    pwm.writeUtf16Le(m.name);
+    pwm.writeU16(0);
+  }
+  pwm.writeU16(0);
+  const projectWmBytes = pwm.toUint8Array();
+
+  // 3. _VBA_PROJECT header stream
+  const vbaProjectHeader = new Uint8Array([0xcc, 0x61, 0xff, 0xff, 0x00, 0x00, 0x00]);
+
+  // 4. VBA/dir compressed stream
+  const dirRaw = buildDirStreamRaw(projectName, modules);
+  const dirCompressed = compressVbaContainer(dirRaw);
+
+  // 5. VBA module streams
+  const vbaChildren: CfbNodeInput[] = [
+    { name: '_VBA_PROJECT', type: 'stream', data: vbaProjectHeader },
+    { name: 'dir', type: 'stream', data: dirCompressed },
+    ...modules.map((m) => ({
+      name: m.name,
+      type: 'stream' as const,
+      data: compressVbaContainer(encodeWin1252(m.sourceCode)),
+    })),
+  ];
+
+  return buildCompoundFileBinary([
+    { name: 'VBA', type: 'storage', children: vbaChildren },
+    { name: 'PROJECT', type: 'stream', data: projectStreamBytes },
+    { name: 'PROJECTwm', type: 'stream', data: projectWmBytes },
+  ]);
+}
+
+export interface ConvertXlsmOptions {
+  projectName?: string;
+  moduleName: string;
+  moduleCode: string;
+  workbookCode: string;
+}
+
+/**
+ * Mengonversi byte .xlsx (hasil XLSX.write) menjadi .xlsm (Excel Macro-Enabled Workbook)
+ * dengan menyematkan xl/vbaProject.bin, memperbarui [Content_Types].xml & xl/_rels/workbook.xml.rels.
+ */
+export async function convertXlsxBytesToXlsmWithVba(
+  xlsxBytes: Uint8Array,
+  options: ConvertXlsmOptions
+): Promise<Uint8Array> {
+  const zip = await JSZip.loadAsync(xlsxBytes);
+
+  // 1. Deteksi workbookCodeName & sheet codeNames dari XML bawaan
+  let workbookCodeName = 'ThisWorkbook';
+  const wbXmlFile = zip.file('xl/workbook.xml');
+  const sheetCountMatches = wbXmlFile ? await wbXmlFile.async('string') : '';
+  const wbCodeMatch = sheetCountMatches.match(/<workbookPr[^>]*codeName="([^"]+)"/i);
+  if (wbCodeMatch?.[1]) {
+    workbookCodeName = wbCodeMatch[1];
+  }
+
+  const sheetFiles = Object.keys(zip.files)
+    .filter((p) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(p))
+    .sort((a, b) => {
+      const na = Number(a.match(/\d+/)?.[0] || 0);
+      const nb = Number(b.match(/\d+/)?.[0] || 0);
+      return na - nb;
+    });
+
+  const sheetCodeNames: string[] = [];
+  for (let i = 0; i < sheetFiles.length; i++) {
+    const sXml = await zip.file(sheetFiles[i])!.async('string');
+    const codeMatch = sXml.match(/<sheetPr[^>]*codeName="([^"]+)"/i);
+    sheetCodeNames.push(codeMatch?.[1] || `Sheet${i + 1}`);
+  }
+  if (sheetCodeNames.length === 0) {
+    sheetCodeNames.push('Sheet1');
+  }
+
+  // 2. Bangun xl/vbaProject.bin
+  const vbaBin = buildVbaProjectBin({
+    projectName: options.projectName || 'AHA_MATH_LAB',
+    workbookCodeName,
+    sheetCodeNames,
+    moduleName: options.moduleName,
+    moduleCode: options.moduleCode,
+    workbookCode: options.workbookCode,
+  });
+  zip.file('xl/vbaProject.bin', vbaBin);
+
+  // 3. Perbarui [Content_Types].xml menjadi macroEnabled.main+xml + Override /xl/vbaProject.bin
+  const ctFile = zip.file('[Content_Types].xml');
+  if (ctFile) {
+    let ctXml = await ctFile.async('string');
+    ctXml = ctXml.replace(
+      /application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet\.main\+xml/g,
+      'application/vnd.ms-excel.sheet.macroEnabled.main+xml'
+    );
+    ctXml = ctXml.replace(
+      /<Override[^>]*PartName="\/xl\/vbaProject\.bin"[^>]*\/>/gi,
+      ''
+    );
+    ctXml = ctXml.replace(
+      '</Types>',
+      '<Override PartName="/xl/vbaProject.bin" ContentType="application/vnd.ms-office.vbaProject"/></Types>'
+    );
+    zip.file('[Content_Types].xml', ctXml);
+  }
+
+  // 4. Tambahkan relasi vbaProject ke xl/_rels/workbook.xml.rels
+  const relsPath = 'xl/_rels/workbook.xml.rels';
+  const relsFile = zip.file(relsPath);
+  if (relsFile) {
+    let relsXml = await relsFile.async('string');
+    // Hapus relasi vbaProject lama jika ada
+    relsXml = relsXml.replace(
+      /<Relationship[^>]*Target="vbaProject\.bin"[^>]*\/>/gi,
+      ''
+    );
+    const idMatches = Array.from(relsXml.matchAll(/Id="rId(\d+)"/gi)).map((m) => Number(m[1]));
+    const nextRid = (idMatches.length > 0 ? Math.max(...idMatches) : 0) + 1;
+    const vbaRel = `<Relationship Id="rId${nextRid}" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/>`;
+    relsXml = relsXml.replace('</Relationships>', `${vbaRel}</Relationships>`);
+    zip.file(relsPath, relsXml);
+  }
+
+  return await zip.generateAsync({
+    type: 'uint8array',
+    compression: 'DEFLATE',
+    compressionOptions: { level: 6 },
+  });
+}
+
+export async function convertWorkbookToXlsmBytes(
+  wb: XLSX.WorkBook,
+  options: ConvertXlsmOptions
+): Promise<Uint8Array> {
+  const xlsxBytes = XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as Uint8Array;
+  return convertXlsxBytesToXlsmWithVba(xlsxBytes, options);
+}
+
+export function triggerUint8ArrayDownload(
+  bytes: Uint8Array,
+  filename: string,
+  mimeType = 'application/vnd.ms-excel.sheet.macroEnabled.12'
+): void {
+  const blob = new Blob([bytes as unknown as BlobPart], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}

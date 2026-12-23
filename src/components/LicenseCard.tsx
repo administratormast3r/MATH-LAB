@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  FileSpreadsheet,
   Laptop,
   Pencil,
   Play,
@@ -31,6 +32,7 @@ interface LicenseCardProps {
   onEditLicense: (item: LicenseItem) => void;
   onPrintPdf: (item: LicenseItem) => void;
   onTestKey: (key: string) => void;
+  onDownloadExcelVba?: (item: LicenseItem) => void;
 }
 
 export const LicenseCard: React.FC<LicenseCardProps> = ({
@@ -48,6 +50,7 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
   onEditLicense,
   onPrintPdf,
   onTestKey,
+  onDownloadExcelVba,
 }) => {
   const canEdit = permissions?.can_edit_license !== false;
   const canDelete = permissions?.can_delete_license !== false;
@@ -285,7 +288,19 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
           {item.last_seen ? `Terakhir: ${item.last_seen}` : 'Belum pernah aktif'}
         </span>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {onDownloadExcelVba && (
+            <button
+              type="button"
+              onClick={() => onDownloadExcelVba(item)}
+              title="Unduh file Excel VBA untuk setiap lab aktif pada lisensi ini"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200 whitespace-nowrap"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              <span>Excel VBA</span>
+            </button>
+          )}
+
           {usedSlots > 0 && canResetSlot && (
             <button
               type="button"

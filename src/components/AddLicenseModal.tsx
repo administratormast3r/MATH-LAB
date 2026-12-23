@@ -1,7 +1,32 @@
-import React, { useEffect, useState } from 'react';
-import { Layers, Lock, RefreshCw, X } from 'lucide-react';
-import { addDaysToToday, generateLicenseKey } from '../services/licenseApi';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Check,
+  CheckCircle2,
+  Copy,
+  Download,
+  FileSpreadsheet,
+  Layers,
+  Lock,
+  Minus,
+  Plus,
+  RefreshCw,
+  Wand2,
+  X,
+} from 'lucide-react';
+import {
+  addYearsToToday,
+  generateLicenseKey,
+} from '../services/licenseApi';
+import {
+  downloadCatalogSheetBas,
+  downloadCatalogSheetVbsBuilder,
+  downloadCatalogSheetXlsx,
+  downloadCombinedLicenseWorkbookXlsx,
+  getActiveEntriesForLicense,
+  type LicenseWorkbookMeta,
+} from '../data/catalogSheetGenerator';
+import {
+  MODULE_CATALOG_GROUPS,
   SELLABLE_MODULES,
   getModuleByCode,
   getModulePrefix,
@@ -17,6 +42,7 @@ import {
 
 interface AddLicenseModalProps {
   isOpen: boolean;
+  gasUrl: string;
   defaultValidityDays: string;
   onClose: () => void;
   onOpenBulk?: () => void;
@@ -30,17 +56,11 @@ interface AddLicenseModalProps {
   }) => Promise<void>;
 }
 
-const DURATION_SHORTCUTS = [
-  { label: '30 Hari', days: '30' },
-  { label: '90 Hari', days: '90' },
-  { label: '180 Hari', days: '180' },
-  { label: '1 Tahun', days: '365' },
-  { label: '2 Tahun', days: '730' },
-  { label: 'Selamanya', days: '' },
-];
+const YEAR_SHORTCUTS = [1, 2, 3, 4, 5];
 
 export const AddLicenseModal: React.FC<AddLicenseModalProps> = ({
   isOpen,
+  gasUrl,
   defaultValidityDays,
   onClose,
   onOpenBulk,
@@ -52,6 +72,8 @@ export const AddLicenseModal: React.FC<AddLicenseModalProps> = ({
   const [customPrefix, setCustomPrefix] = useState<string>('');
   const [licenseKey, setLicenseKey] = useState('');
   const [namaKlien, setNamaKlien] = useState('');
+  const [instansi, setInstansi] = useState('');
+  const [validityYears, setValidityYears] = useState<number>(1);
   const [expiredDate, setExpiredDate] = useState('');
   const [selectedModuleCodes, setSelectedModuleCodes] = useState<string[]>(
     SELLABLE_MODULES[0]?.code ? [SELLABLE_MODULES[0].code] : []
@@ -61,27 +83,67 @@ export const AddLicenseModal: React.FC<AddLicenseModalProps> = ({
   );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [copiedKey, setCopiedKey] = useState(false);
+  const [createdPayload, setCreatedPayload] = useState<{
+    license_key: string;
+    nama_klien: string;
+    expired_date: string;
+    allowed_labs: LabId[];
+    kode_modul: string;
+  } | null>(null);
+
+  const liveGroups = useMemo(
+    () =>
+      Array.isArray(siteConfig.catalogGroups) && siteConfig.catalogGroups.length > 0
+        ? siteConfig.catalogGroups
+        : MODULE_CATALOG_GROUPS,
+    [siteConfig.catalogGroups]
+  );
 
   useEffect(() => {
     if (isOpen) {
       const defaultMod = SELLABLE_MODULES[0];
       const defaultCode = defaultMod?.code || 'AHA111';
       const resolvedPrefix = getModulePrefix(defaultCode, siteConfig.modulePrefixes);
+      const daysNum = Number(defaultValidityDays);
+      const initialYears =
+        Number.isFinite(daysNum) && daysNum > 0
+          ? Math.max(1, Math.min(20, Math.round(daysNum / 365) || 1))
+          : 1;
       setModuleCode(defaultCode);
       setKeyMode('auto');
       setCustomPrefix(resolvedPrefix);
       setLicenseKey(generateLicenseKey(defaultCode, resolvedPrefix));
       setNamaKlien('');
-      setExpiredDate(addDaysToToday(defaultValidityDays));
+      setInstansi('');
+      setValidityYears(initialYears);
+      setExpiredDate(defaultValidityDays === '' ? '' : addYearsToToday(initialYears));
       setSelectedModuleCodes(defaultMod?.code ? [defaultMod.code] : []);
       setAllowedLabs(defaultMod?.labMapping ? [...defaultMod.labMapping] : [...SELLABLE_LAB_IDS]);
       setError('');
+      setCreatedPayload(null);
+      setCopiedKey(false);
     }
   }, [isOpen, defaultValidityDays, siteConfig.modulePrefixes]);
+
+  const createdEntries = useMemo(() => {
+    if (!createdPayload) return [];
+    return getActiveEntriesForLicense(
+      createdPayload.kode_modul,
+      createdPayload.allowed_labs,
+      liveGroups
+    ).allEntries;
+  }, [createdPayload, liveGroups]);
 
   if (!isOpen) return null;
 
   const selectedModule = getModuleByCode(moduleCode);
+
+  const handleSelectYears = (years: number) => {
+    const clamped = Math.max(1, Math.min(20, years));
+    setValidityYears(clamped);
+    setExpiredDate(addYearsToToday(clamped));
+  };
 
   const handleModuleChange = (nextCode: string) => {
     setModuleCode(nextCode);
@@ -102,22 +164,34 @@ export const AddLicenseModal: React.FC<AddLicenseModalProps> = ({
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!licenseKey.trim() || !namaKlien.trim()) {
+    const cleanName = namaKlien.trim();
+    const cleanInstansi = instansi.trim();
+    if (!licenseKey.trim() || !cleanName) {
       setError('Kode lisensi dan nama klien wajib diisi.');
       return;
     }
 
+    const fullClientLabel = cleanInstansi ? `${cleanName} (${cleanInstansi})` : cleanName;
+    const finalKey = licenseKey.trim().toUpperCase();
+    const finalKodeModul = selectedModuleCodes.join(',');
+
     setSubmitting(true);
     try {
       await onSubmit({
-        license_key: licenseKey.trim().toUpperCase(),
-        nama_klien: namaKlien.trim(),
+        license_key: finalKey,
+        nama_klien: fullClientLabel,
         expired_date: expiredDate.trim(),
         allowed_labs: allowedLabs,
-        kode_modul: selectedModuleCodes.join(','),
+        kode_modul: finalKodeModul,
         nama_modul: formatModuleNamesFromCodes(selectedModuleCodes),
       });
-      onClose();
+      setCreatedPayload({
+        license_key: finalKey,
+        nama_klien: fullClientLabel,
+        expired_date: expiredDate.trim(),
+        allowed_labs: allowedLabs,
+        kode_modul: finalKodeModul,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menambah lisensi.');
     } finally {
@@ -125,13 +199,23 @@ export const AddLicenseModal: React.FC<AddLicenseModalProps> = ({
     }
   };
 
+  const createdMeta: LicenseWorkbookMeta | undefined = createdPayload
+    ? {
+        licenseKey: createdPayload.license_key,
+        clientName: createdPayload.nama_klien,
+        expiredDate: createdPayload.expired_date || 'Selamanya',
+      }
+    : undefined;
+
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#031A12]/75 p-0 backdrop-blur-sm transition-opacity duration-200 sm:items-center sm:p-4">
-      <div className="flex max-h-[92vh] w-full max-w-lg flex-col rounded-t-2xl border border-slate-200 bg-white shadow-2xl transition-colors duration-200 sm:rounded-2xl dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-50">
+      <div className="flex max-h-[92vh] w-full max-w-xl flex-col rounded-t-2xl border border-slate-200 bg-white shadow-2xl transition-colors duration-200 sm:rounded-2xl dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-50">
         <div className="flex items-center justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-emerald-800">
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
-              Tambah Lisensi AHA MATH LAB
+              {createdPayload
+                ? 'Lisensi Berhasil Dibuat & Siap Unduh Excel VBA'
+                : 'Tambah Lisensi AHA MATH LAB'}
             </h2>
             <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-300">
               <Lock className="h-3 w-3" />
@@ -148,234 +232,427 @@ export const AddLicenseModal: React.FC<AddLicenseModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleFormSubmit} className="flex-1 space-y-4 overflow-y-auto p-6">
-          <div>
-            <label
-              htmlFor="new-module-code"
-              className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
-            >
-              Modul Lisensi (4 Laboratorium)
-            </label>
-            <select
-              id="new-module-code"
-              value={moduleCode}
-              onChange={(e) => handleModuleChange(e.target.value)}
-              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-            >
-              {SELLABLE_MODULES.map((m) => {
-                const pfx = getModulePrefix(m.code, siteConfig.modulePrefixes);
-                return (
-                  <option key={m.code} value={m.code}>
-                    [{pfx}] {m.legacyLabel}
-                  </option>
-                );
-              })}
-            </select>
-            {selectedModule && (
-              <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/70">
-                Modul: <strong>{selectedModule.legacyLabel}</strong>
-              </p>
-            )}
-          </div>
-
-          <div className="rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 space-y-3 dark:border-emerald-800 dark:bg-[#031A12]/60">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-800 dark:text-emerald-100">
-                Mode Pembuatan Kode Lisensi
-              </span>
-              <div className="inline-flex rounded-lg bg-slate-200/80 p-0.5 text-[11px] font-semibold dark:bg-emerald-950">
+        {createdPayload ? (
+          <div className="flex-1 space-y-4 overflow-y-auto p-6">
+            <div className="rounded-xl border border-emerald-300 bg-emerald-50/80 p-4 dark:border-emerald-700 dark:bg-emerald-950/60">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-900 dark:text-emerald-300">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    <span>Lisensi Tersimpan di Database</span>
+                  </div>
+                  <p className="mt-1 truncate text-sm font-bold text-slate-900 dark:text-white">
+                    {createdPayload.nama_klien}
+                  </p>
+                  <p className="mt-1 font-mono text-base font-extrabold tracking-wider text-emerald-900 dark:text-emerald-200">
+                    {createdPayload.license_key}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[11px] text-slate-600 dark:text-emerald-200/75">
+                    Masa Berlaku: {createdPayload.expired_date || 'Selamanya'}
+                  </p>
+                </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    setKeyMode('auto');
-                    handleRegenerateKey();
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(createdPayload.license_key);
+                    setCopiedKey(true);
+                    setTimeout(() => setCopiedKey(false), 1800);
                   }}
-                  className={`rounded-md px-2.5 py-1 transition-colors ${
-                    keyMode === 'auto'
-                      ? 'bg-[#064E3B] text-white'
-                      : 'text-slate-600 dark:text-emerald-200/80'
-                  }`}
+                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-[#062117] dark:text-emerald-200"
                 >
-                  Auto Prefix
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setKeyMode('custom')}
-                  className={`rounded-md px-2.5 py-1 transition-colors ${
-                    keyMode === 'custom'
-                      ? 'bg-[#064E3B] text-white'
-                      : 'text-slate-600 dark:text-emerald-200/80'
-                  }`}
-                >
-                  Kode Kustom Bebas
+                  {copiedKey ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  <span>{copiedKey ? 'Tersalin' : 'Salin Kode'}</span>
                 </button>
               </div>
             </div>
 
-            {keyMode === 'auto' && (
-              <div>
-                <label
-                  htmlFor="new-custom-prefix"
-                  className="block text-[11px] font-semibold text-slate-600 dark:text-emerald-200/80"
-                >
-                  Prefix Kustom (Default dari Pengaturan Admin, bisa diubah langsung)
-                </label>
-                <input
-                  id="new-custom-prefix"
-                  type="text"
-                  maxLength={12}
-                  value={customPrefix}
-                  onChange={(e) => {
-                    const clean = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-                    setCustomPrefix(clean);
-                    if (clean) {
-                      setLicenseKey(generateLicenseKey(moduleCode, clean));
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-slate-800 dark:text-emerald-100">
+                    Unduh File Excel VBA untuk Setiap Lab Aktif ({createdEntries.length})
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-emerald-200/70">
+                    File .xlsm sudah berisi skrip VBA, kode lisensi, dan data klien secara otomatis.
+                  </p>
+                </div>
+                {createdEntries.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void downloadCombinedLicenseWorkbookXlsx(createdEntries, gasUrl, createdMeta)
                     }
-                  }}
-                  placeholder="Misal: AHA111 atau GEOTR"
-                  className="mt-1 min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs font-bold uppercase tracking-wider text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#062117] dark:text-white"
-                />
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#065F46] whitespace-nowrap"
+                  >
+                    <Layers className="h-3.5 w-3.5" />
+                    <span>Unduh Gabungan (.xlsm)</span>
+                  </button>
+                )}
               </div>
-            )}
 
+              {createdEntries.length === 0 ? (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                  Tidak ada modul aktif terpilih pada lisensi ini.
+                </p>
+              ) : (
+                <div className="max-h-64 divide-y divide-slate-200 overflow-y-auto rounded-xl border border-slate-200 dark:divide-emerald-800/70 dark:border-emerald-800">
+                  {createdEntries.map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="flex flex-wrap items-center justify-between gap-2 bg-white px-3.5 py-2.5 dark:bg-[#031A12]"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                          {entry.subTopicLabel || entry.moduleName}
+                        </p>
+                        <p className="truncate font-mono text-[10px] text-slate-500 dark:text-emerald-200/70">
+                          {entry.canonicalName}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => void downloadCatalogSheetXlsx(entry, gasUrl, createdMeta)}
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-md bg-[#064E3B] px-2.5 text-[11px] font-semibold text-white hover:bg-[#065F46]"
+                        >
+                          <FileSpreadsheet className="h-3 w-3" />
+                          <span>.xlsm</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => downloadCatalogSheetBas(entry, gasUrl, createdMeta)}
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200"
+                        >
+                          <Download className="h-3 w-3" />
+                          <span>.bas</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => downloadCatalogSheetVbsBuilder(entry, gasUrl, createdMeta)}
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-teal-300 bg-teal-50 px-2.5 text-[11px] font-semibold text-teal-900 hover:bg-teal-100 dark:border-teal-700 dark:bg-teal-950/60 dark:text-teal-200"
+                        >
+                          <Wand2 className="h-3 w-3" />
+                          <span>.vbs</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[44px] w-full rounded-lg bg-[#064E3B] px-5 py-2 text-sm font-semibold text-white hover:bg-[#065F46]"
+              >
+                Selesai / Tutup
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleFormSubmit} className="flex-1 space-y-4 overflow-y-auto p-6">
             <div>
               <label
-                htmlFor="new-license-key"
-                className="block text-[11px] font-semibold text-slate-700 dark:text-emerald-100"
+                htmlFor="new-module-code"
+                className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
               >
-                {keyMode === 'custom'
-                  ? 'Ketik Kode Lisensi Bebas Sesuai Keinginan Admin'
-                  : `Kode Lisensi Terbentuk (${customPrefix || moduleCode}-XXXX-XXXX)`}
+                Modul Lisensi (4 Laboratorium)
               </label>
-              <div className="mt-1 flex gap-2">
-                <input
-                  id="new-license-key"
-                  type="text"
-                  required
-                  value={licenseKey}
-                  onChange={(e) => setLicenseKey(e.target.value.toUpperCase())}
-                  placeholder="Masukkan kode lisensi..."
-                  className="min-h-[42px] flex-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2 font-mono text-sm font-semibold tracking-wider text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#062117] dark:text-white"
-                />
-                <button
-                  type="button"
-                  onClick={handleRegenerateKey}
-                  className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/60 whitespace-nowrap"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  <span>Acak</span>
-                </button>
-              </div>
+              <select
+                id="new-module-code"
+                value={moduleCode}
+                onChange={(e) => handleModuleChange(e.target.value)}
+                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
+              >
+                {SELLABLE_MODULES.map((m) => {
+                  const pfx = getModulePrefix(m.code, siteConfig.modulePrefixes);
+                  return (
+                    <option key={m.code} value={m.code}>
+                      [{pfx}] {m.legacyLabel}
+                    </option>
+                  );
+                })}
+              </select>
+              {selectedModule && (
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/70">
+                  Modul: <strong>{selectedModule.legacyLabel}</strong>
+                </p>
+              )}
             </div>
-          </div>
 
-          <div>
-            <label
-              htmlFor="new-client-name"
-              className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
-            >
-              Nama Klien / Sekolah / Pengguna
-            </label>
-            <input
-              id="new-client-name"
-              type="text"
-              required
-              value={namaKlien}
-              onChange={(e) => setNamaKlien(e.target.value)}
-              placeholder="Contoh: SMA Negeri 1 Nusantara"
-              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white dark:placeholder:text-emerald-200/40"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="new-expired-date"
-              className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
-            >
-              Lama Masa Berlaku / Tanggal Kedaluwarsa
-            </label>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {DURATION_SHORTCUTS.map((d) => {
-                const targetVal = addDaysToToday(d.days);
-                const selected = expiredDate === targetVal;
-                return (
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 dark:border-emerald-800 dark:bg-[#031A12]/60">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-800 dark:text-emerald-100">
+                  Mode Pembuatan Kode Lisensi
+                </span>
+                <div className="inline-flex rounded-lg bg-slate-200/80 p-0.5 text-[11px] font-semibold dark:bg-emerald-950">
                   <button
-                    key={d.label}
                     type="button"
-                    onClick={() => setExpiredDate(targetVal)}
-                    className={`min-h-[34px] rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
-                      selected
-                        ? 'border-[#064E3B] bg-emerald-50 text-emerald-900 dark:border-emerald-400 dark:bg-emerald-900/60 dark:text-emerald-200'
-                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/40'
+                    onClick={() => {
+                      setKeyMode('auto');
+                      handleRegenerateKey();
+                    }}
+                    className={`rounded-md px-2.5 py-1 transition-colors ${
+                      keyMode === 'auto'
+                        ? 'bg-[#064E3B] text-white'
+                        : 'text-slate-600 dark:text-emerald-200/80'
                     }`}
                   >
-                    {d.label}
+                    Auto Prefix
                   </button>
-                );
-              })}
+                  <button
+                    type="button"
+                    onClick={() => setKeyMode('custom')}
+                    className={`rounded-md px-2.5 py-1 transition-colors ${
+                      keyMode === 'custom'
+                        ? 'bg-[#064E3B] text-white'
+                        : 'text-slate-600 dark:text-emerald-200/80'
+                    }`}
+                  >
+                    Kode Kustom Bebas
+                  </button>
+                </div>
+              </div>
+
+              {keyMode === 'auto' && (
+                <div>
+                  <label
+                    htmlFor="new-custom-prefix"
+                    className="block text-[11px] font-semibold text-slate-600 dark:text-emerald-200/80"
+                  >
+                    Prefix Kustom (Default dari Pengaturan Admin, bisa diubah langsung)
+                  </label>
+                  <input
+                    id="new-custom-prefix"
+                    type="text"
+                    maxLength={12}
+                    value={customPrefix}
+                    onChange={(e) => {
+                      const clean = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                      setCustomPrefix(clean);
+                      if (clean) {
+                        setLicenseKey(generateLicenseKey(moduleCode, clean));
+                      }
+                    }}
+                    placeholder="Misal: AHA111 atau GEOTR"
+                    className="mt-1 min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs font-bold uppercase tracking-wider text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#062117] dark:text-white"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="new-license-key"
+                  className="block text-[11px] font-semibold text-slate-700 dark:text-emerald-100"
+                >
+                  {keyMode === 'custom'
+                    ? 'Ketik Kode Lisensi Bebas Sesuai Keinginan Admin'
+                    : `Kode Lisensi Terbentuk (${customPrefix || moduleCode}-XXXX-XXXX)`}
+                </label>
+                <div className="mt-1 flex gap-2">
+                  <input
+                    id="new-license-key"
+                    type="text"
+                    required
+                    value={licenseKey}
+                    onChange={(e) => setLicenseKey(e.target.value.toUpperCase())}
+                    placeholder="Masukkan kode lisensi..."
+                    className="min-h-[42px] flex-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2 font-mono text-sm font-semibold tracking-wider text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#062117] dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleRegenerateKey}
+                    className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/60 whitespace-nowrap"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>Acak</span>
+                  </button>
+                </div>
+              </div>
             </div>
-            <input
-              id="new-expired-date"
-              type="date"
-              value={expiredDate}
-              onChange={(e) => setExpiredDate(e.target.value)}
-              className="mt-2 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 font-mono text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-            />
-          </div>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 dark:border-emerald-800 dark:bg-[#031A12]/60">
-            <LabSelectorGrid
-              value={allowedLabs}
-              onChange={setAllowedLabs}
-              selectedModuleCodes={selectedModuleCodes}
-              onChangeModuleCodes={(codes) => {
-                setSelectedModuleCodes(codes);
-                if (codes.length > 0 && !codes.includes(moduleCode)) {
-                  const nextPrimary = codes[0];
-                  setModuleCode(nextPrimary);
-                  const resolvedPrefix = getModulePrefix(nextPrimary, siteConfig.modulePrefixes);
-                  setCustomPrefix(resolvedPrefix);
-                }
-              }}
-            />
-          </div>
+            {/* Nama Klien & Asal Sekolah / Instansi Terpisah */}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="new-client-name"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  Nama Klien *
+                </label>
+                <input
+                  id="new-client-name"
+                  type="text"
+                  required
+                  value={namaKlien}
+                  onChange={(e) => setNamaKlien(e.target.value)}
+                  placeholder="Contoh: Budi Santoso, S.Pd."
+                  className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white dark:placeholder:text-emerald-200/40"
+                />
+              </div>
 
-          {error && (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800 dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-200">
-              {error}
+              <div>
+                <label
+                  htmlFor="new-client-instansi"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  Asal Sekolah / Instansi
+                </label>
+                <input
+                  id="new-client-instansi"
+                  type="text"
+                  value={instansi}
+                  onChange={(e) => setInstansi(e.target.value)}
+                  placeholder="Contoh: SMA Negeri 1 Nusantara"
+                  className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white dark:placeholder:text-emerald-200/40"
+                />
+              </div>
             </div>
-          )}
 
-          <div className="flex gap-2.5 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[44px] flex-1 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/60"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="min-h-[44px] flex-1 rounded-lg bg-[#064E3B] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#065F46] disabled:opacity-60"
-            >
-              {submitting ? 'Menyimpan...' : 'Simpan Lisensi'}
-            </button>
-          </div>
-          {onOpenBulk && (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenBulk();
-              }}
-              className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-200 dark:hover:bg-emerald-800/60"
-            >
-              <Layers className="h-3.5 w-3.5" />
-              <span>Buat / Impor Banyak (Hingga 50 Kode via Generator atau CSV/Excel)</span>
-            </button>
-          )}
-        </form>
+            {/* Custom Siklus Per Tahun Masa Berlaku / Tanggal Kedaluwarsa */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-emerald-800 dark:bg-[#031A12]/60">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="new-expired-date"
+                  className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
+                >
+                  Lama Masa Berlaku / Tanggal Kedaluwarsa (Siklus Tahunan)
+                </label>
+                <span className="font-mono text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+                  {expiredDate ? `Exp: ${expiredDate}` : 'Selamanya'}
+                </span>
+              </div>
+
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                {YEAR_SHORTCUTS.map((yrs) => {
+                  const targetVal = addYearsToToday(yrs);
+                  const selected = expiredDate === targetVal;
+                  return (
+                    <button
+                      key={yrs}
+                      type="button"
+                      onClick={() => handleSelectYears(yrs)}
+                      className={`min-h-[34px] rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                        selected
+                          ? 'border-[#064E3B] bg-emerald-50 text-emerald-900 dark:border-emerald-400 dark:bg-emerald-900/60 dark:text-emerald-200'
+                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/40'
+                      }`}
+                    >
+                      {yrs} Tahun
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setExpiredDate('')}
+                  className={`min-h-[34px] rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    expiredDate === ''
+                      ? 'border-[#064E3B] bg-emerald-50 text-emerald-900 dark:border-emerald-400 dark:bg-emerald-900/60 dark:text-emerald-200'
+                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/40'
+                  }`}
+                >
+                  Selamanya
+                </button>
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center rounded-lg border border-slate-300 bg-white dark:border-emerald-800 dark:bg-[#062117]">
+                  <button
+                    type="button"
+                    aria-label="Kurangi siklus tahun"
+                    onClick={() => handleSelectYears(validityYears - 1)}
+                    className="inline-flex h-9 w-9 items-center justify-center text-slate-600 hover:bg-slate-100 dark:text-emerald-200 dark:hover:bg-emerald-900/60"
+                  >
+                    <Minus className="h-3.5 w-3.5" />
+                  </button>
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    aria-label="Jumlah siklus tahun"
+                    value={validityYears}
+                    onChange={(e) => handleSelectYears(Number(e.target.value) || 1)}
+                    className="h-9 w-12 bg-transparent text-center font-mono text-xs font-bold text-slate-900 focus:outline-none dark:text-white"
+                  />
+                  <span className="pr-2 text-[11px] font-semibold text-slate-500 dark:text-emerald-200/75">
+                    Tahun
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Tambah siklus tahun"
+                    onClick={() => handleSelectYears(validityYears + 1)}
+                    className="inline-flex h-9 w-9 items-center justify-center text-slate-600 hover:bg-slate-100 dark:text-emerald-200 dark:hover:bg-emerald-900/60"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                <input
+                  id="new-expired-date"
+                  type="date"
+                  value={expiredDate}
+                  onChange={(e) => setExpiredDate(e.target.value)}
+                  className="min-h-[38px] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#062117] dark:text-white"
+                />
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 dark:border-emerald-800 dark:bg-[#031A12]/60">
+              <LabSelectorGrid
+                value={allowedLabs}
+                onChange={setAllowedLabs}
+                selectedModuleCodes={selectedModuleCodes}
+                onChangeModuleCodes={(codes) => {
+                  setSelectedModuleCodes(codes);
+                  if (codes.length > 0 && !codes.includes(moduleCode)) {
+                    const nextPrimary = codes[0];
+                    setModuleCode(nextPrimary);
+                    const resolvedPrefix = getModulePrefix(nextPrimary, siteConfig.modulePrefixes);
+                    setCustomPrefix(resolvedPrefix);
+                  }
+                }}
+              />
+            </div>
+
+            {error && (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800 dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-200">
+                {error}
+              </div>
+            )}
+
+            <div className="flex gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[44px] flex-1 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/60"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="min-h-[44px] flex-1 rounded-lg bg-[#064E3B] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#065F46] disabled:opacity-60"
+              >
+                {submitting ? 'Menyimpan...' : 'Simpan Lisensi'}
+              </button>
+            </div>
+            {onOpenBulk && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenBulk();
+                }}
+                className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-200 dark:hover:bg-emerald-800/60"
+              >
+                <Layers className="h-3.5 w-3.5" />
+                <span>Buat / Impor Banyak (Hingga 50 Kode via Generator atau CSV/Excel)</span>
+              </button>
+            )}
+          </form>
+        )}
       </div>
     </div>
   );

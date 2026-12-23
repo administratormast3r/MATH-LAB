@@ -1,10 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
-  ChevronUp,
   Code2,
-  Compass,
   Copy,
   Download,
   Eye,
@@ -12,12 +10,8 @@ import {
   FileSpreadsheet,
   FolderOpen,
   Lock,
-  Maximize2,
-  Minimize2,
   Search,
   ShieldAlert,
-  Sigma,
-  TableProperties,
   Wand2,
 } from 'lucide-react';
 import {
@@ -28,19 +22,6 @@ import {
   downloadCatalogSheetXlsx,
   type CatalogSheetEntry,
 } from '../data/catalogSheetGenerator';
-import {
-  buildGeoLabVbaScript,
-  downloadGeoLabAutoXlsmBuilderVbs,
-  downloadGeoLabExcelStarterWithVba,
-} from '../data/geoLabScripts';
-import {
-  buildExtraLabVbaScript,
-  downloadExtraLabAutoXlsmBuilderVbs,
-  downloadExtraLabExcelStarterWithVba,
-  EXTRA_LABS,
-  EXTRA_LAB_IDS,
-  type ExtraLabId,
-} from '../data/mathLabsSuite';
 import { MODULE_CATALOG_GROUPS } from '../data/productCatalog';
 import { APP_VERSION } from '../data/versionHistory';
 import { useSiteConfig } from '../services/siteConfig';
@@ -51,46 +32,11 @@ interface ScriptsVaultViewProps {
   canDownloadSheets?: boolean;
 }
 
-type LegacyLabId = 'GEO_LAB' | ExtraLabId;
-
-const LEGACY_LAB_TABS: { id: LegacyLabId; label: string; sub: string }[] = [
-  { id: 'GEO_LAB', label: 'GEO_LAB', sub: 'Transformasi Geometri' },
-  { id: 'MATRIX_LAB', label: 'MATRIX_LAB', sub: 'Matriks & Cramer' },
-  { id: 'FUNCTION_LAB', label: 'FUNCTION_LAB', sub: 'Fungsi, Invers & Log' },
-  { id: 'ALGEBRA_LAB', label: 'ALGEBRA_LAB', sub: 'Kuadrat, Deret & PL' },
-  { id: 'POLYNOM_LAB', label: 'POLYNOM_LAB', sub: 'Horner, Faktor & Vieta' },
-  { id: 'CALCULUS_LAB', label: 'CALCULUS_LAB', sub: 'Limit, Turunan & Integral' },
-  { id: 'TRIGONO_LAB', label: 'TRIGONO_LAB', sub: 'Trigonometri & Segitiga' },
-  { id: 'VECTOR_LAB', label: 'VECTOR_LAB', sub: 'Vektor R2/R3 & Cross' },
-  { id: 'STATPROB_LAB', label: 'STATPROB_LAB', sub: 'Statistika & Peluang' },
-];
-
-const STORAGE_LAB_PREFS = 'aha_math_lab_vault_prefs';
-
-interface LabVisibilityPrefs {
-  panelMinimized: boolean;
-  showCode: boolean;
-}
-
-function readLabPrefs(): LabVisibilityPrefs {
-  try {
-    const raw = localStorage.getItem(STORAGE_LAB_PREFS);
-    if (!raw) return { panelMinimized: false, showCode: false };
-    const parsed = JSON.parse(raw) as Partial<LabVisibilityPrefs>;
-    return {
-      panelMinimized: Boolean(parsed.panelMinimized),
-      showCode: Boolean(parsed.showCode),
-    };
-  } catch {
-    return { panelMinimized: false, showCode: false };
-  }
-}
-
 export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
   gasUrl,
   canDownloadSheets = true,
 }) => {
-  const [vaultTab, setVaultTab] = useState<'sheets4' | 'custom_upload' | 'legacy9'>('sheets4');
+  const [vaultTab, setVaultTab] = useState<'sheets4' | 'custom_upload'>('sheets4');
 
   const siteConfig = useSiteConfig();
   const liveGroups = useMemo(
@@ -115,14 +61,27 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showSheetCode, setShowSheetCode] = useState(false);
 
-  // State tab 3: Arsip Suite 9 Lab Lama
-  const [activeLab, setActiveLab] = useState<LegacyLabId>('GEO_LAB');
-  const [copiedLegacy, setCopiedLegacy] = useState(false);
-  const [prefs, setPrefs] = useState<LabVisibilityPrefs>(() => readLabPrefs());
+  // Dropdown 1 Tombol Action di bawah setiap baris modul
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const menuContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_LAB_PREFS, JSON.stringify(prefs));
-  }, [prefs]);
+    if (!openMenuId) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
+        setOpenMenuId(null);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuId(null);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [openMenuId]);
 
   const activeGroup = useMemo(
     () => liveGroups.find((g) => g.id === selectedGroupId) || liveGroups[0],
@@ -150,23 +109,6 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
     [previewEntry, gasUrl]
   );
 
-  // Legacy 9 Lab memo
-  const geoVbaCode = useMemo(() => buildGeoLabVbaScript(gasUrl), [gasUrl]);
-  const extraVbaMap = useMemo(() => {
-    const map = {} as Record<ExtraLabId, string>;
-    for (const id of EXTRA_LAB_IDS) {
-      map[id] = buildExtraLabVbaScript(id, gasUrl);
-    }
-    return map;
-  }, [gasUrl]);
-
-  const isGeo = activeLab === 'GEO_LAB';
-  const activeExtra = !isGeo ? EXTRA_LABS[activeLab] : null;
-  const displayedLegacyCode = isGeo ? geoVbaCode : extraVbaMap[activeLab];
-  const currentLegacyBasFilename = isGeo
-    ? 'AHA_MATH_LAB_GEO_LAB.bas'
-    : activeExtra!.basFilename;
-
   const handleCopySheetVba = async (entry: CatalogSheetEntry) => {
     const code = buildCatalogSheetVbaScript(entry, gasUrl);
     await navigator.clipboard.writeText(code);
@@ -174,27 +116,13 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
     setTimeout(() => setCopiedId(null), 1800);
   };
 
-  const handleCopyLegacy = async () => {
-    await navigator.clipboard.writeText(displayedLegacyCode);
-    setCopiedLegacy(true);
-    setTimeout(() => setCopiedLegacy(false), 2000);
-  };
-
-  const handleDownloadLegacyBas = () => {
-    const blob = new Blob([displayedLegacyCode], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = currentLegacyBasFilename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+  const handleToggleRowMenu = (entryId: string) => {
+    setOpenMenuId((prev) => (prev === entryId ? null : entryId));
   };
 
   return (
     <section className="space-y-6">
-      {/* Sub-Navigasi Menu Modul Lab */}
+      {/* Sub-Navigasi Menu Modul Lab (Tanpa Suite 9 Lab Lama) */}
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200/90 bg-white/95 p-2 backdrop-blur-md dark:border-emerald-800/80 dark:bg-[#062117]/95">
         <button
           type="button"
@@ -220,19 +148,6 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
         >
           <Wand2 className="h-4 w-4 text-amber-400" />
           <span>Upload Excel Anda &amp; Terapkan VBA</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setVaultTab('legacy9')}
-          className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
-            vaultTab === 'legacy9'
-              ? 'bg-[#064E3B] text-white shadow-xs'
-              : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#092C1F] dark:text-emerald-200/80 dark:hover:bg-emerald-900'
-          }`}
-        >
-          <Sigma className="h-4 w-4" />
-          <span>Suite 9 Lab Lama (Arsip)</span>
         </button>
       </div>
 
@@ -264,11 +179,11 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
                   Download Sheet per Sub-Sub-Menu (GEO, MATRIX, STAT, QUIZ LAB)
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-emerald-200/70">
-                  Unduh hanya sheet satuannya (<span className="font-mono">.xlsx</span>) dengan nama kanonik seperti{' '}
+                  Unduh sheet satuannya (<span className="font-mono">.xlsm</span> yang sudah langsung tertanam VBA) dengan nama kanonik seperti{' '}
                   <span className="font-mono font-semibold text-emerald-800 dark:text-emerald-300">
                     AHA_GEO-LAB_FUNC_TRANSFORMASI-FUNGSI
                   </span>{' '}
-                  siap diisi konten matematika Anda sendiri, lengkap dengan kode VBA (<span className="font-mono">.bas</span>) &amp; builder otomatis (<span className="font-mono">.vbs</span>).
+                  melalui tombol <strong>Aksi</strong> di bawah setiap modul.
                 </p>
               </div>
               <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-900 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-200">
@@ -364,134 +279,174 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
               </div>
             </div>
 
-            {/* Tabel Sheet Satuan */}
-            <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200 dark:border-emerald-800">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-700 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-100">
-                  <tr>
-                    <th className="px-4 py-3">Modul / Sub-Sub-Menu</th>
-                    <th className="px-4 py-3">Nama File Kanonik &amp; Tab Excel (&le; 31 kar.)</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Unduh Sheet + VBA</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-emerald-800/70">
-                  {filteredEntries.length === 0 ? (
-                    <tr>
-                      <td colSpan={4} className="px-4 py-8 text-center text-slate-500 dark:text-emerald-200/70">
-                        Tidak ada sheet yang cocok dengan pencarian Anda.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredEntries.map((entry) => {
-                      const isSub = entry.level === 'subtopic';
-                      const isPreview = previewEntry.id === entry.id;
-                      return (
-                        <tr
-                          key={entry.id}
-                          className={`transition-colors ${
-                            isPreview
-                              ? 'bg-emerald-50/70 dark:bg-emerald-900/30'
-                              : 'hover:bg-slate-50/80 dark:hover:bg-emerald-900/20'
-                          }`}
+            {/* Daftar Sheet Satuan — Tombol Aksi di Bawah Setiap Item */}
+            <div className="mt-4 divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 dark:divide-emerald-800/70 dark:border-emerald-800">
+              {filteredEntries.length === 0 ? (
+                <div className="px-4 py-8 text-center text-xs text-slate-500 dark:text-emerald-200/70">
+                  Tidak ada sheet yang cocok dengan pencarian Anda.
+                </div>
+              ) : (
+                filteredEntries.map((entry) => {
+                  const isSub = entry.level === 'subtopic';
+                  const isPreview = previewEntry.id === entry.id;
+                  const isMenuOpen = openMenuId === entry.id;
+                  return (
+                    <div
+                      key={entry.id}
+                      className={`p-4 transition-colors ${
+                        isPreview
+                          ? 'bg-emerald-50/70 dark:bg-emerald-900/30'
+                          : 'bg-white hover:bg-slate-50/80 dark:bg-[#062117]/70 dark:hover:bg-emerald-900/20'
+                      }`}
+                    >
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                        <div className={isSub ? 'border-l-2 border-emerald-400 pl-3.5 dark:border-emerald-600' : ''}>
+                          <p className="text-sm font-bold text-slate-900 dark:text-white">
+                            {isSub ? entry.subTopicLabel : entry.moduleName}
+                          </p>
+                          <p className="text-[11px] text-slate-500 dark:text-emerald-200/60">
+                            {entry.categoryName} · {isSub ? `Sub dari ${entry.moduleName}` : 'Sheet Induk Modul'}
+                          </p>
+                          <p className="mt-1.5 font-mono text-[11px] font-bold text-emerald-900 dark:text-emerald-200">
+                            {entry.canonicalName}
+                          </p>
+                          <p className="font-mono text-[10px] text-slate-500 dark:text-emerald-200/60">
+                            Tab Excel: <span className="font-semibold">{entry.excelTabName}</span> ({entry.excelTabName.length}/31)
+                          </p>
+                        </div>
+
+                        <div className="shrink-0">
+                          {entry.status === 'available' ? (
+                            <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-200">
+                              Siap Diisi
+                            </span>
+                          ) : (
+                            <span className="inline-flex rounded-full border border-amber-400 bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-900 dark:border-amber-600 dark:bg-amber-900/50 dark:text-amber-200">
+                              Dalam Proses Pengembangan
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Tombol Aksi & Menu Dropdown Tepat di Bawahnya */}
+                      <div
+                        ref={isMenuOpen ? menuContainerRef : undefined}
+                        className="mt-3 border-t border-slate-100 pt-3 dark:border-emerald-800/60"
+                      >
+                        <button
+                          type="button"
+                          aria-haspopup="menu"
+                          aria-expanded={isMenuOpen}
+                          onClick={() => handleToggleRowMenu(entry.id)}
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] whitespace-nowrap"
                         >
-                          <td className="px-4 py-3">
-                            <div className={isSub ? 'pl-4 border-l-2 border-emerald-400 dark:border-emerald-600' : ''}>
-                              <p className="font-bold text-slate-900 dark:text-white">
-                                {isSub ? entry.subTopicLabel : entry.moduleName}
-                              </p>
-                              <p className="text-[11px] text-slate-500 dark:text-emerald-200/60">
-                                {entry.categoryName} · {isSub ? `Sub dari ${entry.moduleName}` : 'Sheet Induk Modul'}
+                          {copiedId === entry.id ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-300" />
+                              <span>Tersalin</span>
+                            </>
+                          ) : (
+                            <>
+                              <span>Aksi</span>
+                              <ChevronDown
+                                className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                                  isMenuOpen ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </>
+                          )}
+                        </button>
+
+                        {isMenuOpen && (
+                          <div
+                            role="menu"
+                            className="mt-2 w-full max-w-[270px] overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg dark:border-emerald-700 dark:bg-[#031A12]"
+                          >
+                            <div className="border-b border-slate-100 px-2.5 py-1.5 dark:border-emerald-800/70">
+                              <p className="truncate font-mono text-[10px] font-bold text-emerald-800 dark:text-emerald-300">
+                                {entry.excelTabName}
                               </p>
                             </div>
-                          </td>
-                          <td className="px-4 py-3">
-                            <p className="font-mono text-[11px] font-bold text-emerald-900 dark:text-emerald-200">
-                              {entry.canonicalName}
-                            </p>
-                            <p className="font-mono text-[10px] text-slate-500 dark:text-emerald-200/60">
-                              Tab Excel: <span className="font-semibold">{entry.excelTabName}</span> ({entry.excelTabName.length}/31)
-                            </p>
-                          </td>
-                          <td className="px-4 py-3">
-                            {entry.status === 'available' ? (
-                              <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-200">
-                                Siap Diisi
-                              </span>
-                            ) : (
-                              <span className="inline-flex rounded-full border border-amber-400 bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-900 dark:border-amber-600 dark:bg-amber-900/50 dark:text-amber-200">
-                                Dalam Proses Pengembangan
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+
+                            <div className="mt-1 space-y-0.5">
                               <button
                                 type="button"
+                                role="menuitem"
                                 disabled={!canDownloadSheets}
-                                onClick={() => downloadCatalogSheetXlsx(entry, gasUrl)}
-                                title="Download file Excel satuan (.xlsx) siap diisi"
-                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#064E3B] px-2.5 text-[11px] font-semibold text-white hover:bg-[#065F46] disabled:cursor-not-allowed disabled:opacity-50"
+                                onClick={() => {
+                                  void downloadCatalogSheetXlsx(entry, gasUrl);
+                                  setOpenMenuId(null);
+                                }}
+                                className="flex min-h-[38px] w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-800 transition-colors hover:bg-emerald-50 hover:text-emerald-950 disabled:cursor-not-allowed disabled:opacity-45 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
                               >
-                                <FileSpreadsheet className="h-3.5 w-3.5" />
-                                <span>.xlsx</span>
+                                <FileSpreadsheet className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                                <span>Download Excel + VBA (.xlsm)</span>
                               </button>
 
                               <button
                                 type="button"
+                                role="menuitem"
                                 disabled={!canDownloadSheets}
-                                onClick={() => downloadCatalogSheetBas(entry, gasUrl)}
-                                title="Download skrip VBA (.bas)"
-                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200"
+                                onClick={() => {
+                                  downloadCatalogSheetBas(entry, gasUrl);
+                                  setOpenMenuId(null);
+                                }}
+                                className="flex min-h-[38px] w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-800 transition-colors hover:bg-emerald-50 hover:text-emerald-950 disabled:cursor-not-allowed disabled:opacity-45 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
                               >
-                                <Download className="h-3.5 w-3.5" />
-                                <span>.bas</span>
+                                <Download className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                                <span>Download VBA (.bas)</span>
                               </button>
 
                               <button
                                 type="button"
+                                role="menuitem"
                                 disabled={!canDownloadSheets}
-                                onClick={() => downloadCatalogSheetVbsBuilder(entry, gasUrl)}
-                                title="Download Generator .XLSM otomatis untuk Windows (.vbs)"
-                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-teal-300 bg-teal-50 px-2.5 text-[11px] font-semibold text-teal-900 hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-teal-700 dark:bg-teal-950/60 dark:text-teal-200"
+                                onClick={() => {
+                                  downloadCatalogSheetVbsBuilder(entry, gasUrl);
+                                  setOpenMenuId(null);
+                                }}
+                                className="flex min-h-[38px] w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-800 transition-colors hover:bg-teal-50 hover:text-teal-950 disabled:cursor-not-allowed disabled:opacity-45 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
                               >
-                                <Wand2 className="h-3.5 w-3.5" />
-                                <span>.vbs</span>
+                                <Wand2 className="h-4 w-4 shrink-0 text-teal-600 dark:text-teal-400" />
+                                <span>Generator .XLSM (.vbs)</span>
                               </button>
+
+                              <div className="my-1 border-t border-slate-100 dark:border-emerald-800/70" />
 
                               <button
                                 type="button"
+                                role="menuitem"
                                 onClick={() => {
                                   setPreviewEntry(entry);
                                   setShowSheetCode(true);
+                                  setOpenMenuId(null);
                                 }}
-                                title="Lihat kode VBA sheet ini"
-                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
+                                className="flex min-h-[38px] w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
                               >
-                                <Code2 className="h-3.5 w-3.5" />
-                                <span>Kode</span>
+                                <Code2 className="h-4 w-4 shrink-0 text-slate-600 dark:text-emerald-300" />
+                                <span>Lihat Kode VBA</span>
                               </button>
 
                               <button
                                 type="button"
-                                onClick={() => void handleCopySheetVba(entry)}
-                                title="Salin kode VBA"
-                                className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
+                                role="menuitem"
+                                onClick={() => {
+                                  void handleCopySheetVba(entry);
+                                  setOpenMenuId(null);
+                                }}
+                                className="flex min-h-[38px] w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
                               >
-                                {copiedId === entry.id ? (
-                                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                                ) : (
-                                  <Copy className="h-3.5 w-3.5" />
-                                )}
+                                <Copy className="h-4 w-4 shrink-0 text-slate-600 dark:text-emerald-300" />
+                                <span>Salin Kode VBA</span>
                               </button>
                             </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
 
             {/* Pratinjau Kode VBA Sheet Terpilih */}
@@ -541,155 +496,6 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
 
       {/* TAB 2: UPLOAD EXCEL SENDIRI */}
       {vaultTab === 'custom_upload' && <CustomExcelLabUploader gasUrl={gasUrl} />}
-
-      {/* TAB 3: ARSIP SUITE 9 LAB LAMA */}
-      {vaultTab === 'legacy9' && (
-        <div className="rounded-xl border border-emerald-200/90 bg-white/95 p-5 backdrop-blur-md transition-colors duration-200 sm:p-6 dark:border-emerald-800/80 dark:bg-[#062117]/95">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-emerald-100 pb-4 dark:border-emerald-900/70">
-            <div>
-              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
-                <TableProperties className="h-3.5 w-3.5" />
-                <span>Arsip Suite 9 Lab Lama</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono text-slate-600 dark:text-slate-300">{APP_VERSION}</span>
-              </div>
-              <h2 className="mt-1 text-lg font-bold text-slate-900 dark:text-white">
-                Generator Excel &amp; Script VBA (9 Suite LAB Legacy)
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Dipertahankan sebagai arsip agar seluruh workbook 9 lab generasi sebelumnya tetap dapat diunduh kapan saja.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setPrefs((p) => ({ ...p, panelMinimized: !p.panelMinimized }))}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-            >
-              {prefs.panelMinimized ? (
-                <>
-                  <Maximize2 className="h-3.5 w-3.5" />
-                  <span>Tampilkan Panel</span>
-                </>
-              ) : (
-                <>
-                  <Minimize2 className="h-3.5 w-3.5" />
-                  <span>Minimize Panel</span>
-                </>
-              )}
-            </button>
-          </div>
-
-          {!prefs.panelMinimized && (
-            <>
-              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-                {LEGACY_LAB_TABS.map((tab) => {
-                  const selected = activeLab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => {
-                        setActiveLab(tab.id);
-                        setCopiedLegacy(false);
-                      }}
-                      className={`flex flex-col items-start rounded-xl border px-3 py-2.5 text-left transition-colors ${
-                        selected
-                          ? 'border-emerald-700 bg-emerald-50 text-emerald-950 shadow-xs dark:border-emerald-500 dark:bg-emerald-900/60 dark:text-emerald-100'
-                          : 'border-emerald-200/80 bg-[#F2F7F4] text-slate-700 hover:border-emerald-300 hover:bg-white dark:border-emerald-800/70 dark:bg-[#031A12] dark:text-slate-300'
-                      }`}
-                    >
-                      <span className="flex items-center gap-1.5 font-mono text-xs font-bold">
-                        {tab.id === 'GEO_LAB' ? (
-                          <Compass className="h-3.5 w-3.5 shrink-0 text-teal-600 dark:text-teal-400" />
-                        ) : (
-                          <Sigma className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
-                        )}
-                        <span className="truncate">{tab.label}</span>
-                      </span>
-                      <span className="mt-0.5 line-clamp-1 text-[11px] opacity-80">{tab.sub}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5">
-                <span className="font-mono text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  {currentLegacyBasFilename}
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={!canDownloadSheets}
-                    onClick={() =>
-                      isGeo
-                        ? downloadGeoLabExcelStarterWithVba(gasUrl)
-                        : downloadExtraLabExcelStarterWithVba(activeLab, gasUrl)
-                    }
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200"
-                  >
-                    <FileSpreadsheet className="h-4 w-4" />
-                    <span>Download Excel (.xls)</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={!canDownloadSheets}
-                    onClick={() =>
-                      isGeo
-                        ? downloadGeoLabAutoXlsmBuilderVbs(gasUrl)
-                        : downloadExtraLabAutoXlsmBuilderVbs(activeLab, gasUrl)
-                    }
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs font-semibold text-teal-900 hover:bg-teal-100 disabled:opacity-50 dark:border-teal-800 dark:bg-teal-950/70 dark:text-teal-200"
-                  >
-                    <Wand2 className="h-4 w-4" />
-                    <span>Generator .XLSM (.vbs)</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setPrefs((p) => ({ ...p, showCode: !p.showCode }))}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
-                  >
-                    {prefs.showCode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    <span>{prefs.showCode ? 'Sembunyikan Script' : 'Tampilkan Script'}</span>
-                    {prefs.showCode ? (
-                      <ChevronUp className="h-3.5 w-3.5" />
-                    ) : (
-                      <ChevronDown className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={!canDownloadSheets}
-                    onClick={handleDownloadLegacyBas}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
-                  >
-                    <Download className="h-4 w-4" />
-                    <span>Unduh .bas</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyLegacy()}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#065F46]"
-                  >
-                    {copiedLegacy ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                    <span>{copiedLegacy ? 'Kode Tersalin' : 'Salin Script'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {prefs.showCode && (
-                <pre className="mt-3 max-h-[440px] overflow-auto rounded-xl border border-emerald-200 bg-[#031A12] p-4 font-mono text-xs leading-relaxed text-emerald-50 dark:border-emerald-800/80">
-                  {displayedLegacyCode}
-                </pre>
-              )}
-            </>
-          )}
-        </div>
-      )}
     </section>
   );
 };

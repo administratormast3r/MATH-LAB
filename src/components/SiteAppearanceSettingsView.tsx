@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   CreditCard,
@@ -35,15 +35,17 @@ import {
   type SiteConfig,
 } from '../services/siteConfig';
 
+export type SettingsTabId = 'umum' | 'media' | 'katalog' | 'modul' | 'pesan' | 'info' | 'prefix' | 'dashboard';
+
 interface SiteAppearanceSettingsViewProps {
   onToast: (type: 'success' | 'error', text: string) => void;
+  initialTab?: SettingsTabId;
+  showTabBar?: boolean;
   canManagePrefixes?: boolean;
   canManageCatalog?: boolean;
   canManagePayments?: boolean;
   canManageInfoPages?: boolean;
 }
-
-type SettingsTabId = 'umum' | 'media' | 'katalog' | 'modul' | 'pesan' | 'info' | 'prefix' | 'dashboard';
 
 const TAB_ITEMS: { id: SettingsTabId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'umum', label: 'Umum & Brand', icon: Store },
@@ -68,18 +70,24 @@ const PAYMENT_TYPE_OPTIONS: PaymentMethodType[] = ['Bank', 'E-Wallet', 'QRIS', '
 
 export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProps> = ({
   onToast,
+  initialTab = 'umum',
+  showTabBar = false,
   canManagePrefixes = true,
   canManageCatalog = true,
   canManagePayments = true,
   canManageInfoPages = true,
 }) => {
   const [draft, setDraft] = useState<SiteConfig>(() => loadSiteConfig());
-  const [activeTab, setActiveTab] = useState<SettingsTabId>('umum');
+  const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab);
   const [yearInput, setYearInput] = useState(() => loadSiteConfig().yearOptions.join(', '));
   const [newMethodName, setNewMethodName] = useState('');
   const [newMethodType, setNewMethodType] = useState<PaymentMethodType>('Bank');
   const [uploadingField, setUploadingField] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   const logoInputRef = useRef<HTMLInputElement>(null);
   const showcaseInputRef = useRef<HTMLInputElement>(null);
@@ -169,7 +177,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
     setDraft(fresh);
     setYearInput(fresh.yearOptions.join(', '));
     setDirty(false);
-    onToast('success', 'Pengaturan tampilan dikembalikan ke bawaan AHA MATH LAB v2.3.0.');
+    onToast('success', 'Pengaturan tampilan dikembalikan ke bawaan AHA MATH LAB v2.5.0.');
   };
 
   const updateInfoPage = (
@@ -233,31 +241,33 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
         </div>
       </div>
 
-      {/* Sub-Navigasi Tab */}
-      <div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white/95 p-2 backdrop-blur-md dark:border-emerald-800/80 dark:bg-[#062117]/95">
-        {TAB_ITEMS.map((tab) => {
-          if (tab.id === 'prefix' && !canManagePrefixes) return null;
-          if (tab.id === 'modul' && !canManageCatalog) return null;
-          if (tab.id === 'info' && !canManageInfoPages) return null;
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                active
-                  ? 'bg-[#064E3B] text-white shadow-xs'
-                  : 'bg-slate-50 text-slate-700 hover:bg-emerald-50 hover:text-emerald-900 dark:bg-[#092C1F] dark:text-emerald-100/80 dark:hover:bg-emerald-900/60'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Sub-Navigasi Tab (Opsional — Secara Default Tampil di Side Menu > Pengaturan) */}
+      {showTabBar && (
+        <div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white/95 p-2 backdrop-blur-md dark:border-emerald-800/80 dark:bg-[#062117]/95">
+          {TAB_ITEMS.map((tab) => {
+            if (tab.id === 'prefix' && !canManagePrefixes) return null;
+            if (tab.id === 'modul' && !canManageCatalog) return null;
+            if (tab.id === 'info' && !canManageInfoPages) return null;
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  active
+                    ? 'bg-[#064E3B] text-white shadow-xs'
+                    : 'bg-slate-50 text-slate-700 hover:bg-emerald-50 hover:text-emerald-900 dark:bg-[#092C1F] dark:text-emerald-100/80 dark:hover:bg-emerald-900/60'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* TAB 1: UMUM & BRAND */}
       {activeTab === 'umum' && (

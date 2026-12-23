@@ -6,12 +6,15 @@ import {
   CheckCircle2,
   ChevronDown,
   Code2,
+  CreditCard,
   Database,
   DownloadCloud,
   Eye,
   EyeOff,
   FileDown,
+  FileText,
   HardDrive,
+  Image as ImageIcon,
   KeyRound,
   Layers,
   LayoutDashboard,
@@ -21,15 +24,17 @@ import {
   LogOut,
   Menu,
   Moon,
-  Palette,
+  Package,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   Printer,
   RefreshCw,
   Search,
+  Settings,
   ShieldCheck,
   ShoppingBag,
+  Store,
   Sun,
   Table2,
   UploadCloud,
@@ -49,6 +54,7 @@ import {
   changeOwnPassword,
   clearActivityLogs,
   confirmOrderByAdmin,
+  confirmOrderPaymentOnlyByAdmin,
   DEFAULT_GAS_URL,
   deleteActivityLogItem,
   deleteAppUser,
@@ -65,6 +71,7 @@ import {
   pullDataFromDatabase,
   pushDataToDatabase,
   rejectOrderByAdmin,
+  resendOrderEmail,
   resetConnectionDefaults,
   resetLicenseSlot,
   saveGasUrl,
@@ -114,6 +121,7 @@ import {
   parseSellableModuleCodes,
 } from './LabAccessMatrix';
 import { LicenseCard } from './LicenseCard';
+import { LicenseExcelDownloadModal } from './LicenseExcelDownloadModal';
 import { LicenseTableView } from './LicenseTableView';
 import { OrdersManagementView } from './OrdersManagementView';
 import { PaginationBar } from './PaginationBar';
@@ -127,7 +135,7 @@ import {
 } from '../services/siteConfig';
 import { SalesOverviewView } from './SalesOverviewView';
 import { ScriptsVaultView } from './ScriptsVaultView';
-import { SiteAppearanceSettingsView } from './SiteAppearanceSettingsView';
+import { SiteAppearanceSettingsView, type SettingsTabId } from './SiteAppearanceSettingsView';
 import { UsersManagementView } from './UsersManagementView';
 import { VerifySimulatorModal } from './VerifySimulatorModal';
 
@@ -157,6 +165,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const siteConfig = useSiteConfig();
   const accent = getAccentPalette(siteConfig.accentTheme);
   const [activeTab, setActiveTab] = useState<DashboardView>('overview');
+  const [appearanceTab, setAppearanceTab] = useState<SettingsTabId>('umum');
+  const [settingsMenuExpanded, setSettingsMenuExpanded] = useState<boolean>(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarHidden, setSidebarHidden] = useState<boolean>(() => getSavedSidebarHidden());
   const [viewMode, setViewMode] = useState<LicenseViewMode>('grid');
@@ -206,6 +216,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [showAddModal, setShowAddModal] = useState(false);
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [editingLicense, setEditingLicense] = useState<LicenseItem | null>(null);
+  const [excelModalLicense, setExcelModalLicense] = useState<LicenseItem | null>(null);
   const [showVerifyModal, setShowVerifyModal] = useState(false);
   const [verifyInitialKey, setVerifyInitialKey] = useState('');
 
@@ -787,11 +798,29 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     setOrders(fresh);
   }, [session.mode, gasUrl]);
 
+  const handleConfirmOrderPaymentOnly = async (order: PurchaseOrder, catatanAdmin: string) => {
+    try {
+      const res = await confirmOrderPaymentOnlyByAdmin(session.mode, gasUrl, {
+        order,
+        adminUsername: session.username,
+        catatan_admin: catatanAdmin,
+      });
+      showToast(res.message);
+      await refreshOrders();
+    } catch (err) {
+      setErrorBanner(
+        err instanceof Error ? err.message : 'Gagal memvalidasi pesanan dan pembayaran.'
+      );
+    }
+  };
+
   const handleConfirmOrder = async (
     order: PurchaseOrder,
     catatanAdmin: string,
     customLicenseKey?: string,
-    fileModulUrl?: string
+    fileModulUrl?: string,
+    expiredDate?: string,
+    attachExcelVba: boolean = true
   ) => {
     try {
       const res = await confirmOrderByAdmin(session.mode, gasUrl, {
@@ -800,6 +829,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         catatan_admin: catatanAdmin,
         customLicenseKey,
         fileModulUrl,
+        expiredDate,
+        attachExcelVba,
       });
       showToast(res.message);
       await loadDashboard();
@@ -829,6 +860,20 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       await refreshOrders();
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Gagal menghapus pesanan.');
+    }
+  };
+
+  const handleResendOrderEmail = async (order: PurchaseOrder) => {
+    try {
+      const res = await resendOrderEmail(session.mode, gasUrl, order, true);
+      if (res.success) {
+        showToast(res.message);
+      } else {
+        setErrorBanner(res.message);
+      }
+      await refreshOrders();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Gagal mengirim ulang email pesanan.');
     }
   };
 
@@ -1019,7 +1064,112 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     [orders]
   );
 
-  const canSeeOverview = Boolean(tabPerms.orders || tabPerms.licenses);
+  const canSeeOverview = session.role === 'Super Admin' || tabPerms.licenses || tabPerms.orders;
+  const canSeeAppearance = session.role === 'Super Admin' || Boolean(tabPerms.appearance);
+  const canSeeModulSettings =
+    session.role === 'Super Admin' ||
+    (Boolean(tabPerms.appearance) && actionPerms.can_manage_catalog !== false);
+  const canSeeInfoSettings =
+    session.role === 'Super Admin' ||
+    (Boolean(tabPerms.appearance) && actionPerms.can_manage_info_pages !== false);
+  const canSeePrefixSettings =
+    session.role === 'Super Admin' ||
+    (Boolean(tabPerms.appearance) && actionPerms.can_manage_prefixes !== false);
+  const canSeePaymentSettings =
+    session.role === 'Super Admin' ||
+    (Boolean(tabPerms.appearance) && actionPerms.can_manage_payments !== false);
+  const canSeeSettingsGroup = canSeeAppearance || canSeeModulSettings || tabPerms.database;
+
+  const appearanceSubItems: {
+    id: SettingsTabId;
+    label: string;
+    icon: React.ReactNode;
+    visible: boolean;
+  }[] = [
+    {
+      id: 'umum',
+      label: 'Umum & Brand',
+      icon: <Store className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
+      visible: canSeeAppearance,
+    },
+    {
+      id: 'media',
+      label: 'Logo & Gambar',
+      icon: <ImageIcon className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
+      visible: canSeeAppearance,
+    },
+    {
+      id: 'katalog',
+      label: 'Tampilan & Harga',
+      icon: <Package className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
+      visible: canSeeAppearance,
+    },
+    {
+      id: 'modul',
+      label: 'Modul & Sub-Sub',
+      icon: <Layers className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
+      visible: canSeeModulSettings,
+    },
+    {
+      id: 'pesan',
+      label: 'Cara Pesan & Bayar',
+      icon: <CreditCard className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
+      visible: canSeeAppearance && canSeePaymentSettings,
+    },
+    {
+      id: 'info',
+      label: 'Halaman Info',
+      icon: <FileText className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
+      visible: canSeeInfoSettings,
+    },
+    {
+      id: 'prefix',
+      label: 'Prefix Lisensi (Admin)',
+      icon: <KeyRound className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
+      visible: canSeePrefixSettings,
+    },
+    {
+      id: 'dashboard',
+      label: 'Dashboard Admin',
+      icon: <LayoutDashboard className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
+      visible: canSeeAppearance,
+    },
+  ];
+
+  const appearanceMetaMap: Record<SettingsTabId, { title: string; subtitle: string }> = {
+    umum: {
+      title: 'Pengaturan · Umum & Brand',
+      subtitle: 'Atur nama brand, slogan, email resmi, dan teks footer toko',
+    },
+    media: {
+      title: 'Pengaturan · Logo & Gambar',
+      subtitle: 'Upload logo, gambar showcase beranda, dan latar belakang aplikasi',
+    },
+    katalog: {
+      title: 'Pengaturan · Tampilan & Harga',
+      subtitle: 'Atur kartu modul, harga tahunan, dan paket pilihan durasi',
+    },
+    modul: {
+      title: 'Pengaturan · Modul & Sub-Sub',
+      subtitle: 'Kelola judul LAB, kategori, modul aktif, dan sub-sub topik yang dijual',
+    },
+    pesan: {
+      title: 'Pengaturan · Cara Pesan & Bayar',
+      subtitle: 'Atur metode pembayaran yang tampil serta panduan pemesanan',
+    },
+    info: {
+      title: 'Pengaturan · Halaman Info',
+      subtitle: 'Edit isi Tentang, Profil, Kontak, Privasi, dan Ketentuan di footer',
+    },
+    prefix: {
+      title: 'Pengaturan · Prefix Lisensi (Admin)',
+      subtitle: 'Atur kode awalan rahasia pembuatan lisensi per modul',
+    },
+    dashboard: {
+      title: 'Pengaturan · Dashboard Admin',
+      subtitle: 'Atur tampilan tema warna, layout, dan kartu dashboard admin',
+    },
+  };
 
   const navGroups: {
     groupLabel: string;
@@ -1079,20 +1229,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       ],
     },
     {
-      groupLabel: 'Sistem',
+      groupLabel: 'Dokumentasi',
       items: [
-        {
-          id: 'appearance',
-          label: 'Tampilan & Toko',
-          icon: <Palette className="h-4 w-4 shrink-0" />,
-          visible: session.role === 'Super Admin' || Boolean(tabPerms.appearance),
-        },
-        {
-          id: 'database',
-          label: 'Database',
-          icon: <Database className="h-4 w-4 shrink-0" />,
-          visible: tabPerms.database,
-        },
         {
           id: 'guide',
           label: 'Panduan',
@@ -1110,11 +1248,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     },
     orders: {
       title: 'Pesanan & Pembelian',
-      subtitle: 'Kelola transaksi masuk dan konfirmasi pembayaran',
+      subtitle: 'Konfirmasi pembayaran valid dan terbitkan lisensi + Excel VBA',
     },
     licenses: {
       title: 'Produk & Lisensi',
-      subtitle: 'Kelola kode lisensi, kuota perangkat, dan modul LAB',
+      subtitle: 'Kelola kode lisensi, siklus tahunan, kuota perangkat, dan unduh Excel VBA',
     },
     users: {
       title: 'Manajemen Pengguna',
@@ -1122,27 +1260,27 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     },
     scripts: {
       title: 'Modul & Skrip LAB',
-      subtitle: 'Daftar modul MATH LAB dan paket integrasi',
+      subtitle: 'Unduh sheet satuan dan skrip VBA per sub-sub menu',
     },
     logs: {
       title: 'Log Aktivitas',
       subtitle: 'Riwayat verifikasi perangkat dan penggunaan lisensi',
     },
-    appearance: {
-      title: 'Tampilan, Harga & Media',
-      subtitle: 'Atur dashboard, upload logo/gambar, paket harga, dan cara pesan',
-    },
+    appearance: appearanceMetaMap[appearanceTab] || appearanceMetaMap.umum,
     database: {
-      title: 'Pengaturan Database',
+      title: 'Pengaturan · Database',
       subtitle: 'Koneksi Google Sheets, sinkronisasi, dan konfigurasi',
     },
     guide: {
       title: 'Panduan & Informasi',
-      subtitle: 'Dokumentasi peran admin dan profil AHA MATH LAB',
+      subtitle: 'Dokumentasi peran admin, tangkapan layar, dan profil AHA MATH LAB',
     },
   };
 
-  const handleSelectView = (view: DashboardView) => {
+  const handleSelectView = (view: DashboardView, subTab?: SettingsTabId) => {
+    if (view === 'appearance' && subTab) {
+      setAppearanceTab(subTab);
+    }
     setActiveTab(view);
     setMobileMenuOpen(false);
   };
@@ -1330,6 +1468,79 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   </div>
                 );
               })}
+
+              {canSeeSettingsGroup && (
+                <div>
+                  <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-emerald-300/55">
+                    Sistem
+                  </p>
+                  <div className="mt-1.5 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => setSettingsMenuExpanded((prev) => !prev)}
+                      aria-expanded={settingsMenuExpanded}
+                      className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors ${
+                        activeTab === 'appearance' || activeTab === 'database'
+                          ? 'bg-emerald-500/20 font-semibold text-white'
+                          : 'text-emerald-100/75 hover:bg-emerald-900/50 hover:text-white'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Settings className="h-4 w-4 shrink-0 text-emerald-300" />
+                        <span>Pengaturan</span>
+                      </span>
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 text-emerald-300/75 transition-transform duration-150 ${
+                          settingsMenuExpanded ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {settingsMenuExpanded && (
+                      <ul className="ml-3 space-y-1 border-l border-emerald-700/60 pl-2.5">
+                        {appearanceSubItems
+                          .filter((item) => item.visible)
+                          .map((item) => {
+                            const isSubActive =
+                              activeTab === 'appearance' && appearanceTab === item.id;
+                            return (
+                              <li key={item.id}>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectView('appearance', item.id)}
+                                  className={`flex min-h-[36px] w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
+                                    isSubActive
+                                      ? 'bg-emerald-500/25 font-semibold text-white'
+                                      : 'text-emerald-100/75 hover:bg-emerald-900/50 hover:text-white'
+                                  }`}
+                                >
+                                  {item.icon}
+                                  <span className="truncate">{item.label}</span>
+                                </button>
+                              </li>
+                            );
+                          })}
+                        {tabPerms.database && (
+                          <li>
+                            <button
+                              type="button"
+                              onClick={() => handleSelectView('database')}
+                              className={`flex min-h-[36px] w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
+                                activeTab === 'database'
+                                  ? 'bg-emerald-500/25 font-semibold text-white'
+                                  : 'text-emerald-100/75 hover:bg-emerald-900/50 hover:text-white'
+                              }`}
+                            >
+                              <Database className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />
+                              <span className="truncate">Database</span>
+                            </button>
+                          </li>
+                        )}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+              )}
             </nav>
 
             <div className="shrink-0 space-y-3 border-t border-emerald-800/40 p-4">
@@ -1458,6 +1669,77 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       </div>
                     );
                   })}
+
+                  {canSeeSettingsGroup && (
+                    <div>
+                      <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-emerald-300/55">
+                        Sistem
+                      </p>
+                      <div className="mt-1.5 space-y-1">
+                        <button
+                          type="button"
+                          onClick={() => setSettingsMenuExpanded((prev) => !prev)}
+                          className={`flex min-h-[42px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium ${
+                            activeTab === 'appearance' || activeTab === 'database'
+                              ? 'bg-emerald-500/20 font-semibold text-white'
+                              : 'text-emerald-100/80 hover:bg-emerald-900/50 hover:text-white'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <Settings className="h-4 w-4 shrink-0" />
+                            <span>Pengaturan</span>
+                          </span>
+                          <ChevronDown
+                            className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                              settingsMenuExpanded ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+                        {settingsMenuExpanded && (
+                          <ul className="ml-3 space-y-1 border-l border-emerald-700/60 pl-2.5">
+                            {appearanceSubItems
+                              .filter((item) => item.visible)
+                              .map((item) => {
+                                const isSubActive =
+                                  activeTab === 'appearance' && appearanceTab === item.id;
+                                return (
+                                  <li key={item.id}>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSelectView('appearance', item.id)}
+                                      className={`flex min-h-[38px] w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium ${
+                                        isSubActive
+                                          ? 'bg-emerald-500/25 font-semibold text-white'
+                                          : 'text-emerald-100/80 hover:bg-emerald-900/50'
+                                      }`}
+                                    >
+                                      {item.icon}
+                                      <span className="truncate">{item.label}</span>
+                                    </button>
+                                  </li>
+                                );
+                              })}
+                            {tabPerms.database && (
+                              <li>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectView('database')}
+                                  className={`flex min-h-[38px] w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium ${
+                                    activeTab === 'database'
+                                      ? 'bg-emerald-500/25 font-semibold text-white'
+                                      : 'text-emerald-100/80 hover:bg-emerald-900/50'
+                                  }`}
+                                >
+                                  <Database className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />
+                                  <span className="truncate">Database</span>
+                                </button>
+                              </li>
+                            )}
+                          </ul>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </nav>
 
                 <div className="border-t border-emerald-800/40 p-4">
@@ -2073,6 +2355,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                           onDelete={handleDeleteLicense}
                           onEditLicense={(it) => setEditingLicense(it)}
                           onPrintPdf={(it) => printSingleLicensePdf(it)}
+                          onDownloadExcelVba={(it) => setExcelModalLicense(it)}
                           onTestKey={(k) => {
                             setVerifyInitialKey(k);
                             setShowVerifyModal(true);
@@ -2105,6 +2388,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       onDelete={handleDeleteLicense}
                       onEditLicense={(it) => setEditingLicense(it)}
                       onPrintPdf={(it) => printSingleLicensePdf(it)}
+                      onDownloadExcelVba={(it) => setExcelModalLicense(it)}
                       onTestKey={(k) => {
                         setVerifyInitialKey(k);
                         setShowVerifyModal(true);
@@ -2125,12 +2409,15 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             {activeTab === 'orders' && tabPerms.orders && (
               <OrdersManagementView
                 orders={orders}
+                gasUrl={gasUrl}
                 loading={loading}
                 canConfirmOrder={actionPerms.can_confirm_order}
                 onRefresh={refreshOrders}
+                onConfirmOrderPaymentOnly={handleConfirmOrderPaymentOnly}
                 onConfirmOrder={handleConfirmOrder}
                 onRejectOrder={handleRejectOrder}
                 onDeleteOrder={handleDeleteOrder}
+                onResendOrderEmail={handleResendOrderEmail}
               />
             )}
 
@@ -2176,7 +2463,15 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             {activeTab === 'appearance' &&
               (session.role === 'Super Admin' || Boolean(tabPerms.appearance)) && (
                 <SiteAppearanceSettingsView
-                  onToast={showToast}
+                  initialTab={appearanceTab}
+                  showTabBar={false}
+                  onToast={(type, text) => {
+                    if (type === 'error') {
+                      setErrorBanner(text);
+                    } else {
+                      showToast(text);
+                    }
+                  }}
                   canManagePrefixes={
                     session.role === 'Super Admin' || Boolean(actionPerms.can_manage_prefixes)
                   }
@@ -2274,6 +2569,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
         <AddLicenseModal
           isOpen={showAddModal}
+          gasUrl={gasUrl}
           defaultValidityDays={settings.default_validity_days}
           onClose={() => setShowAddModal(false)}
           onOpenBulk={() => setShowBulkModal(true)}
@@ -2292,6 +2588,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           item={editingLicense}
           onClose={() => setEditingLicense(null)}
           onSave={handleSaveEditLicense}
+        />
+
+        <LicenseExcelDownloadModal
+          item={excelModalLicense}
+          gasUrl={gasUrl}
+          onClose={() => setExcelModalLicense(null)}
         />
 
         <VerifySimulatorModal

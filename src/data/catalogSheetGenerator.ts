@@ -8,6 +8,7 @@ import {
   type CatalogLeafModule,
   type CatalogSubTopic,
 } from './productCatalog';
+import { convertWorkbookToXlsmBytes, triggerUint8ArrayDownload } from './vbaProjectBuilder';
 import { APP_VERSION } from './versionHistory';
 
 export interface CatalogSheetEntry {
@@ -107,15 +108,26 @@ function downloadBlob(content: string, filename: string, mime: string): void {
   URL.revokeObjectURL(url);
 }
 
+export interface LicenseWorkbookMeta {
+  licenseKey?: string;
+  clientName?: string;
+  expiredDate?: string;
+}
+
 /**
  * Hasilkan skrip VBA (.bas) khusus sheet satuan kanonik agar siap dipasang
  * dan otomatis terhubung ke verifikasi lisensi AHA MATH LAB (maks. 2 perangkat).
  */
-export function buildCatalogSheetVbaScript(entry: CatalogSheetEntry, gasUrl: string): string {
+export function buildCatalogSheetVbaScript(
+  entry: CatalogSheetEntry,
+  gasUrl: string,
+  licenseMeta?: LicenseWorkbookMeta
+): string {
   const safeGas = escapeVbaString((gasUrl || '').trim());
   const safeCanonical = escapeVbaString(entry.canonicalName);
   const safeTab = escapeVbaString(entry.excelTabName);
   const safeLab = escapeVbaString(entry.primaryLabId);
+  const safeKey = escapeVbaString((licenseMeta?.licenseKey || '').trim().toUpperCase());
   const safeTitle = escapeVbaString(
     entry.subTopicLabel ? `${entry.moduleName} - ${entry.subTopicLabel}` : entry.moduleName
   );
@@ -131,6 +143,7 @@ export function buildCatalogSheetVbaScript(entry: CatalogSheetEntry, gasUrl: str
 ' Nama Tab XLS : ${safeTab}
 ' Hierarki     : ${safePath}
 ' Kode Modul   : ${entry.moduleCode}
+' Lisensi      : ${safeKey || '(Diisi saat aktivasi)'}
 ' Status       : ${entry.status === 'available' ? 'Tersedia' : 'Dalam Proses Pengembangan'}
 '==============================================================================
 Option Explicit
@@ -141,6 +154,7 @@ Public Const AHA_MODULE_CODE As String = "${entry.moduleCode}"
 Public Const AHA_LAB_ID As String = "${safeLab}"
 Public Const AHA_CONTROL_SHEET As String = "AHA_LIC_CTRL"
 Public Const AHA_GAS_URL As String = "${safeGas}"
+Public Const AHA_DEFAULT_LICENSE_KEY As String = "${safeKey}"
 Public Const AHA_PROTECT_PASSWORD As String = "AHA-MATH-ADMIN"
 
 Private gAdminEditMode As Boolean
@@ -164,7 +178,7 @@ Private Function GetControlSheet() As Worksheet
         ws.Name = AHA_CONTROL_SHEET
         ws.Range("A1:B6").Value = Array("Parameter", "Nilai")
         ws.Range("A2").Value = "CANONICAL_NAME": ws.Range("B2").Value = AHA_SHEET_CANONICAL
-        ws.Range("A3").Value = "LICENSE_KEY": ws.Range("B3").Value = ""
+        ws.Range("A3").Value = "LICENSE_KEY": ws.Range("B3").Value = AHA_DEFAULT_LICENSE_KEY
         ws.Range("A4").Value = "DEVICE_ID": ws.Range("B4").Value = ""
         ws.Range("A5").Value = "LAST_STATUS": ws.Range("B5").Value = "UNVERIFIED"
         ws.Range("A6").Value = "LAST_CHECK": ws.Range("B6").Value = ""
@@ -191,6 +205,7 @@ Public Function VerifikasiLisensiSheet(Optional ByVal showSuccess As Boolean = T
 
     Set wsCtrl = GetControlSheet()
     licKey = Trim$(CStr(wsCtrl.Range("B3").Value))
+    If licKey = "" Then licKey = AHA_DEFAULT_LICENSE_KEY
     If licKey = "" Then
         licKey = Trim$(InputBox("Masukkan Kode Lisensi AHA MATH LAB untuk modul:" & vbCrLf & "${safeTitle}", "Aktivasi " & AHA_SHEET_CANONICAL))
         If licKey = "" Then
@@ -279,30 +294,39 @@ Public Sub InfoSheetKanonik()
     MsgBox "Sheet   : " & AHA_SHEET_CANONICAL & vbCrLf & _
            "Tab XLS : " & AHA_SHEET_TAB_NAME & vbCrLf & _
            "Modul   : ${safeTitle}" & vbCrLf & _
+           "Lisensi : " & IIf(AHA_DEFAULT_LICENSE_KEY <> "", AHA_DEFAULT_LICENSE_KEY, "-") & vbCrLf & _
            "Versi   : ${APP_VERSION} (AHA MATH LAB - Where Math Comes Alive)", vbInformation, "Info Modul"
 End Sub
 `;
 }
 
-/**
- * Unduh file Excel satuan (.xlsx) dengan nama kanonik & tab aman Excel (<= 31 karakter).
- * Sudah menyiapkan area konten siap diisi admin + sheet kontrol lisensi tersembunyi (AHA_LIC_CTRL).
- */
-export function downloadCatalogSheetXlsx(entry: CatalogSheetEntry, gasUrl: string): void {
-  const wb = XLSX.utils.book_new();
+function buildMainWorksheetForEntry(
+  entry: CatalogSheetEntry,
+  licenseMeta?: LicenseWorkbookMeta
+): XLSX.WorkSheet {
   const displayTitle = entry.subTopicLabel
     ? `${entry.moduleName} — ${entry.subTopicLabel}`
     : entry.moduleName;
   const hierarchyText = entry.subTopicLabel
     ? `${entry.groupName} → ${entry.categoryName} → ${entry.moduleName} → ${entry.subTopicLabel}`
     : `${entry.groupName} → ${entry.categoryName} → ${entry.moduleName}`;
+  const licKey = (licenseMeta?.licenseKey || '').trim().toUpperCase();
+  const clientName = (licenseMeta?.clientName || '').trim();
+  const expiredDate = (licenseMeta?.expiredDate || '').trim();
 
   const sheetRows: (string | number)[][] = [
     ['AHA MATH LAB — Where Math Comes Alive', '', '', '', '', ''],
     [displayTitle, '', '', '', '', ''],
     ['Nama Kanonik Sheet', entry.canonicalName, 'Versi', APP_VERSION, 'Status', entry.status === 'available' ? 'Tersedia' : 'Dalam Proses Pengembangan'],
     ['Hierarki Katalog', hierarchyText, 'Kode Internal', entry.moduleCode, 'Tab Excel', entry.excelTabName],
-    ['', '', '', '', '', ''],
+    [
+      'Pemegang Lisensi',
+      clientName || '(Belum diisi)',
+      'Kode Lisensi',
+      licKey || '(Aktivasi Admin)',
+      'Berlaku Hingga',
+      expiredDate || (licKey ? 'Selamanya' : '-'),
+    ],
     ['AREA INPUT PARAMETER (BIRU MUDA — SIAP DIISI ADMIN)', '', '', 'AREA HASIL & LANGKAH PERHITUNGAN (SIAP DIISI RUMUS)', '', ''],
     ['Parameter', 'Nilai Input', 'Satuan / Keterangan', 'Langkah / Output', 'Rumus / Hasil', 'Catatan'],
     ['Input 1', '', 'Isi variabel/koefisien', 'Hasil Utama', '', 'Masukkan rumus Excel di sini'],
@@ -317,12 +341,12 @@ export function downloadCatalogSheetXlsx(entry: CatalogSheetEntry, gasUrl: strin
     [1, '', '', 'Titik sampel 4', '', ''],
     [2, '', '', 'Titik sampel 5', '', ''],
     ['', '', '', '', '', ''],
-    ['PANDUAN PEMASANGAN KODE VBA', '', '', '', '', ''],
-    ['1. Buka file ini di Microsoft Excel, lalu simpan sebagai Excel Macro-Enabled Workbook (.xlsm).', '', '', '', '', ''],
-    ['2. Tekan Alt + F11 -> File > Import File... -> pilih file ' + entry.canonicalName + '.bas.', '', '', '', '', ''],
-    ['3. Jalankan macro BukaModeEditAdmin untuk membuka kunci dan mulai mengisi konten matematika.', '', '', '', '', ''],
+    ['PANDUAN PENGGUNAAN WORKBOOK (.XLSM + VBA OTOMATIS)', '', '', '', '', ''],
+    ['1. File ini sudah berformat .XLSM dan berisi skrip VBA proteksi lisensi AHA MATH LAB secara otomatis.', '', '', '', '', ''],
+    ['2. Saat dibuka di Microsoft Excel, klik "Enable Content" / "Enable Macros" agar makro langsung aktif.', '', '', '', '', ''],
+    ['3. Jalankan macro BukaModeEditAdmin (Alt + F8) untuk membuka kunci dan mengisi rumus/konten matematika.', '', '', '', '', ''],
     ['4. Jalankan VerifikasiLisensiSheet untuk menguji aktivasi lisensi (maks. 2 perangkat).', '', '', '', '', ''],
-    ['5. Atau gunakan file Generator .vbs untuk membangun versi .xlsm secara otomatis di Windows.', '', '', '', '', ''],
+    ['5. Workbook_Open sudah terpasang otomatis di ThisWorkbook untuk cek lisensi saat file dibuka.', '', '', '', '', ''],
     ['Navigasi', 'Sheet ini terhubung ke Dashboard utama workbook AHA MATH LAB.', '', 'Email Resmi', 'admin@aha-mathlab.com', ''],
   ];
 
@@ -343,37 +367,117 @@ export function downloadCatalogSheetXlsx(entry: CatalogSheetEntry, gasUrl: strin
     { s: { r: 11, c: 0 }, e: { r: 11, c: 5 } },
     { s: { r: 19, c: 0 }, e: { r: 19, c: 5 } },
   ];
+  return wsMain;
+}
 
-  XLSX.utils.book_append_sheet(wb, wsMain, entry.excelTabName);
+function buildWorkbookForEntries(
+  entries: CatalogSheetEntry[],
+  gasUrl: string,
+  licenseMeta?: LicenseWorkbookMeta
+): XLSX.WorkBook {
+  const wb = XLSX.utils.book_new();
+  const safeEntries = entries.length > 0 ? entries : [CATALOG_SHEET_ENTRIES[0]];
+  const usedTabs = new Set<string>();
+  const sheetMetaList: { name: string; Hidden: 0 | 1 | 2 }[] = [];
+
+  for (const entry of safeEntries) {
+    let tabName = entry.excelTabName;
+    if (usedTabs.has(tabName)) {
+      const suffix = `_${usedTabs.size + 1}`;
+      tabName = `${tabName.slice(0, Math.max(1, 31 - suffix.length))}${suffix}`;
+    }
+    usedTabs.add(tabName);
+    const ws = buildMainWorksheetForEntry(entry, licenseMeta);
+    XLSX.utils.book_append_sheet(wb, ws, tabName);
+    sheetMetaList.push({ name: tabName, Hidden: 0 });
+  }
+
+  const licKey = (licenseMeta?.licenseKey || '').trim().toUpperCase();
+  const clientName = (licenseMeta?.clientName || '').trim();
+  const expiredDate = (licenseMeta?.expiredDate || '').trim();
+  const primary = safeEntries[0];
 
   const ctrlRows = [
     ['Parameter', 'Nilai'],
-    ['CANONICAL_NAME', entry.canonicalName],
-    ['EXCEL_TAB_NAME', entry.excelTabName],
-    ['MODULE_CODE', entry.moduleCode],
-    ['LAB_ID', entry.primaryLabId],
-    ['LICENSE_KEY', ''],
+    ['CANONICAL_NAME', primary.canonicalName],
+    ['EXCEL_TAB_NAME', primary.excelTabName],
+    ['MODULE_CODE', safeEntries.map((e) => e.moduleCode).filter((v, i, a) => a.indexOf(v) === i).join(',')],
+    ['LAB_ID', safeEntries.map((e) => e.primaryLabId).filter((v, i, a) => a.indexOf(v) === i).join(',')],
+    ['LICENSE_KEY', licKey],
+    ['CLIENT_NAME', clientName],
+    ['EXPIRED_DATE', expiredDate],
     ['DEVICE_ID', ''],
-    ['LAST_STATUS', 'UNVERIFIED'],
+    ['LAST_STATUS', licKey ? 'READY_TO_VERIFY' : 'UNVERIFIED'],
     ['GAS_URL', (gasUrl || '').trim()],
     ['APP_VERSION', APP_VERSION],
   ];
   const wsCtrl = XLSX.utils.aoa_to_sheet(ctrlRows);
-  wsCtrl['!cols'] = [{ wch: 22 }, { wch: 52 }];
+  wsCtrl['!cols'] = [{ wch: 22 }, { wch: 56 }];
   XLSX.utils.book_append_sheet(wb, wsCtrl, 'AHA_LIC_CTRL');
+  sheetMetaList.push({ name: 'AHA_LIC_CTRL', Hidden: 2 });
 
-  wb.Workbook = {
-    Sheets: [
-      { name: entry.excelTabName, Hidden: 0 },
-      { name: 'AHA_LIC_CTRL', Hidden: 2 }, // VeryHidden di Excel
-    ],
-  };
-
-  XLSX.writeFile(wb, `${entry.canonicalName}.xlsx`);
+  wb.Workbook = { Sheets: sheetMetaList };
+  return wb;
 }
 
-export function downloadCatalogSheetBas(entry: CatalogSheetEntry, gasUrl: string): void {
-  const code = buildCatalogSheetVbaScript(entry, gasUrl);
+const CATALOG_WORKBOOK_OPEN_VBA = `Option Explicit
+
+Private Sub Workbook_Open()
+    On Error Resume Next
+    Call VerifikasiLisensiSheet(False)
+End Sub`;
+
+/**
+ * Unduh file Excel Macro-Enabled (.xlsm) satuan dengan nama kanonik & tab aman Excel (<= 31 karakter).
+ * Sudah tertanam skrip VBA (Mod_AHA_Sheet + Workbook_Open) dan sheet kontrol VeryHidden (AHA_LIC_CTRL).
+ */
+export async function downloadCatalogSheetXlsx(
+  entry: CatalogSheetEntry,
+  gasUrl: string,
+  licenseMeta?: LicenseWorkbookMeta
+): Promise<void> {
+  const wb = buildWorkbookForEntries([entry], gasUrl, licenseMeta);
+  const keyTag = licenseMeta?.licenseKey
+    ? `_${licenseMeta.licenseKey.replace(/[^A-Z0-9-]+/gi, '')}`
+    : '';
+  const moduleCode = buildCatalogSheetVbaScript(entry, gasUrl, licenseMeta);
+  const xlsmBytes = await convertWorkbookToXlsmBytes(wb, {
+    projectName: 'AHA_MATH_LAB',
+    moduleName: 'Mod_AHA_Sheet',
+    moduleCode,
+    workbookCode: CATALOG_WORKBOOK_OPEN_VBA,
+  });
+  triggerUint8ArrayDownload(xlsmBytes, `${entry.canonicalName}${keyTag}.xlsm`);
+}
+
+export const downloadCatalogSheetXlsm = downloadCatalogSheetXlsx;
+
+export async function downloadCombinedLicenseWorkbookXlsx(
+  entries: CatalogSheetEntry[],
+  gasUrl: string,
+  licenseMeta?: LicenseWorkbookMeta
+): Promise<void> {
+  if (entries.length === 0) return;
+  const wb = buildWorkbookForEntries(entries, gasUrl, licenseMeta);
+  const keyTag = (licenseMeta?.licenseKey || 'PAKET').replace(/[^A-Z0-9-]+/gi, '');
+  const moduleCode = buildCatalogSheetVbaScript(entries[0], gasUrl, licenseMeta);
+  const xlsmBytes = await convertWorkbookToXlsmBytes(wb, {
+    projectName: 'AHA_MATH_LAB',
+    moduleName: 'Mod_AHA_Sheet',
+    moduleCode,
+    workbookCode: CATALOG_WORKBOOK_OPEN_VBA,
+  });
+  triggerUint8ArrayDownload(xlsmBytes, `AHA_MATH_LAB_BUNDEL_${keyTag}.xlsm`);
+}
+
+export const downloadCombinedLicenseWorkbookXlsm = downloadCombinedLicenseWorkbookXlsx;
+
+export function downloadCatalogSheetBas(
+  entry: CatalogSheetEntry,
+  gasUrl: string,
+  licenseMeta?: LicenseWorkbookMeta
+): void {
+  const code = buildCatalogSheetVbaScript(entry, gasUrl, licenseMeta);
   downloadBlob(code, `${entry.canonicalName}.bas`, 'text/plain;charset=utf-8');
 }
 
@@ -381,12 +485,17 @@ export function downloadCatalogSheetBas(entry: CatalogSheetEntry, gasUrl: string
  * Unduh skrip Windows VBScript (.vbs) yang otomatis membangun file .xlsm siap pakai
  * dengan satu sheet satuan kanonik + kode VBA terinjeksi + sheet kontrol VeryHidden.
  */
-export function downloadCatalogSheetVbsBuilder(entry: CatalogSheetEntry, gasUrl: string): void {
-  const vbaCode = buildCatalogSheetVbaScript(entry, gasUrl);
+export function downloadCatalogSheetVbsBuilder(
+  entry: CatalogSheetEntry,
+  gasUrl: string,
+  licenseMeta?: LicenseWorkbookMeta
+): void {
+  const vbaCode = buildCatalogSheetVbaScript(entry, gasUrl, licenseMeta);
   const vbaLines = vbaCode.split(/\r?\n/);
   const vbaConcat = vbaLines
     .map((line) => `vba = vba & "${escapeVbsString(line)}" & vbCrLf`)
     .join('\r\n');
+  const safeLicKey = escapeVbsString((licenseMeta?.licenseKey || '').trim().toUpperCase());
 
   const vbs = `'==============================================================================
 ' Generator Otomatis Workbook .XLSM — AHA MATH LAB (${APP_VERSION})
@@ -425,8 +534,10 @@ ws.Range("A2").Value = "Modul:"
 ws.Range("B2").Value = "${escapeVbsString(entry.subTopicLabel ? `${entry.moduleName} - ${entry.subTopicLabel}` : entry.moduleName)}"
 ws.Range("A3").Value = "Tab Excel:"
 ws.Range("B3").Value = "${escapeVbsString(entry.excelTabName)}"
-ws.Range("A4").Value = "Status:"
-ws.Range("B4").Value = "${entry.status === 'available' ? 'Tersedia' : 'Dalam Proses Pengembangan'}"
+ws.Range("A4").Value = "Kode Lisensi:"
+ws.Range("B4").Value = "${safeLicKey || '-'}"
+ws.Range("A5").Value = "Status:"
+ws.Range("B5").Value = "${entry.status === 'available' ? 'Tersedia' : 'Dalam Proses Pengembangan'}"
 
 ws.Range("A6:C6").Merge
 ws.Range("A6").Value = "AREA INPUT (SIAP DIISI ADMIN)"
@@ -444,9 +555,9 @@ Set wsCtrl = wb.Worksheets.Add(, wb.Worksheets(wb.Worksheets.Count))
 wsCtrl.Name = "AHA_LIC_CTRL"
 wsCtrl.Range("A1").Value = "Parameter": wsCtrl.Range("B1").Value = "Nilai"
 wsCtrl.Range("A2").Value = "CANONICAL_NAME": wsCtrl.Range("B2").Value = "${escapeVbsString(entry.canonicalName)}"
-wsCtrl.Range("A3").Value = "LICENSE_KEY": wsCtrl.Range("B3").Value = ""
+wsCtrl.Range("A3").Value = "LICENSE_KEY": wsCtrl.Range("B3").Value = "${safeLicKey}"
 wsCtrl.Range("A4").Value = "DEVICE_ID": wsCtrl.Range("B4").Value = ""
-wsCtrl.Range("A5").Value = "LAST_STATUS": wsCtrl.Range("B5").Value = "UNVERIFIED"
+wsCtrl.Range("A5").Value = "LAST_STATUS": wsCtrl.Range("B5").Value = "${safeLicKey ? 'READY_TO_VERIFY' : 'UNVERIFIED'}"
 wsCtrl.Range("A6").Value = "GAS_URL": wsCtrl.Range("B6").Value = "${escapeVbsString((gasUrl || '').trim())}"
 wsCtrl.Protect "AHA-MATH-ADMIN"
 wsCtrl.Visible = 2 ' xlSheetVeryHidden
@@ -482,3 +593,80 @@ MsgBox "Berhasil membuat file:" & vbCrLf & outPath, 64, "AHA MATH LAB"
 
   downloadBlob(vbs, `Build_${entry.canonicalName}.vbs`, 'text/plain;charset=utf-8');
 }
+
+export function getActiveEntriesForLicense(
+  kodeModulStr: string | undefined,
+  allowedLabs: string[] | undefined,
+  groups: CatalogGroupNode[] = MODULE_CATALOG_GROUPS
+): { moduleEntries: CatalogSheetEntry[]; allEntries: CatalogSheetEntry[] } {
+  const all = buildCatalogSheetEntries(groups);
+  const rawCodes = String(kodeModulStr || '')
+    .split(/[,;\s]+/)
+    .map((c) => c.trim().toUpperCase())
+    .filter(Boolean);
+  const codeSet = new Set(rawCodes);
+  const labSet = new Set((allowedLabs || []).map((l) => String(l).trim().toUpperCase()));
+
+  let matched = all.filter((e) => codeSet.has(e.moduleCode));
+  if (matched.length === 0 && labSet.size > 0) {
+    matched = all.filter((e) => e.status === 'available' && labSet.has(e.primaryLabId));
+  }
+  if (matched.length === 0) {
+    matched = all.filter((e) => e.status === 'available').slice(0, 6);
+  }
+  const moduleEntries = matched.filter((e) => e.level === 'module');
+  return {
+    moduleEntries: moduleEntries.length > 0 ? moduleEntries : matched.slice(0, 1),
+    allEntries: matched,
+  };
+}
+
+function uint8ToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode.apply(null, Array.from(slice));
+  }
+  return btoa(binary);
+}
+
+/**
+ * Bangun lampiran Excel Macro-Enabled (.xlsm) yang SUDAH tertanam skrip VBA & kode lisensi
+ * siap dikirim lewat Google Apps Script ke email pembeli saat Terbitkan Lisensi.
+ */
+export async function buildPersonalizedOrderExcelAttachments(
+  kodeModulStr: string | undefined,
+  allowedLabs: string[] | undefined,
+  groups: CatalogGroupNode[],
+  gasUrl: string,
+  licenseMeta: LicenseWorkbookMeta
+): Promise<{ filename: string; mimeType: string; base64: string }[]> {
+  const { moduleEntries, allEntries } = getActiveEntriesForLicense(kodeModulStr, allowedLabs, groups);
+  const attachments: { filename: string; mimeType: string; base64: string }[] = [];
+  const safeKey = (licenseMeta.licenseKey || 'LISENSI').replace(/[^A-Z0-9-]+/gi, '');
+
+  for (const modEntry of moduleEntries.slice(0, 4)) {
+    const subEntries = allEntries.filter(
+      (e) => e.moduleCode === modEntry.moduleCode && e.level === 'subtopic'
+    );
+    const workbookEntries = subEntries.length > 0 ? [modEntry, ...subEntries] : [modEntry];
+    const wb = buildWorkbookForEntries(workbookEntries, gasUrl, licenseMeta);
+    const vbaCode = buildCatalogSheetVbaScript(modEntry, gasUrl, licenseMeta);
+    const xlsmBytes = await convertWorkbookToXlsmBytes(wb, {
+      projectName: 'AHA_MATH_LAB',
+      moduleName: 'Mod_AHA_Sheet',
+      moduleCode: vbaCode,
+      workbookCode: CATALOG_WORKBOOK_OPEN_VBA,
+    });
+    attachments.push({
+      filename: `${modEntry.canonicalName}_${safeKey}.xlsm`,
+      mimeType: 'application/vnd.ms-excel.sheet.macroEnabled.12',
+      base64: uint8ToBase64(xlsmBytes),
+    });
+  }
+
+  return attachments;
+}
+
+

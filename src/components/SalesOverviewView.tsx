@@ -123,7 +123,9 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
 
   const summary = useMemo(() => {
     const confirmedOrders = orders.filter((o) => o.status === 'Dikonfirmasi');
-    const waitingConfirmOrders = orders.filter((o) => o.status === 'Menunggu Konfirmasi Admin');
+    const waitingConfirmOrders = orders.filter(
+      (o) => o.status === 'Menunggu Konfirmasi Admin' || o.status === 'Pembayaran Valid'
+    );
     const waitingPayOrders = orders.filter((o) => o.status === 'Menunggu Pembayaran');
 
     const totalRevenue = confirmedOrders.reduce((acc, o) => acc + (Number(o.total_harga) || 0), 0);
@@ -237,6 +239,14 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
           <span>Selesai</span>
+        </span>
+      );
+    }
+    if (status === 'Pembayaran Valid') {
+      return (
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 dark:text-teal-300">
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+          <span>Pembayaran Valid</span>
         </span>
       );
     }

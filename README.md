@@ -1,99 +1,109 @@
-# AHA MATH LAB — Dashboard Manajemen Lisensi & Suite Excel VBA (PWA)
+# AHA MATH LAB — Media Pembelajaran Matematika Interaktif, Manajemen Lisensi & Suite Excel VBA
 
-**Versi Terbaru:** `v1.9.1`  
+**Versi Terbaru:** `v2.4.0`  
+**Slogan:** *Where Math Comes Alive*  
 **Server Lokal:** Port `9510` (`http://localhost:9510` & `http://127.0.0.1:9510`)  
+**Email Resmi & Notifikasi Admin:** `admin@aha-mathlab.com` & `poncow@aha-mathlab.com`  
 **Pembuat & Pengembang:** **Dominicus Ponco Wibowo, S.Pd** & **Antonius Seno Pratomo, S.Kom**
 
 ---
 
 ## Tentang Aplikasi AHA MATH LAB
 
-**AHA MATH LAB** adalah aplikasi web progresif (Progressive Web App / PWA) yang dapat diakses melalui browser desktop, server lokal **port 9510**, maupun diinstal di HP Android untuk mengelola aktivasi lisensi 9 suite pembelajaran & praktikum matematika berbasis Excel VBA (**maksimal 2 perangkat aktif per kode lisensi**, **kontrol aktif/nonaktif per modul LAB**, serta **fitur upload Excel kustom untuk menerapkan skrip VBA lisensi**).
+**AHA MATH LAB** menghadirkan pengalaman belajar matematika yang interaktif berbasis Microsoft Excel VBA: pengguna memasukkan data, mencoba berbagai kemungkinan, mengamati perubahan visual secara langsung, dan menemukan sendiri konsep matematikanya. Aplikasi web progresif (PWA) ini menghubungkan beranda toko publik, proses pemesanan resmi (`ORD.AHA-`), dashboard admin manajemen lisensi (maksimal 2 perangkat per kode lisensi), generator sheet VBA satuan, serta backend Google Sheets & Google Apps Script (`Code.gs v2.4.0`).
 
-### Pembuat & Pengembang Aplikasi
-- **Dominicus Ponco Wibowo, S.Pd** — Pembuat Konsep, Kurikulum & Modul Matematika AHA MATH LAB
-- **Antonius Seno Pratomo, S.Kom** — Pengembang Aplikasi Web PWA, Backend Google Apps Script & Sistem Proteksi Excel VBA
-
----
-
-## Fitur Utama & Pembaruan `v1.9.1`
-
-1. **Dukungan Pemendek Link (`s.id`, `bit.ly`, `tinyurl.com`, dll.):**
-   - Tautan Google Spreadsheet utama dan URL Web App Google Apps Script (`/exec`) kini dapat menggunakan URL pendek seperti `https://s.id/xyz`, `https://bit.ly/xyz`, dsb.
-   - Dilengkapi pelacak redirect HTTP otomatis (`/api/resolve-url`) agar request `POST` tidak terpotong menjadi `GET` kosong akibat status HTTP 302 redirect.
-
-2. **Server Lokal Mandiri Port 9510 (Dual-Stack & Launcher 1-Klik Windows):**
-   - Server lokal mendengarkan di dual-stack (`localhost` dan `127.0.0.1`) sehingga tidak lagi terbentur pemetaan IPv6 `::1` di sistem operasi Windows.
-   - Disediakan kartu pengujian kesehatan server langsung di halaman Database dengan tombol **Uji Koneksi Port 9510**.
-   - Disediakan script batch 1-klik **`Jalankan_Server_Lokal_Port_9510.bat`** (otomatis memeriksa instalasi Node.js, melakukan `npm run build`, menjalankan server di port 9510, dan meluncurkan browser).
-
-3. **Fitur "Upload Excel Anda & Terapkan VBA" di Menu LAB:**
-   - Pengguna yang memiliki file Excel interaktif sendiri (`.xlsx`, `.xlsm`, `.xls`) dapat mengunggahnya langsung di menu LAB.
-   - Sistem secara otomatis:
-     - Menganalisis dan mendeteksi seluruh sheet yang ada di file Excel Anda.
-     - Menyuntikkan sheet **Dashboard** bergaya aplikasi modern dengan tombol-tombol modul ber-hyperlink ke masing-masing sheet Anda.
-     - Menyisipkan tombol **`⬅ Kembali ke Dashboard`** di setiap sheet pengguna.
-     - Menyematkan sheet kontrol lisensi tersembunyi (**`xlSheetVeryHidden`**) dan terproteksi password.
-     - Menghasilkan file **Excel Starter (`.xlsx`)**, **Generator `.XLSM` Otomatis (`.vbs`)**, serta file **Skrip VBA (`.bas`)** yang disesuaikan persis dengan sheet file Anda.
-
-4. **Aktivasi Lisensi Per Modul LAB (9 Suite LAB):**
-   - Setiap kode lisensi dapat diatur aktif atau nonaktif secara spesifik pada masing-masing dari 9 suite (`GEO_LAB`, `MATRIX_LAB`, `FUNCTION_LAB`, `ALGEBRA_LAB`, `POLYNOM_LAB`, `CALCULUS_LAB`, `TRIGONO_LAB`, `VECTOR_LAB`, `STATPROB_LAB`).
-
-5. **Wizard Bulk License Generator & Import CSV/Excel (Maks. 50 Lisensi):**
-   - Generate hingga 50 lisensi acak sekaligus atau impor file data dengan pemetaan kolom otomatis.
-
-6. **Informasi Pengguna di Pojok Kanan Atas & Mode Edit Admin di File Excel:**
-   - Menu profil akun, ganti tema, dan **Reset Password** mandiri untuk Super Admin & Admin.
-   - Seluruh workbook `.xlsm` memiliki tombol **`Mode Edit Admin`** (atau ketik `ADMIN` pada input verifikasi) dengan login Username & Password akun untuk membuka dan mengedit seluruh sheet secara penuh.
+### Katalog 4 Grup Utama
+- **GEO LAB → Function Lab**:
+  - **Transformasi Fungsi** (`AHA111` — *Tersedia*): Terhadap Sumbu X, Terhadap Sumbu Y, Terhadap Garis `x = h`, Terhadap Garis `y = k`.
+  - **Rotasi Fungsi** (`AHA116` — *Tersedia*): Dengan Sudut `0°`, `90°`, `180°`, `270°`, `-90°`.
+  - Sub-menu lainnya (*Fungsi Kuadrat, Komposisi Fungsi (f∘g), Fungsi Invers, Eksponen & Logaritma, Dilatasi Fungsi, Translasi Fungsi, Plane Geometry, Solid Geometry, Analytic Geometry, Vector Geometry, Trigonometric Geo*) serta grup **MATRIX LAB**, **STAT LAB**, dan **QUIZ LAB** menampilkan penanda **"Dalam Proses Pengembangan"**.
 
 ---
 
-## Panduan Menjalankan Server Lokal Port 9510
+## Pembaruan Utama `v2.4.0` & Tangkapan Layar
 
-### Cara 1: Menggunakan Launcher Batch 1-Klik (Windows — Paling Praktis)
-1. Buka folder aplikasi AHA MATH LAB.
-2. Klik ganda file **`Jalankan_Server_Lokal_Port_9510.bat`** (atau unduh dari menu Database).
-3. Browser otomatis terbuka ke `http://localhost:9510` dan `http://127.0.0.1:9510`.
+### 1. Checkout `ORD.AHA-`, Bukti Hasil Pemesanan PDF & Lampiran Bukti Bayar ke Dua Email Admin
+- Nomor pesanan kini berformat **`ORD.AHA-<YYYYMMDD><8_HURUF_ACAK>`** (contoh: `ORD.AHA-20261222XKQPTRWM`).
+- Setelah pesanan dibuat, pembeli langsung memperoleh **Bukti Hasil Pemesanan Resmi** di layar, tombol **Unduh Bukti (PDF)**, serta email bukti pesanan.
+- Pesanan baru dan unggahan **bukti bayar** dikirimkan secara otomatis ke kedua email admin sekaligus: **`admin@aha-mathlab.com`** dan **`poncow@aha-mathlab.com`**.
 
-### Cara 2: Menjalankan via Terminal (Windows, macOS, Linux)
+![Checkout ORD.AHA-, Bukti Pemesanan Resmi & Upload Bukti Bayar](public/screenshots/01-katalog-checkout-ord-aha.svg)
+
+---
+
+### 2. Tambah/Edit Lisensi (Nama Klien + Instansi, Siklus Tahunan) & Unduh Excel VBA per Lab Aktif
+- Form **Tambah Lisensi** dan **Edit Lisensi** memisahkan input **Nama Klien \*** dan **Asal Sekolah / Instansi**.
+- Pengaturan masa berlaku kini mendukung siklus tahunan yang fleksibel (**1–5 Tahun**, **Selamanya**, serta stepper **1–20 Tahun**).
+- Begitu lisensi dibuat (dan melalui tombol **`Excel VBA`** pada setiap kartu maupun baris tabel di menu **Produk & Lisensi**), admin dapat langsung mengunduh file Excel VBA (`.xlsx`, `.bas`, `.vbs`, maupun workbook gabungan) khusus lab yang aktif dengan kode lisensi tertanam di sheet `AHA_LIC_CTRL`.
+
+![Tambah Lisensi Klien Instansi, Siklus Tahun & Unduh Excel VBA](public/screenshots/02-produk-lisensi-excel-vba.svg)
+
+---
+
+### 3. Manajemen Pesanan Admin 2 Tahap (`Konfirmasi Pesanan` & `Terbitkan Lisensi` + Excel VBA)
+- Tombol **1. Konfirmasi Pesanan**: Menandai pesanan berstatus **`Pembayaran Valid`** dan langsung mengirim pesan validasi resmi ke email pembeli bahwa pemesanan & pembayaran telah valid.
+- Tombol **2. Terbitkan Lisensi**: Mengizinkan admin menyesuaikan kode lisensi, mengatur siklus tahun kedaluwarsa, serta membangun file **Excel VBA** yang langsung dilampirkan ke email pembeli bersama kode lisensi (maks. 2 perangkat).
+
+![Manajemen Pesanan 2 Tombol & Terbitkan Lisensi + Excel VBA](public/screenshots/03-manajemen-pesanan-dua-tahap.svg)
+
+---
+
+### 4. Side Menu `Pengaturan` & Editor `Modul & Sub-Sub`
+- Sidebar desktop dan drawer mobile kini mengelompokkan menu konfigurasi dalam grup **`Pengaturan`** yang dapat dibuka-tutup, berisi:
+  - **Tampilan & Toko**
+  - **Modul & Sub-Sub** *(dipindahkan langsung ke sini agar mudah diakses)*
+  - **Database**
+
+![Side Menu Pengaturan & Editor Modul Sub-Sub](public/screenshots/04-pengaturan-modul-sub-sub.svg)
+
+---
+
+### 5. Menu `Modul LAB` — 1 Tombol Aksi & Penghapusan `Suite 9 Lab Lama`
+- Tab arsip **Suite 9 Lab Lama** dihapus sehingga fokus penuh pada katalog aktif 4 Lab & generator Excel kustom.
+- Lima tombol aksi per baris dikonsolidasikan menjadi **1 tombol dropdown `Aksi ▾`** (*Download Excel (.xlsx)*, *Download VBA (.bas)*, *Generator .XLSM (.vbs)*, *Lihat Kode VBA*, dan *Salin Kode VBA*).
+
+![Menu Modul LAB dengan 1 Tombol Dropdown Aksi](public/screenshots/05-modul-lab-satu-tombol-aksi.svg)
+
+---
+
+### 6. Database 8 Tab Google Sheets & `Code.gs v2.4.0`
+Struktur Google Spreadsheet & Template Excel (`Template_Kosong_Database_AHA_MATH_LAB_v2.4.xlsx`) terdiri atas **8 tab** sinkron:
+1. **`Lisensi`** *(11 kolom: `License_Key`, `Nama_Klien`, `Status`, `Expired_Date`, `Slot_1_ID`, `Slot_1_Info`, `Slot_2_ID`, `Slot_2_Info`, `Last_Seen`, `Allowed_Labs`, `Kode_Modul`)*
+2. **`Pembelian`** *(25 kolom termasuk format `ORD.AHA-`, `Kode_Modul`, `Nama_Modul`, `Bukti_Bayar`, dan `File_Modul_Url`)*
+3. **`Log_Aktivitas`** *(5 kolom)*
+4. **`Admin`** *(3 kolom RBAC: `Super Admin` & `Admin`)*
+5. **`Pengaturan`** *(memuat `app_version: v2.4.0`, `script_version: 2.4.0`, `admin_notify_emails`, `format_order_id`, `role_permissions`)*
+6. **`Referensi_Kode_Modul`** *(9 kolom referensi modul & status pengembangan)*
+7. **`Prefix_Lisensi`** *(khusus Admin untuk kustomisasi prefix rahasia)*
+8. **`Metode_Pembayaran`** *(multi-metode dengan kontrol tampil/sembunyi; Bank BCA `7640 7979 11 a/n Dominiscus Ponco Wibowo` aktif default)*
+
+![Database 8 Tab & Code.gs v2.4.0](public/screenshots/06-database-codegs-v24.svg)
+
+---
+
+## Panduan Pembaruan Google Apps Script (`Code.gs v2.4.0`)
+
+1. Login sebagai **Super Admin**, buka menu **Pengaturan → Database**.
+2. Pada panel **Script Google Apps Script (`Code.gs`)**, klik **Salin Code.gs** atau **Unduh Code.gs** (`v2.4.0`).
+3. Buka Google Sheets database Anda → **Extensions > Apps Script**, tempel seluruh isi `Code.gs v2.4.0`, lalu simpan.
+4. Jalankan fungsi **`setupDatabase`** agar seluruh 8 tab, pengaturan `admin_notify_emails` (`admin@aha-mathlab.com,poncow@aha-mathlab.com`), dan `format_order_id` (`ORD.AHA-YYYYMMDDXXXXXXXX`) tersinkronisasi. Setujui izin **MailApp** saat diminta.
+5. Klik **Deploy > Manage deployments > Edit > New version > Deploy** (*Execute as: Me*, *Who has access: Anyone*) agar endpoint **`confirm_order_payment`**, lampiran file bukti bayar ke dua admin, dan lampiran **Excel VBA** pada **`confirm_order`** aktif.
+
+---
+
+## Menjalankan Server Lokal Port `9510`
+
+### Via Launcher 1-Klik Windows
+1. Unduh **`Jalankan_Server_Lokal_Port_9510.bat`** dari menu **Pengaturan → Database** (atau buka langsung dari root folder).
+2. Klik dua kali file `.bat` tersebut — browser otomatis membuka `http://localhost:9510` dan `http://127.0.0.1:9510`.
+
+### Via Terminal
 ```bash
-# 1. Install dependensi (cukup sekali di awal)
 npm install
-
-# 2. Mode Pengembangan di Port 9510:
-npm run dev:local
-
-# Atau 3. Mode Produksi Mandiri (Rekomendasi untuk pemakaian sehari-hari):
+npm run dev:local     # Mode pengembangan port 9510
+# atau untuk produksi mandiri:
 npm run build
-npm run start:local
+npm run start:local   # Menjalankan dist/ di port 9510
 ```
 
-> **Catatan Troubleshooting Windows:**  
-> Jika browser menampilkan error saat membuka `http://localhost:9510`, buka langsung alamat IP angka:  
-> **`http://127.0.0.1:9510`**  
-> (Hal ini disebabkan oleh beberapa sistem Windows yang memetakan nama `localhost` ke IPv6 `::1`).
-
----
-
-## Panduan Setup Google Sheets & Apps Script (`Code.gs v1.9.1`)
-
-1. Login sebagai **Super Admin**, lalu buka menu **Database**.
-2. Pada panel **Script Google Apps Script (`Code.gs`)**, salin kode terbaru (`v1.9.1`) atau klik **Unduh Code.gs**.
-3. Buka Google Sheets Anda &rarr; **Extensions &gt; Apps Script** &rarr; tempel kode tersebut.
-4. Jalankan fungsi **`setupDatabase`** untuk membuat/menyelaraskan 4 tab sheet otomatis (`Lisensi` 10 kolom termasuk `Allowed_Labs`, `Log_Aktivitas`, `Admin`, `Pengaturan` termasuk `role_permissions`).
-5. Klik **Deploy &gt; Manage deployments &gt; Edit &gt; New version &gt; Deploy** (*Execute as: Me*, *Who has access: Anyone*).
-6. Salin URL Web App (`/exec`) yang dihasilkan atau buat pemendek link (`https://s.id/...`), lalu tempelkan ke kolom URL di aplikasi.
-
-### Akun Bawaan & Edit File Excel `.xlsm`
-- **Super Admin:** `superadmin` / `super123`
-- **Admin:** `admin` / `admin123`
-
----
-
-## Catatan Riwayat Versi (`v1.9.1`)
-- Penambahan dukungan pemendek link (`s.id`, `bit.ly`, dll.) dengan HTTP redirect follower otomatis.
-- Penyempurnaan server lokal port 9510 dual-stack (`localhost` & `127.0.0.1`), diagnostik ping UI, dan launcher `Jalankan_Server_Lokal_Port_9510.bat`.
-- Penambahan fitur Upload Excel interaktif & penerapan VBA otomatis di menu LAB.
-- Pembaruan `Code.gs` ke `v1.9.1` dengan pelacak shortlink `UrlFetchApp`.
-- Pembaruan buku panduan, tangkapan layar antarmuka, ekspor PDF, dan dokumentasi lengkap.
-
+> **Akun Bawaan:** `superadmin` / `super123` (Super Admin) · `admin` / `admin123` (Admin).

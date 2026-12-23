@@ -4,6 +4,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  FileSpreadsheet,
   Pencil,
   Play,
   Printer,
@@ -30,6 +31,7 @@ interface LicenseTableViewProps {
   onEditLicense: (item: LicenseItem) => void;
   onPrintPdf: (item: LicenseItem) => void;
   onTestKey: (key: string) => void;
+  onDownloadExcelVba?: (item: LicenseItem) => void;
 }
 
 export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
@@ -47,6 +49,7 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
   onEditLicense,
   onPrintPdf,
   onTestKey,
+  onDownloadExcelVba,
 }) => {
   const canEdit = permissions?.can_edit_license !== false;
   const canDelete = permissions?.can_delete_license !== false;
@@ -260,6 +263,18 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
 
                 <td className="whitespace-nowrap px-4 py-3.5 text-right">
                   <div className="inline-flex items-center gap-1.5">
+                    {onDownloadExcelVba && (
+                      <button
+                        type="button"
+                        onClick={() => onDownloadExcelVba(item)}
+                        title="Unduh Excel VBA per Lab Aktif"
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200 whitespace-nowrap"
+                      >
+                        <FileSpreadsheet className="h-3.5 w-3.5" />
+                        <span>Excel VBA</span>
+                      </button>
+                    )}
+
                     {canPrintPdf && (
                       <button
                         type="button"

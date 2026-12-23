@@ -16,7 +16,7 @@ const DEFAULT_SPREADSHEET_URL =
 
 const DEFAULT_GAS_URL =
   process.env.AHA_GAS_URL ||
-  'https://script.google.com/macros/s/AKfycbyGuu98I4hx1a7DGMiAd5F8tRYpBZqk7uS5iNppepHD8gIlEa3g8xyvXeCswNr65HMpCQ/exec';
+  'https://script.google.com/macros/s/AKfycbw38a7cO133fQDKfRxf6fMr0kM1bhAPk0f5GNss66sP2iPRvlsOllH5mv-ECCKdQ14xNA/exec';
 
 const ORDERS_DATA_DIR = path.resolve(__dirname, '.aha-data');
 const ORDERS_DATA_FILE = path.join(ORDERS_DATA_DIR, 'orders.json');
@@ -31,11 +31,15 @@ interface StoredOrder {
   paket_nama: string;
   durasi_hari: string;
   allowed_labs: string[];
+  kode_modul?: string;
+  nama_modul?: string;
   total_harga: number;
   metode_pembayaran: string;
   status: string;
   nama_pengirim: string;
   referensi_pembayaran: string;
+  bukti_bayar?: string;
+  bukti_bayar_nama?: string;
   catatan_pembeli: string;
   waktu_dibuat: string;
   waktu_bayar: string;
@@ -43,6 +47,7 @@ interface StoredOrder {
   dikonfirmasi_oleh: string;
   catatan_admin: string;
   license_key: string;
+  file_modul_url?: string;
 }
 
 function readStoredOrders(): StoredOrder[] {
@@ -105,7 +110,7 @@ function serverConfigPlugin(): Plugin {
     if (rawPath === '/api/server-config') {
       sendJson(res, 200, {
         appName: 'AHA MATH LAB',
-        version: '1.9.2',
+        version: '2.5.0',
         port: Number(process.env.AHA_LOCAL_PORT) || 9510,
         preconnected: Boolean(DEFAULT_GAS_URL),
         gasUrl: DEFAULT_GAS_URL,
@@ -142,12 +147,13 @@ function serverConfigPlugin(): Plugin {
           const body = await readJsonBody<Partial<StoredOrder>>(req);
           const orders = readStoredOrders();
           const now = formatNow();
+          const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+          const rand8 = Array.from({ length: 8 }, () =>
+            letters.charAt(Math.floor(Math.random() * letters.length))
+          ).join('');
           const orderId =
             String(body.order_id || '').trim() ||
-            `ORD-${now.slice(0, 10).replace(/-/g, '')}-${Math.random()
-              .toString(36)
-              .slice(2, 6)
-              .toUpperCase()}`;
+            `ORD.AHA-${now.slice(0, 10).replace(/-/g, '')}${rand8}`;
 
           const existingIdx = orders.findIndex((o) => o.order_id === orderId);
           const newOrder: StoredOrder = {
@@ -156,15 +162,19 @@ function serverConfigPlugin(): Plugin {
             email_pembeli: String(body.email_pembeli || '').trim(),
             no_whatsapp: String(body.no_whatsapp || '').trim(),
             instansi: String(body.instansi || '').trim(),
-            paket_id: String(body.paket_id || 'starter_3'),
-            paket_nama: String(body.paket_nama || 'Paket Pilihan'),
+            paket_id: String(body.paket_id || 'satuan_1'),
+            paket_nama: String(body.paket_nama || 'Lisensi Per Modul'),
             durasi_hari: String(body.durasi_hari ?? '365'),
             allowed_labs: Array.isArray(body.allowed_labs) ? body.allowed_labs : [],
+            kode_modul: String(body.kode_modul || '').trim().toUpperCase(),
+            nama_modul: String(body.nama_modul || '').trim(),
             total_harga: Number(body.total_harga || 0),
             metode_pembayaran: String(body.metode_pembayaran || 'Transfer Bank BCA'),
             status: String(body.status || 'Menunggu Pembayaran'),
             nama_pengirim: String(body.nama_pengirim || '').trim(),
             referensi_pembayaran: String(body.referensi_pembayaran || '').trim(),
+            bukti_bayar: String(body.bukti_bayar || ''),
+            bukti_bayar_nama: String(body.bukti_bayar_nama || '').trim(),
             catatan_pembeli: String(body.catatan_pembeli || '').trim(),
             waktu_dibuat: String(body.waktu_dibuat || now),
             waktu_bayar: String(body.waktu_bayar || ''),
@@ -172,6 +182,7 @@ function serverConfigPlugin(): Plugin {
             dikonfirmasi_oleh: String(body.dikonfirmasi_oleh || ''),
             catatan_admin: String(body.catatan_admin || ''),
             license_key: String(body.license_key || ''),
+            file_modul_url: String(body.file_modul_url || ''),
           };
 
           if (existingIdx >= 0) {
@@ -208,6 +219,8 @@ function serverConfigPlugin(): Plugin {
           metode_pembayaran?: string;
           nama_pengirim?: string;
           referensi_pembayaran?: string;
+          bukti_bayar?: string;
+          bukti_bayar_nama?: string;
           catatan_pembeli?: string;
         }>(req);
         const orderId = String(body.order_id || '').trim();
@@ -222,6 +235,12 @@ function serverConfigPlugin(): Plugin {
           metode_pembayaran: body.metode_pembayaran || orders[idx].metode_pembayaran,
           nama_pengirim: String(body.nama_pengirim || '').trim(),
           referensi_pembayaran: String(body.referensi_pembayaran || '').trim(),
+          bukti_bayar:
+            body.bukti_bayar !== undefined ? String(body.bukti_bayar || '') : orders[idx].bukti_bayar,
+          bukti_bayar_nama:
+            body.bukti_bayar_nama !== undefined
+              ? String(body.bukti_bayar_nama || '').trim()
+              : orders[idx].bukti_bayar_nama,
           catatan_pembeli:
             body.catatan_pembeli !== undefined
               ? String(body.catatan_pembeli).trim()
@@ -241,11 +260,47 @@ function serverConfigPlugin(): Plugin {
       }
     }
 
+    if (rawPath === '/api/orders/validate-payment' && method === 'POST') {
+      try {
+        const body = await readJsonBody<{
+          order_id?: string;
+          dikonfirmasi_oleh?: string;
+          catatan_admin?: string;
+        }>(req);
+        const orderId = String(body.order_id || '').trim();
+        const orders = readStoredOrders();
+        const idx = orders.findIndex((o) => o.order_id === orderId);
+        if (idx < 0) {
+          sendJson(res, 404, { success: false, message: 'Pesanan tidak ditemukan.' });
+          return;
+        }
+        orders[idx] = {
+          ...orders[idx],
+          status: 'Pembayaran Valid',
+          dikonfirmasi_oleh: String(body.dikonfirmasi_oleh || 'Admin').trim(),
+          catatan_admin:
+            String(body.catatan_admin || '').trim() ||
+            'Pemesanan dan pembayaran telah diverifikasi VALID oleh Admin.',
+          waktu_konfirmasi: formatNow(),
+        };
+        writeStoredOrders(orders);
+        sendJson(res, 200, { success: true, order: orders[idx] });
+        return;
+      } catch (err) {
+        sendJson(res, 400, {
+          success: false,
+          message: err instanceof Error ? err.message : 'Gagal memvalidasi pembayaran.',
+        });
+        return;
+      }
+    }
+
     if (rawPath === '/api/orders/confirm' && method === 'POST') {
       try {
         const body = await readJsonBody<{
           order_id?: string;
           license_key?: string;
+          file_modul_url?: string;
           dikonfirmasi_oleh?: string;
           catatan_admin?: string;
         }>(req);
@@ -260,6 +315,10 @@ function serverConfigPlugin(): Plugin {
           ...orders[idx],
           status: 'Dikonfirmasi',
           license_key: String(body.license_key || '').trim().toUpperCase(),
+          file_modul_url:
+            body.file_modul_url !== undefined
+              ? String(body.file_modul_url || '').trim()
+              : orders[idx].file_modul_url,
           dikonfirmasi_oleh: String(body.dikonfirmasi_oleh || 'Admin').trim(),
           catatan_admin: String(body.catatan_admin || '').trim(),
           waktu_konfirmasi: formatNow(),

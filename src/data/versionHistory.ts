@@ -5,9 +5,37 @@ export interface VersionEntry {
   changes: string[];
 }
 
-export const APP_VERSION = 'v2.3.0';
+export const APP_VERSION = 'v2.5.0';
 
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: 'v2.5.0',
+    date: '2026-12-22',
+    title:
+      'File Excel VBA Asli (.xlsm) Tertanam Langsung, Perbaikan Pengiriman Email & Diagnostik, Tombol Aksi Modul LAB di Bawah, dan Menu Tampilan Toko di Pengaturan Sidebar',
+    changes: [
+      'Menyematkan binari proyek VBA asli (xl/vbaProject.bin) ke dalam seluruh file Excel yang diunduh (Modul LAB per-sheet, Modal Tambah Lisensi, Modal Unduh Excel Lisensi, Custom Excel Uploader _With_Dashboard.xlsm, serta lampiran email konfirmasi pesanan admin) sehingga berformat .xlsm siap pakai tanpa perlu impor modul .bas secara manual.',
+      'Memindahkan tombol "Aksi" dan menu aksinya di halaman Modul LAB agar muncul tepat di bawah tiap item modul, bukan di sisi kanan.',
+      'Memindahkan seluruh tab Pengaturan Tampilan Toko (Umum & Brand, Logo & Gambar, Tampilan & Harga, Modul & Sub-Sub, Cara Pesan & Bayar, Halaman Info, Prefix Lisensi Admin, dan Dashboard Admin) langsung ke dalam grup menu Pengaturan di sidebar desktop & drawer mobile.',
+      'Memperbaiki alur pengiriman email di Google Apps Script (Code.gs v2.5.0) dengan verifikasi izin MailApp saat setupDatabase/testEmailSetup, fallback GmailApp & retry tanpa lampiran jika terkendala ukuran, auto-upsert baris order agar email bukti bayar/validasi tidak gagal "Order tidak ditemukan", endpoint test_email & resend_order_email, tombol Kirim Ulang Email di Manajemen Pesanan, panel Uji Kirim Email di menu Database, serta laporan status pengiriman email yang akurat di layar pembeli.',
+    ],
+  },
+  {
+    version: 'v2.4.0',
+    date: '2026-12-22',
+    title:
+      'Menu Pengaturan Sidebar, 1 Tombol Aksi Modul LAB, Klien & Instansi + Siklus Tahun, Unduh Excel VBA Langsung, ORD.AHA-, Notifikasi Dual Admin & Terbitkan Lisensi + Excel VBA',
+    changes: [
+      'Menyederhanakan tombol aksi di menu Modul LAB menjadi 1 tombol dropdown "Aksi ▾" per baris (Download Excel .xlsx, VBA .bas, Generator .vbs, Lihat & Salin Kode VBA) serta menghapus tab arsip "Suite 9 Lab Lama".',
+      'Membuat grup menu "Pengaturan" di sidebar dan drawer mobile yang berisi sub-menu "Tampilan & Toko", "Modul & Sub-Sub", dan "Database".',
+      'Menambahkan input terpisah Nama Klien dan Asal Sekolah/Instansi serta kontrol siklus masa berlaku per tahun (1–5 Tahun, Selamanya, dan stepper custom 1–20 tahun) pada modal Tambah & Edit Lisensi.',
+      'Menambahkan panel unduh langsung file Excel VBA (.xlsx / .bas / .vbs) setelah lisensi dibuat serta tombol "Excel VBA" di kartu dan tabel menu Produk & Lisensi untuk setiap lab yang aktif.',
+      'Mengubah format kode pemesanan dari ORD-... menjadi ORD.AHA-<YYYYMMDD><8_HURUF_ACAK> dan menambahkan kartu "Bukti Hasil Pemesanan Resmi" lengkap dengan tombol unduh PDF serta pengiriman email otomatis ke pembeli.',
+      'Mengirimkan notifikasi email pesanan baru dan lampiran bukti pembayaran secara otomatis ke dua email admin sekaligus: admin@aha-mathlab.com dan poncow@aha-mathlab.com.',
+      'Memecah proses admin di Manajemen Pesanan menjadi 2 tombol: "Konfirmasi Pesanan" (status Pembayaran Valid + kirim pesan validasi ke pembeli) dan "Terbitkan Lisensi" (kode kustom/otomatis, siklus tahun, serta pembuat file Excel VBA yang langsung dikirim sebagai lampiran ke email pembeli).',
+      'Memperbarui Google Apps Script (Code.gs v2.4.0), template database Google Spreadsheet 8 tab v2.4, Buku Panduan, galeri tangkapan layar (.svg), ekspor PDF, dan README.md v2.4.0.',
+    ],
+  },
   {
     version: 'v2.3.0',
     date: '2026-12-22',

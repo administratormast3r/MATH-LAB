@@ -160,8 +160,15 @@ export type ActiveTab =
 export type OrderStatus =
   | 'Menunggu Pembayaran'
   | 'Menunggu Konfirmasi Admin'
+  | 'Pembayaran Valid'
   | 'Dikonfirmasi'
   | 'Ditolak';
+
+export interface OrderExcelAttachment {
+  filename: string;
+  mimeType: string;
+  base64: string;
+}
 
 export type PaymentMethod = string;
 
@@ -341,4 +348,7 @@ export interface PurchaseOrder {
   license_key: string;
   file_modul_url?: string;
   email_sent?: boolean;
+  email_error?: string;
+  admin_notified?: boolean;
+  admin_notify_error?: string;
 }

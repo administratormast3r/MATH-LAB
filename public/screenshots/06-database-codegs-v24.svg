@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" font-family="Inter,Segoe UI,Arial,sans-serif">
+  <rect width="960" height="540" fill="#F2F7F4"/>
+  <!-- Top Bar -->
+  <rect x="28" y="22" width="904" height="56" rx="12" fill="#FFFFFF" stroke="#A7F3D0"/>
+  <text x="48" y="48" font-size="15" font-weight="800" fill="#064E3B">Database 8 Tab Google Sheets &amp; Code.gs v2.4.0</text>
+  <text x="48" y="66" font-size="11" fill="#047857">Format Order ORD.AHA- · Notifikasi Dual Admin · Validasi Pesanan · Lampiran Excel VBA Otomatis</text>
+
+  <!-- 8 Tabs Grid -->
+  <rect x="28" y="94" width="904" height="148" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.5"/>
+  <text x="48" y="120" font-size="12.5" font-weight="800" fill="#0F172A">Struktur 8 Tab Spreadsheet (Template_Kosong_Database_AHA_MATH_LAB_v2.4.xlsx)</text>
+
+  <rect x="48" y="136" width="202" height="40" rx="8" fill="#ECFDF5" stroke="#6EE7B7"/>
+  <text x="149" y="160" text-anchor="middle" font-size="11" font-weight="700" fill="#064E3B">1. Lisensi (11 Kolom)</text>
+
+  <rect x="262" y="136" width="218" height="40" rx="8" fill="#ECFDF5" stroke="#6EE7B7"/>
+  <text x="371" y="160" text-anchor="middle" font-size="11" font-weight="700" fill="#064E3B">2. Pembelian (25 Kol · ORD.AHA-)</text>
+
+  <rect x="492" y="136" width="202" height="40" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="593" y="160" text-anchor="middle" font-size="11" font-weight="700" fill="#334155">3. Log_Aktivitas (5 Kol)</text>
+
+  <rect x="706" y="136" width="206" height="40" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="809" y="160" text-anchor="middle" font-size="11" font-weight="700" fill="#334155">4. Admin (3 Kolom)</text>
+
+  <rect x="48" y="186" width="202" height="40" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="149" y="210" text-anchor="middle" font-size="11" font-weight="700" fill="#334155">5. Pengaturan (v2.4.0)</text>
+
+  <rect x="262" y="186" width="218" height="40" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="371" y="210" text-anchor="middle" font-size="11" font-weight="700" fill="#334155">6. Referensi_Kode_Modul (9 Kol)</text>
+
+  <rect x="492" y="186" width="202" height="40" rx="8" fill="#FEF3C7" stroke="#FCD34D"/>
+  <text x="593" y="210" text-anchor="middle" font-size="11" font-weight="700" fill="#92400E">7. Prefix_Lisensi (Admin Only)</text>
+
+  <rect x="706" y="186" width="206" height="40" rx="8" fill="#ECFDF5" stroke="#6EE7B7"/>
+  <text x="809" y="210" text-anchor="middle" font-size="11" font-weight="700" fill="#064E3B">8. Metode_Pembayaran</text>
+
+  <!-- Code.gs v2.4.0 Panel -->
+  <rect x="28" y="258" width="904" height="256" rx="14" fill="#031A12"/>
+  <text x="52" y="290" font-size="13.5" font-weight="800" fill="#34D399">Code.gs — Google Apps Script Backend v2.4.0</text>
+  <rect x="774" y="272" width="134" height="28" rx="6" fill="#065F46"/>
+  <text x="841" y="290" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">SCRIPT_VERSION 2.4.0</text>
+
+  <text x="52" y="324" font-size="11.5" font-family="Consolas,monospace" fill="#E2E8F0">var ADMIN_NOTIFY_EMAILS = ['admin@aha-mathlab.com', 'poncow@aha-mathlab.com'];</text>
+  <text x="52" y="348" font-size="11.5" font-family="Consolas,monospace" fill="#A7F3D0">• create_order         → Generate ORD.AHA-YYYYMMDDXXXXXXXX + email bukti pemesanan &amp; alert 2 admin</text>
+  <text x="52" y="372" font-size="11.5" font-family="Consolas,monospace" fill="#A7F3D0">• submit_payment       → Lampirkan file bukti bayar ke admin@ &amp; poncow@ + simpan aman &lt; 48k char</text>
+  <text x="52" y="396" font-size="11.5" font-family="Consolas,monospace" fill="#A7F3D0">• confirm_order_payment→ Set status 'Pembayaran Valid' &amp; kirim email validasi ke pembeli</text>
+  <text x="52" y="420" font-size="11.5" font-family="Consolas,monospace" fill="#A7F3D0">• confirm_order        → Simpan expired_date + kirim kode lisensi &amp; lampiran Excel VBA (.xlsx/.xls)</text>
+  <text x="52" y="454" font-size="11" fill="#94A3B8">Catatan Upgrade: Jalankan setupDatabase() lalu Deploy &gt; New Version pada Apps Script agar endpoint v2.4.0 aktif.</text>
+  <rect x="52" y="472" width="210" height="28" rx="6" fill="#059669"/>
+  <text x="157" y="490" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">Salin / Unduh Code.gs v2.4.0</text>
+</svg>

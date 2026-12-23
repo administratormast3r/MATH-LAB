@@ -8,6 +8,7 @@ import {
   type DashboardData,
   type LabId,
   type LicenseItem,
+  type OrderExcelAttachment,
   type OrderStatus,
   type PaymentMethod,
   type PurchaseOrder,
@@ -27,7 +28,13 @@ import {
   getCanonicalSheetName,
   getModuleByCode,
 } from '../data/productCatalog';
+import { buildPersonalizedOrderExcelAttachments } from '../data/catalogSheetGenerator';
 import { loadSiteConfig } from './siteConfig';
+
+export const ADMIN_NOTIFY_EMAILS = [
+  'admin@aha-mathlab.com',
+  'poncow@aha-mathlab.com',
+] as const;
 
 const VALID_LAB_SET = new Set<string>(ALL_LAB_IDS);
 
@@ -351,6 +358,23 @@ export function addDaysToToday(daysStr: string): string {
   d.setDate(d.getDate() + Math.round(days));
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export function addYearsToToday(years: number): string {
+  const safeYears = Math.max(1, Math.min(30, Math.round(Number(years) || 1)));
+  const d = new Date();
+  d.setFullYear(d.getFullYear() + safeYears);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export function generateOrderId(dateStr?: string): string {
+  const datePart = (dateStr || formatTodayDate()).slice(0, 10).replace(/-/g, '');
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const rand8 = Array.from({ length: 8 }, () =>
+    letters.charAt(Math.floor(Math.random() * letters.length))
+  ).join('');
+  return `ORD.AHA-${datePart}${rand8}`;
 }
 
 function seedDemoData(): {
@@ -2210,13 +2234,14 @@ export function downloadEmptyExcelDatabaseTemplate(): void {
       ['admin', 'admin123', 'Admin'],
     ],
     settingsRows: [
-      ['app_version', 'v2.3.0'],
-      ['script_version', '2.3.0'],
+      ['app_version', 'v2.4.0'],
+      ['script_version', '2.4.0'],
       ['sellable_module_codes', SELLABLE_MODULES.map((m) => m.code).join(',')],
       ['sellable_lab_ids', Array.from(new Set(SELLABLE_MODULES.flatMap((m) => m.labMapping))).join(',')],
       ['active_payment_methods', activePayments || 'Transfer Bank BCA'],
       ['info_pages_keys', 'tentang,profil,kontak,privasi,ketentuan'],
       ['admin_email', OFFICIAL_ADMIN_EMAIL],
+      ['admin_notify_emails', ADMIN_NOTIFY_EMAILS.join(',')],
       ['bank_bca', `${OFFICIAL_BANK_BCA.nomorTujuan} a/n ${OFFICIAL_BANK_BCA.atasNama}`],
       ['price_per_module_year', '100000'],
       ['default_validity_days', '365'],
@@ -2224,7 +2249,7 @@ export function downloadEmptyExcelDatabaseTemplate(): void {
       ['role_permissions', JSON.stringify(DEFAULT_ROLE_PERMISSIONS)],
     ],
   });
-  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v2.3.xlsx');
+  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v2.4.xlsx');
 }
 
 export function exportFullDatabaseToExcel(payload: {
@@ -2297,8 +2322,10 @@ export function exportFullDatabaseToExcel(payload: {
       u.role,
     ]),
     settingsRows: [
-      ['app_version', 'v2.0.0'],
+      ['app_version', 'v2.4.0'],
+      ['script_version', '2.4.0'],
       ['admin_email', OFFICIAL_ADMIN_EMAIL],
+      ['admin_notify_emails', ADMIN_NOTIFY_EMAILS.join(',')],
       ['bank_bca', `${OFFICIAL_BANK_BCA.nomorTujuan} a/n ${OFFICIAL_BANK_BCA.atasNama}`],
       ['price_per_module_year', '100000'],
       ['default_validity_days', payload.settings.default_validity_days ?? '365'],
@@ -2306,7 +2333,7 @@ export function exportFullDatabaseToExcel(payload: {
       ['role_permissions', JSON.stringify(payload.rolePermissions || DEFAULT_ROLE_PERMISSIONS)],
     ],
   });
-  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v2_${formatTodayDate()}.xlsx`);
+  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v2.4_${formatTodayDate()}.xlsx`);
 }
 
 export function downloadEmptyCsvTemplate(): void {
@@ -2369,6 +2396,7 @@ function normalizeOrderRecord(raw: Partial<PurchaseOrder>): PurchaseOrder {
   const validStatuses: OrderStatus[] = [
     'Menunggu Pembayaran',
     'Menunggu Konfirmasi Admin',
+    'Pembayaran Valid',
     'Dikonfirmasi',
     'Ditolak',
   ];
@@ -2389,7 +2417,7 @@ function normalizeOrderRecord(raw: Partial<PurchaseOrder>): PurchaseOrder {
     kode_modul: String(raw.kode_modul || (raw.license_key ? extractModuleCodeFromKey(raw.license_key) : '')).trim().toUpperCase(),
     nama_modul: String(raw.nama_modul || '').trim(),
     total_harga: Number(raw.total_harga || 0),
-    metode_pembayaran: 'Transfer Bank BCA' as PaymentMethod,
+    metode_pembayaran: (String(raw.metode_pembayaran || 'Transfer Bank BCA').trim() || 'Transfer Bank BCA') as PaymentMethod,
     status,
     nama_pengirim: String(raw.nama_pengirim || '').trim(),
     referensi_pembayaran: String(raw.referensi_pembayaran || '').trim(),
@@ -2404,6 +2432,9 @@ function normalizeOrderRecord(raw: Partial<PurchaseOrder>): PurchaseOrder {
     license_key: String(raw.license_key || '').trim().toUpperCase(),
     file_modul_url: String(raw.file_modul_url || '').trim(),
     email_sent: raw.email_sent,
+    email_error: raw.email_error ? String(raw.email_error).trim() : undefined,
+    admin_notified: raw.admin_notified,
+    admin_notify_error: raw.admin_notify_error ? String(raw.admin_notify_error).trim() : undefined,
   };
 }
 
@@ -2448,24 +2479,46 @@ function mergeOrderLists(primary: PurchaseOrder[], secondary: PurchaseOrder[]): 
   );
 }
 
-async function tryGasOrderAction<T>(
+interface GasOrderResponseBase {
+  success?: boolean;
+  message?: string;
+  email_sent?: boolean;
+  email_error?: string;
+  admin_notified?: boolean;
+  admin_notify_error?: string;
+}
+
+type GasActionResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: string };
+
+function resolveEffectiveOrderGasUrl(mode: 'gas' | 'demo', gasUrl: string): string {
+  if (mode !== 'gas') return '';
+  return (gasUrl || getSavedGasUrl() || DEFAULT_GAS_URL).trim();
+}
+
+async function tryGasOrderAction<T extends GasOrderResponseBase>(
   gasUrl: string,
   payload: Record<string, unknown>
-): Promise<T | null> {
+): Promise<GasActionResult<T>> {
   const cleanGas = gasUrl.trim();
-  if (!cleanGas) return null;
+  if (!cleanGas) {
+    return { ok: false, error: 'URL Web App Google Apps Script belum diisi.' };
+  }
   try {
-    const res = await postToGas<T & { success?: boolean; message?: string }>(cleanGas, payload);
-    if (
-      res &&
-      res.success === false &&
-      String(res.message || '').toLowerCase().includes('action tidak valid')
-    ) {
-      return null;
+    const res = await postToGas<T>(cleanGas, payload);
+    if (res && res.success === false) {
+      return {
+        ok: false,
+        error: String(res.message || 'Server Google Apps Script menolak permintaan.'),
+      };
     }
-    return res;
-  } catch {
-    return null;
+    return { ok: true, data: res };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Gagal menghubungi server Google Apps Script.',
+    };
   }
 }
 
@@ -2487,16 +2540,17 @@ export async function fetchOrders(
   }
 
   let gasOrders: PurchaseOrder[] = [];
-  if (mode === 'gas' && gasUrl.trim()) {
+  const effectiveGas = resolveEffectiveOrderGasUrl(mode, gasUrl);
+  if (effectiveGas) {
     const gasRes = await tryGasOrderAction<{ success: boolean; orders?: Partial<PurchaseOrder>[] }>(
-      gasUrl,
+      effectiveGas,
       {
         action: 'get_orders',
         spreadsheet_url: getSavedSpreadsheetUrl(),
       }
     );
-    if (gasRes?.success && Array.isArray(gasRes.orders)) {
-      gasOrders = gasRes.orders.map(normalizeOrderRecord);
+    if (gasRes.ok && gasRes.data?.success && Array.isArray(gasRes.data.orders)) {
+      gasOrders = gasRes.data.orders.map(normalizeOrderRecord);
     }
   }
 
@@ -2545,12 +2599,21 @@ export async function createPurchaseOrder(
     metode_pembayaran: PaymentMethod;
     catatan_pembeli?: string;
   }
-): Promise<{ success: boolean; order: PurchaseOrder; message: string; emailSent?: boolean }> {
+): Promise<{
+  success: boolean;
+  order: PurchaseOrder;
+  message: string;
+  emailSent?: boolean;
+  emailError?: string;
+  adminNotified?: boolean;
+}> {
   const now = formatNowTimestamp();
-  const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
-  const orderId = `ORD-${now.slice(0, 10).replace(/-/g, '')}-${rand}`;
+  const orderId = generateOrderId(now);
   const kodeModul = (payload.kode_modul || 'AHA111').trim().toUpperCase();
   const namaModul = (payload.nama_modul || getModuleByCode(kodeModul)?.legacyLabel || '').trim();
+  const metodePembayaran = String(payload.metode_pembayaran || 'Transfer Bank BCA').trim() || 'Transfer Bank BCA';
+  const siteCfg = loadSiteConfig();
+  const paymentMeta = (siteCfg.paymentMethods || []).find((m) => m.id === metodePembayaran);
 
   let order = normalizeOrderRecord({
     order_id: orderId,
@@ -2565,7 +2628,7 @@ export async function createPurchaseOrder(
     kode_modul: kodeModul,
     nama_modul: namaModul,
     total_harga: payload.total_harga,
-    metode_pembayaran: 'Transfer Bank BCA',
+    metode_pembayaran: metodePembayaran,
     status: 'Menunggu Pembayaran',
     nama_pengirim: '',
     referensi_pembayaran: '',
@@ -2597,26 +2660,53 @@ export async function createPurchaseOrder(
   }
 
   let emailSent = false;
-  if (mode === 'gas' && gasUrl.trim()) {
-    const gasRes = await tryGasOrderAction<{ success?: boolean; email_sent?: boolean }>(gasUrl, {
+  let emailError = '';
+  let adminNotified = false;
+  let adminNotifyError = '';
+
+  const effectiveGas = resolveEffectiveOrderGasUrl(mode, gasUrl);
+  if (effectiveGas) {
+    const gasRes = await tryGasOrderAction<GasOrderResponseBase>(effectiveGas, {
       action: 'create_order',
       spreadsheet_url: getSavedSpreadsheetUrl(),
       admin_email: OFFICIAL_ADMIN_EMAIL,
+      admin_notify_emails: [...ADMIN_NOTIFY_EMAILS],
+      payment_target_number: paymentMeta?.nomorTujuan || OFFICIAL_BANK_BCA.nomorTujuan,
+      payment_target_name: paymentMeta?.atasNama || OFFICIAL_BANK_BCA.atasNama,
       ...order,
       allowed_labs: serializeAllowedLabs(order.allowed_labs),
     });
-    emailSent = Boolean(gasRes?.email_sent);
+    if (gasRes.ok) {
+      emailSent = Boolean(gasRes.data.email_sent);
+      emailError = String(gasRes.data.email_error || '').trim();
+      adminNotified = Boolean(gasRes.data.admin_notified);
+      adminNotifyError = String(gasRes.data.admin_notify_error || '').trim();
+      if (!emailSent && !emailError) {
+        emailError =
+          'Email tidak terkirim oleh server Apps Script. Pastikan Code.gs v2.5.0 sudah di-deploy dan izin MailApp disetujui (jalankan setupDatabase).';
+      }
+    } else {
+      emailError = gasRes.error;
+    }
+  } else {
+    emailError = 'Mode Demo Lokal aktif — pengiriman email otomatis memerlukan koneksi Google Apps Script.';
   }
 
   order.email_sent = emailSent;
+  order.email_error = emailError || undefined;
+  order.admin_notified = adminNotified;
+  order.admin_notify_error = adminNotifyError || undefined;
   upsertLocalOrder(order);
+
   return {
     success: true,
     order,
     emailSent,
+    emailError: emailError || undefined,
+    adminNotified,
     message: emailSent
-      ? `Pesanan ${order.order_id} tersimpan & email konfirmasi dikirim ke ${order.email_pembeli} dari ${OFFICIAL_ADMIN_EMAIL}.`
-      : `Pesanan ${order.order_id} tersimpan. Silakan transfer ke BANK BCA ${OFFICIAL_BANK_BCA.nomorTujuan} a/n ${OFFICIAL_BANK_BCA.atasNama} lalu unggah bukti bayar.`,
+      ? `Pesanan ${order.order_id} dibuat. Bukti hasil pemesanan dikirim ke ${order.email_pembeli} dan notifikasi pesanan baru dikirim ke ${ADMIN_NOTIFY_EMAILS.join(' & ')}.`
+      : `Pesanan ${order.order_id} berhasil dibuat dan tersimpan. Simpan atau unduh Bukti PDF di bawah (catatan email: ${emailError}).`,
   };
 }
 
@@ -2632,14 +2722,22 @@ export async function submitOrderPayment(
     bukti_bayar_nama?: string;
     catatan_pembeli?: string;
   }
-): Promise<{ success: boolean; order: PurchaseOrder; message: string; emailSent?: boolean }> {
+): Promise<{
+  success: boolean;
+  order: PurchaseOrder;
+  message: string;
+  emailSent?: boolean;
+  emailError?: string;
+  adminNotified?: boolean;
+}> {
   const existing = getLocalOrders().find((o) => o.order_id === payload.order_id);
   const now = formatNowTimestamp();
+  const metode = String(payload.metode_pembayaran || existing?.metode_pembayaran || 'Transfer Bank BCA').trim();
 
   let updatedOrder: PurchaseOrder | null = existing
     ? normalizeOrderRecord({
         ...existing,
-        metode_pembayaran: 'Transfer Bank BCA',
+        metode_pembayaran: metode,
         nama_pengirim: payload.nama_pengirim,
         referensi_pembayaran: payload.referensi_pembayaran,
         bukti_bayar: payload.bukti_bayar ?? existing.bukti_bayar ?? '',
@@ -2656,7 +2754,7 @@ export async function submitOrderPayment(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         ...payload,
-        metode_pembayaran: 'Transfer Bank BCA',
+        metode_pembayaran: metode,
       }),
     });
     if (resp.ok) {
@@ -2674,34 +2772,174 @@ export async function submitOrderPayment(
   }
 
   let emailSent = false;
-  if (mode === 'gas' && gasUrl.trim()) {
-    const gasRes = await tryGasOrderAction<{ success?: boolean; email_sent?: boolean }>(gasUrl, {
+  let emailError = '';
+  let adminNotified = false;
+  let adminNotifyError = '';
+
+  const effectiveGas = resolveEffectiveOrderGasUrl(mode, gasUrl);
+  if (effectiveGas) {
+    const gasRes = await tryGasOrderAction<GasOrderResponseBase>(effectiveGas, {
       action: 'submit_payment',
       spreadsheet_url: getSavedSpreadsheetUrl(),
       admin_email: OFFICIAL_ADMIN_EMAIL,
+      admin_notify_emails: [...ADMIN_NOTIFY_EMAILS],
       order_id: updatedOrder.order_id,
       email_pembeli: updatedOrder.email_pembeli,
       nama_pembeli: updatedOrder.nama_pembeli,
+      no_whatsapp: updatedOrder.no_whatsapp,
+      instansi: updatedOrder.instansi,
+      paket_id: updatedOrder.paket_id,
+      paket_nama: updatedOrder.paket_nama,
+      durasi_hari: updatedOrder.durasi_hari,
+      allowed_labs: serializeAllowedLabs(updatedOrder.allowed_labs),
+      nama_modul: updatedOrder.nama_modul || updatedOrder.paket_nama,
+      kode_modul: updatedOrder.kode_modul || '',
+      total_harga: updatedOrder.total_harga,
       metode_pembayaran: updatedOrder.metode_pembayaran,
       nama_pengirim: updatedOrder.nama_pengirim,
       referensi_pembayaran: updatedOrder.referensi_pembayaran,
       bukti_bayar: updatedOrder.bukti_bayar || '',
       bukti_bayar_nama: updatedOrder.bukti_bayar_nama || '',
       catatan_pembeli: updatedOrder.catatan_pembeli,
+      waktu_dibuat: updatedOrder.waktu_dibuat,
       waktu_bayar: updatedOrder.waktu_bayar,
     });
-    emailSent = Boolean(gasRes?.email_sent);
+    if (gasRes.ok) {
+      emailSent = Boolean(gasRes.data.email_sent);
+      emailError = String(gasRes.data.email_error || '').trim();
+      adminNotified = Boolean(gasRes.data.admin_notified);
+      adminNotifyError = String(gasRes.data.admin_notify_error || '').trim();
+      if (!emailSent && !emailError) {
+        emailError =
+          'Email konfirmasi tidak terkirim oleh server Apps Script. Pastikan Code.gs v2.5.0 sudah di-deploy dan izin MailApp disetujui.';
+      }
+    } else {
+      emailError = gasRes.error;
+    }
+  } else {
+    emailError = 'Mode Demo Lokal aktif — pengiriman email otomatis memerlukan koneksi Google Apps Script.';
   }
 
   updatedOrder.email_sent = emailSent;
+  updatedOrder.email_error = emailError || undefined;
+  updatedOrder.admin_notified = adminNotified;
+  updatedOrder.admin_notify_error = adminNotifyError || undefined;
   upsertLocalOrder(updatedOrder);
   return {
     success: true,
     order: updatedOrder,
     emailSent,
+    emailError: emailError || undefined,
+    adminNotified,
     message: emailSent
-      ? `Konfirmasi pembayaran & bukti bayar terkirim. Email konfirmasi dikirim ke ${updatedOrder.email_pembeli} dan notifikasi ke ${OFFICIAL_ADMIN_EMAIL}.`
-      : `Konfirmasi pembayaran & bukti bayar tersimpan. Menunggu verifikasi Admin (${OFFICIAL_ADMIN_EMAIL}).`,
+      ? `Bukti bayar terkirim. Email konfirmasi dikirim ke ${updatedOrder.email_pembeli} dan pemberitahuan + lampiran bukti bayar dikirim ke ${ADMIN_NOTIFY_EMAILS.join(' & ')}.`
+      : `Konfirmasi pembayaran & bukti bayar tersimpan di sistem, namun notifikasi email belum terkirim (${emailError}).`,
+  };
+}
+
+/**
+ * Tombol Admin 1: Konfirmasi Pesanan & Pembayaran Valid (belum menerbitkan file/lisensi).
+ * Mengirim email ke pembeli bahwa pemesanan & pembayaran sudah dinyatakan valid.
+ */
+export async function confirmOrderPaymentOnlyByAdmin(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  payload: {
+    order: PurchaseOrder;
+    adminUsername: string;
+    catatan_admin?: string;
+  }
+): Promise<{
+  success: boolean;
+  order: PurchaseOrder;
+  message: string;
+  emailSent?: boolean;
+  emailError?: string;
+}> {
+  const now = formatNowTimestamp();
+  const catatan =
+    (payload.catatan_admin || '').trim() ||
+    'Pemesanan dan pembayaran Anda telah diverifikasi VALID oleh Admin. Kode lisensi & file Excel VBA (.xlsm) sedang disiapkan.';
+
+  let validatedOrder = normalizeOrderRecord({
+    ...payload.order,
+    status: 'Pembayaran Valid',
+    dikonfirmasi_oleh: payload.adminUsername,
+    catatan_admin: catatan,
+    waktu_konfirmasi: now,
+  });
+
+  try {
+    const resp = await fetch('/api/orders/validate-payment', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        order_id: payload.order.order_id,
+        dikonfirmasi_oleh: payload.adminUsername,
+        catatan_admin: catatan,
+      }),
+    });
+    if (resp.ok) {
+      const data = (await resp.json()) as { success?: boolean; order?: Partial<PurchaseOrder> };
+      if (data.success && data.order) {
+        validatedOrder = normalizeOrderRecord(data.order);
+      }
+    }
+  } catch {
+    // Tetap simpan cache lokal
+  }
+
+  let emailSent = false;
+  let emailError = '';
+  const effectiveGas = resolveEffectiveOrderGasUrl(mode, gasUrl);
+  if (effectiveGas) {
+    const gasRes = await tryGasOrderAction<GasOrderResponseBase>(effectiveGas, {
+      action: 'confirm_order_payment',
+      spreadsheet_url: getSavedSpreadsheetUrl(),
+      admin_email: OFFICIAL_ADMIN_EMAIL,
+      admin_notify_emails: [...ADMIN_NOTIFY_EMAILS],
+      order_id: validatedOrder.order_id,
+      email_pembeli: validatedOrder.email_pembeli,
+      nama_pembeli: validatedOrder.nama_pembeli,
+      no_whatsapp: validatedOrder.no_whatsapp,
+      instansi: validatedOrder.instansi,
+      paket_id: validatedOrder.paket_id,
+      paket_nama: validatedOrder.paket_nama,
+      durasi_hari: validatedOrder.durasi_hari,
+      allowed_labs: serializeAllowedLabs(validatedOrder.allowed_labs),
+      kode_modul: validatedOrder.kode_modul || '',
+      nama_modul: validatedOrder.nama_modul || validatedOrder.paket_nama,
+      total_harga: validatedOrder.total_harga,
+      metode_pembayaran: validatedOrder.metode_pembayaran,
+      dikonfirmasi_oleh: payload.adminUsername,
+      catatan_admin: catatan,
+      waktu_dibuat: validatedOrder.waktu_dibuat,
+      waktu_konfirmasi: now,
+    });
+    if (gasRes.ok) {
+      emailSent = Boolean(gasRes.data.email_sent);
+      emailError = String(gasRes.data.email_error || '').trim();
+      if (!emailSent && !emailError) {
+        emailError = 'Email validasi tidak terkirim. Pastikan Code.gs v2.5.0 di-deploy & MailApp diizinkan.';
+      }
+    } else {
+      emailError = gasRes.error;
+    }
+  } else {
+    emailError = 'Mode Demo Lokal aktif — email tidak dikirim.';
+  }
+
+  validatedOrder.email_sent = emailSent;
+  validatedOrder.email_error = emailError || undefined;
+  upsertLocalOrder(validatedOrder);
+  return {
+    success: true,
+    order: validatedOrder,
+    emailSent,
+    emailError: emailError || undefined,
+    message: emailSent
+      ? `Pesanan ${validatedOrder.order_id} dikonfirmasi VALID & notifikasi dikirim ke ${validatedOrder.email_pembeli}.`
+      : `Pesanan ${validatedOrder.order_id} ditandai Pembayaran Valid, tetapi email gagal dikirim (${emailError}).`,
   };
 }
 
@@ -2714,15 +2952,28 @@ export async function confirmOrderByAdmin(
     catatan_admin?: string;
     customLicenseKey?: string;
     fileModulUrl?: string;
+    expiredDate?: string;
+    attachExcelVba?: boolean;
   }
-): Promise<{ success: boolean; order: PurchaseOrder; licenseKey: string; message: string; emailSent?: boolean }> {
+): Promise<{
+  success: boolean;
+  order: PurchaseOrder;
+  licenseKey: string;
+  excelAttachments: OrderExcelAttachment[];
+  message: string;
+  emailSent?: boolean;
+  emailError?: string;
+}> {
   const firstCode = (payload.order.kode_modul || 'AHA111').split(',')[0].trim().toUpperCase();
   const newKey = (payload.customLicenseKey || generateLicenseKey(firstCode)).trim().toUpperCase();
   const fileModulUrl = (payload.fileModulUrl || '').trim();
   const clientLabel = payload.order.instansi
     ? `${payload.order.nama_pembeli} (${payload.order.instansi})`
     : payload.order.nama_pembeli;
-  const expiredDate = addDaysToToday(payload.order.durasi_hari);
+  const expiredDate =
+    payload.expiredDate !== undefined
+      ? payload.expiredDate.trim()
+      : addDaysToToday(payload.order.durasi_hari);
   const kodeModul = payload.order.kode_modul || extractModuleCodeFromKey(newKey);
   const namaModul = payload.order.nama_modul || getModuleByCode(kodeModul)?.legacyLabel || '';
 
@@ -2739,6 +2990,22 @@ export async function confirmOrderByAdmin(
     throw new Error(addRes.message || 'Gagal menerbitkan kode lisensi baru.');
   }
 
+  const siteCfg = loadSiteConfig();
+  const excelAttachments: OrderExcelAttachment[] =
+    payload.attachExcelVba !== false
+      ? await buildPersonalizedOrderExcelAttachments(
+          kodeModul,
+          payload.order.allowed_labs,
+          siteCfg.catalogGroups,
+          gasUrl || getSavedGasUrl(),
+          {
+            licenseKey: newKey,
+            clientName: clientLabel,
+            expiredDate,
+          }
+        )
+      : [];
+
   const now = formatNowTimestamp();
   let confirmedOrder = normalizeOrderRecord({
     ...payload.order,
@@ -2748,7 +3015,9 @@ export async function confirmOrderByAdmin(
     kode_modul: kodeModul,
     nama_modul: namaModul,
     dikonfirmasi_oleh: payload.adminUsername,
-    catatan_admin: payload.catatan_admin || 'Pembayaran terverifikasi, lisensi aktif dan file modul dikirim.',
+    catatan_admin:
+      payload.catatan_admin ||
+      'Lisensi diterbitkan dan file Excel VBA (.xlsm) dikirim ke email pembeli.',
     waktu_konfirmasi: now,
   });
 
@@ -2775,14 +3044,25 @@ export async function confirmOrderByAdmin(
   }
 
   let emailSent = false;
-  if (mode === 'gas' && gasUrl.trim()) {
-    const gasRes = await tryGasOrderAction<{ success?: boolean; email_sent?: boolean }>(gasUrl, {
+  let emailError = '';
+  const effectiveGas = resolveEffectiveOrderGasUrl(mode, gasUrl);
+  if (effectiveGas) {
+    const gasRes = await tryGasOrderAction<GasOrderResponseBase>(effectiveGas, {
       action: 'confirm_order',
       spreadsheet_url: getSavedSpreadsheetUrl(),
       admin_email: OFFICIAL_ADMIN_EMAIL,
+      admin_notify_emails: [...ADMIN_NOTIFY_EMAILS],
       order_id: confirmedOrder.order_id,
       email_pembeli: confirmedOrder.email_pembeli,
       nama_pembeli: confirmedOrder.nama_pembeli,
+      no_whatsapp: confirmedOrder.no_whatsapp,
+      instansi: confirmedOrder.instansi,
+      paket_id: confirmedOrder.paket_id,
+      paket_nama: confirmedOrder.paket_nama,
+      durasi_hari: confirmedOrder.durasi_hari,
+      allowed_labs: serializeAllowedLabs(confirmedOrder.allowed_labs),
+      total_harga: confirmedOrder.total_harga,
+      metode_pembayaran: confirmedOrder.metode_pembayaran,
       kode_modul: kodeModul,
       nama_modul: namaModul,
       license_key: newKey,
@@ -2790,21 +3070,177 @@ export async function confirmOrderByAdmin(
       expired_date: expiredDate,
       dikonfirmasi_oleh: payload.adminUsername,
       catatan_admin: confirmedOrder.catatan_admin,
+      waktu_dibuat: confirmedOrder.waktu_dibuat,
       waktu_konfirmasi: confirmedOrder.waktu_konfirmasi,
+      excel_attachments: excelAttachments,
     });
-    emailSent = Boolean(gasRes?.email_sent);
+    if (gasRes.ok) {
+      emailSent = Boolean(gasRes.data.email_sent);
+      emailError = String(gasRes.data.email_error || '').trim();
+      if (!emailSent && !emailError) {
+        emailError = 'Email lisensi tidak terkirim. Pastikan Code.gs v2.5.0 sudah di-deploy & MailApp diizinkan.';
+      }
+    } else {
+      emailError = gasRes.error;
+    }
+  } else {
+    emailError = 'Mode Demo Lokal aktif — email tidak dikirim.';
   }
 
   confirmedOrder.email_sent = emailSent;
+  confirmedOrder.email_error = emailError || undefined;
   upsertLocalOrder(confirmedOrder);
   return {
     success: true,
     order: confirmedOrder,
     licenseKey: newKey,
+    excelAttachments,
     emailSent,
+    emailError: emailError || undefined,
     message: emailSent
-      ? `Pembelian ${confirmedOrder.order_id} dikonfirmasi. Lisensi ${newKey} & info file modul dikirim ke ${confirmedOrder.email_pembeli}.`
-      : `Pembelian ${confirmedOrder.order_id} dikonfirmasi. Lisensi ${newKey} aktif.`,
+      ? `Lisensi ${newKey} diterbitkan & ${excelAttachments.length > 0 ? 'file Excel VBA (.xlsm) ' : ''}dikirim ke ${confirmedOrder.email_pembeli}.`
+      : `Lisensi ${newKey} aktif untuk pesanan ${confirmedOrder.order_id}, tetapi email gagal dikirim (${emailError}).`,
+  };
+}
+
+export async function testGasEmailDelivery(
+  gasUrl: string,
+  targetEmail?: string
+): Promise<{
+  success: boolean;
+  authorized?: boolean;
+  remainingQuota?: number;
+  method?: string;
+  error?: string;
+  message: string;
+}> {
+  const effectiveGas = (gasUrl || getSavedGasUrl() || DEFAULT_GAS_URL).trim();
+  const recipient = (targetEmail || OFFICIAL_ADMIN_EMAIL).trim();
+  if (!effectiveGas) {
+    return {
+      success: false,
+      message: 'URL Web App Google Apps Script (/exec) belum diisi.',
+    };
+  }
+  try {
+    const res = await postToGas<{
+      success?: boolean;
+      authorized?: boolean;
+      remaining_quota?: number;
+      method?: string;
+      error?: string;
+      message?: string;
+    }>(effectiveGas, {
+      action: 'test_email',
+      target_email: recipient,
+      spreadsheet_url: getSavedSpreadsheetUrl(),
+    });
+    const ok = Boolean(res?.success);
+    return {
+      success: ok,
+      authorized: res?.authorized,
+      remainingQuota: res?.remaining_quota,
+      method: res?.method,
+      error: res?.error,
+      message:
+        res?.message ||
+        (ok
+          ? `Email uji berhasil dikirim ke ${recipient}.`
+          : `Gagal mengirim email uji: ${res?.error || 'Pastikan Code.gs v2.5.0 sudah di-deploy dan izin MailApp disetujui.'}`),
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : String(err),
+      message:
+        err instanceof Error
+          ? err.message
+          : 'Gagal menghubungi Web App Google Apps Script.',
+    };
+  }
+}
+
+export async function resendOrderEmail(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  order: PurchaseOrder,
+  includeExcelAttachments: boolean = true
+): Promise<{
+  success: boolean;
+  order: PurchaseOrder;
+  emailSent: boolean;
+  emailError?: string;
+  message: string;
+}> {
+  const effectiveGas = resolveEffectiveOrderGasUrl(mode, gasUrl);
+  if (!effectiveGas) {
+    const errMsg = 'Pengiriman ulang email membutuhkan koneksi Google Apps Script aktif.';
+    return {
+      success: false,
+      order: { ...order, email_sent: false, email_error: errMsg },
+      emailSent: false,
+      emailError: errMsg,
+      message: errMsg,
+    };
+  }
+
+  const siteCfg = loadSiteConfig();
+  const paymentMeta = (siteCfg.paymentMethods || []).find((m) => m.id === order.metode_pembayaran);
+  const clientLabel = order.instansi
+    ? `${order.nama_pembeli} (${order.instansi})`
+    : order.nama_pembeli;
+  const expiredDate = addDaysToToday(order.durasi_hari);
+
+  let excelAttachments: OrderExcelAttachment[] = [];
+  if (includeExcelAttachments && order.status === 'Dikonfirmasi' && order.license_key) {
+    excelAttachments = await buildPersonalizedOrderExcelAttachments(
+      order.kode_modul || 'AHA111',
+      order.allowed_labs,
+      siteCfg.catalogGroups,
+      effectiveGas,
+      {
+        licenseKey: order.license_key,
+        clientName: clientLabel,
+        expiredDate,
+      }
+    );
+  }
+
+  const gasRes = await tryGasOrderAction<GasOrderResponseBase>(effectiveGas, {
+    action: 'resend_order_email',
+    spreadsheet_url: getSavedSpreadsheetUrl(),
+    admin_email: OFFICIAL_ADMIN_EMAIL,
+    admin_notify_emails: [...ADMIN_NOTIFY_EMAILS],
+    payment_target_number: paymentMeta?.nomorTujuan || OFFICIAL_BANK_BCA.nomorTujuan,
+    payment_target_name: paymentMeta?.atasNama || OFFICIAL_BANK_BCA.atasNama,
+    ...order,
+    allowed_labs: serializeAllowedLabs(order.allowed_labs),
+    expired_date: expiredDate,
+    excel_attachments: excelAttachments,
+  });
+
+  const emailSent = gasRes.ok ? Boolean(gasRes.data.email_sent) : false;
+  const emailError = gasRes.ok
+    ? String(gasRes.data.email_error || '').trim()
+    : gasRes.error;
+  const adminNotified = gasRes.ok ? Boolean(gasRes.data.admin_notified) : order.admin_notified;
+
+  const updated = normalizeOrderRecord({
+    ...order,
+    email_sent: emailSent,
+    email_error: emailError || undefined,
+    admin_notified: adminNotified,
+  });
+  upsertLocalOrder(updated);
+
+  return {
+    success: emailSent,
+    order: updated,
+    emailSent,
+    emailError: emailError || undefined,
+    message: emailSent
+      ? `Email untuk ${order.order_id} berhasil dikirim ulang ke ${order.email_pembeli}.`
+      : `Gagal mengirim ulang email: ${emailError || 'Periksa izin MailApp dan deploy ulang Code.gs v2.5.0.'}`,
   };
 }
 
@@ -2846,8 +3282,9 @@ export async function rejectOrderByAdmin(
     // Tetap simpan ke cache lokal
   }
 
-  if (mode === 'gas' && gasUrl.trim()) {
-    await tryGasOrderAction(gasUrl, {
+  const effectiveGas = resolveEffectiveOrderGasUrl(mode, gasUrl);
+  if (effectiveGas) {
+    await tryGasOrderAction(effectiveGas, {
       action: 'reject_order',
       spreadsheet_url: getSavedSpreadsheetUrl(),
       order_id: rejectedOrder.order_id,
@@ -2878,8 +3315,9 @@ export async function deleteOrderByAdmin(
     // Abaikan jika server lokal tidak aktif
   }
 
-  if (mode === 'gas' && gasUrl.trim()) {
-    await tryGasOrderAction(gasUrl, {
+  const effectiveGas = resolveEffectiveOrderGasUrl(mode, gasUrl);
+  if (effectiveGas) {
+    await tryGasOrderAction(effectiveGas, {
       action: 'delete_order',
       spreadsheet_url: getSavedSpreadsheetUrl(),
       order_id: orderId,

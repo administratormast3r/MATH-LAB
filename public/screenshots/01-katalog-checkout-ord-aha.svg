@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" font-family="Inter,Segoe UI,Arial,sans-serif">
+  <rect width="960" height="540" fill="#F2F7F4"/>
+  <!-- Top Bar -->
+  <rect width="960" height="58" fill="#FFFFFF"/>
+  <line x1="0" y1="58" x2="960" y2="58" stroke="#D1FAE5" stroke-width="1.5"/>
+  <circle cx="40" cy="29" r="14" fill="#064E3B"/>
+  <text x="40" y="34" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">+×</text>
+  <text x="64" y="27" font-size="14" font-weight="800" fill="#064E3B">AHA MATH LAB</text>
+  <text x="64" y="42" font-size="10" font-weight="600" fill="#047857">Where Math Comes Alive · v2.4.0</text>
+  <rect x="780" y="14" width="150" height="30" rx="8" fill="#064E3B"/>
+  <text x="855" y="33" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">Pesan &amp; Cek Status</text>
+
+  <!-- Stepper -->
+  <rect x="32" y="76" width="896" height="44" rx="10" fill="#FFFFFF" stroke="#A7F3D0"/>
+  <circle cx="68" cy="98" r="12" fill="#059669"/>
+  <text x="68" y="102" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">✓</text>
+  <text x="88" y="102" font-size="12" font-weight="700" fill="#065F46">1. Pilih Modul &amp; Tahun</text>
+  <line x1="250" y1="98" x2="310" y2="98" stroke="#10B981" stroke-width="2"/>
+  <circle cx="332" cy="98" r="12" fill="#064E3B"/>
+  <text x="332" y="102" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">2</text>
+  <text x="352" y="102" font-size="12" font-weight="800" fill="#064E3B">2. Bukti Hasil Pemesanan &amp; Upload Bukti Bayar</text>
+  <line x1="650" y1="98" x2="700" y2="98" stroke="#CBD5E1" stroke-width="2"/>
+  <circle cx="722" cy="98" r="12" fill="#E2E8F0"/>
+  <text x="722" y="102" text-anchor="middle" font-size="11" font-weight="700" fill="#475569">3</text>
+  <text x="742" y="102" font-size="12" font-weight="600" fill="#64748B">3. Status &amp; Lisensi</text>
+
+  <!-- Left Card: Bukti Hasil Pemesanan Resmi -->
+  <rect x="32" y="138" width="520" height="370" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.5"/>
+  <rect x="32" y="138" width="520" height="58" rx="14" fill="#064E3B"/>
+  <rect x="32" y="170" width="520" height="26" fill="#064E3B"/>
+  <text x="54" y="164" font-size="14" font-weight="800" fill="#FFFFFF">Bukti Hasil Pemesanan Resmi</text>
+  <text x="54" y="182" font-size="11" fill="#A7F3D0">Otomatis terkirim ke email pembeli &amp; admin@aha-mathlab.com, poncow@aha-mathlab.com</text>
+
+  <rect x="54" y="212" width="476" height="44" rx="8" fill="#ECFDF5" stroke="#6EE7B7"/>
+  <text x="70" y="230" font-size="10" font-weight="700" fill="#047857">NOMOR PESANAN RESMI</text>
+  <text x="70" y="247" font-size="15" font-weight="800" font-family="Consolas,monospace" fill="#064E3B">ORD.AHA-20261222XKQPTRWM</text>
+  <rect x="382" y="220" width="134" height="28" rx="6" fill="#064E3B"/>
+  <text x="449" y="238" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">Unduh Bukti (PDF)</text>
+
+  <text x="56" y="282" font-size="11" fill="#64748B">Pemesan &amp; Instansi</text>
+  <text x="56" y="299" font-size="12.5" font-weight="700" fill="#0F172A">Budi Santoso, S.Pd (SMA Negeri 1 Surakarta)</text>
+  <line x1="56" y1="310" x2="528" y2="310" stroke="#E2E8F0"/>
+
+  <text x="56" y="332" font-size="11" fill="#64748B">Modul Dipilih &amp; Durasi</text>
+  <text x="56" y="349" font-size="12.5" font-weight="700" fill="#0F172A">Transformasi Fungsi + Rotasi Fungsi (2 Tahun)</text>
+  <line x1="56" y1="360" x2="528" y2="360" stroke="#E2E8F0"/>
+
+  <text x="56" y="382" font-size="11" fill="#64748B">Metode Pembayaran &amp; Total Tagihan</text>
+  <text x="56" y="399" font-size="13" font-weight="800" fill="#064E3B">Transfer Bank BCA · Rp 400.000</text>
+  <line x1="56" y1="412" x2="528" y2="412" stroke="#E2E8F0"/>
+
+  <rect x="54" y="426" width="476" height="62" rx="8" fill="#FFFBEB" stroke="#FCD34D"/>
+  <text x="70" y="446" font-size="11" font-weight="700" fill="#92400E">Notifikasi Email Terkirim Otomatis:</text>
+  <text x="70" y="463" font-size="10.5" fill="#78350F">• Pembeli: bukti hasil pemesanan &amp; instruksi transfer BCA 7640 7979 11</text>
+  <text x="70" y="478" font-size="10.5" fill="#78350F">• Admin: admin@aha-mathlab.com &amp; poncow@aha-mathlab.com</text>
+
+  <!-- Right Card: Upload Bukti Bayar -->
+  <rect x="572" y="138" width="356" height="370" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.5"/>
+  <text x="594" y="170" font-size="14" font-weight="800" fill="#0F172A">Konfirmasi Pembayaran &amp; Upload Bukti</text>
+  <text x="594" y="188" font-size="11" fill="#64748B">Lampirkan struk transfer agar diteruskan ke 2 email admin.</text>
+
+  <rect x="594" y="206" width="312" height="40" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="608" y="230" font-size="11" font-family="Consolas,monospace" font-weight="700" fill="#0F172A">ORD.AHA-20261222XKQPTRWM</text>
+
+  <rect x="594" y="260" width="312" height="40" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="608" y="284" font-size="11" fill="#0F172A">Pengirim: Budi Santoso (BCA Mobile)</text>
+
+  <rect x="594" y="314" width="312" height="96" rx="10" fill="#ECFDF5" stroke="#10B981" stroke-dasharray="6 4"/>
+  <text x="750" y="352" text-anchor="middle" font-size="12" font-weight="700" fill="#065F46">✓ Struk_Transfer_BCA_400rb.png</text>
+  <text x="750" y="372" text-anchor="middle" font-size="10.5" fill="#047857">Lampiran otomatis dikirim ke:</text>
+  <text x="750" y="390" text-anchor="middle" font-size="10.5" font-weight="700" fill="#064E3B">admin@aha-mathlab.com &amp; poncow@aha-mathlab.com</text>
+
+  <rect x="594" y="432" width="312" height="48" rx="10" fill="#064E3B"/>
+  <text x="750" y="461" text-anchor="middle" font-size="12.5" font-weight="700" fill="#FFFFFF">Kirim Konfirmasi Pembayaran</text>
+</svg>

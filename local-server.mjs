@@ -17,7 +17,8 @@ const DEFAULT_SPREADSHEET_URL =
   process.env.AHA_SPREADSHEET_URL || 'https://s.id/db-mathlab';
 
 const DEFAULT_GAS_URL =
-  process.env.AHA_GAS_URL || 'https://s.id/gs-mathlab';
+  process.env.AHA_GAS_URL ||
+  'https://script.google.com/macros/s/AKfycbw38a7cO133fQDKfRxf6fMr0kM1bhAPk0f5GNss66sP2iPRvlsOllH5mv-ECCKdQ14xNA/exec';
 
 function readStoredOrders() {
   try {
@@ -59,7 +60,7 @@ async function startLocalServer() {
   app.get('/api/server-config', (_req, res) => {
     res.json({
       appName: 'AHA MATH LAB',
-      version: '2.1.0',
+      version: '2.5.0',
       adminEmail: 'admin@aha-mathlab.com',
       port: PORT,
       preconnected: Boolean(DEFAULT_GAS_URL),
@@ -88,12 +89,13 @@ async function startLocalServer() {
     const body = req.body || {};
     const orders = readStoredOrders();
     const now = formatNow();
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const rand8 = Array.from({ length: 8 }, () =>
+      letters.charAt(Math.floor(Math.random() * letters.length))
+    ).join('');
     const orderId =
       String(body.order_id || '').trim() ||
-      `ORD-${now.slice(0, 10).replace(/-/g, '')}-${Math.random()
-        .toString(36)
-        .slice(2, 6)
-        .toUpperCase()}`;
+      `ORD.AHA-${now.slice(0, 10).replace(/-/g, '')}${rand8}`;
 
     const newOrder = {
       order_id: orderId,
@@ -108,7 +110,7 @@ async function startLocalServer() {
       kode_modul: String(body.kode_modul || '').trim().toUpperCase(),
       nama_modul: String(body.nama_modul || '').trim(),
       total_harga: Number(body.total_harga || 0),
-      metode_pembayaran: 'Transfer Bank BCA',
+      metode_pembayaran: String(body.metode_pembayaran || 'Transfer Bank BCA').trim() || 'Transfer Bank BCA',
       status: String(body.status || 'Menunggu Pembayaran'),
       nama_pengirim: String(body.nama_pengirim || '').trim(),
       referensi_pembayaran: String(body.referensi_pembayaran || '').trim(),
@@ -148,7 +150,7 @@ async function startLocalServer() {
     }
     orders[idx] = {
       ...orders[idx],
-      metode_pembayaran: 'Transfer Bank BCA',
+      metode_pembayaran: String(body.metode_pembayaran || orders[idx].metode_pembayaran || 'Transfer Bank BCA').trim(),
       nama_pengirim: String(body.nama_pengirim || '').trim(),
       referensi_pembayaran: String(body.referensi_pembayaran || '').trim(),
       bukti_bayar: proofData,
@@ -162,6 +164,27 @@ async function startLocalServer() {
           : orders[idx].catatan_pembeli,
       status: 'Menunggu Konfirmasi Admin',
       waktu_bayar: formatNow(),
+    };
+    writeStoredOrders(orders);
+    return res.json({ success: true, order: orders[idx] });
+  });
+
+  app.post('/api/orders/validate-payment', (req, res) => {
+    const body = req.body || {};
+    const orderId = String(body.order_id || '').trim();
+    const orders = readStoredOrders();
+    const idx = orders.findIndex((o) => o.order_id === orderId);
+    if (idx < 0) {
+      return res.status(404).json({ success: false, message: 'Pesanan tidak ditemukan.' });
+    }
+    orders[idx] = {
+      ...orders[idx],
+      status: 'Pembayaran Valid',
+      dikonfirmasi_oleh: String(body.dikonfirmasi_oleh || 'Admin').trim(),
+      catatan_admin:
+        String(body.catatan_admin || '').trim() ||
+        'Pemesanan dan pembayaran telah diverifikasi VALID oleh Admin.',
+      waktu_konfirmasi: formatNow(),
     };
     writeStoredOrders(orders);
     return res.json({ success: true, order: orders[idx] });

@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { DEFAULT_GAS_URL } from '../services/licenseApi';
+import { convertWorkbookToXlsmBytes } from './vbaProjectBuilder';
 
 export interface UserUploadedExcelAnalysis {
   fileName: string;
@@ -320,15 +321,17 @@ End Function
 }
 
 /**
- * Memodifikasi file Excel milik pengguna dengan menyisipkan Sheet Dashboard dan Sheet Kontrol.
+ * Memodifikasi file Excel milik pengguna dengan menyisipkan Sheet Dashboard, Sheet Kontrol,
+ * dan langsung menanamkan kode VBA (Modul_AHA_<LAB> + Workbook_Open) ke format .XLSM.
  */
-export function injectDashboardAndControlSheets(
+export async function injectDashboardAndControlSheets(
   analysis: UserUploadedExcelAnalysis,
   options: CustomLabGenerationOptions
-): Uint8Array {
+): Promise<Uint8Array> {
   const wb = XLSX.read(analysis.rawBuffer, { type: 'array' });
   const dashName = options.dashboardSheetName || 'Dashboard';
   const controlName = options.controlSheetName || 'AHA_MATH_LAB';
+  const cleanLabId = cleanMacroName(options.labId || 'CUSTOM_LAB').toUpperCase();
   const targetSheets = options.selectedSheets.filter(
     (s) => s !== dashName && s !== controlName
   );
@@ -399,7 +402,7 @@ export function injectDashboardAndControlSheets(
     targetSheets.forEach((sName) => {
       const ws = wb.Sheets[sName];
       if (ws) {
-        // Cek sel A1 atau Z1 untuk hyperlink kembali
+        // Cek sel A1 atau B1 untuk hyperlink kembali
         const targetCell = ws['A1'] ? 'B1' : 'A1';
         ws[targetCell] = {
           t: 's',
@@ -425,14 +428,28 @@ export function injectDashboardAndControlSheets(
   wb.SheetNames = newSheetNames;
   wb.Sheets[dashName] = dashWs;
   wb.Sheets[controlName] = controlWs;
+  wb.Workbook = {
+    Sheets: newSheetNames.map((name) => ({
+      name,
+      Hidden: name === controlName ? 2 : 0,
+    })),
+  };
 
-  // Tulis ulang workbook menjadi buffer
-  const out = XLSX.write(wb, {
-    bookType: 'xlsx',
-    type: 'array',
-  }) as Uint8Array;
+  // Konversi ke .xlsm dengan VBA project tertanam langsung
+  const vbaCode = buildCustomExcelVbaScript(options);
+  const workbookOpenCode = `Option Explicit
 
-  return out;
+Private Sub Workbook_Open()
+    On Error Resume Next
+    CekLisensiAHAMathLab
+End Sub`;
+
+  return await convertWorkbookToXlsmBytes(wb, {
+    projectName: 'AHA_MATH_LAB',
+    moduleName: `Modul_AHA_${cleanLabId}`,
+    moduleCode: vbaCode,
+    workbookCode: workbookOpenCode,
+  });
 }
 
 /**

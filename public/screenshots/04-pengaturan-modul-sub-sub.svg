@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" font-family="Inter,Segoe UI,Arial,sans-serif">
+  <rect width="960" height="540" fill="#F2F7F4"/>
+  <!-- Sidebar -->
+  <rect x="0" y="0" width="232" height="540" fill="#FFFFFF"/>
+  <line x1="232" y1="0" x2="232" y2="540" stroke="#D1FAE5" stroke-width="1.5"/>
+  <text x="24" y="34" font-size="14" font-weight="800" fill="#064E3B">AHA MATH LAB</text>
+  <text x="24" y="50" font-size="10" fill="#047857">Where Math Comes Alive</text>
+
+  <rect x="14" y="70" width="204" height="34" rx="8" fill="#F8FAFC"/>
+  <text x="32" y="91" font-size="11.5" font-weight="600" fill="#334155">Produk &amp; Lisensi</text>
+  <rect x="14" y="110" width="204" height="34" rx="8" fill="#F8FAFC"/>
+  <text x="32" y="131" font-size="11.5" font-weight="600" fill="#334155">Pesanan &amp; Pembayaran</text>
+  <rect x="14" y="150" width="204" height="34" rx="8" fill="#F8FAFC"/>
+  <text x="32" y="171" font-size="11.5" font-weight="600" fill="#334155">Modul LAB</text>
+
+  <!-- Expandable Pengaturan Group -->
+  <rect x="14" y="196" width="204" height="36" rx="8" fill="#064E3B"/>
+  <text x="32" y="218" font-size="12" font-weight="800" fill="#FFFFFF">⚙  Pengaturan            ▾</text>
+  <rect x="26" y="238" width="192" height="30" rx="6" fill="#F8FAFC"/>
+  <text x="42" y="257" font-size="11" font-weight="600" fill="#334155">• Tampilan &amp; Toko</text>
+  <rect x="26" y="272" width="192" height="32" rx="6" fill="#ECFDF5" stroke="#10B981"/>
+  <text x="42" y="292" font-size="11.5" font-weight="800" fill="#064E3B">• Modul &amp; Sub-Sub</text>
+  <rect x="26" y="308" width="192" height="30" rx="6" fill="#F8FAFC"/>
+  <text x="42" y="327" font-size="11" font-weight="600" fill="#334155">• Database</text>
+
+  <!-- Main Content: Editor Modul & Sub-Sub -->
+  <rect x="256" y="22" width="680" height="494" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.5"/>
+  <text x="280" y="54" font-size="16" font-weight="800" fill="#064E3B">Pengaturan → Modul &amp; Sub-Sub Topik</text>
+  <text x="280" y="74" font-size="11" fill="#64748B">Kelola struktur 4 Lab Utama, Sub-Menu, Modul Dijual, hingga Sub-Sub Topik dalam 1 tempat terstruktur.</text>
+
+  <!-- Group Card: GEO LAB -->
+  <rect x="280" y="96" width="632" height="284" rx="12" fill="#F8FAFC" stroke="#A7F3D0"/>
+  <rect x="280" y="96" width="632" height="42" rx="12" fill="#064E3B"/>
+  <rect x="280" y="120" width="632" height="18" fill="#064E3B"/>
+  <text x="300" y="122" font-size="13" font-weight="800" fill="#FFFFFF">GEO LAB (Grup Utama 1)</text>
+  <rect x="780" y="105" width="116" height="24" rx="6" fill="#10B981"/>
+  <text x="838" y="121" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">+ Sub-Menu</text>
+
+  <!-- Function Lab -->
+  <rect x="300" y="152" width="592" height="212" rx="10" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="318" y="176" font-size="12.5" font-weight="800" fill="#0F172A">Sub-Menu: Function Lab</text>
+  <rect x="318" y="190" width="556" height="82" rx="8" fill="#ECFDF5" stroke="#6EE7B7"/>
+  <text x="334" y="212" font-size="12" font-weight="800" fill="#064E3B">Transformasi Fungsi (AHA111) — Status: Tersedia</text>
+  <text x="334" y="232" font-size="10.5" fill="#047857">Sub-Sub Topik: Terhadap Sumbu X · Terhadap Sumbu Y · Terhadap Garis x = h · Terhadap Garis y = k</text>
+  <rect x="334" y="242" width="128" height="22" rx="5" fill="#064E3B"/>
+  <text x="398" y="257" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">+ Tambah Sub-Sub</text>
+
+  <rect x="318" y="282" width="556" height="66" rx="8" fill="#ECFDF5" stroke="#6EE7B7"/>
+  <text x="334" y="304" font-size="12" font-weight="800" fill="#064E3B">Rotasi Fungsi (AHA116) — Status: Tersedia</text>
+  <text x="334" y="324" font-size="10.5" fill="#047857">Sub-Sub Topik: Sudut 0° · Sudut 90° · Sudut 180° · Sudut 270° · Sudut -90°</text>
+
+  <!-- Other Groups -->
+  <rect x="280" y="394" width="202" height="54" rx="10" fill="#FFFBEB" stroke="#FCD34D"/>
+  <text x="298" y="418" font-size="12" font-weight="800" fill="#92400E">MATRIX LAB</text>
+  <text x="298" y="436" font-size="10" fill="#B45309">Dalam Proses Pengembangan</text>
+
+  <rect x="495" y="394" width="202" height="54" rx="10" fill="#FFFBEB" stroke="#FCD34D"/>
+  <text x="513" y="418" font-size="12" font-weight="800" fill="#92400E">STAT LAB</text>
+  <text x="513" y="436" font-size="10" fill="#B45309">Dalam Proses Pengembangan</text>
+
+  <rect x="710" y="394" width="202" height="54" rx="10" fill="#FFFBEB" stroke="#FCD34D"/>
+  <text x="728" y="418" font-size="12" font-weight="800" fill="#92400E">QUIZ LAB</text>
+  <text x="728" y="436" font-size="10" fill="#B45309">Dalam Proses Pengembangan</text>
+
+  <rect x="724" y="464" width="188" height="36" rx="8" fill="#064E3B"/>
+  <text x="818" y="486" text-anchor="middle" font-size="11.5" font-weight="700" fill="#FFFFFF">Simpan Pengaturan</text>
+</svg>

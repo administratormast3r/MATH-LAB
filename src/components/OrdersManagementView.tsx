@@ -7,10 +7,15 @@ import {
   Copy,
   Download,
   FileImage,
+  FileSpreadsheet,
   KeyRound,
   Loader2,
+  Mail,
+  Minus,
+  Plus,
   RefreshCw,
   Search,
+  ShieldCheck,
   ShoppingBag,
   Trash2,
   Wallet,
@@ -22,23 +27,33 @@ import {
   type OrderStatus,
   type PurchaseOrder,
 } from '../types/license';
-import { getModuleByCode, getModulePrefix } from '../data/productCatalog';
-import { generateLicenseKey } from '../services/licenseApi';
+import {
+  downloadCombinedLicenseWorkbookXlsx,
+  getActiveEntriesForLicense,
+  type LicenseWorkbookMeta,
+} from '../data/catalogSheetGenerator';
+import { MODULE_CATALOG_GROUPS, getModuleByCode, getModulePrefix } from '../data/productCatalog';
+import { addYearsToToday, generateLicenseKey } from '../services/licenseApi';
 import { useSiteConfig } from '../services/siteConfig';
 
 interface OrdersManagementViewProps {
   orders: PurchaseOrder[];
+  gasUrl: string;
   loading: boolean;
   canConfirmOrder: boolean;
   onRefresh: () => Promise<void>;
+  onConfirmOrderPaymentOnly: (order: PurchaseOrder, catatanAdmin: string) => Promise<void>;
   onConfirmOrder: (
     order: PurchaseOrder,
     catatanAdmin: string,
     customLicenseKey?: string,
-    fileModulUrl?: string
+    fileModulUrl?: string,
+    expiredDate?: string,
+    attachExcelVba?: boolean
   ) => Promise<void>;
   onRejectOrder: (order: PurchaseOrder, catatanAdmin: string) => Promise<void>;
   onDeleteOrder: (orderId: string) => Promise<void>;
+  onResendOrderEmail?: (order: PurchaseOrder) => Promise<void>;
 }
 
 function formatRupiah(amount: number): string {
@@ -60,12 +75,15 @@ function isSafeProofDataUrl(url?: string): boolean {
 
 export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
   orders,
+  gasUrl,
   loading,
   canConfirmOrder,
   onRefresh,
+  onConfirmOrderPaymentOnly,
   onConfirmOrder,
   onRejectOrder,
   onDeleteOrder,
+  onResendOrderEmail,
 }) => {
   const siteConfig = useSiteConfig();
   const [searchQuery, setSearchQuery] = useState('');
@@ -73,19 +91,31 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [actionOrder, setActionOrder] = useState<{
     order: PurchaseOrder;
-    type: 'confirm' | 'reject';
+    type: 'validate' | 'confirm' | 'reject';
   } | null>(null);
   const [previewProofOrder, setPreviewProofOrder] = useState<PurchaseOrder | null>(null);
   const [adminNote, setAdminNote] = useState('');
   const [customLicenseKey, setCustomLicenseKey] = useState('');
+  const [licenseYears, setLicenseYears] = useState(1);
+  const [expiredDate, setExpiredDate] = useState('');
   const [fileModulUrl, setFileModulUrl] = useState('');
+  const [attachExcelVba, setAttachExcelVba] = useState(true);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const liveGroups = useMemo(
+    () =>
+      Array.isArray(siteConfig.catalogGroups) && siteConfig.catalogGroups.length > 0
+        ? siteConfig.catalogGroups
+        : MODULE_CATALOG_GROUPS,
+    [siteConfig.catalogGroups]
+  );
 
   const counts = useMemo(() => {
     return {
       all: orders.length,
       waitingConfirm: orders.filter((o) => o.status === 'Menunggu Konfirmasi Admin').length,
+      valid: orders.filter((o) => o.status === 'Pembayaran Valid').length,
       waitingPay: orders.filter((o) => o.status === 'Menunggu Pembayaran').length,
       confirmed: orders.filter((o) => o.status === 'Dikonfirmasi').length,
       rejected: orders.filter((o) => o.status === 'Ditolak').length,
@@ -116,17 +146,56 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
     setTimeout(() => setCopiedKey(null), 1600);
   };
 
+  const handleDownloadOrderExcel = (ord: PurchaseOrder, overrideKey?: string, overrideExp?: string) => {
+    const entries = getActiveEntriesForLicense(ord.kode_modul, ord.allowed_labs, liveGroups).allEntries;
+    if (entries.length === 0) return;
+    const meta: LicenseWorkbookMeta = {
+      licenseKey: overrideKey || ord.license_key || '',
+      clientName: ord.instansi ? `${ord.nama_pembeli} (${ord.instansi})` : ord.nama_pembeli,
+      expiredDate: overrideExp || addYearsToToday(Math.max(1, Math.round(Number(ord.durasi_hari) / 365) || 1)),
+    };
+    downloadCombinedLicenseWorkbookXlsx(entries, gasUrl, meta);
+  };
+
+  const handleOpenValidateModal = (ord: PurchaseOrder) => {
+    setActionOrder({ order: ord, type: 'validate' });
+    setAdminNote(
+      'Pemesanan dan bukti pembayaran Anda telah diverifikasi dan dinyatakan VALID. Kode lisensi serta file Excel VBA segera diterbitkan ke email Anda.'
+    );
+  };
+
+  const handleOpenIssueLicenseModal = (ord: PurchaseOrder) => {
+    const firstCode = (ord.kode_modul || 'AHA111').split(',')[0].trim();
+    const prefix = getModulePrefix(firstCode, siteConfig.modulePrefixes);
+    const daysNum = Number(ord.durasi_hari);
+    const yrs =
+      Number.isFinite(daysNum) && daysNum > 0
+        ? Math.max(1, Math.min(20, Math.round(daysNum / 365) || 1))
+        : 1;
+    setActionOrder({ order: ord, type: 'confirm' });
+    setAdminNote('Lisensi resmi aktif dan file Excel VBA telah dibuat serta dikirim ke email pembeli.');
+    setCustomLicenseKey(generateLicenseKey(firstCode, prefix));
+    setLicenseYears(yrs);
+    setExpiredDate(ord.durasi_hari === '' ? '' : addYearsToToday(yrs));
+    setFileModulUrl(ord.file_modul_url || siteConfig.defaultModuleFileBaseUrl || '');
+    setAttachExcelVba(true);
+  };
+
   const handleExecuteAction = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!actionOrder) return;
     setBusyOrderId(actionOrder.order.order_id);
     try {
-      if (actionOrder.type === 'confirm') {
+      if (actionOrder.type === 'validate') {
+        await onConfirmOrderPaymentOnly(actionOrder.order, adminNote.trim());
+      } else if (actionOrder.type === 'confirm') {
         await onConfirmOrder(
           actionOrder.order,
           adminNote.trim(),
           customLicenseKey.trim().toUpperCase() || undefined,
-          fileModulUrl.trim() || undefined
+          fileModulUrl.trim() || undefined,
+          expiredDate.trim() || undefined,
+          attachExcelVba
         );
       } else {
         await onRejectOrder(actionOrder.order, adminNote.trim());
@@ -146,6 +215,14 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
           <span>Dikonfirmasi</span>
+        </span>
+      );
+    }
+    if (status === 'Pembayaran Valid') {
+      return (
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-teal-700 dark:text-teal-300">
+          <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+          <span>Pembayaran Valid</span>
         </span>
       );
     }
@@ -183,10 +260,10 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                Konfirmasi Pembelian &amp; Pembayaran Pengguna
+                Konfirmasi Pesanan &amp; Penerbitan Lisensi Excel VBA
               </h2>
               <p className="text-xs text-slate-500 dark:text-emerald-200/75">
-                Verifikasi pembayaran masuk dari pengguna dan terbitkan kode lisensi aktif secara otomatis ke database.
+                Gunakan <strong>Konfirmasi Pesanan</strong> untuk memvalidasi pesanan &amp; pembayaran pembeli, lalu <strong>Terbitkan Lisensi</strong> untuk membuat kode + mengirim file Excel VBA ke email pembeli.
               </p>
             </div>
           </div>
@@ -209,7 +286,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari Order ID, nama pembeli, email, WhatsApp, referensi bayar, atau kode lisensi..."
+              placeholder="Cari Order ID (ORD.AHA-...), nama pembeli, email, WhatsApp, atau kode lisensi..."
               className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
             />
           </div>
@@ -222,8 +299,12 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                   id: 'Menunggu Konfirmasi Admin',
                   label: `Perlu Konfirmasi (${counts.waitingConfirm})`,
                 },
+                {
+                  id: 'Pembayaran Valid',
+                  label: `Valid (${counts.valid})`,
+                },
                 { id: 'Menunggu Pembayaran', label: `Belum Bayar (${counts.waitingPay})` },
-                { id: 'Dikonfirmasi', label: `Dikonfirmasi (${counts.confirmed})` },
+                { id: 'Dikonfirmasi', label: `Selesai (${counts.confirmed})` },
                 { id: 'Ditolak', label: `Ditolak (${counts.rejected})` },
               ] as const
             ).map((tab) => (
@@ -253,7 +334,9 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
           {filteredOrders.map((ord) => {
             const isBusy = busyOrderId === ord.order_id;
             const needsAdminAction =
-              ord.status === 'Menunggu Konfirmasi Admin' || ord.status === 'Menunggu Pembayaran';
+              ord.status === 'Menunggu Konfirmasi Admin' ||
+              ord.status === 'Menunggu Pembayaran' ||
+              ord.status === 'Pembayaran Valid';
 
             return (
               <article
@@ -387,6 +470,17 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                         Catatan: {ord.catatan_admin}
                       </p>
                     )}
+                    {ord.email_sent === true && (
+                      <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                        <Mail className="h-3 w-3 shrink-0" />
+                        <span>Email terkirim ke pembeli</span>
+                      </p>
+                    )}
+                    {ord.email_sent === false && (
+                      <p className="mt-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                        Email belum terkirim{ord.email_error ? `: ${ord.email_error}` : ''}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -397,22 +491,58 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                 )}
 
                 <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3 dark:border-emerald-900/40">
+                  {ord.status === 'Dikonfirmasi' && ord.license_key && (
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadOrderExcel(ord)}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200"
+                    >
+                      <FileSpreadsheet className="h-4 w-4" />
+                      <span>Unduh Excel VBA (.xlsm)</span>
+                    </button>
+                  )}
+
+                  {canConfirmOrder && onResendOrderEmail && ord.email_pembeli && (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={async () => {
+                        setBusyOrderId(ord.order_id);
+                        try {
+                          await onResendOrderEmail(ord);
+                        } finally {
+                          setBusyOrderId(null);
+                        }
+                      }}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100 dark:hover:bg-emerald-900/50"
+                    >
+                      {isBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
+                      <span>Kirim Ulang Email</span>
+                    </button>
+                  )}
+
                   {canConfirmOrder && needsAdminAction && (
                     <>
+                      {ord.status !== 'Pembayaran Valid' && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleOpenValidateModal(ord)}
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-teal-500 bg-teal-50 px-3.5 py-2 text-xs font-semibold text-teal-900 hover:bg-teal-100 disabled:opacity-50 dark:border-teal-600 dark:bg-teal-950/60 dark:text-teal-200"
+                        >
+                          <ShieldCheck className="h-4 w-4" />
+                          <span>Konfirmasi Pesanan</span>
+                        </button>
+                      )}
+
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => {
-                          const firstCode = (ord.kode_modul || 'AHA111').split(',')[0].trim();
-                          setActionOrder({ order: ord, type: 'confirm' });
-                          setAdminNote('Pembayaran terverifikasi, lisensi aktif dan file modul dikirim.');
-                          setCustomLicenseKey(generateLicenseKey(firstCode));
-                          setFileModulUrl(ord.file_modul_url || siteConfig.defaultModuleFileBaseUrl || '');
-                        }}
+                        onClick={() => handleOpenIssueLicenseModal(ord)}
                         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-900 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 dark:bg-emerald-700 dark:hover:bg-emerald-600"
                       >
-                        <CheckCircle2 className="h-4 w-4" />
-                        <span>Konfirmasi &amp; Terbitkan Lisensi</span>
+                        <KeyRound className="h-4 w-4" />
+                        <span>Terbitkan Lisensi</span>
                       </button>
 
                       <button
@@ -477,34 +607,43 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
 
       {actionOrder && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="w-full max-w-md rounded-t-2xl border border-slate-200 bg-white p-6 shadow-2xl sm:rounded-2xl dark:border-emerald-800 dark:bg-[#062117] dark:text-white">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">
-              {actionOrder.type === 'confirm'
-                ? 'Konfirmasi Pembayaran & Terbitkan Lisensi'
-                : 'Tolak Pesanan Pembelian'}
-            </h3>
-            <p className="mt-1 text-xs text-slate-600 dark:text-emerald-200/80">
-              Pesanan <strong className="font-mono">{actionOrder.order.order_id}</strong> atas nama{' '}
-              <strong>{actionOrder.order.nama_pembeli}</strong> ({formatRupiah(actionOrder.order.total_harga)}).
-            </p>
-            {actionOrder.type === 'confirm' && (
-              <div className="mt-3 space-y-1 rounded-lg border border-emerald-200 bg-emerald-50/80 p-3 text-xs text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-100">
-                <p>
-                  <strong>Modul:</strong>{' '}
-                  {actionOrder.order.nama_modul ||
-                    actionOrder.order.kode_modul ||
-                    actionOrder.order.paket_nama}
-                </p>
-                <p className="text-[11px] text-emerald-800/85 dark:text-emerald-200/75">
-                  Kode lisensi &amp; info file modul akan dikirim ke{' '}
-                  <strong>{actionOrder.order.email_pembeli}</strong> melalui {siteConfig.adminEmail}.
-                </p>
-              </div>
-            )}
+          <div className="flex max-h-[92vh] w-full max-w-lg flex-col rounded-t-2xl border border-slate-200 bg-white shadow-2xl sm:rounded-2xl dark:border-emerald-800 dark:bg-[#062117] dark:text-white">
+            <div className="border-b border-slate-200 px-6 py-4 dark:border-emerald-800">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                {actionOrder.type === 'validate'
+                  ? 'Konfirmasi Pesanan & Validasi Pembayaran'
+                  : actionOrder.type === 'confirm'
+                  ? 'Terbitkan Lisensi & Buat File Excel VBA'
+                  : 'Tolak Pesanan Pembelian'}
+              </h3>
+              <p className="mt-1 text-xs text-slate-600 dark:text-emerald-200/80">
+                Pesanan <strong className="font-mono">{actionOrder.order.order_id}</strong> atas nama{' '}
+                <strong>{actionOrder.order.nama_pembeli}</strong> ({formatRupiah(actionOrder.order.total_harga)}).
+              </p>
+            </div>
 
-            <form onSubmit={handleExecuteAction} className="mt-4 space-y-4">
+            <form onSubmit={handleExecuteAction} className="flex-1 space-y-4 overflow-y-auto p-6">
+              {actionOrder.type === 'validate' && (
+                <div className="rounded-lg border border-teal-200 bg-teal-50/80 p-3.5 text-xs text-teal-950 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-100">
+                  Status pesanan akan diubah menjadi <strong>Pembayaran Valid</strong> dan email pemberitahuan otomatis dikirim ke <strong>{actionOrder.order.email_pembeli}</strong> bahwa pesanan dan pembayarannya sudah valid.
+                </div>
+              )}
+
               {actionOrder.type === 'confirm' && (
                 <>
+                  <div className="space-y-1 rounded-lg border border-emerald-200 bg-emerald-50/80 p-3 text-xs text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-100">
+                    <p>
+                      <strong>Modul:</strong>{' '}
+                      {actionOrder.order.nama_modul ||
+                        actionOrder.order.kode_modul ||
+                        actionOrder.order.paket_nama}
+                    </p>
+                    <p className="text-[11px] text-emerald-800/85 dark:text-emerald-200/75">
+                      Kode lisensi, masa berlaku, dan file Excel VBA dikirim otomatis ke{' '}
+                      <strong>{actionOrder.order.email_pembeli}</strong> melalui {siteConfig.adminEmail}.
+                    </p>
+                  </div>
+
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
                       Kode Lisensi (Kustom / Auto Admin) *
@@ -522,7 +661,8 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                         type="button"
                         onClick={() => {
                           const firstCode = (actionOrder.order.kode_modul || 'AHA111').split(',')[0].trim();
-                          setCustomLicenseKey(generateLicenseKey(firstCode));
+                          const prefix = getModulePrefix(firstCode, siteConfig.modulePrefixes);
+                          setCustomLicenseKey(generateLicenseKey(firstCode, prefix));
                         }}
                         className="inline-flex min-h-[42px] items-center gap-1 rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-emerald-800 dark:bg-emerald-900 dark:text-emerald-100"
                       >
@@ -530,14 +670,100 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                         <span>Acak</span>
                       </button>
                     </div>
-                    <p className="mt-1 text-[10px] text-slate-500 dark:text-emerald-200/65">
-                      Hanya Admin yang melihat prefix/format ini. Anda bebas mengedit kode sebelum dikirim.
-                    </p>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
+                        Siklus Masa Berlaku (Tahun)
+                      </label>
+                      <span className="font-mono text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+                        {expiredDate ? `Exp: ${expiredDate}` : 'Selamanya'}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                      <div className="inline-flex items-center rounded-lg border border-slate-300 bg-white dark:border-emerald-800 dark:bg-emerald-950">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = Math.max(1, licenseYears - 1);
+                            setLicenseYears(next);
+                            setExpiredDate(addYearsToToday(next));
+                          }}
+                          className="inline-flex h-9 w-9 items-center justify-center text-slate-600 hover:bg-slate-100 dark:text-emerald-200 dark:hover:bg-emerald-900"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                        <input
+                          type="number"
+                          min={1}
+                          max={20}
+                          value={licenseYears}
+                          onChange={(e) => {
+                            const next = Math.max(1, Math.min(20, Number(e.target.value) || 1));
+                            setLicenseYears(next);
+                            setExpiredDate(addYearsToToday(next));
+                          }}
+                          className="h-9 w-12 bg-transparent text-center font-mono text-xs font-bold text-slate-900 focus:outline-none dark:text-white"
+                        />
+                        <span className="pr-2 text-[11px] font-semibold text-slate-500">Tahun</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = Math.min(20, licenseYears + 1);
+                            setLicenseYears(next);
+                            setExpiredDate(addYearsToToday(next));
+                          }}
+                          className="inline-flex h-9 w-9 items-center justify-center text-slate-600 hover:bg-slate-100 dark:text-emerald-200 dark:hover:bg-emerald-900"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <input
+                        type="date"
+                        value={expiredDate}
+                        onChange={(e) => setExpiredDate(e.target.value)}
+                        className="min-h-[38px] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 dark:border-emerald-800 dark:bg-emerald-950/60">
+                    <label className="flex cursor-pointer items-start gap-2.5 text-xs">
+                      <input
+                        type="checkbox"
+                        checked={attachExcelVba}
+                        onChange={(e) => setAttachExcelVba(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded border-emerald-300 text-emerald-800 focus:ring-emerald-700"
+                      />
+                      <span>
+                        <strong className="block text-emerald-950 dark:text-emerald-100">
+                          Buat &amp; lampirkan file Excel VBA (.xlsm) ke email pembeli
+                        </strong>
+                        <span className="text-[11px] text-emerald-800/80 dark:text-emerald-200/75">
+                          Workbook .xlsm otomatis berisi kode VBA, lisensi, &amp; nama pembeli untuk setiap lab yang dipesan.
+                        </span>
+                      </span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleDownloadOrderExcel(
+                          actionOrder.order,
+                          customLicenseKey.trim().toUpperCase(),
+                          expiredDate
+                        )
+                      }
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-[#062117] dark:text-emerald-200"
+                    >
+                      <FileSpreadsheet className="h-3.5 w-3.5" />
+                      <span>Pratinjau / Unduh File Excel VBA (.xlsm)</span>
+                    </button>
                   </div>
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                      Link Download File Modul (Opsional, ikut dikirim ke email)
+                      Link Download File Modul Tambahan (Opsional)
                     </label>
                     <input
                       type="url"
@@ -552,9 +778,9 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                  {actionOrder.type === 'confirm'
-                    ? 'Catatan Konfirmasi Admin (Opsional)'
-                    : 'Alasan Penolakan (Wajib Diisi)'}
+                  {actionOrder.type === 'reject'
+                    ? 'Alasan Penolakan (Wajib Diisi)'
+                    : 'Catatan untuk Pembeli (Opsional)'}
                 </label>
                 <textarea
                   rows={3}
@@ -562,9 +788,9 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                   value={adminNote}
                   onChange={(e) => setAdminNote(e.target.value)}
                   placeholder={
-                    actionOrder.type === 'confirm'
-                      ? 'Pembayaran valid, lisensi aktif dan file modul dikirim...'
-                      : 'Jelaskan alasan penolakan (mis. nominal transfer tidak sesuai)...'
+                    actionOrder.type === 'reject'
+                      ? 'Jelaskan alasan penolakan (mis. nominal transfer tidak sesuai)...'
+                      : 'Pesan untuk pembeli yang ikut tampil di email...'
                   }
                   className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
                 />
@@ -582,15 +808,19 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                   type="submit"
                   disabled={busyOrderId !== null}
                   className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg text-sm font-semibold text-white disabled:opacity-60 ${
-                    actionOrder.type === 'confirm'
-                      ? 'bg-emerald-900 hover:bg-emerald-800 dark:bg-emerald-700'
-                      : 'bg-rose-700 hover:bg-rose-800'
+                    actionOrder.type === 'reject'
+                      ? 'bg-rose-700 hover:bg-rose-800'
+                      : actionOrder.type === 'validate'
+                      ? 'bg-teal-700 hover:bg-teal-800'
+                      : 'bg-emerald-900 hover:bg-emerald-800 dark:bg-emerald-700'
                   }`}
                 >
                   {busyOrderId !== null && <Loader2 className="h-4 w-4 animate-spin" />}
                   <span>
-                    {actionOrder.type === 'confirm'
-                      ? 'Konfirmasi & Aktifkan'
+                    {actionOrder.type === 'validate'
+                      ? 'Kirim Konfirmasi Valid'
+                      : actionOrder.type === 'confirm'
+                      ? 'Terbitkan Lisensi & Kirim'
                       : 'Tolak Pesanan'}
                   </span>
                 </button>
