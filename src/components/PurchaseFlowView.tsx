@@ -28,7 +28,9 @@ import {
   createPurchaseOrder,
   getSavedGasUrl,
   lookupBuyerOrders,
+  lookupLicenseForRenewal,
   submitOrderPayment,
+  type LicenseLookupInfo,
 } from '../services/licenseApi';
 import { exportOrderReceiptPdf } from '../services/pdfExport';
 import {
@@ -39,6 +41,8 @@ import {
   getLiveSellableModules,
 } from '../data/productCatalog';
 import {
+  DEFAULT_EXTRA_SLOT_PRICE,
+  calculateOrderPricingBreakdown,
   formatOrderDurationLabel,
   type LabId,
   type PurchaseOrder,
@@ -52,7 +56,7 @@ interface PurchaseFlowViewProps {
   initialPackageId?: PurchasePackageId;
   initialLabs?: LabId[];
   initialModuleCodes?: string[];
-  initialSubView?: 'buy' | 'status';
+  initialSubView?: 'buy' | 'renew' | 'status';
   backLabel?: string;
 }
 
@@ -76,7 +80,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
 }) => {
   const siteConfig = useSiteConfig();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [subView, setSubView] = useState<'buy' | 'status'>(initialSubView);
+  const [subView, setSubView] = useState<'buy' | 'renew' | 'status'>(initialSubView);
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
   const liveSellableModules = useMemo(
@@ -110,7 +114,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
     () => enabledPaymentMethods[0]?.id || 'Transfer Bank BCA'
   );
 
-  // Step 1: Modul & Durasi Tahun
+  // Step 1: Modul & Durasi Tahun + Promo / Bundel
   const [selectedCodes, setSelectedCodes] = useState<string[]>(() => {
     const valid = (initialModuleCodes || []).filter((c) =>
       liveSellableModules.some((m) => m.code === c)
@@ -118,11 +122,21 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
     return valid.length > 0 ? valid : [liveSellableModules[0]?.code || 'AHA111'];
   });
   const [selectedYears, setSelectedYears] = useState<number>(1);
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedPromoInput, setAppliedPromoInput] = useState('');
   const [namaPembeli, setNamaPembeli] = useState('');
   const [emailPembeli, setEmailPembeli] = useState('');
   const [noWhatsapp, setNoWhatsapp] = useState('');
   const [instansi, setInstansi] = useState('');
   const [catatanPembeli, setCatatanPembeli] = useState('');
+
+  // Tab Perpanjang / +Perangkat (Self-Service)
+  const [renewKeyInput, setRenewKeyInput] = useState('');
+  const [renewLookupInfo, setRenewLookupInfo] = useState<LicenseLookupInfo | null>(null);
+  const [renewLookupBusy, setRenewLookupBusy] = useState(false);
+  const [renewLookupError, setRenewLookupError] = useState('');
+  const [renewYears, setRenewYears] = useState<number>(1);
+  const [renewExtraSlots, setRenewExtraSlots] = useState<number>(0);
 
   // Step 2 & 3: Order aktif & pembayaran + bukti bayar
   const [activeOrder, setActiveOrder] = useState<PurchaseOrder | null>(null);
@@ -174,13 +188,55 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
     return pkg?.hargaTahunan || PRICE_PER_MODULE_PER_YEAR;
   }, [siteConfig.packages]);
 
-  const totalPrice = useMemo(
+  const extraSlotPrice = useMemo(
+    () => Math.max(0, Number(siteConfig.extraSlotPrice ?? DEFAULT_EXTRA_SLOT_PRICE) || DEFAULT_EXTRA_SLOT_PRICE),
+    [siteConfig.extraSlotPrice]
+  );
+
+  const rawSubtotal = useMemo(
     () =>
       selectedModules.reduce(
         (sum, m) => sum + (m.pricePerYear || pricePerYear) * Math.max(1, selectedYears),
         0
       ) || pricePerYear * Math.max(1, selectedYears),
     [selectedModules, pricePerYear, selectedYears]
+  );
+
+  const pricingBreakdown = useMemo(
+    () =>
+      calculateOrderPricingBreakdown({
+        baseSubtotal: rawSubtotal,
+        moduleCount: selectedModules.length,
+        bundleTiers: siteConfig.bundleTiers,
+        promoCodes: siteConfig.promoCodes,
+        enteredPromoCode: appliedPromoInput,
+        allowBundle: true,
+      }),
+    [rawSubtotal, selectedModules.length, siteConfig.bundleTiers, siteConfig.promoCodes, appliedPromoInput]
+  );
+
+  const totalPrice = pricingBreakdown.finalTotal;
+
+  const renewSubtotal = useMemo(() => {
+    const moduleCount = renewLookupInfo
+      ? Math.max(1, (renewLookupInfo.kode_modul || '').split(',').filter(Boolean).length || renewLookupInfo.allowed_labs.length || 1)
+      : 1;
+    const yearsCost = Math.max(0, renewYears) * moduleCount * pricePerYear;
+    const slotsCost = Math.max(0, renewExtraSlots) * extraSlotPrice;
+    return yearsCost + slotsCost;
+  }, [renewLookupInfo, renewYears, renewExtraSlots, pricePerYear, extraSlotPrice]);
+
+  const renewPricingBreakdown = useMemo(
+    () =>
+      calculateOrderPricingBreakdown({
+        baseSubtotal: renewSubtotal,
+        moduleCount: 1,
+        bundleTiers: [],
+        promoCodes: siteConfig.promoCodes,
+        enteredPromoCode: appliedPromoInput,
+        allowBundle: false,
+      }),
+    [renewSubtotal, siteConfig.promoCodes, appliedPromoInput]
   );
 
   const combinedLabIds = useMemo<LabId[]>(() => {
@@ -274,6 +330,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
 
     setBusy(true);
     try {
+      const totalDiscount = pricingBreakdown.bundleDiscount + pricingBreakdown.promoDiscount;
       const res = await createPurchaseOrder(dbMode, getSavedGasUrl(), {
         nama_pembeli: namaPembeli.trim(),
         email_pembeli: emailPembeli.trim(),
@@ -286,6 +343,10 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
         kode_modul: kodeModulStr,
         nama_modul: namaModulStr,
         total_harga: totalPrice,
+        subtotal_harga: pricingBreakdown.subtotal,
+        discount_amount: totalDiscount,
+        promo_code: pricingBreakdown.appliedPromoCode,
+        order_type: 'new',
         metode_pembayaran: selectedPayment.id,
         catatan_pembeli: catatanPembeli.trim(),
       });
@@ -298,6 +359,96 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
       setStep(2);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal membuat pesanan.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLookupRenewalLicense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRenewLookupError('');
+    setRenewLookupInfo(null);
+    const key = renewKeyInput.trim().toUpperCase();
+    if (!key) {
+      setRenewLookupError('Masukkan kode lisensi yang ingin diperpanjang atau ditambah perangkat.');
+      return;
+    }
+    setRenewLookupBusy(true);
+    try {
+      const res = await lookupLicenseForRenewal(dbMode, getSavedGasUrl(), key);
+      if (!res.success || !res.info) {
+        setRenewLookupError(res.message || 'Kode lisensi tidak ditemukan.');
+        return;
+      }
+      setRenewLookupInfo(res.info);
+      if (!namaPembeli.trim() && res.info.nama_klien) {
+        setNamaPembeli(res.info.nama_klien);
+      }
+    } catch (err) {
+      setRenewLookupError(
+        err instanceof Error ? err.message : 'Gagal memeriksa kode lisensi di server.'
+      );
+    } finally {
+      setRenewLookupBusy(false);
+    }
+  };
+
+  const handleCreateRenewalOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setInfoNotice('');
+    if (!renewLookupInfo) {
+      setErrorMsg('Cari dan verifikasi kode lisensi Anda terlebih dahulu.');
+      return;
+    }
+    if (renewYears <= 0 && renewExtraSlots <= 0) {
+      setErrorMsg('Pilih perpanjangan masa aktif (minimal 1 tahun) atau tambah slot perangkat (+1).');
+      return;
+    }
+    if (!namaPembeli.trim() || !emailPembeli.trim() || !noWhatsapp.trim()) {
+      setErrorMsg('Nama lengkap, email aktif, dan nomor WhatsApp wajib diisi.');
+      return;
+    }
+
+    const orderType = renewYears > 0 ? 'renewal' : 'add_slot';
+    const labelParts: string[] = [];
+    if (renewYears > 0) labelParts.push(`Perpanjang ${renewYears} Tahun`);
+    if (renewExtraSlots > 0) labelParts.push(`+${renewExtraSlots} Slot Perangkat`);
+    const paketNama = `${labelParts.join(' & ')} (${renewLookupInfo.license_key})`;
+
+    setBusy(true);
+    try {
+      const res = await createPurchaseOrder(dbMode, getSavedGasUrl(), {
+        nama_pembeli: namaPembeli.trim(),
+        email_pembeli: emailPembeli.trim(),
+        no_whatsapp: noWhatsapp.trim(),
+        instansi: instansi.trim(),
+        paket_id: 'satuan_1',
+        paket_nama: paketNama,
+        durasi_hari: renewYears > 0 ? String(renewYears * 365) : '0',
+        allowed_labs: renewLookupInfo.allowed_labs,
+        kode_modul: renewLookupInfo.kode_modul || 'AHA111',
+        nama_modul: paketNama,
+        total_harga: renewPricingBreakdown.finalTotal,
+        subtotal_harga: renewPricingBreakdown.subtotal,
+        discount_amount: renewPricingBreakdown.promoDiscount,
+        promo_code: renewPricingBreakdown.appliedPromoCode,
+        order_type: orderType,
+        target_license_key: renewLookupInfo.license_key,
+        extra_slots: renewExtraSlots,
+        metode_pembayaran: selectedPayment.id,
+        catatan_pembeli: catatanPembeli.trim(),
+      });
+      setActiveOrder(res.order);
+      setNamaPengirim(res.order.nama_pembeli);
+      setCatatanBayar(res.order.catatan_pembeli);
+      setProofDataUrl('');
+      setProofFileName('');
+      setInfoNotice(res.message);
+      setSubView('buy');
+      setStep(2);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal membuat pesanan perpanjangan.');
     } finally {
       setBusy(false);
     }
@@ -462,6 +613,22 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
               >
                 <ShoppingBag className="h-3.5 w-3.5" />
                 <span>Pesan Lisensi</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg('');
+                  setInfoNotice('');
+                  setSubView('renew');
+                }}
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  subView === 'renew'
+                    ? 'bg-emerald-900 text-white shadow-xs dark:bg-emerald-700'
+                    : 'text-slate-700 hover:text-slate-900 dark:text-emerald-200 dark:hover:text-white'
+                }`}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Perpanjang / +Perangkat</span>
               </button>
               <button
                 type="button"
@@ -802,6 +969,51 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
+                      Kode Promo / Diskon (Opsional)
+                    </label>
+                    <div className="mt-1 flex gap-2">
+                      <input
+                        type="text"
+                        value={promoInput}
+                        onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                        placeholder="Contoh: AHASEKOLAH15"
+                        className="min-h-[38px] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs font-bold uppercase text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
+                      />
+                      {appliedPromoInput ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAppliedPromoInput('');
+                            setPromoInput('');
+                          }}
+                          className="min-h-[38px] rounded-lg border border-rose-300 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200"
+                        >
+                          Hapus
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setAppliedPromoInput(promoInput.trim().toUpperCase())}
+                          className="min-h-[38px] rounded-lg border border-emerald-700 bg-emerald-50 px-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-600 dark:bg-emerald-900/60 dark:text-emerald-100"
+                        >
+                          Terapkan
+                        </button>
+                      )}
+                    </div>
+                    {pricingBreakdown.promoError && (
+                      <p className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-300">
+                        {pricingBreakdown.promoError}
+                      </p>
+                    )}
+                    {pricingBreakdown.appliedPromoCode && (
+                      <p className="mt-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                        Promo {pricingBreakdown.appliedPromoCode} aktif: {pricingBreakdown.appliedPromoLabel}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
                       Catatan Pembeli (Opsional)
                     </label>
                     <input
@@ -815,7 +1027,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
 
                   <div className="space-y-1.5 border-t border-slate-200 pt-3 dark:border-emerald-900/60">
                     <div className="flex items-start justify-between gap-2 text-[11px] text-slate-600 dark:text-emerald-200/75">
-                      <span>Modul Dipilih</span>
+                      <span>Modul Dipilih ({selectedModules.length})</span>
                       <span className="text-right font-semibold text-slate-800 dark:text-emerald-100">
                         {selectedModules.map((m) => m.name).join(', ')}
                       </span>
@@ -826,6 +1038,28 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                         {selectedYears} Tahun ({selectedYears * 12} Bulan)
                       </span>
                     </div>
+                    {(pricingBreakdown.bundleDiscount > 0 || pricingBreakdown.promoDiscount > 0) && (
+                      <>
+                        <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-emerald-200/70">
+                          <span>Subtotal Normal</span>
+                          <span className="font-mono line-through">
+                            {formatRupiah(pricingBreakdown.subtotal)}
+                          </span>
+                        </div>
+                        {pricingBreakdown.bundleDiscount > 0 && (
+                          <div className="flex items-center justify-between text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            <span>{pricingBreakdown.appliedBundleLabel}</span>
+                            <span className="font-mono">-{formatRupiah(pricingBreakdown.bundleDiscount)}</span>
+                          </div>
+                        )}
+                        {pricingBreakdown.promoDiscount > 0 && (
+                          <div className="flex items-center justify-between text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            <span>Promo {pricingBreakdown.appliedPromoCode}</span>
+                            <span className="font-mono">-{formatRupiah(pricingBreakdown.promoDiscount)}</span>
+                          </div>
+                        )}
+                      </>
+                    )}
                     <div className="flex items-baseline justify-between pt-1">
                       <span className="text-xs font-semibold text-slate-600 dark:text-emerald-200/80">
                         Total Tagihan
@@ -1261,6 +1495,256 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                   </p>
                 )}
               </div>
+            )}
+          </div>
+        ) : subView === 'renew' ? (
+          /* Tab Perpanjang Masa Aktif & Tambah Perangkat Mandiri */
+          <div className="mt-6 space-y-6">
+            <div className="rounded-xl border border-emerald-900/15 bg-emerald-50/50 p-5 dark:border-emerald-800/60 dark:bg-emerald-950/40">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                01. Cek Kode Lisensi Aktif Anda
+              </h2>
+              <p className="mt-1 text-xs text-slate-600 dark:text-emerald-200/75">
+                Masukkan kode lisensi yang sudah dimiliki untuk memperpanjang masa aktif (tahun) atau menambah kuota slot perangkat tambahan ({formatRupiah(extraSlotPrice)} per slot permanen).
+              </p>
+
+              <form onSubmit={handleLookupRenewalLicense} className="mt-3 flex flex-col gap-2.5 sm:flex-row">
+                <input
+                  type="text"
+                  value={renewKeyInput}
+                  onChange={(e) => setRenewKeyInput(e.target.value.toUpperCase())}
+                  placeholder="Contoh: AHA111-K92M-X4LP"
+                  className="min-h-[44px] flex-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2 font-mono text-sm font-bold uppercase tracking-wider text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
+                />
+                <button
+                  type="submit"
+                  disabled={renewLookupBusy}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-emerald-900 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 dark:bg-emerald-700"
+                >
+                  {renewLookupBusy ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Search className="h-4 w-4" />
+                  )}
+                  <span>{renewLookupBusy ? 'Memeriksa...' : 'Cek Lisensi'}</span>
+                </button>
+              </form>
+
+              {renewLookupError && (
+                <p className="mt-2.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/60 dark:text-rose-200">
+                  {renewLookupError}
+                </p>
+              )}
+
+              {renewLookupInfo && (
+                <div className="mt-4 grid gap-3 rounded-xl border border-emerald-300 bg-white p-4 text-xs sm:grid-cols-4 dark:border-emerald-700 dark:bg-[#041710]">
+                  <div>
+                    <span className="text-slate-500 dark:text-emerald-200/70">Kode Lisensi</span>
+                    <p className="mt-0.5 font-mono font-bold text-emerald-900 dark:text-emerald-300">
+                      {renewLookupInfo.license_key}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 dark:text-emerald-200/70">Pemilik / Klien</span>
+                    <p className="mt-0.5 font-bold text-slate-900 dark:text-white">
+                      {renewLookupInfo.nama_klien || '-'}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 dark:text-emerald-200/70">Masa Aktif Saat Ini</span>
+                    <p className="mt-0.5 font-mono font-bold text-slate-900 dark:text-white">
+                      {renewLookupInfo.expired_date || 'Selamanya'}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 dark:text-emerald-200/70">Kuota Perangkat</span>
+                    <p className="mt-0.5 font-mono font-bold text-slate-900 dark:text-white">
+                      {renewLookupInfo.used_slots} / {renewLookupInfo.max_slots} Perangkat
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {renewLookupInfo && (
+              <form onSubmit={handleCreateRenewalOrder} className="grid gap-6 lg:grid-cols-12">
+                <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/75 p-5 lg:col-span-6 dark:border-emerald-900/60 dark:bg-emerald-950/40">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    02. Pilih Tambahan Durasi &amp; Slot Perangkat
+                  </h3>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
+                      Perpanjang Masa Aktif
+                    </label>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {[0, 1, 2, 3].map((yr) => (
+                        <button
+                          key={yr}
+                          type="button"
+                          onClick={() => setRenewYears(yr)}
+                          className={`min-h-[38px] rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                            renewYears === yr
+                              ? 'border-emerald-800 bg-emerald-900 text-white dark:border-emerald-500 dark:bg-emerald-700'
+                              : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200'
+                          }`}
+                        >
+                          {yr === 0 ? 'Tidak Perpanjang' : `+${yr} Tahun`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
+                      Tambah Slot Perangkat Ekstra ({formatRupiah(extraSlotPrice)} / perangkat)
+                    </label>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {[0, 1, 2, 3, 5].map((slots) => (
+                        <button
+                          key={slots}
+                          type="button"
+                          onClick={() => setRenewExtraSlots(slots)}
+                          className={`min-h-[38px] rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                            renewExtraSlots === slots
+                              ? 'border-emerald-800 bg-emerald-900 text-white dark:border-emerald-500 dark:bg-emerald-700'
+                              : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200'
+                          }`}
+                        >
+                          {slots === 0 ? 'Tetap (Tanpa Tambahan)' : `+${slots} Perangkat`}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-slate-500 dark:text-emerald-200/70">
+                      Kuota setelah konfirmasi:{' '}
+                      <strong className="text-emerald-800 dark:text-emerald-300">
+                        {renewLookupInfo.max_slots + renewExtraSlots} Perangkat
+                      </strong>
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
+                      Kode Promo (Opsional)
+                    </label>
+                    <div className="mt-1 flex gap-2">
+                      <input
+                        type="text"
+                        value={promoInput}
+                        onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                        placeholder="Contoh: AHASEKOLAH15"
+                        className="min-h-[38px] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs font-bold uppercase text-slate-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
+                      />
+                      {appliedPromoInput ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAppliedPromoInput('');
+                            setPromoInput('');
+                          }}
+                          className="min-h-[38px] rounded-lg border border-rose-300 bg-rose-50 px-3 text-xs font-semibold text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200"
+                        >
+                          Hapus
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setAppliedPromoInput(promoInput.trim().toUpperCase())}
+                          className="min-h-[38px] rounded-lg border border-emerald-700 bg-emerald-50 px-3 text-xs font-semibold text-emerald-900 dark:border-emerald-600 dark:bg-emerald-900/60 dark:text-emerald-100"
+                        >
+                          Terapkan
+                        </button>
+                      )}
+                    </div>
+                    {renewPricingBreakdown.promoError && (
+                      <p className="mt-1 text-[11px] text-rose-600 dark:text-rose-300">
+                        {renewPricingBreakdown.promoError}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-3.5 rounded-xl border border-slate-200 bg-slate-50/75 p-5 lg:col-span-6 dark:border-emerald-900/60 dark:bg-[#041710]/80">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    03. Konfirmasi Kontak &amp; Tagihan Pembaruan
+                  </h3>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
+                      Nama Pembeli / Klien *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={namaPembeli}
+                      onChange={(e) => setNamaPembeli(e.target.value)}
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
+                    />
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
+                        Email Konfirmasi *
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        value={emailPembeli}
+                        onChange={(e) => setEmailPembeli(e.target.value)}
+                        placeholder="nama@email.com"
+                        className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
+                        No. WhatsApp *
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        value={noWhatsapp}
+                        onChange={(e) => setNoWhatsapp(e.target.value)}
+                        placeholder="0812xxxxxxxx"
+                        className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
+                      />
+                    </div>
+                  </div>
+
+                  {errorMsg && (
+                    <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/60 dark:text-rose-200">
+                      {errorMsg}
+                    </div>
+                  )}
+
+                  <div className="space-y-1 border-t border-slate-200 pt-3 dark:border-emerald-900/60">
+                    {renewPricingBreakdown.promoDiscount > 0 && (
+                      <div className="flex justify-between text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                        <span>Promo {renewPricingBreakdown.appliedPromoCode}</span>
+                        <span className="font-mono">-{formatRupiah(renewPricingBreakdown.promoDiscount)}</span>
+                      </div>
+                    )}
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-xs font-semibold text-slate-600 dark:text-emerald-200/80">
+                        Total Pembayaran
+                      </span>
+                      <span className="font-mono text-xl font-bold tabular-nums text-emerald-900 dark:text-emerald-300">
+                        {formatRupiah(renewPricingBreakdown.finalTotal)}
+                      </span>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={busy || (renewYears <= 0 && renewExtraSlots <= 0)}
+                      className="mt-2 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 dark:bg-emerald-700"
+                    >
+                      {busy ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <ArrowRight className="h-4 w-4" />
+                      )}
+                      <span>{busy ? 'Memproses...' : 'Buat Order Pembaruan & Lanjut Bayar'}</span>
+                    </button>
+                  </div>
+                </div>
+              </form>
             )}
           </div>
         ) : (

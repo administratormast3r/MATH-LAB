@@ -53,6 +53,9 @@ interface AddLicenseModalProps {
     allowed_labs: LabId[];
     kode_modul?: string;
     nama_modul?: string;
+    max_slots?: number;
+    email_klien?: string;
+    no_whatsapp?: string;
   }) => Promise<void>;
 }
 
@@ -73,6 +76,9 @@ export const AddLicenseModal: React.FC<AddLicenseModalProps> = ({
   const [licenseKey, setLicenseKey] = useState('');
   const [namaKlien, setNamaKlien] = useState('');
   const [instansi, setInstansi] = useState('');
+  const [emailKlien, setEmailKlien] = useState('');
+  const [noWhatsapp, setNoWhatsapp] = useState('');
+  const [maxSlots, setMaxSlots] = useState<number>(2);
   const [validityYears, setValidityYears] = useState<number>(1);
   const [expiredDate, setExpiredDate] = useState('');
   const [selectedModuleCodes, setSelectedModuleCodes] = useState<string[]>(
@@ -117,6 +123,9 @@ export const AddLicenseModal: React.FC<AddLicenseModalProps> = ({
       setLicenseKey(generateLicenseKey(defaultCode, resolvedPrefix));
       setNamaKlien('');
       setInstansi('');
+      setEmailKlien('');
+      setNoWhatsapp('');
+      setMaxSlots(2);
       setValidityYears(initialYears);
       setExpiredDate(defaultValidityDays === '' ? '' : addYearsToToday(initialYears));
       setSelectedModuleCodes(defaultMod?.code ? [defaultMod.code] : []);
@@ -185,6 +194,9 @@ export const AddLicenseModal: React.FC<AddLicenseModalProps> = ({
         allowed_labs: allowedLabs,
         kode_modul: finalKodeModul,
         nama_modul: formatModuleNamesFromCodes(selectedModuleCodes),
+        max_slots: Math.max(2, maxSlots),
+        email_klien: emailKlien.trim(),
+        no_whatsapp: noWhatsapp.trim(),
       });
       setCreatedPayload({
         license_key: finalKey,
@@ -568,6 +580,77 @@ export const AddLicenseModal: React.FC<AddLicenseModalProps> = ({
                   placeholder="Contoh: SMA Negeri 1 Nusantara"
                   className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white dark:placeholder:text-emerald-200/40"
                 />
+              </div>
+            </div>
+
+            {/* Kontak Pengingat Klien & Kuota Perangkat */}
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label
+                  htmlFor="new-client-email"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  Email Klien (Pengingat)
+                </label>
+                <input
+                  id="new-client-email"
+                  type="email"
+                  value={emailKlien}
+                  onChange={(e) => setEmailKlien(e.target.value)}
+                  placeholder="klien@sekolah.sch.id"
+                  className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="new-client-wa"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  No. WhatsApp Klien
+                </label>
+                <input
+                  id="new-client-wa"
+                  type="tel"
+                  value={noWhatsapp}
+                  onChange={(e) => setNoWhatsapp(e.target.value)}
+                  placeholder="0812xxxxxxxx"
+                  className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="new-max-slots"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  Kuota Perangkat
+                </label>
+                <div className="mt-1.5 inline-flex h-[42px] w-full items-center justify-between rounded-lg border border-slate-300 bg-white dark:border-emerald-800 dark:bg-[#031A12]">
+                  <button
+                    type="button"
+                    aria-label="Kurangi kuota perangkat"
+                    onClick={() => setMaxSlots((prev) => Math.max(2, prev - 1))}
+                    className="inline-flex h-full w-9 items-center justify-center text-slate-600 hover:bg-slate-100 dark:text-emerald-200 dark:hover:bg-emerald-900/60"
+                  >
+                    <Minus className="h-3.5 w-3.5" />
+                  </button>
+                  <input
+                    id="new-max-slots"
+                    type="number"
+                    min={2}
+                    max={25}
+                    value={maxSlots}
+                    onChange={(e) => setMaxSlots(Math.max(2, Math.min(25, Number(e.target.value) || 2)))}
+                    className="w-12 bg-transparent text-center font-mono text-xs font-bold text-slate-900 focus:outline-none dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Tambah kuota perangkat"
+                    onClick={() => setMaxSlots((prev) => Math.min(25, prev + 1))}
+                    className="inline-flex h-full w-9 items-center justify-center text-slate-600 hover:bg-slate-100 dark:text-emerald-200 dark:hover:bg-emerald-900/60"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             </div>
 

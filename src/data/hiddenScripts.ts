@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * Brankas Script Tersembunyi — AHA MATH LAB (v2.10.0)
+ * Brankas Script Tersembunyi — AHA MATH LAB (v2.11.0)
  * Hanya dapat diakses oleh Super Admin setelah login.
  * ============================================================================
  */
@@ -44,9 +44,19 @@ export function buildCodeGsScript(spreadsheetUrl?: string): string {
   return `/**
  * ============================================================================
  * AHA MATH LAB - Google Apps Script Backend (Code.gs)
- * @version 2.10.0
+ * @version 2.11.0
  *
  * Riwayat Versi Code.gs:
+ * - v2.11.0: Proteksi Excel VBA Lanjutan (Offline Grace 7 Hari, Sembunyikan Rumus & Anti-Salin Sheet),
+ *            Portal Perpanjangan & Tambah Perangkat Mandiri, Promo & Bundel, Pengingat Kadaluarsa:
+ *            - Memperluas sheet Lisensi menjadi 16 kolom (+Max_Slots, Extra_Slots_JSON, Email_Klien,
+ *              No_WhatsApp, Last_Reminder_At) untuk mendukung tambah kuota perangkat > 2 slot,
+ *              pencatatan kontak klien, serta pengiriman pengingat perpanjangan otomatis/manual.
+ *            - Memperluas sheet Pembelian menjadi 30 kolom (+Order_Type, Target_License_Key,
+ *              Extra_Slots, Promo_Code, Discount_Amount) untuk perpanjangan lisensi lama,
+ *              penambahan slot perangkat, diskon bundel, serta validasi kode promo.
+ *            - Endpoint baru: lookup_license, send_license_reminder, send_expiry_reminders, serta
+ *              fungsi pemicu harian installExpiryReminderTrigger() untuk pengingat H-14 otomatis.
  * - v2.10.0: Template Excel Kustom Lossless OOXML, Popup Gerbang Akses HTML5 Modern + Logo Resmi,
  *            Bebas ActiveX TypeInfo Error, Modul VBA Terpecah <64KB & Penghapusan Menu Test API:
  *            - Memperbarui kunci pengaturan aplikasi untuk menandai fitur Upload Excel Kustom
@@ -167,7 +177,7 @@ export function buildCodeGsScript(spreadsheetUrl?: string): string {
  * ============================================================================
  */
 
-var SCRIPT_VERSION = '2.10.0';
+var SCRIPT_VERSION = '2.11.0';
 var ADMIN_EMAIL = 'admin@aha-mathlab.com';
 var ADMIN_NOTIFY_EMAILS = ['admin@aha-mathlab.com', 'poncow@aha-mathlab.com'];
 var BRAND_NAME = 'AHA MATH LAB';
@@ -261,7 +271,12 @@ var HEADERS = {
     'Slot_2_Info',
     'Last_Seen',
     'Allowed_Labs',
-    'Kode_Modul'
+    'Kode_Modul',
+    'Max_Slots',
+    'Extra_Slots_JSON',
+    'Email_Klien',
+    'No_WhatsApp',
+    'Last_Reminder_At'
   ],
   LOG: ['Waktu', 'License_Key', 'Device_ID', 'Device_Name', 'Hasil'],
   ADMIN: ['Username', 'Password', 'Role'],
@@ -291,7 +306,12 @@ var HEADERS = {
     'Kode_Modul',
     'Nama_Modul',
     'Bukti_Bayar',
-    'File_Modul_Url'
+    'File_Modul_Url',
+    'Order_Type',
+    'Target_License_Key',
+    'Extra_Slots',
+    'Promo_Code',
+    'Discount_Amount'
   ],
   REFERENSI: ['Kode_Prefix', 'Grup_Utama', 'Sub_Grup', 'Nama_Modul', 'Status', 'Harga_Per_Tahun', 'Isi_Materi', 'Lab_ID_Terkait', 'Pilih_Modul_LAB'],
   PREFIX: ['Kode_Modul', 'Prefix_Kustom', 'Nama_Sheet', 'Status', 'Link_File_Modul'],
@@ -439,6 +459,7 @@ function formatLisensiColumns_(lisensiSheet) {
   lisensiSheet.getRange('I:I').setNumberFormat('@');
   lisensiSheet.getRange('J:J').setNumberFormat('@');
   lisensiSheet.getRange('K:K').setNumberFormat('@');
+  lisensiSheet.getRange('L:P').setNumberFormat('@');
 }
 
 function backfillAllowedLabs_(lisensiSheet) {
@@ -584,7 +605,7 @@ function setupDatabase(params) {
   var lisensiSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
   formatLisensiColumns_(lisensiSheet);
   var backfilled = backfillAllowedLabs_(lisensiSheet);
-  applyColumnWidths_(lisensiSheet, [165, 195, 95, 115, 150, 195, 150, 195, 165, 300, 115]);
+  applyColumnWidths_(lisensiSheet, [165, 195, 95, 115, 150, 195, 150, 195, 165, 300, 115, 95, 220, 195, 135, 155]);
 
   var logSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LOG, HEADERS.LOG);
   logSheet.getRange('A:C').setNumberFormat('@');
@@ -613,6 +634,13 @@ function setupDatabase(params) {
   upsertSetting_(settingsSheet, 'lossless_ooxml_vba_injection', 'true');
   upsertSetting_(settingsSheet, 'vba_split_modules_64kb', 'true');
   upsertSetting_(settingsSheet, 'test_api_tab_removed', 'true');
+  upsertSetting_(settingsSheet, 'vba_offline_grace_days', '7');
+  upsertSetting_(settingsSheet, 'vba_formula_hidden', 'true');
+  upsertSetting_(settingsSheet, 'vba_anti_copy_move', 'true');
+  upsertSetting_(settingsSheet, 'self_service_renewal_enabled', 'true');
+  upsertSetting_(settingsSheet, 'promo_bundle_enabled', 'true');
+  upsertSetting_(settingsSheet, 'auto_expiry_reminder_enabled', 'true');
+  upsertSetting_(settingsSheet, 'dashboard_advanced_menu_grouped', 'true');
   upsertSetting_(settingsSheet, 'macro_unblock_guide', 'true');
   upsertSetting_(settingsSheet, 'per_module_pricing', 'true');
   upsertSetting_(settingsSheet, 'hierarchical_prefixes', 'true');
@@ -633,8 +661,8 @@ function setupDatabase(params) {
   applyColumnWidths_(settingsSheet, [190, 480]);
 
   var pembelianSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PEMBELIAN, HEADERS.PEMBELIAN);
-  pembelianSheet.getRange('A:Y').setNumberFormat('@');
-  applyColumnWidths_(pembelianSheet, [155, 175, 185, 130, 160, 110, 195, 95, 220, 110, 165, 190, 155, 165, 190, 155, 155, 155, 130, 200, 170, 105, 240, 240, 260]);
+  pembelianSheet.getRange('A:AD').setNumberFormat('@');
+  applyColumnWidths_(pembelianSheet, [155, 175, 185, 130, 160, 110, 195, 95, 220, 110, 165, 190, 155, 165, 190, 155, 155, 155, 130, 200, 170, 105, 240, 240, 260, 105, 170, 95, 130, 120]);
 
   var refSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.REFERENSI, HEADERS.REFERENSI);
   if (refSheet.getLastRow() >= 2) {
@@ -895,6 +923,18 @@ function handleRequest_(params) {
       case 'record_visit':
         result = handleRecordVisit_(params);
         break;
+      case 'lookup_license':
+        result = handleLookupLicense_(params);
+        break;
+      case 'send_license_reminder':
+        result = handleSendLicenseReminder_(params);
+        break;
+      case 'send_expiry_reminders':
+        result = checkAndSendExpiryReminders_(params);
+        break;
+      case 'install_expiry_trigger':
+        result = handleInstallExpiryTrigger_(params);
+        break;
       case 'setup_database':
         result = setupDatabase(params);
         break;
@@ -1013,7 +1053,7 @@ function handleVerify_(params) {
       return { status: 'INVALID', message: 'Kode lisensi tidak terdaftar' };
     }
 
-    var values = sheet.getRange(2, 1, lastRow - 1, 10).getValues();
+    var values = sheet.getRange(2, 1, lastRow - 1, 16).getValues();
     var targetRowIndex = -1;
     var rowData = null;
 
@@ -1035,6 +1075,8 @@ function handleVerify_(params) {
     var slot1Id = String(rowData[4] || '').trim();
     var slot2Id = String(rowData[6] || '').trim();
     var allowedLabs = parseAllowedLabsList_(rowData[9]);
+    var maxSlots = Math.max(2, Number(rowData[11] || 2) || 2);
+    var extraSlots = parseExtraSlotsJson_(rowData[12]);
 
     if (statusVal.toLowerCase() !== 'aktif') {
       appendLog_(logSheet, nowStr, key, devId, devName, 'BLOCKED');
@@ -1068,6 +1110,23 @@ function handleVerify_(params) {
       };
     }
 
+    for (var ei = 0; ei < extraSlots.length; ei++) {
+      if (String(extraSlots[ei].id || '').trim() === devId) {
+        extraSlots[ei].last_seen = nowStr;
+        sheet.getRange(targetRowIndex, 9).setValue(nowStr);
+        sheet.getRange(targetRowIndex, 13).setNumberFormat('@').setValue(JSON.stringify(extraSlots));
+        appendLog_(logSheet, nowStr, key, devId, devName, targetLab ? 'VALID_' + targetLab : 'VALID');
+        return {
+          status: 'VALID',
+          message: 'Perangkat terverifikasi (Slot ' + (3 + ei) + ')',
+          slot: 3 + ei,
+          nama_klien: String(rowData[1] || ''),
+          expired_date: expiredStr || null,
+          lab: targetLab || undefined
+        };
+      }
+    }
+
     if (!slot1Id) {
       sheet.getRange(targetRowIndex, 5).setNumberFormat('@').setValue(devId);
       sheet.getRange(targetRowIndex, 6).setValue(devName + ' (' + nowStr + ')');
@@ -1098,10 +1157,37 @@ function handleVerify_(params) {
       };
     }
 
+    if (2 + extraSlots.length < maxSlots) {
+      var newSlotNo = 3 + extraSlots.length;
+      extraSlots.push({ id: devId, info: devName + ' (' + nowStr + ')', last_seen: nowStr });
+      sheet.getRange(targetRowIndex, 9).setValue(nowStr);
+      sheet.getRange(targetRowIndex, 13).setNumberFormat('@').setValue(JSON.stringify(extraSlots));
+      appendLog_(logSheet, nowStr, key, devId, devName, targetLab ? 'VALID_' + targetLab : 'VALID');
+      return {
+        status: 'VALID',
+        message: 'Terdaftar di Slot ' + newSlotNo,
+        slot: newSlotNo,
+        nama_klien: String(rowData[1] || ''),
+        expired_date: expiredStr || null,
+        lab: targetLab || undefined
+      };
+    }
+
     appendLog_(logSheet, nowStr, key, devId, devName, 'LIMIT_REACHED');
-    return { status: 'LIMIT_REACHED', message: 'Batas maksimal 2 perangkat telah tercapai' };
+    return { status: 'LIMIT_REACHED', message: 'Batas maksimal ' + maxSlots + ' perangkat telah tercapai' };
   } finally {
     lock.releaseLock();
+  }
+}
+
+function parseExtraSlotsJson_(raw) {
+  var s = String(raw || '').trim();
+  if (!s) return [];
+  try {
+    var parsed = JSON.parse(s);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
   }
 }
 
@@ -1147,15 +1233,32 @@ function handleGetDashboard_(params) {
   var lisensiSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
   var logSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LOG, HEADERS.LOG);
   var settingsSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PENGATURAN, HEADERS.PENGATURAN);
+  var pembelianSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PEMBELIAN, HEADERS.PEMBELIAN);
+
+  var orderContactMap = {};
+  if (pembelianSheet.getLastRow() >= 2) {
+    var pRows = pembelianSheet.getRange(2, 1, pembelianSheet.getLastRow() - 1, 22).getValues();
+    for (var pi = 0; pi < pRows.length; pi++) {
+      var oKey = String(pRows[pi][20] || '').trim().toUpperCase();
+      if (oKey) {
+        orderContactMap[oKey] = {
+          email: String(pRows[pi][2] || '').trim(),
+          wa: String(pRows[pi][3] || '').trim()
+        };
+      }
+    }
+  }
 
   var licenses = [];
   var lLast = lisensiSheet.getLastRow();
   if (lLast >= 2) {
-    var lRows = lisensiSheet.getRange(2, 1, lLast - 1, 11).getValues();
+    var lRows = lisensiSheet.getRange(2, 1, lLast - 1, 16).getValues();
     for (var i = 0; i < lRows.length; i++) {
       var r = lRows[i];
       var key = String(r[0] || '').trim();
       if (!key) continue;
+      var kUp = key.toUpperCase();
+      var fallbackContact = orderContactMap[kUp] || { email: '', wa: '' };
       licenses.push({
         license_key: key,
         nama_klien: String(r[1] || '').trim(),
@@ -1167,7 +1270,12 @@ function handleGetDashboard_(params) {
         slot_2_info: String(r[7] || '').trim(),
         last_seen: normalizeDateTimeString_(ss, r[8]),
         allowed_labs: parseAllowedLabsList_(r[9]),
-        kode_modul: String(r[10] || '').trim()
+        kode_modul: String(r[10] || '').trim(),
+        max_slots: Math.max(2, Number(r[11] || 2) || 2),
+        extra_slots: parseExtraSlotsJson_(r[12]),
+        email_klien: String(r[13] || '').trim() || fallbackContact.email,
+        no_whatsapp: String(r[14] || '').trim() || fallbackContact.wa,
+        last_reminder_at: normalizeDateTimeString_(ss, r[15])
       });
     }
   }
@@ -1276,8 +1384,12 @@ function handleAddLicense_(params) {
       kodeModul = key.split('-')[0].replace(/[^A-Z0-9]/g, '').slice(0, 12);
     }
 
+    var maxSlots = Math.max(2, Number(params.max_slots || 2) || 2);
+    var emailKlien = String(params.email_klien || '').trim();
+    var waKlien = String(params.no_whatsapp || '').trim();
+
     var newRow = lastRow + 1;
-    sheet.getRange(newRow, 1, 1, 11).setValues([[
+    sheet.getRange(newRow, 1, 1, 16).setValues([[
       key,
       nama,
       status === 'Nonaktif' ? 'Nonaktif' : 'Aktif',
@@ -1288,12 +1400,17 @@ function handleAddLicense_(params) {
       '',
       '',
       allowedLabsStr,
-      kodeModul
+      kodeModul,
+      String(maxSlots),
+      '[]',
+      emailKlien,
+      waKlien,
+      ''
     ]]);
     sheet.getRange(newRow, 1).setNumberFormat('@');
     sheet.getRange(newRow, 4).setNumberFormat('@');
     sheet.getRange(newRow, 10).setNumberFormat('@');
-    sheet.getRange(newRow, 11).setNumberFormat('@');
+    sheet.getRange(newRow, 11, 1, 6).setNumberFormat('@');
 
     return { success: true, message: 'Lisensi berhasil ditambahkan.' };
   } finally {
@@ -1408,6 +1525,15 @@ function handleUpdateLicense_(params) {
     }
     if (params.kode_modul !== undefined) {
       sheet.getRange(rowIdx, 11).setNumberFormat('@').setValue(String(params.kode_modul || '').trim().toUpperCase());
+    }
+    if (params.max_slots !== undefined) {
+      sheet.getRange(rowIdx, 12).setNumberFormat('@').setValue(String(Math.max(2, Number(params.max_slots || 2) || 2)));
+    }
+    if (params.email_klien !== undefined) {
+      sheet.getRange(rowIdx, 14).setNumberFormat('@').setValue(String(params.email_klien || '').trim());
+    }
+    if (params.no_whatsapp !== undefined) {
+      sheet.getRange(rowIdx, 15).setNumberFormat('@').setValue(String(params.no_whatsapp || '').trim());
     }
     return { success: true, message: 'Data lisensi berhasil diperbarui.' };
   } finally {
@@ -1576,6 +1702,16 @@ function handleResetSlot_(params) {
     }
     if (slot === '2' || slot === 'all') {
       sheet.getRange(rowIdx, 7, 1, 2).setValues([['', '']]);
+    }
+    if (slot === 'all') {
+      sheet.getRange(rowIdx, 13).setNumberFormat('@').setValue('[]');
+    } else if (Number(slot) >= 3) {
+      var idxExtra = Number(slot) - 3;
+      var exArr = parseExtraSlotsJson_(sheet.getRange(rowIdx, 13).getValue());
+      if (idxExtra >= 0 && idxExtra < exArr.length) {
+        exArr.splice(idxExtra, 1);
+        sheet.getRange(rowIdx, 13).setNumberFormat('@').setValue(JSON.stringify(exArr));
+      }
     }
 
     return { success: true, message: 'Slot perangkat berhasil direset.' };
@@ -1951,7 +2087,12 @@ function handleSyncPush_(params) {
         String(item.slot_2_info || '').trim(),
         normalizeDateTimeString_(ss, item.last_seen || ''),
         serializeAllowedLabsVal_(item.allowed_labs),
-        rowKodeModul
+        rowKodeModul,
+        String(Math.max(2, Number(item.max_slots || 2) || 2)),
+        JSON.stringify(Array.isArray(item.extra_slots) ? item.extra_slots : []),
+        String(item.email_klien || '').trim(),
+        String(item.no_whatsapp || '').trim(),
+        String(item.last_reminder_at || '').trim()
       ];
 
       var targetRowNum;
@@ -1962,14 +2103,9 @@ function handleSyncPush_(params) {
         existingMap[kUpper] = targetRowNum;
       }
 
-      lisensiSheet.getRange(targetRowNum, 1, 1, 11).setValues([rowValues]);
+      lisensiSheet.getRange(targetRowNum, 1, 1, 16).setValues([rowValues]);
       lisensiSheet.getRange(targetRowNum, 1).setNumberFormat('@');
-      lisensiSheet.getRange(targetRowNum, 4).setNumberFormat('@');
-      lisensiSheet.getRange(targetRowNum, 5).setNumberFormat('@');
-      lisensiSheet.getRange(targetRowNum, 7).setNumberFormat('@');
-      lisensiSheet.getRange(targetRowNum, 9).setNumberFormat('@');
-      lisensiSheet.getRange(targetRowNum, 10).setNumberFormat('@');
-      lisensiSheet.getRange(targetRowNum, 11).setNumberFormat('@');
+      lisensiSheet.getRange(targetRowNum, 4, 1, 13).setNumberFormat('@');
       upsertedCount++;
     }
 
@@ -2365,7 +2501,7 @@ function handleGetOrders_() {
   var orders = [];
   var lastRow = sheet.getLastRow();
   if (lastRow >= 2) {
-    var rows = sheet.getRange(2, 1, lastRow - 1, 25).getValues();
+    var rows = sheet.getRange(2, 1, lastRow - 1, 30).getValues();
     for (var i = rows.length - 1; i >= 0; i--) {
       var r = rows[i];
       var oid = String(r[0] || '').trim();
@@ -2395,7 +2531,12 @@ function handleGetOrders_() {
         kode_modul: String(r[21] || ''),
         nama_modul: String(r[22] || ''),
         bukti_bayar: String(r[23] || ''),
-        file_modul_url: String(r[24] || '')
+        file_modul_url: String(r[24] || ''),
+        order_type: String(r[25] || 'new'),
+        target_license_key: String(r[26] || ''),
+        extra_slots: Number(r[27] || 0),
+        promo_code: String(r[28] || ''),
+        discount_amount: Number(r[29] || 0)
       });
     }
   }
@@ -2642,8 +2783,11 @@ function handleGetSiteConfig_(params) {
   }
   var isAdminActor = isAuthorizedAdminUser_(params && params.actor_username);
   if (cfg && typeof cfg === 'object' && !isAdminActor) {
-    // Jangan pernah ekspos password admin Excel ke publik
+    // Jangan pernah ekspos password admin Excel atau token API WhatsApp ke publik
     delete cfg.excelAdminPassword;
+    if (cfg.expiryReminder && typeof cfg.expiryReminder === 'object') {
+      delete cfg.expiryReminder.waApiToken;
+    }
   }
   return {
     success: true,
@@ -2694,6 +2838,19 @@ function handleSaveSiteConfig_(params) {
     if (cfg.moduleSegmentPrefixes) upsertSetting_(settingsSheet, 'module_segment_prefixes', JSON.stringify(cfg.moduleSegmentPrefixes));
     if (cfg.modulePrefixes) upsertSetting_(settingsSheet, 'module_prefixes', JSON.stringify(cfg.modulePrefixes));
     if (cfg.subTopicPrefixes) upsertSetting_(settingsSheet, 'sub_topic_prefixes', JSON.stringify(cfg.subTopicPrefixes));
+
+    if (cfg.expiryReminder && typeof cfg.expiryReminder === 'object') {
+      upsertSetting_(settingsSheet, 'expiry_reminder_json', JSON.stringify(cfg.expiryReminder));
+      if (typeof cfg.expiryReminder.enabled !== 'undefined') {
+        upsertSetting_(settingsSheet, 'expiry_reminder_enabled', cfg.expiryReminder.enabled ? 'YA' : 'TIDAK');
+      }
+      if (cfg.expiryReminder.daysBefore) {
+        upsertSetting_(settingsSheet, 'expiry_reminder_days', String(cfg.expiryReminder.daysBefore));
+      }
+      if (cfg.expiryReminder.waProviderMode) {
+        upsertSetting_(settingsSheet, 'expiry_reminder_wa_provider', String(cfg.expiryReminder.waProviderMode));
+      }
+    }
 
     // Sinkronkan tab Metode_Pembayaran
     if (Array.isArray(cfg.paymentMethods) && cfg.paymentMethods.length > 0) {
@@ -2913,6 +3070,12 @@ function handleCreateOrder_(params) {
   var paymentTargetNo = String(params.payment_target_number || '7640 7979 11');
   var paymentTargetName = String(params.payment_target_name || 'Dominiscus Ponco Wibowo');
   var fileModulUrl = String(params.file_modul_url || '').trim();
+  var orderType = String(params.order_type || 'new').trim();
+  var targetLicKey = String(params.target_license_key || '').trim().toUpperCase();
+  var extraSlots = Math.max(0, Number(params.extra_slots || 0) || 0);
+  var promoCode = String(params.promo_code || '').trim().toUpperCase();
+  var discountAmount = Math.max(0, Number(params.discount_amount || 0) || 0);
+
   var rowVals = [
     oid,
     buyerName,
@@ -2934,15 +3097,20 @@ function handleCreateOrder_(params) {
     String(params.waktu_konfirmasi || ''),
     String(params.dikonfirmasi_oleh || ''),
     String(params.catatan_admin || ''),
-    String(params.license_key || ''),
+    String(params.license_key || targetLicKey || ''),
     kodeModul,
     namaModul,
     String(params.bukti_bayar || ''),
-    fileModulUrl
+    fileModulUrl,
+    orderType,
+    targetLicKey,
+    String(extraSlots),
+    promoCode,
+    String(discountAmount)
   ];
   sheet.appendRow(rowVals);
   var lastRow = sheet.getLastRow();
-  sheet.getRange(lastRow, 1, 1, 25).setNumberFormat('@');
+  sheet.getRange(lastRow, 1, 1, 30).setNumberFormat('@');
 
   var emailHtml =
     '<div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;border:1px solid #d1fae5;border-radius:12px;overflow:hidden;">' +
@@ -3221,19 +3389,74 @@ function handleConfirmOrderPayment_(params) {
   };
 }
 
+function addDaysToIsoDate_(baseIso, days) {
+  var d = new Date();
+  if (baseIso && /^\\d{4}-\\d{2}-\\d{2}$/.test(baseIso)) {
+    var parts = baseIso.split('-');
+    var parsed = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    if (parsed.getTime() > d.getTime()) d = parsed;
+  }
+  d.setDate(d.getDate() + Math.max(1, Number(days || 0) || 0));
+  return Utilities.formatDate(d, 'Asia/Jakarta', 'yyyy-MM-dd');
+}
+
 function handleConfirmOrder_(params) {
   var ss = getTargetSpreadsheet_();
   var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PEMBELIAN, HEADERS.PEMBELIAN);
+  var lisensiSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
   var oid = String(params.order_id || '').trim();
   var rowIdx = findOrderRow_(sheet, oid);
   if (rowIdx === -1) {
     rowIdx = upsertMissingOrderRow_(sheet, ss, oid, params);
   }
   if (rowIdx === -1) return { success: false, message: 'Order tidak ditemukan.' };
+
+  var rowData = sheet.getRange(rowIdx, 1, 1, 30).getValues()[0];
   var nowStr = String(params.waktu_konfirmasi || formatTimestamp_(ss, new Date()));
-  var licenseKey = String(params.license_key || '').trim().toUpperCase();
+  var orderType = String(params.order_type || rowData[25] || 'new').trim();
+  var targetLicKey = String(params.target_license_key || rowData[26] || '').trim().toUpperCase();
+  var extraSlots = Math.max(0, Number(params.extra_slots !== undefined ? params.extra_slots : (rowData[27] || 0)) || 0);
+  var durasiHariNum = Math.max(0, Number(params.durasi_hari !== undefined ? params.durasi_hari : (rowData[7] || 0)) || 0);
+
+  var licenseKey = String(params.license_key || targetLicKey || '').trim().toUpperCase();
   var expiredDate = normalizeDateString_(ss, params.expired_date || '');
-  var adminNote = String(params.catatan_admin || 'Lisensi diterbitkan & file Excel VBA (.xlsm) dikirim.');
+  var updatedMaxSlots = 2;
+
+  var buyerName = String(params.nama_pembeli || rowData[1] || '');
+  var buyerEmail = String(params.email_pembeli || rowData[2] || '');
+  var buyerWa = String(params.no_whatsapp || rowData[3] || '');
+  var instansi = String(params.instansi || rowData[4] || '');
+  var kodeModul = String(params.kode_modul || rowData[21] || '').trim().toUpperCase();
+  var namaModul = String(params.nama_modul || rowData[22] || rowData[6] || 'Modul AHA MATH LAB');
+
+  if ((orderType === 'renewal' || orderType === 'add_slot') && targetLicKey) {
+    var targetRow = findLicenseRow_(lisensiSheet, targetLicKey);
+    if (targetRow !== -1) {
+      licenseKey = targetLicKey;
+      var curExp = normalizeDateString_(ss, lisensiSheet.getRange(targetRow, 4).getValue());
+      if (durasiHariNum > 0) {
+        expiredDate = expiredDate || addDaysToIsoDate_(curExp, durasiHariNum);
+        lisensiSheet.getRange(targetRow, 4).setNumberFormat('@').setValue(expiredDate);
+      } else {
+        expiredDate = expiredDate || curExp;
+      }
+      var curMaxSlots = Math.max(2, Number(lisensiSheet.getRange(targetRow, 12).getValue() || 2) || 2);
+      updatedMaxSlots = curMaxSlots + extraSlots;
+      lisensiSheet.getRange(targetRow, 3).setValue('Aktif');
+      lisensiSheet.getRange(targetRow, 12).setNumberFormat('@').setValue(String(updatedMaxSlots));
+      if (buyerEmail) lisensiSheet.getRange(targetRow, 14).setNumberFormat('@').setValue(buyerEmail);
+      if (buyerWa) lisensiSheet.getRange(targetRow, 15).setNumberFormat('@').setValue(buyerWa);
+    }
+  } else if (licenseKey) {
+    var existingRow = findLicenseRow_(lisensiSheet, licenseKey);
+    if (existingRow !== -1) {
+      if (buyerEmail) lisensiSheet.getRange(existingRow, 14).setNumberFormat('@').setValue(buyerEmail);
+      if (buyerWa) lisensiSheet.getRange(existingRow, 15).setNumberFormat('@').setValue(buyerWa);
+      updatedMaxSlots = Math.max(2, Number(lisensiSheet.getRange(existingRow, 12).getValue() || 2) || 2);
+    }
+  }
+
+  var adminNote = String(params.catatan_admin || (orderType === 'new' ? 'Lisensi diterbitkan & file Excel VBA (.xlsm) dikirim.' : 'Perpanjangan / penambahan slot perangkat pada lisensi ' + licenseKey + ' berhasil dikonfirmasi.'));
   var rawFileUrl = String(params.file_modul_url || '').trim();
   var safeFileUrl = /^https?:\\/\\//i.test(rawFileUrl) ? rawFileUrl : '';
   sheet.getRange(rowIdx, 12).setValue('Dikonfirmasi');
@@ -3245,12 +3468,6 @@ function handleConfirmOrder_(params) {
     sheet.getRange(rowIdx, 25).setValue(safeFileUrl);
   }
 
-  var rowData = sheet.getRange(rowIdx, 1, 1, 25).getValues()[0];
-  var buyerName = String(params.nama_pembeli || rowData[1] || '');
-  var buyerEmail = String(params.email_pembeli || rowData[2] || '');
-  var instansi = String(params.instansi || rowData[4] || '');
-  var kodeModul = String(params.kode_modul || rowData[21] || '').trim().toUpperCase();
-  var namaModul = String(params.nama_modul || rowData[22] || rowData[6] || 'Modul AHA MATH LAB');
   var finalFileUrl = safeFileUrl || String(rowData[24] || '').trim();
   var hasFileLink = /^https?:\\/\\//i.test(finalFileUrl);
 
@@ -3276,15 +3493,15 @@ function handleConfirmOrder_(params) {
     '<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #d1fae5;border-radius:12px;overflow:hidden;">' +
       '<div style="background:#064e3b;color:#ffffff;padding:20px 24px;">' +
         '<h2 style="margin:0;font-size:20px;">' + BRAND_NAME + '</h2>' +
-        '<p style="margin:4px 0 0;font-size:12px;opacity:0.85;">Lisensi &amp; File Excel VBA (.xlsm) Siap Digunakan</p>' +
+        '<p style="margin:4px 0 0;font-size:12px;opacity:0.85;">' + (orderType === 'new' ? 'Lisensi &amp; File Excel VBA (.xlsm) Siap Digunakan' : 'Pembaruan Lisensi &amp; Kuota Perangkat Berhasil') + '</p>' +
       '</div>' +
       '<div style="padding:24px;color:#0f172a;font-size:14px;line-height:1.6;">' +
         '<p>Halo <strong>' + escapeHtml_(buyerName) + '</strong>,</p>' +
-        '<p>Lisensi untuk pesanan <strong>' + escapeHtml_(oid) + '</strong> telah resmi diterbitkan! Kode aktivasi (untuk <strong>maks. 2 perangkat</strong>) beserta file modul Excel VBA (.xlsm) tersedia di bawah ini:</p>' +
+        '<p>Pesanan <strong>' + escapeHtml_(oid) + '</strong> telah resmi dikonfirmasi! Rincian lisensi aktif (kuota <strong>' + updatedMaxSlots + ' perangkat</strong>) tersedia di bawah ini:</p>' +
         '<div style="background:#ecfdf5;border:2px solid #059669;border-radius:10px;padding:18px;text-align:center;margin:18px 0;">' +
           '<p style="margin:0 0 6px;font-size:12px;color:#065f46;font-weight:bold;">KODE LISENSI · ' + escapeHtml_(namaModul) + '</p>' +
           '<p style="margin:0;font-size:22px;font-family:monospace;font-weight:bold;letter-spacing:2px;color:#064e3b;">' + escapeHtml_(licenseKey) + '</p>' +
-          '<p style="margin:6px 0 0;font-size:11px;color:#065f46;">Kuota: Maks. 2 perangkat · Berlaku s/d: ' + escapeHtml_(expiredDate || 'Selamanya') + '</p>' +
+          '<p style="margin:6px 0 0;font-size:11px;color:#065f46;">Kuota: Maks. ' + updatedMaxSlots + ' perangkat · Berlaku s/d: ' + escapeHtml_(expiredDate || 'Selamanya') + '</p>' +
         '</div>' +
         fileSectionHtml +
         (adminNote ? '<p style="font-size:13px;color:#334155;">Catatan Admin: ' + escapeHtml_(adminNote) + '</p>' : '') +
@@ -3296,7 +3513,7 @@ function handleConfirmOrder_(params) {
     buyerEmail,
     '[AHA MATH LAB] Kode Lisensi & File Excel VBA (.xlsm) Anda - ' + oid,
     keyHtml,
-    'Pesanan ' + oid + ' selesai diproses. Kode lisensi (maks. 2 perangkat) untuk ' + namaModul + ': ' + licenseKey + ' (Berlaku s/d: ' + (expiredDate || 'Selamanya') + '). File Excel VBA (.xlsm) terlampir pada email ini.' + (hasFileLink ? ' Link tambahan: ' + finalFileUrl : ''),
+    'Pesanan ' + oid + ' selesai diproses. Kode lisensi (maks. ' + updatedMaxSlots + ' perangkat) untuk ' + namaModul + ': ' + licenseKey + ' (Berlaku s/d: ' + (expiredDate || 'Selamanya') + ').',
     excelAttachments
   );
 
@@ -3312,14 +3529,137 @@ function handleConfirmOrder_(params) {
   return {
     success: true,
     version: SCRIPT_VERSION,
+    license_key: licenseKey,
+    expired_date: expiredDate,
+    max_slots: updatedMaxSlots,
     email_sent: buyerEmailRes.ok,
     email_error: buyerEmailRes.error || '',
     attachments_sent: excelAttachments.length,
     attachments_names: attachmentNames,
     message: buyerEmailRes.ok
-      ? 'Lisensi diterbitkan, kode lisensi & ' + excelAttachments.length + ' file Excel VBA (.xlsm) dikirim ke email pembeli.'
+      ? 'Lisensi dikonfirmasi (' + licenseKey + '), kuota ' + updatedMaxSlots + ' perangkat, & email dikirim ke pembeli.'
       : 'Lisensi aktif, tetapi email gagal dikirim: ' + (buyerEmailRes.error || 'Periksa izin MailApp di Apps Script.')
   };
+}
+
+function handleLookupLicense_(params) {
+  var key = String(params.license_key || params.key || '').trim().toUpperCase();
+  if (!key) return { success: false, message: 'Masukkan kode lisensi.' };
+  var ss = getTargetSpreadsheet_();
+  var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
+  var rowIdx = findLicenseRow_(sheet, key);
+  if (rowIdx === -1) return { success: false, found: false, message: 'Kode lisensi tidak ditemukan.' };
+  var row = sheet.getRange(rowIdx, 1, 1, 16).getValues()[0];
+  var extraSlots = parseExtraSlotsJson_(row[12]);
+  var used = (String(row[4] || '').trim() ? 1 : 0) + (String(row[6] || '').trim() ? 1 : 0) + extraSlots.length;
+  var maxSlots = Math.max(2, Number(row[11] || 2) || 2);
+  return {
+    success: true,
+    found: true,
+    license_key: String(row[0] || '').trim(),
+    nama_klien: String(row[1] || '').trim(),
+    status: String(row[2] || 'Aktif').trim(),
+    expired_date: normalizeDateString_(ss, row[3]),
+    used_slots: used,
+    max_slots: maxSlots,
+    allowed_labs: parseAllowedLabsList_(row[9]),
+    kode_modul: String(row[10] || '').trim()
+  };
+}
+
+function sendReminderEmailForRow_(ss, lisensiSheet, rowIdx, customMessage, recipientOverride) {
+  var row = lisensiSheet.getRange(rowIdx, 1, 1, 16).getValues()[0];
+  var licKey = String(row[0] || '').trim();
+  var clientName = String(row[1] || '').trim() || 'Pengguna';
+  var expDate = normalizeDateString_(ss, row[3]) || '-';
+  var toEmail = String(recipientOverride || row[13] || '').trim();
+  if (!toEmail || toEmail.indexOf('@') === -1) {
+    return { ok: false, error: 'Email klien belum diisi pada lisensi ' + licKey };
+  }
+  var html =
+    '<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #fde68a;border-radius:12px;overflow:hidden;">' +
+      '<div style="background:#064e3b;color:#ffffff;padding:18px 22px;">' +
+        '<h2 style="margin:0;font-size:18px;">' + BRAND_NAME + ' · Pengingat Masa Aktif Lisensi</h2>' +
+      '</div>' +
+      '<div style="padding:22px;color:#0f172a;font-size:14px;line-height:1.6;">' +
+        '<p>Halo <strong>' + escapeHtml_(clientName) + '</strong>,</p>' +
+        '<p>Masa aktif lisensi modul interaktif Anda (<strong style="font-family:monospace;">' + escapeHtml_(licKey) + '</strong>) dijadwalkan berakhir pada <strong>' + escapeHtml_(expDate) + '</strong>.</p>' +
+        (customMessage ? '<p>' + escapeHtml_(customMessage) + '</p>' : '<p>Silakan lakukan perpanjangan mandiri melalui menu <strong>Perpanjang / +Perangkat</strong> di aplikasi AHA MATH LAB agar akses Excel VBA tetap aktif tanpa gangguan.</p>') +
+        '<p style="font-size:12px;color:#64748b;margin-top:18px;">Butuh bantuan? Hubungi <strong>' + ADMIN_EMAIL + '</strong>.</p>' +
+      '</div>' +
+    '</div>';
+  var res = sendEmailSafe_(
+    toEmail,
+    '[AHA MATH LAB] Pengingat Perpanjangan Lisensi ' + licKey + ' (Exp ' + expDate + ')',
+    html,
+    'Halo ' + clientName + ', masa aktif lisensi ' + licKey + ' berakhir pada ' + expDate + '. Silakan ajukan perpanjangan di aplikasi AHA MATH LAB.'
+  );
+  if (res.ok) {
+    lisensiSheet.getRange(rowIdx, 16).setNumberFormat('@').setValue(formatTimestamp_(ss, new Date()));
+  }
+  return { ok: res.ok, email: toEmail, error: res.error || '' };
+}
+
+function handleSendLicenseReminder_(params) {
+  var key = String(params.license_key || '').trim().toUpperCase();
+  if (!key) return { success: false, message: 'Parameter license_key wajib diisi.' };
+  var ss = getTargetSpreadsheet_();
+  var lisensiSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
+  var rowIdx = findLicenseRow_(lisensiSheet, key);
+  if (rowIdx === -1) return { success: false, message: 'Lisensi tidak ditemukan.' };
+  var res = sendReminderEmailForRow_(ss, lisensiSheet, rowIdx, String(params.custom_message || ''), String(params.email_klien || ''));
+  return {
+    success: res.ok,
+    email_sent: res.ok,
+    email_to: res.email || '',
+    message: res.ok
+      ? 'Email pengingat perpanjangan terkirim ke ' + res.email
+      : (res.error || 'Gagal mengirim email pengingat.')
+  };
+}
+
+function checkAndSendExpiryReminders_(params) {
+  var daysAhead = Math.max(1, Number((params && params.days_ahead) || 14) || 14);
+  var ss = getTargetSpreadsheet_();
+  var lisensiSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
+  var lastRow = lisensiSheet.getLastRow();
+  if (lastRow < 2) return { success: true, sent_count: 0, message: 'Belum ada lisensi.' };
+  var rows = lisensiSheet.getRange(2, 1, lastRow - 1, 16).getValues();
+  var today = new Date();
+  today.setHours(0, 0, 0, 0);
+  var sentCount = 0;
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    if (String(r[2] || '').trim().toLowerCase() !== 'aktif') continue;
+    var expStr = normalizeDateString_(ss, r[3]);
+    if (!expStr || !/^\\d{4}-\\d{2}-\\d{2}$/.test(expStr)) continue;
+    var ep = expStr.split('-');
+    var expDt = new Date(Number(ep[0]), Number(ep[1]) - 1, Number(ep[2]));
+    var diffDays = Math.round((expDt.getTime() - today.getTime()) / 86400000);
+    if (diffDays <= daysAhead && diffDays >= -3) {
+      var lastRem = String(r[15] || '').trim();
+      if (lastRem && lastRem.substring(0, 10) === Utilities.formatDate(today, 'Asia/Jakarta', 'yyyy-MM-dd')) {
+        continue;
+      }
+      var res = sendReminderEmailForRow_(ss, lisensiSheet, i + 2, '', '');
+      if (res.ok) sentCount++;
+    }
+  }
+  return {
+    success: true,
+    sent_count: sentCount,
+    message: sentCount + ' email pengingat masa aktif lisensi berhasil dikirim.'
+  };
+}
+
+function installExpiryReminderTrigger() {
+  var triggers = ScriptApp.getProjectTriggers();
+  for (var i = 0; i < triggers.length; i++) {
+    if (triggers[i].getHandlerFunction() === 'checkAndSendExpiryReminders_') {
+      ScriptApp.deleteTrigger(triggers[i]);
+    }
+  }
+  ScriptApp.newTrigger('checkAndSendExpiryReminders_').timeBased().everyDays(1).atHour(8).create();
 }
 
 function handleTestEmail_(params) {

@@ -227,16 +227,23 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
     const yrs =
       Number.isFinite(daysNum) && daysNum > 0
         ? Math.max(1, Math.min(20, Math.round(daysNum / 365) || 1))
-        : 1;
+        : 0;
+    const isRenewal = (ord.order_type === 'renewal' || ord.order_type === 'add_slot') && Boolean(ord.target_license_key);
     setActionOrder({ order: ord, type: 'validate' });
     setIssueImmediatelyOnValidate(true);
-    setCustomLicenseKey(ord.license_key || generateLicenseKey(firstCode, prefix));
-    setLicenseYears(yrs);
-    setExpiredDate(ord.durasi_hari === '' ? '' : addYearsToToday(yrs));
+    setCustomLicenseKey(
+      isRenewal
+        ? String(ord.target_license_key || '').toUpperCase()
+        : ord.license_key || generateLicenseKey(firstCode, prefix)
+    );
+    setLicenseYears(Math.max(1, yrs));
+    setExpiredDate(yrs > 0 ? addYearsToToday(yrs) : '');
     setFileModulUrl(ord.file_modul_url || siteConfig.defaultModuleFileBaseUrl || '');
     setAttachExcelVba(true);
     setAdminNote(
-      'Pemesanan dan bukti pembayaran Anda telah dikonfirmasi VALID. Kode lisensi serta file Excel VBA (.xlsm) langsung dikirim ke email Anda.'
+      isRenewal
+        ? `Pembayaran VALID. Perpanjangan / penambahan slot perangkat pada lisensi ${ord.target_license_key} langsung diaktifkan.`
+        : 'Pemesanan dan bukti pembayaran Anda telah dikonfirmasi VALID. Kode lisensi serta file Excel VBA (.xlsm) langsung dikirim ke email Anda.'
     );
   };
 
@@ -247,12 +254,19 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
     const yrs =
       Number.isFinite(daysNum) && daysNum > 0
         ? Math.max(1, Math.min(20, Math.round(daysNum / 365) || 1))
-        : 1;
+        : 0;
+    const isRenewal = (ord.order_type === 'renewal' || ord.order_type === 'add_slot') && Boolean(ord.target_license_key);
     setActionOrder({ order: ord, type: 'confirm' });
-    setAdminNote('Lisensi resmi aktif dan file Excel VBA (.xlsm) telah dibuat serta dikirim ke email pembeli.');
-    setCustomLicenseKey(generateLicenseKey(firstCode, prefix));
-    setLicenseYears(yrs);
-    setExpiredDate(ord.durasi_hari === '' ? '' : addYearsToToday(yrs));
+    setAdminNote(
+      isRenewal
+        ? `Perpanjangan / penambahan slot perangkat pada lisensi ${ord.target_license_key} berhasil diproses.`
+        : 'Lisensi resmi aktif dan file Excel VBA (.xlsm) telah dibuat serta dikirim ke email pembeli.'
+    );
+    setCustomLicenseKey(
+      isRenewal ? String(ord.target_license_key || '').toUpperCase() : generateLicenseKey(firstCode, prefix)
+    );
+    setLicenseYears(Math.max(1, yrs));
+    setExpiredDate(yrs > 0 ? addYearsToToday(yrs) : '');
     setFileModulUrl(ord.file_modul_url || siteConfig.defaultModuleFileBaseUrl || '');
     setAttachExcelVba(true);
   };
@@ -481,13 +495,27 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
 
                   <div className="text-right">
                     <p className="text-xs font-semibold text-slate-500 dark:text-emerald-200/70">
+                      {ord.order_type === 'renewal'
+                        ? '[Perpanjang] '
+                        : ord.order_type === 'add_slot'
+                        ? '[+Slot Perangkat] '
+                        : ''}
                       {ord.paket_nama} ({formatOrderDurationLabel(ord.durasi_hari)})
                     </p>
                     <p className="mt-0.5 font-mono text-lg font-bold tabular-nums text-emerald-900 dark:text-emerald-300">
                       {formatRupiah(ord.total_harga)}
                     </p>
+                    {(ord.promo_code || (ord.discount_amount && ord.discount_amount > 0)) && (
+                      <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                        {ord.promo_code ? `Promo ${ord.promo_code}` : 'Diskon Bundel'} · Hemat{' '}
+                        {formatRupiah(ord.discount_amount || 0)}
+                      </p>
+                    )}
                     <p className="text-[11px] font-medium text-slate-500 dark:text-emerald-200/70">
                       {ord.metode_pembayaran}
+                      {ord.extra_slots && ord.extra_slots > 0
+                        ? ` · +${ord.extra_slots} Slot Perangkat`
+                        : ''}
                     </p>
                   </div>
                 </div>

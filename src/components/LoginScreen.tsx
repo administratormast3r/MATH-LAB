@@ -11,6 +11,7 @@ import {
   FileDown,
   HardDrive,
   KeyRound,
+  Layers,
   Link2,
   Loader2,
   Mail,
@@ -22,6 +23,7 @@ import {
   RotateCcw,
   Settings2,
   ShoppingBag,
+  Store,
   Sun,
   UploadCloud,
   Users,
@@ -71,6 +73,7 @@ import { BrandLogo } from './BrandLogo';
 import { ModuleCatalogBrowser } from './ModuleCatalogBrowser';
 import { PurchaseFlowView } from './PurchaseFlowView';
 import { PWAInstallButton } from './PWAInstallButton';
+import { AllModulesDirectoryTab } from './AllModulesDirectoryTab';
 
 interface LoginScreenProps {
   onLoginSuccess: (session: UserSession) => void;
@@ -256,7 +259,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const adminEmail = siteConfig.adminEmail || OFFICIAL_ADMIN_EMAIL;
   const slogan = siteConfig.slogan || OFFICIAL_SLOGAN;
 
-  // Status tampilan toko & modal login tersembunyi
+  // Status tampilan toko & tab halaman awal
+  const [landingTab, setLandingTab] = useState<'home' | 'modules'>('home');
   const [showPurchaseView, setShowPurchaseView] = useState(false);
   const [purchasePreset, setPurchasePreset] = useState<{
     packageId: PurchasePackageId;
@@ -582,19 +586,42 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             {!showPurchaseView && (
               <nav
                 aria-label="Navigasi katalog produk"
-                className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex dark:text-emerald-100/80"
+                className="hidden items-center gap-5 text-sm font-medium text-slate-600 md:flex dark:text-emerald-100/80"
               >
-                {siteConfig.showCatalogSection && (
+                <button
+                  type="button"
+                  onClick={() => setLandingTab('home')}
+                  className={`transition-colors hover:text-[#064E3B] dark:hover:text-emerald-300 ${
+                    landingTab === 'home'
+                      ? 'font-bold text-[#064E3B] underline underline-offset-8 dark:text-emerald-300'
+                      : ''
+                  }`}
+                >
+                  Beranda
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLandingTab('modules')}
+                  className={`flex items-center gap-1.5 transition-colors hover:text-[#064E3B] dark:hover:text-emerald-300 ${
+                    landingTab === 'modules'
+                      ? 'font-bold text-[#064E3B] underline underline-offset-8 dark:text-emerald-300'
+                      : ''
+                  }`}
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  <span>Semua Modul (Utama · Induk · Sub-Sub)</span>
+                </button>
+                {siteConfig.showCatalogSection && landingTab === 'home' && (
                   <a href="#katalog" className="transition-colors hover:text-[#064E3B] hover:underline hover:underline-offset-8 dark:hover:text-emerald-300">
-                    Katalog Modul
+                    Katalog
                   </a>
                 )}
-                {siteConfig.showPricingSection && (
+                {siteConfig.showPricingSection && landingTab === 'home' && (
                   <a href="#harga" className="transition-colors hover:text-[#064E3B] hover:underline hover:underline-offset-8 dark:hover:text-emerald-300">
-                    Harga Lisensi
+                    Harga
                   </a>
                 )}
-                {siteConfig.showOrderingSection && (
+                {siteConfig.showOrderingSection && landingTab === 'home' && (
                   <a href="#cara-beli" className="transition-colors hover:text-[#064E3B] hover:underline hover:underline-offset-8 dark:hover:text-emerald-300">
                     Cara Pesan
                   </a>
@@ -649,6 +676,50 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           </div>
         </header>
 
+        {/* Tab Switcher Halaman Awal */}
+        {!showPurchaseView && (
+          <div className="border-b border-emerald-950/10 bg-slate-50/95 py-2 backdrop-blur-md dark:border-emerald-900/60 dark:bg-[#031C13]/95">
+            <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLandingTab('home')}
+                  className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all ${
+                    landingTab === 'home'
+                      ? 'bg-emerald-800 text-white shadow-xs dark:bg-emerald-600'
+                      : 'text-slate-600 hover:bg-white hover:text-slate-900 dark:text-emerald-200/80 dark:hover:bg-[#021A11] dark:hover:text-white'
+                  }`}
+                >
+                  <Store className="h-3.5 w-3.5" />
+                  <span>Beranda &amp; Pemesanan</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setLandingTab('modules')}
+                  className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all ${
+                    landingTab === 'modules'
+                      ? 'bg-emerald-800 text-white shadow-xs dark:bg-emerald-600'
+                      : 'text-slate-600 hover:bg-white hover:text-slate-900 dark:text-emerald-200/80 dark:hover:bg-[#021A11] dark:hover:text-white'
+                  }`}
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  <span>Informasi Semua Modul (Utama · Induk · Sub-Sub)</span>
+                  <span className="hidden sm:inline-block rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-black text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                    Lengkap
+                  </span>
+                </button>
+              </div>
+
+              <div className="hidden md:flex items-center gap-2 text-xs text-slate-500 dark:text-emerald-200/70">
+                <span className="font-semibold text-emerald-800 dark:text-emerald-300">4 Modul Utama</span>
+                <span>·</span>
+                <span>Function Lab Siap Dipesan</span>
+              </div>
+            </div>
+          </div>
+        )}
+
         {showPurchaseView ? (
           <PurchaseFlowView
             key={`${purchasePreset.packageId}-${purchasePreset.subView}-${(purchasePreset.moduleCodes || []).join(',')}`}
@@ -660,6 +731,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             backLabel="Kembali ke Beranda"
             onBackToLogin={() => setShowPurchaseView(false)}
           />
+        ) : landingTab === 'modules' ? (
+          <main className="flex-1">
+            <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
+              <AllModulesDirectoryTab
+                onSelectModuleOrder={(modCode) => {
+                  openPurchase({ moduleCodes: [modCode], subView: 'buy' });
+                }}
+                onRequestExtend={() => {
+                  openPurchase({ subView: 'status' });
+                }}
+              />
+            </div>
+          </main>
         ) : (
           <main className="flex-1">
             {/* Hero Penjualan Produk */}

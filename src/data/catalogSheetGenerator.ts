@@ -919,10 +919,257 @@ Public Sub DrawSubJudulCardArtwork(ByVal ws As Worksheet, ByVal artKey As String
 End Sub`;
 }
 
+function buildSecurityProtectionVbaBlock(): string {
+  return `Public Const AHA_OFFLINE_GRACE_DAYS As Long = 7
+
+Public Function ComputeTamperSignature(ByVal licKey As String, ByVal devId As String, ByVal expDate As String) As String
+    Dim raw As String, i As Long, ch As Long, h1 As Long, h2 As Long
+    raw = UCase$(Trim$(licKey)) & "|" & UCase$(Trim$(devId)) & "|" & Trim$(expDate) & "|" & AHA_PROTECT_PASSWORD & "|" & AHA_MODULE_CODE
+    h1 = 5381
+    h2 = 21661
+    For i = 1 To Len(raw)
+        ch = Asc(Mid$(raw, i, 1))
+        h1 = ((h1 * 33) + ch) Mod 214748364
+        h2 = ((h2 * 131) Xor (ch + i * 17)) Mod 214748364
+    Next i
+    ComputeTamperSignature = "AHA7-" & Hex$(Abs(h1)) & "-" & Hex$(Abs(h2))
+End Function
+
+Private Function ParseIsoDateSafe(ByVal s As String, ByRef outDt As Date) As Boolean
+    On Error GoTo ErrParse
+    Dim clean As String, dPart As String, tPart As String
+    Dim dp() As String, tp() As String, yr As Long, mo As Long, dy As Long
+    Dim hh As Long, mm As Long, ss As Long
+    clean = Trim$(s)
+    If clean = "" Then Exit Function
+    dPart = Left$(clean, 10)
+    dp = Split(dPart, "-")
+    If UBound(dp) <> 2 Then Exit Function
+    yr = CLng(dp(0)): mo = CLng(dp(1)): dy = CLng(dp(2))
+    outDt = DateSerial(yr, mo, dy)
+    If Len(clean) >= 19 Then
+        tPart = Mid$(clean, 12, 8)
+        tp = Split(tPart, ":")
+        If UBound(tp) = 2 Then
+            hh = CLng(tp(0)): mm = CLng(tp(1)): ss = CLng(tp(2))
+            outDt = outDt + TimeSerial(hh, mm, ss)
+        End If
+    End If
+    ParseIsoDateSafe = True
+    Exit Function
+ErrParse:
+    ParseIsoDateSafe = False
+End Function
+
+Public Function CheckCachedOfflineSession(ByRef reasonText As String) As Boolean
+    On Error GoTo ErrFail
+    Dim wsCtrl As Worksheet, k As String, expS As String, devSaved As String
+    Dim st As String, chkS As String, sigSaved As String, sigExpected As String
+    Dim curDev As String, dtChk As Date, dtExp As Date, daysOff As Long
+
+    Set wsCtrl = GetControlSheet()
+    If wsCtrl Is Nothing Then
+        reasonText = "Sheet kontrol tidak ditemukan. Diperlukan verifikasi online."
+        Exit Function
+    End If
+    k = UCase$(Trim$(CStr(wsCtrl.Range("B5").Value)))
+    expS = Trim$(CStr(wsCtrl.Range("B7").Value))
+    devSaved = Trim$(CStr(wsCtrl.Range("B8").Value))
+    st = UCase$(Trim$(CStr(wsCtrl.Range("B9").Value)))
+    chkS = Trim$(CStr(wsCtrl.Range("B10").Value))
+    sigSaved = Trim$(CStr(wsCtrl.Range("B14").Value))
+
+    If k = "" Or (st <> "VALID" And st <> "OFFLINE_GRACE") Then
+        reasonText = "Lisensi belum pernah terverifikasi atau telah dicabut."
+        Exit Function
+    End If
+
+    curDev = GetDeviceId()
+    If devSaved = "" Or UCase$(devSaved) <> UCase$(curDev) Then
+        reasonText = "Perangkat berbeda dari perangkat terdaftar. Verifikasi online diperlukan."
+        Exit Function
+    End If
+
+    sigExpected = ComputeTamperSignature(k, curDev, expS)
+    If sigSaved = "" Or sigSaved <> sigExpected Then
+        reasonText = "Integritas token lisensi lokal berubah. Wajib verifikasi online."
+        Exit Function
+    End If
+
+    If Not ParseIsoDateSafe(chkS, dtChk) Then
+        reasonText = "Waktu verifikasi terakhir tidak valid. Wajib verifikasi online."
+        Exit Function
+    End If
+
+    If Now < (dtChk - 0.5) Then
+        reasonText = "Jam sistem terdeteksi mundur. Sinkronkan waktu & verifikasi online."
+        Exit Function
+    End If
+
+    daysOff = DateDiff("d", dtChk, Now)
+    If daysOff > AHA_OFFLINE_GRACE_DAYS Then
+        reasonText = "Toleransi offline " & AHA_OFFLINE_GRACE_DAYS & " hari telah habis (" & daysOff & " hari). Sambungkan internet untuk verifikasi ulang."
+        Exit Function
+    End If
+
+    If expS <> "" And LCase$(expS) <> "selamanya" Then
+        If ParseIsoDateSafe(expS, dtExp) Then
+            If Now > (dtExp + 1#) Then
+                reasonText = "Masa aktif lisensi (" & expS & ") telah berakhir."
+                Exit Function
+            End If
+        End If
+    End If
+
+    CheckCachedOfflineSession = True
+    Exit Function
+ErrFail:
+    reasonText = "Gagal membaca cache lisensi lokal. Diperlukan verifikasi online."
+End Function
+
+Public Sub TerapkanProteksiRumusSheet(ByVal ws As Worksheet)
+    On Error Resume Next
+    Dim fCells As Range, hdrRng As Range
+    If ws Is Nothing Then Exit Sub
+    ws.Unprotect Password:=AHA_PROTECT_PASSWORD
+    Set hdrRng = ws.Rows("1:21")
+    If Not hdrRng Is Nothing Then
+        hdrRng.Locked = True
+    End If
+    Err.Clear
+    Set fCells = ws.UsedRange.SpecialCells(-4123)
+    If Err.Number = 0 And Not fCells Is Nothing Then
+        fCells.Locked = True
+        fCells.FormulaHidden = True
+    End If
+    Err.Clear
+    ws.Protect Password:=AHA_PROTECT_PASSWORD, DrawingObjects:=True, Contents:=True, Scenarios:=True, UserInterfaceOnly:=True, AllowFormattingCells:=False
+    ws.EnableSelection = AHA_XL_NO_RESTRICTIONS
+End Sub
+
+Private Function HasAnyFormula(ByVal rng As Range) As Boolean
+    On Error Resume Next
+    Dim v As Variant
+    If rng Is Nothing Then Exit Function
+    v = rng.HasFormula
+    If IsNull(v) Then
+        HasAnyFormula = True
+    ElseIf VarType(v) = vbBoolean Then
+        HasAnyFormula = CBool(v)
+    End If
+End Function
+
+Public Sub HandleWorkbookBeforeSave(ByVal SaveAsUI As Boolean, ByRef Cancel As Boolean)
+    On Error Resume Next
+    If AHA_DIRECT_ADMIN_MODE Or gAdminEditMode Then Exit Sub
+    If gSessionAccessMode = "" And SaveAsUI Then
+        Cancel = True
+        MsgBox "Workbook masih terkunci. Aktifkan kode lisensi terlebih dahulu sebelum menyimpan salinan.", vbExclamation, "AHA MATH LAB"
+        Exit Sub
+    End If
+    If gSessionAccessMode = "LICENSE" Then
+        Call TerapkanModePenggunaLisensi
+    Else
+        Call KunciGerbangWorkbook
+    End If
+End Sub
+
+Public Sub HandleSheetRightClick(ByVal Sh As Object, ByVal Target As Range, ByRef Cancel As Boolean)
+    On Error Resume Next
+    If AHA_DIRECT_ADMIN_MODE Or gAdminEditMode Then Exit Sub
+    If Sh Is Nothing Then Exit Sub
+    If Sh.Name = AHA_GATE_SHEET Or Sh.Name = AHA_DASHBOARD_SHEET Then
+        Cancel = True
+        Exit Sub
+    End If
+    If HasAnyFormula(Target) Then
+        Cancel = True
+    End If
+End Sub
+
+Public Sub HandleSheetSelectionGuard(ByVal Sh As Object, ByVal Target As Range)
+    On Error Resume Next
+    If AHA_DIRECT_ADMIN_MODE Or gAdminEditMode Then Exit Sub
+    If Application.CutCopyMode = 0 Then Exit Sub
+    If Sh Is Nothing Then Exit Sub
+    If Sh.Name = AHA_GATE_SHEET Or Sh.Name = AHA_DASHBOARD_SHEET Then
+        Application.CutCopyMode = False
+        Exit Sub
+    End If
+    If HasAnyFormula(Target) Then
+        Application.CutCopyMode = False
+    End If
+End Sub
+
+Public Sub TryAutoVerifyOrGate()
+    On Error Resume Next
+    Dim wsCtrl As Worksheet, savedKey As String, devSaved As String, curDev As String
+    Dim wsDash As Worksheet, wsGate As Worksheet, ws As Worksheet
+    Dim spec As String, items() As String, parts() As String, i As Long
+    Dim offReason As String
+
+    Call BangunGerbangAkses
+    Call KunciGerbangWorkbook
+
+    Set wsCtrl = GetControlSheet()
+    savedKey = UCase$(Trim$(CStr(wsCtrl.Range("B5").Value)))
+    devSaved = UCase$(Trim$(CStr(wsCtrl.Range("B8").Value)))
+    curDev = UCase$(GetDeviceId())
+
+    If savedKey <> "" And (devSaved = "" Or devSaved = curDev) Then
+        If VerifikasiLisensiKey(savedKey, False, False) Then
+            Exit Sub
+        End If
+        If gLastVerifyStatus = "NET_ERR" And devSaved = curDev Then
+            If CheckCachedOfflineSession(offReason) Then
+                ThisWorkbook.Unprotect Password:=AHA_PROTECT_PASSWORD
+
+                Set wsDash = ThisWorkbook.Worksheets(AHA_DASHBOARD_SHEET)
+                If Not wsDash Is Nothing Then wsDash.Visible = AHA_XL_VISIBLE
+
+                spec = GetSubTabsSpec()
+                items = Split(spec, ";;")
+                For i = LBound(items) To UBound(items)
+                    parts = Split(items(i), "|")
+                    If UBound(parts) >= 0 Then
+                        Set ws = ThisWorkbook.Worksheets(Trim$(parts(0)))
+                        If Not ws Is Nothing Then ws.Visible = AHA_XL_VISIBLE
+                    End If
+                Next i
+
+                If Not wsCtrl Is Nothing Then
+                    wsCtrl.Unprotect Password:=AHA_PROTECT_PASSWORD
+                    wsCtrl.Range("B9").Value = "OFFLINE_GRACE"
+                    wsCtrl.Protect Password:=AHA_PROTECT_PASSWORD
+                    wsCtrl.Visible = AHA_XL_VERY_HIDDEN
+                End If
+
+                gAdminEditMode = False
+                gSessionAccessMode = "LICENSE"
+
+                Call BangunDashboardInteraktif
+                Set wsGate = ThisWorkbook.Worksheets(AHA_GATE_SHEET)
+                If Not wsGate Is Nothing Then wsGate.Visible = AHA_XL_VERY_HIDDEN
+                Call TerapkanModePenggunaLisensi
+                Exit Sub
+            ElseIf offReason <> "" Then
+                MsgBox offReason, vbExclamation, "AHA MATH LAB - Verifikasi Diperlukan"
+            End If
+        ElseIf gLastVerifyErr <> "" And devSaved = curDev Then
+            MsgBox gLastVerifyErr & vbCrLf & "Workbook dikunci. Silakan perpanjang atau masukkan lisensi aktif.", vbExclamation, "AHA MATH LAB"
+        End If
+    End If
+
+    Call GerbangAksesWorkbook
+End Sub`;
+}
+
 export function buildCatalogSheetVbaGateModule(): string {
   return compactVbaLines(`Option Explicit
 
 Private mAW As Worksheet, mAM As String, mAT As String, mAP As String
+
+${buildSecurityProtectionVbaBlock()}
 
 ${buildHtmlGatePopupVbaBlock()}
 
@@ -1041,31 +1288,32 @@ Public Const AHA_SUPER_PASSWORD As String = "super123"
 Public Const AHA_DIRECT_ADMIN_MODE As Boolean = ${isDirectAdmin ? 'True' : 'False'}
 Public Const AHA_IS_CUSTOM_TEMPLATE As Boolean = ${isCustomTemplate ? 'True' : 'False'}
 
-' Konstanta numerik eksplisit agar bebas error TypeLib (MSO.DLL/EXCEL.EXE) di 32/64-bit
-Private Const AHA_MSO_TRUE As Long = -1
-Private Const AHA_MSO_FALSE As Long = 0
-Private Const AHA_MSO_RECT As Long = 1
-Private Const AHA_MSO_ROUND_RECT As Long = 5
-Private Const AHA_MSO_TRIANGLE As Long = 7
-Private Const AHA_MSO_OVAL As Long = 9
-Private Const AHA_MSO_STAR5 As Long = 92
+' Konstanta numerik eksplisit agar bebas error TypeLib (MSO.DLL/EXCEL.EXE) di 32/64-bit dan lintas modul
+Public Const AHA_MSO_TRUE As Long = -1
+Public Const AHA_MSO_FALSE As Long = 0
+Public Const AHA_MSO_RECT As Long = 1
+Public Const AHA_MSO_ROUND_RECT As Long = 5
+Public Const AHA_MSO_TRIANGLE As Long = 7
+Public Const AHA_MSO_OVAL As Long = 9
+Public Const AHA_MSO_STAR5 As Long = 92
 Public Const AHA_MSO_LINE_DASH As Long = 4
-Private Const AHA_MSO_BRING_FRONT As Long = 0
-Private Const AHA_MSO_SEND_BACK As Long = 1
+Public Const AHA_MSO_BRING_FRONT As Long = 0
+Public Const AHA_MSO_SEND_BACK As Long = 1
 Public Const AHA_XL_LEFT As Long = -4131
 Public Const AHA_XL_CENTER As Long = -4108
-Private Const AHA_XL_RIGHT As Long = -4152
-Private Const AHA_XL_TOP As Long = -4160
-Private Const AHA_XL_VISIBLE As Long = -1
-Private Const AHA_XL_VERY_HIDDEN As Long = 2
-Private Const AHA_XL_MOVE As Long = 2
-Private Const AHA_XL_NO_RESTRICTIONS As Long = 0
-Private Const AHA_XL_UNLOCKED_CELLS As Long = 1
+Public Const AHA_XL_RIGHT As Long = -4152
+Public Const AHA_XL_TOP As Long = -4160
+Public Const AHA_XL_VISIBLE As Long = -1
+Public Const AHA_XL_VERY_HIDDEN As Long = 2
+Public Const AHA_XL_MOVE As Long = 2
+Public Const AHA_XL_NO_RESTRICTIONS As Long = 0
+Public Const AHA_XL_UNLOCKED_CELLS As Long = 1
 
 Public gAdminEditMode As Boolean
 Public gSessionAccessMode As String
 Public gGateInitialTab As String
 Public gLastVerifyErr As String
+Public gLastVerifyStatus As String
 Private gClockNextTime As Double
 Private gClockRunning As Boolean
 ${splitGateToCompanionModule ? '' : 'Private mAW As Worksheet, mAM As String, mAT As String, mAP As String'}
@@ -1101,6 +1349,8 @@ Public Function GetControlSheet() As Worksheet
         ws.Range("A10").Value = "LAST_CHECK": ws.Range("B10").Value = ""
         ws.Range("A11").Value = "GAS_URL": ws.Range("B11").Value = AHA_GAS_URL
         ws.Range("A12").Value = "SUB_TABS": ws.Range("B12").Value = AHA_DEFAULT_SUB_TABS
+        ws.Range("A13").Value = "OFFLINE_GRACE_DAYS": ws.Range("B13").Value = "7"
+        ws.Range("A14").Value = "ANTI_TAMPER_HASH": ws.Range("B14").Value = ""
         ws.Protect Password:=AHA_PROTECT_PASSWORD
         ws.Visible = AHA_XL_VERY_HIDDEN
     End If
@@ -1120,7 +1370,7 @@ Private Function GetOrCreateGateSheet() As Worksheet
     Set GetOrCreateGateSheet = ws
 End Function
 
-Private Function GetSubTabsSpec() As String
+Public Function GetSubTabsSpec() As String
     On Error Resume Next
     Dim wsCtrl As Worksheet, v As String
     Set wsCtrl = GetControlSheet()
@@ -1465,6 +1715,8 @@ Private Function TryShowStyledUserForm(Optional ByVal initialTab As String = "HO
     frm.Show
     TryShowStyledUserForm = True
 End Function
+
+${splitGateToCompanionModule ? '' : buildSecurityProtectionVbaBlock()}
 
 ${splitGateToCompanionModule ? '' : buildHtmlGatePopupVbaBlock()}
 
@@ -2044,15 +2296,18 @@ Public Function VerifikasiLisensiKey(ByVal candidateKey As String, Optional ByVa
     Dim clientVal As String, expVal As String
 
     gLastVerifyErr = ""
+    gLastVerifyStatus = ""
     licKey = UCase$(Trim$(candidateKey))
     If licKey = "" Then
         gLastVerifyErr = "Kode Lisensi belum diisi."
+        gLastVerifyStatus = "INVALID"
         VerifikasiLisensiKey = False
         Exit Function
     End If
 
     If Trim$(AHA_GAS_URL) = "" Then
         gLastVerifyErr = "URL server Apps Script belum dikonfigurasi pada modul VBA ini. Gunakan Login Admin jika ingin mengedit."
+        gLastVerifyStatus = "NET_ERR"
         If showFailure Then
             MsgBox gLastVerifyErr, vbExclamation, "AHA MATH LAB"
         End If
@@ -2073,27 +2328,35 @@ Public Function VerifikasiLisensiKey(ByVal candidateKey As String, Optional ByVa
     http.Send
     respText = http.responseText
     st = UCase$(JsonGetField(respText, "status"))
+    gLastVerifyStatus = st
 
     If st = "VALID" Then
         clientVal = JsonGetField(respText, "nama_klien")
         expVal = JsonGetField(respText, "expired_date")
 
+        On Error Resume Next
         ThisWorkbook.Unprotect Password:=AHA_PROTECT_PASSWORD
-        wsCtrl.Unprotect Password:=AHA_PROTECT_PASSWORD
-        wsCtrl.Range("B5").Value = licKey
-        If clientVal <> "" Then wsCtrl.Range("B6").Value = clientVal
-        If expVal <> "" Then wsCtrl.Range("B7").Value = expVal
-        wsCtrl.Range("B8").Value = devId
-        wsCtrl.Range("B9").Value = "VALID"
-        wsCtrl.Range("B10").Value = Format$(Now, "yyyy-mm-dd hh:nn:ss")
-        wsCtrl.Protect Password:=AHA_PROTECT_PASSWORD
-        wsCtrl.Visible = AHA_XL_VERY_HIDDEN
+        Set wsDash = ThisWorkbook.Worksheets(AHA_DASHBOARD_SHEET)
+        If Not wsDash Is Nothing Then wsDash.Visible = AHA_XL_VISIBLE
+
+        If Not wsCtrl Is Nothing Then
+            wsCtrl.Unprotect Password:=AHA_PROTECT_PASSWORD
+            wsCtrl.Range("B5").Value = licKey
+            If clientVal <> "" Then wsCtrl.Range("B6").Value = clientVal
+            wsCtrl.Range("B7").Value = expVal
+            wsCtrl.Range("B8").Value = devId
+            wsCtrl.Range("B9").Value = "VALID"
+            wsCtrl.Range("B10").Value = Format$(Now, "yyyy-mm-dd hh:nn:ss")
+            wsCtrl.Range("A13").Value = "OFFLINE_GRACE_DAYS": wsCtrl.Range("B13").Value = CStr(AHA_OFFLINE_GRACE_DAYS)
+            wsCtrl.Range("A14").Value = "ANTI_TAMPER_HASH": wsCtrl.Range("B14").Value = ComputeTamperSignature(licKey, devId, expVal)
+            wsCtrl.Protect Password:=AHA_PROTECT_PASSWORD
+            wsCtrl.Visible = AHA_XL_VERY_HIDDEN
+        End If
+        Err.Clear
+        On Error GoTo ErrNet
 
         gAdminEditMode = False
         gSessionAccessMode = "LICENSE"
-
-        Set wsDash = ThisWorkbook.Worksheets(AHA_DASHBOARD_SHEET)
-        If Not wsDash Is Nothing Then wsDash.Visible = AHA_XL_VISIBLE
 
         Dim spec As String, items() As String, parts() As String, i As Long
         spec = GetSubTabsSpec()
@@ -2121,11 +2384,25 @@ Public Function VerifikasiLisensiKey(ByVal candidateKey As String, Optional ByVa
             MsgBox "Lisensi VALID untuk " & AHA_MOD_TITLE & vbCrLf & _
                    "Klien      : " & IIf(clientVal <> "", clientVal, "-") & vbCrLf & _
                    "Masa Aktif : " & IIf(expVal <> "", expVal, "Selamanya") & vbCrLf & _
-                   "Mode Akses : Pengguna Lisensi (Terproteksi)", vbInformation, "AHA MATH LAB"
+                   "Mode Akses : Pengguna Lisensi (Proteksi Rumus + Anti-Salin Aktif)", vbInformation, "AHA MATH LAB"
         End If
         VerifikasiLisensiKey = True
         Exit Function
     Else
+        On Error Resume Next
+        ThisWorkbook.Unprotect Password:=AHA_PROTECT_PASSWORD
+        Set wsGate = ThisWorkbook.Worksheets(AHA_GATE_SHEET)
+        If Not wsGate Is Nothing Then wsGate.Visible = AHA_XL_VISIBLE
+        If Not wsCtrl Is Nothing Then
+            wsCtrl.Unprotect Password:=AHA_PROTECT_PASSWORD
+            wsCtrl.Range("B9").Value = IIf(st <> "", st, "REVOKED")
+            wsCtrl.Range("B14").Value = ""
+            wsCtrl.Protect Password:=AHA_PROTECT_PASSWORD
+            wsCtrl.Visible = AHA_XL_VERY_HIDDEN
+        End If
+        ThisWorkbook.Protect Password:=AHA_PROTECT_PASSWORD, Structure:=True, Windows:=False
+        Err.Clear
+        On Error GoTo ErrNet
         gLastVerifyErr = "Verifikasi lisensi gagal (" & st & "): " & JsonGetField(respText, "message")
         If showFailure Then
             MsgBox gLastVerifyErr & vbCrLf & _
@@ -2136,6 +2413,7 @@ Public Function VerifikasiLisensiKey(ByVal candidateKey As String, Optional ByVa
     End If
 
 ErrNet:
+    gLastVerifyStatus = "NET_ERR"
     gLastVerifyErr = "Tidak dapat menghubungi server lisensi. Periksa koneksi internet Anda. (" & Err.Description & ")"
     If showFailure Then
         MsgBox "Tidak dapat menghubungi server lisensi. Periksa koneksi internet Anda." & vbCrLf & Err.Description, vbCritical, "AHA MATH LAB"
@@ -2286,8 +2564,7 @@ Public Sub TerapkanModePenggunaLisensi()
             Set ws = ThisWorkbook.Worksheets(Trim$(parts(0)))
             If Not ws Is Nothing Then
                 ws.Visible = AHA_XL_VISIBLE
-                ws.Protect Password:=AHA_PROTECT_PASSWORD, DrawingObjects:=True, Contents:=True, Scenarios:=True, UserInterfaceOnly:=True, AllowFormattingCells:=False
-                ws.EnableSelection = AHA_XL_NO_RESTRICTIONS
+                Call TerapkanProteksiRumusSheet(ws)
             End If
         End If
     Next i
@@ -2724,6 +3001,8 @@ function buildWorkbookWithInteractiveDashboard(
     ['LAST_CHECK', ''],
     ['GAS_URL', (gasUrl || '').trim()],
     ['SUB_TABS', subTabsSpec],
+    ['OFFLINE_GRACE_DAYS', '7'],
+    ['ANTI_TAMPER_HASH', ''],
     ['APP_VERSION', APP_VERSION],
   ];
   const wsCtrl = XLSX.utils.aoa_to_sheet(ctrlRows);
@@ -2742,19 +3021,40 @@ Private Sub Workbook_Open()
     If AHA_DIRECT_ADMIN_MODE Then
         Call MasukModeAdminLangsung
     Else
-        Call BangunGerbangAkses
-        Call KunciGerbangWorkbook
-        Call GerbangAksesWorkbook
+        Call TryAutoVerifyOrGate
     End If
     Exit Sub
 ErrOpen:
     MsgBox "Gagal membuka AHA MATH LAB (" & Err.Number & "): " & Err.Description, vbExclamation, "AHA MATH LAB"
 End Sub
 
+Private Sub Workbook_BeforeSave(ByVal SaveAsUI As Boolean, Cancel As Boolean)
+    On Error Resume Next
+    Call HandleWorkbookBeforeSave(SaveAsUI, Cancel)
+End Sub
+
+Private Sub Workbook_SheetBeforeRightClick(ByVal Sh As Object, ByVal Target As Range, Cancel As Boolean)
+    On Error Resume Next
+    Call HandleSheetRightClick(Sh, Target, Cancel)
+End Sub
+
+Private Sub Workbook_SheetSelectionChange(ByVal Sh As Object, ByVal Target As Range)
+    On Error Resume Next
+    Call HandleSheetSelectionGuard(Sh, Target)
+End Sub
+
+Private Sub Workbook_SheetDeactivate(ByVal Sh As Object)
+    On Error Resume Next
+    If Not AHA_DIRECT_ADMIN_MODE And Not gAdminEditMode Then
+        Application.CutCopyMode = False
+    End If
+End Sub
+
 Private Sub Workbook_BeforeClose(Cancel As Boolean)
     On Error Resume Next
     Call HentikanJamDigital
-    If Not AHA_DIRECT_ADMIN_MODE Then
+    If Not AHA_DIRECT_ADMIN_MODE And Not gAdminEditMode Then
+        Application.CutCopyMode = False
         Call KunciGerbangWorkbook
     End If
 End Sub`;
@@ -3371,18 +3671,33 @@ wbCode = wbCode & "    On Error GoTo ErrOpen" & vbCrLf
 wbCode = wbCode & "    If AHA_DIRECT_ADMIN_MODE Then" & vbCrLf
 wbCode = wbCode & "        Call MasukModeAdminLangsung" & vbCrLf
 wbCode = wbCode & "    Else" & vbCrLf
-wbCode = wbCode & "        Call BangunGerbangAkses" & vbCrLf
-wbCode = wbCode & "        Call KunciGerbangWorkbook" & vbCrLf
-wbCode = wbCode & "        Call GerbangAksesWorkbook" & vbCrLf
+wbCode = wbCode & "        Call TryAutoVerifyOrGate" & vbCrLf
 wbCode = wbCode & "    End If" & vbCrLf
 wbCode = wbCode & "    Exit Sub" & vbCrLf
 wbCode = wbCode & "ErrOpen:" & vbCrLf
 wbCode = wbCode & "    MsgBox ""Gagal membuka AHA MATH LAB ("" & Err.Number & ""): "" & Err.Description, vbExclamation, ""AHA MATH LAB""" & vbCrLf
 wbCode = wbCode & "End Sub" & vbCrLf & vbCrLf
+wbCode = wbCode & "Private Sub Workbook_BeforeSave(ByVal SaveAsUI As Boolean, Cancel As Boolean)" & vbCrLf
+wbCode = wbCode & "    On Error Resume Next" & vbCrLf
+wbCode = wbCode & "    Call HandleWorkbookBeforeSave(SaveAsUI, Cancel)" & vbCrLf
+wbCode = wbCode & "End Sub" & vbCrLf & vbCrLf
+wbCode = wbCode & "Private Sub Workbook_SheetBeforeRightClick(ByVal Sh As Object, ByVal Target As Range, Cancel As Boolean)" & vbCrLf
+wbCode = wbCode & "    On Error Resume Next" & vbCrLf
+wbCode = wbCode & "    Call HandleSheetRightClick(Sh, Target, Cancel)" & vbCrLf
+wbCode = wbCode & "End Sub" & vbCrLf & vbCrLf
+wbCode = wbCode & "Private Sub Workbook_SheetSelectionChange(ByVal Sh As Object, ByVal Target As Range)" & vbCrLf
+wbCode = wbCode & "    On Error Resume Next" & vbCrLf
+wbCode = wbCode & "    Call HandleSheetSelectionGuard(Sh, Target)" & vbCrLf
+wbCode = wbCode & "End Sub" & vbCrLf & vbCrLf
+wbCode = wbCode & "Private Sub Workbook_SheetDeactivate(ByVal Sh As Object)" & vbCrLf
+wbCode = wbCode & "    On Error Resume Next" & vbCrLf
+wbCode = wbCode & "    If Not AHA_DIRECT_ADMIN_MODE And Not gAdminEditMode Then Application.CutCopyMode = False" & vbCrLf
+wbCode = wbCode & "End Sub" & vbCrLf & vbCrLf
 wbCode = wbCode & "Private Sub Workbook_BeforeClose(Cancel As Boolean)" & vbCrLf
 wbCode = wbCode & "    On Error Resume Next" & vbCrLf
 wbCode = wbCode & "    Call HentikanJamDigital" & vbCrLf
-wbCode = wbCode & "    If Not AHA_DIRECT_ADMIN_MODE Then" & vbCrLf
+wbCode = wbCode & "    If Not AHA_DIRECT_ADMIN_MODE And Not gAdminEditMode Then" & vbCrLf
+wbCode = wbCode & "        Application.CutCopyMode = False" & vbCrLf
 wbCode = wbCode & "        Call KunciGerbangWorkbook" & vbCrLf
 wbCode = wbCode & "    End If" & vbCrLf
 wbCode = wbCode & "End Sub"

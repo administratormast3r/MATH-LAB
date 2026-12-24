@@ -95,10 +95,24 @@ Private Const DASHBOARD_SHEET As String = "${dashName.replace(/"/g, '""')}"
 Private Const CONTROL_SHEET As String = "${controlName.replace(/"/g, '""')}"
 Private Const EXCEL_ADMIN_PASSWORD As String = "${effectiveAdminPwd}"
 Private Const REG_APP As String = "AHAMathLab_${cleanLabId}"
+Private Const OFFLINE_GRACE_DAYS As Long = 7
+Private gAdminUnlocked As Boolean
 
 ' Daftar Sheet Interaktif yang Diproteksi & Diatur oleh Dashboard
 Private Function GetUserModuleSheets() As Variant
     GetUserModuleSheets = Array(${sheetsListLiteral})
+End Function
+
+Private Function ComputeLocalTokenSig(ByVal licKey As String, ByVal devId As String, ByVal expDate As String) As String
+    Dim raw As String, i As Long, ch As Long, h1 As Long, h2 As Long
+    raw = UCase(Trim(licKey)) & "|" & UCase(Trim(devId)) & "|" & Trim(expDate) & "|" & EXCEL_ADMIN_PASSWORD
+    h1 = 5381: h2 = 21661
+    For i = 1 To Len(raw)
+        ch = Asc(Mid(raw, i, 1))
+        h1 = ((h1 * 33) + ch) Mod 214748364
+        h2 = ((h2 * 131) Xor (ch + i * 17)) Mod 214748364
+    Next i
+    ComputeLocalTokenSig = "AHA7-" & Hex(Abs(h1)) & "-" & Hex(Abs(h2))
 End Function
 
 ' ----------------------------------------------------------------------------
@@ -118,20 +132,18 @@ End Sub
 ${sheetNavigationMacros}
 
 ' ----------------------------------------------------------------------------
-' Verifikasi Lisensi & Hardware ID (Slot 1 & Slot 2)
+' Verifikasi Lisensi & Hardware ID (Toleransi Offline 7 Hari)
 ' ----------------------------------------------------------------------------
 Public Sub CekLisensiAHAMathLab()
     On Error GoTo ErrHandler
     Dim key As String, devId As String, devName As String
     Dim http As Object, payload As String, responseText As String
     Dim wsDash As Worksheet, wsCtrl As Worksheet
-    Dim sheetList As Variant, sName As Variant, wsMod As Worksheet
+    Dim expDate As String, lastChk As Date, savedSig As String, savedChk As String
     
     Set wsDash = ThisWorkbook.Sheets(DASHBOARD_SHEET)
     Set wsCtrl = ThisWorkbook.Sheets(CONTROL_SHEET)
-    sheetList = GetUserModuleSheets()
     
-    ' Pastikan sheet kontrol selalu tersembunyi sangat rapat (VeryHidden)
     If Not wsCtrl Is Nothing Then
         wsCtrl.Visible = xlSheetVeryHidden
     End If
@@ -139,7 +151,7 @@ Public Sub CekLisensiAHAMathLab()
     key = Trim(GetLicenseKeyFromSheetOrRegistry())
     If key = "" Then
         key = InputBox("Aplikasi " & LAB_TITLE & " Terproteksi AHA MATH LAB." & vbCrLf & vbCrLf & _
-                       "Masukkan Kode Lisensi Anda (maks. 2 perangkat):" & vbCrLf & _
+                       "Masukkan Kode Lisensi Anda:" & vbCrLf & _
                        "(Ketik ADMIN untuk masuk Mode Edit Admin)", "Aktivasi AHA MATH LAB")
         key = UCase(Trim(key))
         If key = "" Then
@@ -158,47 +170,74 @@ Public Sub CekLisensiAHAMathLab()
     
     payload = "{""action"":""verify"",""key"":""" & key & """,""dev_id"":""" & devId & """,""dev_name"":""" & devName & """,""lab"":""" & LAB_ID & """}"
     
+    On Error GoTo OfflineFallback
     Set http = CreateObject("MSXML2.ServerXMLHTTP.6.0")
     If http Is Nothing Then Set http = CreateObject("MSXML2.XMLHTTP")
     
     http.Open "POST", WEB_APP_URL, False
     http.setRequestHeader "Content-Type", "application/json; charset=utf-8"
     http.send payload
-    
     responseText = http.responseText
+    On Error GoTo ErrHandler
     
     If InStr(responseText, """status"":""VALID""") > 0 Then
+        expDate = ExtractJsonField(responseText, "expired_date")
         SaveSetting REG_APP, "License", "Key", key
         If Not wsCtrl Is Nothing Then
+            wsCtrl.Unprotect EXCEL_ADMIN_PASSWORD
             wsCtrl.Range("A1").Value = key
             wsCtrl.Range("A3").Value = "AKTIF"
-            wsCtrl.Range("A4").Value = ExtractJsonField(responseText, "expired_date")
+            wsCtrl.Range("A4").Value = expDate
             wsCtrl.Range("A5").Value = devId
+            wsCtrl.Range("A9").Value = Format(Now, "yyyy-mm-dd hh:nn:ss")
+            wsCtrl.Range("A10").Value = ComputeLocalTokenSig(key, devId, expDate)
+            wsCtrl.Protect EXCEL_ADMIN_PASSWORD
+            wsCtrl.Visible = xlSheetVeryHidden
         End If
         LockAllUserSheets False
         MsgBox "Lisensi VALID untuk " & LAB_TITLE & "." & vbCrLf & _
-               "Selamat datang di modul interaktif Anda!", vbInformation, APP_NAME
+               "Proteksi rumus, anti-salin sheet & toleransi offline 7 hari aktif.", vbInformation, APP_NAME
         KembaliKeDashboard
-    ElseIf InStr(responseText, """status"":""EXPIRED""") > 0 Then
-        MsgBox "Masa aktif lisensi telah habis. Hubungi Administrator AHA MATH LAB.", vbCritical, APP_NAME
-        LockAllUserSheets True
-    ElseIf InStr(responseText, """status"":""LIMIT_REACHED""") > 0 Then
-        MsgBox "Batas maksimal 2 perangkat telah tercapai untuk lisensi ini." & vbCrLf & _
-               "Hubungi Admin untuk melakukan Reset Slot.", vbCritical, APP_NAME
-        LockAllUserSheets True
-    ElseIf InStr(responseText, """status"":""BLOCKED""") > 0 Then
-        MsgBox "Lisensi tidak aktif atau diblokir untuk modul " & LAB_TITLE & ".", vbCritical, APP_NAME
-        LockAllUserSheets True
     Else
-        MsgBox "Kode lisensi tidak terdaftar atau server tidak dapat dihubungi." & vbCrLf & _
-               "Detail: " & responseText, vbCritical, APP_NAME
+        If Not wsCtrl Is Nothing Then
+            wsCtrl.Unprotect EXCEL_ADMIN_PASSWORD
+            wsCtrl.Range("A3").Value = "REVOKED"
+            wsCtrl.Range("A10").Value = ""
+            wsCtrl.Protect EXCEL_ADMIN_PASSWORD
+        End If
         LockAllUserSheets True
+        If InStr(responseText, """status"":""EXPIRED""") > 0 Then
+            MsgBox "Masa aktif lisensi telah habis. Ajukan perpanjangan di portal AHA MATH LAB.", vbCritical, APP_NAME
+        ElseIf InStr(responseText, """status"":""LIMIT_REACHED""") > 0 Then
+            MsgBox "Batas perangkat lisensi telah tercapai. Tambah slot perangkat atau reset slot melalui portal.", vbCritical, APP_NAME
+        Else
+            MsgBox "Lisensi tidak aktif/diblokir untuk modul " & LAB_TITLE & ".", vbCritical, APP_NAME
+        End If
     End If
+    Exit Sub
+
+OfflineFallback:
+    Err.Clear
+    If Not wsCtrl Is Nothing Then
+        savedChk = Trim(CStr(wsCtrl.Range("A9").Value))
+        savedSig = Trim(CStr(wsCtrl.Range("A10").Value))
+        expDate = Trim(CStr(wsCtrl.Range("A4").Value))
+        If savedSig <> "" And savedSig = ComputeLocalTokenSig(key, devId, expDate) And IsDate(savedChk) Then
+            lastChk = CDate(savedChk)
+            If Now >= (lastChk - 0.5) And DateDiff("d", lastChk, Now) <= OFFLINE_GRACE_DAYS Then
+                LockAllUserSheets False
+                KembaliKeDashboard
+                Exit Sub
+            End If
+        End If
+    End If
+    LockAllUserSheets True
+    MsgBox "Tidak dapat terhubung ke server lisensi dan masa tenggang offline 7 hari telah habis / belum terverifikasi.", vbExclamation, APP_NAME
     Exit Sub
     
 ErrHandler:
-    MsgBox "Terjadi kendala saat memeriksa lisensi: " & Err.Description & vbCrLf & _
-           "Pastikan perangkat terhubung ke internet.", vbExclamation, APP_NAME
+    LockAllUserSheets True
+    MsgBox "Terjadi kendala saat memeriksa lisensi: " & Err.Description, vbExclamation, APP_NAME
 End Sub
 
 ' ----------------------------------------------------------------------------
@@ -227,10 +266,12 @@ Public Sub ModeEditAdmin()
     res = http.responseText
     
     If InStr(res, """success"":true") > 0 Or p = EXCEL_ADMIN_PASSWORD Or (u = "superadmin" And p = "super123") Then
+        gAdminUnlocked = True
+        ThisWorkbook.Unprotect EXCEL_ADMIN_PASSWORD
         Set wsCtrl = ThisWorkbook.Sheets(CONTROL_SHEET)
         If Not wsCtrl Is Nothing Then
             wsCtrl.Visible = xlSheetVisible
-            wsCtrl.Unprotect
+            wsCtrl.Unprotect EXCEL_ADMIN_PASSWORD
         End If
         
         sList = GetUserModuleSheets()
@@ -238,7 +279,7 @@ Public Sub ModeEditAdmin()
             Set ws = ThisWorkbook.Sheets(CStr(sName))
             If Not ws Is Nothing Then
                 ws.Visible = xlSheetVisible
-                ws.Unprotect
+                ws.Unprotect EXCEL_ADMIN_PASSWORD
                 ws.Cells.Locked = False
             End If
         Next sName
@@ -252,33 +293,61 @@ Public Sub ModeEditAdmin()
 End Sub
 
 Public Sub KunciModeUser()
+    gAdminUnlocked = False
     LockAllUserSheets False
     Dim wsCtrl As Worksheet
     Set wsCtrl = ThisWorkbook.Sheets(CONTROL_SHEET)
     If Not wsCtrl Is Nothing Then
+        wsCtrl.Protect EXCEL_ADMIN_PASSWORD
         wsCtrl.Visible = xlSheetVeryHidden
     End If
     KembaliKeDashboard
-    MsgBox "Workbook telah dikunci kembali ke Mode Pengguna.", vbInformation, APP_NAME
+    MsgBox "Workbook telah dikunci kembali ke Mode Pengguna (rumus tersembunyi & struktur terkunci).", vbInformation, APP_NAME
 End Sub
 
 ' ----------------------------------------------------------------------------
-' Helper Internal Proteksi Sheet & Hardware ID
+' Helper Internal Proteksi Sheet, Rumus & Anti-Salin
 ' ----------------------------------------------------------------------------
-Private Sub LockAllUserSheets(ByVal hideThem As Boolean)
+Public Sub LockAllUserSheets(ByVal hideThem As Boolean)
     On Error Resume Next
-    Dim sList As Variant, sName As Variant, ws As Worksheet
+    Dim sList As Variant, sName As Variant, ws As Worksheet, fCells As Range
+    ThisWorkbook.Unprotect EXCEL_ADMIN_PASSWORD
     sList = GetUserModuleSheets()
     For Each sName In sList
         Set ws = ThisWorkbook.Sheets(CStr(sName))
         If Not ws Is Nothing Then
+            ws.Unprotect EXCEL_ADMIN_PASSWORD
             If hideThem Then
                 ws.Visible = xlSheetVeryHidden
             Else
                 ws.Visible = xlSheetVisible
+                Err.Clear
+                Set fCells = ws.UsedRange.SpecialCells(-4123)
+                If Err.Number = 0 And Not fCells Is Nothing Then
+                    fCells.Locked = True
+                    fCells.FormulaHidden = True
+                End If
+                Err.Clear
+                ws.Protect Password:=EXCEL_ADMIN_PASSWORD, DrawingObjects:=True, Contents:=True, Scenarios:=True, UserInterfaceOnly:=True, AllowFormattingCells:=False
             End If
         End If
     Next sName
+    ThisWorkbook.Protect Password:=EXCEL_ADMIN_PASSWORD, Structure:=True, Windows:=False
+End Sub
+
+Public Sub GuardCustomBeforeSave(ByRef Cancel As Boolean)
+    On Error Resume Next
+    If Not gAdminUnlocked Then
+        LockAllUserSheets False
+    End If
+End Sub
+
+Public Sub GuardCustomRightClick(ByVal Target As Range, ByRef Cancel As Boolean)
+    On Error Resume Next
+    If gAdminUnlocked Or Target Is Nothing Then Exit Sub
+    If IsNull(Target.HasFormula) Or Target.HasFormula = True Then
+        Cancel = True
+    End If
 End Sub
 
 Private Function GetLicenseKeyFromSheetOrRegistry() As String
@@ -452,6 +521,22 @@ export async function injectDashboardAndControlSheets(
 Private Sub Workbook_Open()
     On Error Resume Next
     CekLisensiAHAMathLab
+End Sub
+
+Private Sub Workbook_BeforeSave(ByVal SaveAsUI As Boolean, Cancel As Boolean)
+    On Error Resume Next
+    GuardCustomBeforeSave Cancel
+End Sub
+
+Private Sub Workbook_SheetBeforeRightClick(ByVal Sh As Object, ByVal Target As Range, Cancel As Boolean)
+    On Error Resume Next
+    GuardCustomRightClick Target, Cancel
+End Sub
+
+Private Sub Workbook_BeforeClose(Cancel As Boolean)
+    On Error Resume Next
+    Application.CutCopyMode = False
+    LockAllUserSheets True
 End Sub`;
 
   return await convertWorkbookToXlsmBytes(wb, {
@@ -586,12 +671,25 @@ Set vbMod = wb.VBProject.VBComponents.Add(1)
 vbMod.Name = "Modul_AHA_${cleanLabId}"
 vbMod.CodeModule.AddFromString vbaStr
 
-' Pasang Auto-Run di ThisWorkbook
+' Pasang Auto-Run & Anti-Tamper Events di ThisWorkbook
 Set vbThis = wb.VBProject.VBComponents("ThisWorkbook")
 If Not vbThis Is Nothing Then
     vbThis.CodeModule.AddFromString "Private Sub Workbook_Open()" & vbCrLf & _
                                     "    On Error Resume Next" & vbCrLf & _
                                     "    CekLisensiAHAMathLab" & vbCrLf & _
+                                    "End Sub" & vbCrLf & _
+                                    "Private Sub Workbook_BeforeSave(ByVal SaveAsUI As Boolean, Cancel As Boolean)" & vbCrLf & _
+                                    "    On Error Resume Next" & vbCrLf & _
+                                    "    GuardCustomBeforeSave Cancel" & vbCrLf & _
+                                    "End Sub" & vbCrLf & _
+                                    "Private Sub Workbook_SheetBeforeRightClick(ByVal Sh As Object, ByVal Target As Range, Cancel As Boolean)" & vbCrLf & _
+                                    "    On Error Resume Next" & vbCrLf & _
+                                    "    GuardCustomRightClick Target, Cancel" & vbCrLf & _
+                                    "End Sub" & vbCrLf & _
+                                    "Private Sub Workbook_BeforeClose(Cancel As Boolean)" & vbCrLf & _
+                                    "    On Error Resume Next" & vbCrLf & _
+                                    "    Application.CutCopyMode = False" & vbCrLf & _
+                                    "    LockAllUserSheets True" & vbCrLf & _
                                     "End Sub"
 End If
 

@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
 import {
+  DEFAULT_BUNDLE_TIERS,
+  DEFAULT_EXTRA_SLOT_PRICE,
+  DEFAULT_PROMO_CODES,
   PAYMENT_METHODS,
   PURCHASE_PACKAGES,
+  type BundleTierConfig,
   type PaymentMethodInfo,
+  type PromoCodeConfig,
   type PurchasePackage,
 } from '../types/license';
 import {
@@ -183,6 +188,9 @@ export interface SiteConfig {
   orderSteps: OrderStepItem[];
   paymentMethods: PaymentMethodInfo[];
   packages: PurchasePackage[];
+  extraSlotPrice: number;
+  bundleTiers: BundleTierConfig[];
+  promoCodes: PromoCodeConfig[];
 
   // Katalog modul & sub-sub yang dapat diatur admin
   catalogGroups: CatalogGroupNode[];
@@ -200,6 +208,9 @@ export interface SiteConfig {
   defaultModuleFileBaseUrl: string;
   excelAdminPassword: string;
 
+  // Pengaturan Otomatis Pengingat Masa Aktif Lisensi (WhatsApp & Email)
+  expiryReminder: ExpiryReminderConfig;
+
   // Tema & Dashboard Admin
   accentTheme: AccentThemeId;
   dashboardShowChart: boolean;
@@ -209,6 +220,54 @@ export interface SiteConfig {
   dashboardShowActivationTrend: boolean;
   dashboardShowHeaderSearch: boolean;
 }
+
+export type WhatsappProviderMode = 'manual_wa_me' | 'fonnte' | 'wablas' | 'custom_webhook';
+
+export interface ExpiryReminderConfig {
+  enabled: boolean;
+  daysBefore: number; // e.g. 14, 7, 3, 30
+  sendEmail: boolean;
+  sendWhatsapp: boolean;
+  dailyScheduleHour: number; // 0-23 (WIB)
+  waProviderMode: WhatsappProviderMode;
+  waWebhookUrl: string;
+  waApiToken: string;
+  waCustomHeadersJson: string;
+  waTemplate: string;
+  emailSubjectTemplate: string;
+  emailBodyTemplate: string;
+}
+
+export const DEFAULT_EXPIRY_REMINDER: ExpiryReminderConfig = {
+  enabled: true,
+  daysBefore: 14,
+  sendEmail: true,
+  sendWhatsapp: true,
+  dailyScheduleHour: 8,
+  waProviderMode: 'manual_wa_me',
+  waWebhookUrl: 'https://api.fonnte.com/send',
+  waApiToken: '',
+  waCustomHeadersJson: '',
+  waTemplate: `Halo *{nama}*, masa aktif lisensi AHA MATH LAB Anda untuk modul *{modul}* (Kode: \`{kode}\`) akan berakhir dalam *{sisa_hari} hari* (pada {expired}).
+
+Segera perpanjang masa aktif lisensi Anda melalui portal resmi agar modul Excel tetap dapat diakses:
+{portal_url}
+
+Terima kasih telah menggunakan AHA MATH LAB!`,
+  emailSubjectTemplate: `Pengingat Masa Aktif Lisensi AHA MATH LAB: {modul} ({sisa_hari} Hari Lagi)`,
+  emailBodyTemplate: `Halo {nama},
+
+Masa aktif lisensi AHA MATH LAB Anda untuk modul {modul} dengan kode lisensi {kode} akan segera berakhir dalam {sisa_hari} hari (pada tanggal {expired}).
+
+Untuk memastikan akses dan rumus Excel VBA Anda tetap aktif tanpa hambatan, silakan lakukan perpanjangan masa aktif lisensi Anda melalui portal resmi kami:
+{portal_url}
+
+Jika Anda memiliki pertanyaan atau membutuhkan bantuan, silakan membalas email ini atau hubungi layanan WhatsApp resmi kami.
+
+Salam hangat,
+Tim AHA MATH LAB
+Where Math Comes Alive`,
+};
 
 export const DEFAULT_EXCEL_ADMIN_PASSWORD = 'admin123456';
 
@@ -441,6 +500,9 @@ export function getDefaultSiteConfig(): SiteConfig {
     orderSteps: DEFAULT_ORDER_STEPS.map((s) => ({ ...s })),
     paymentMethods: PAYMENT_METHODS.map((m) => ({ ...m })),
     packages: PURCHASE_PACKAGES.map((pkg) => ({ ...pkg })),
+    extraSlotPrice: DEFAULT_EXTRA_SLOT_PRICE,
+    bundleTiers: DEFAULT_BUNDLE_TIERS.map((b) => ({ ...b })),
+    promoCodes: DEFAULT_PROMO_CODES.map((p) => ({ ...p })),
     catalogGroups: cloneCatalogGroups(MODULE_CATALOG_GROUPS),
     infoPages: {
       tentang: { ...DEFAULT_INFO_PAGES.tentang },
@@ -459,6 +521,7 @@ export function getDefaultSiteConfig(): SiteConfig {
     subTopicPrefixes: getDefaultSubTopicPrefixMap(),
     defaultModuleFileBaseUrl: '',
     excelAdminPassword: DEFAULT_EXCEL_ADMIN_PASSWORD,
+    expiryReminder: { ...DEFAULT_EXPIRY_REMINDER },
     accentTheme: 'emerald',
     dashboardShowChart: true,
     dashboardShowPackageStats: true,
@@ -659,6 +722,32 @@ export function loadSiteConfig(): SiteConfig {
             })()
           : defaults.paymentMethods,
       catalogGroups: activeGroups,
+      extraSlotPrice:
+        typeof parsed.extraSlotPrice === 'number' && parsed.extraSlotPrice >= 0
+          ? parsed.extraSlotPrice
+          : defaults.extraSlotPrice,
+      bundleTiers:
+        Array.isArray(parsed.bundleTiers) && parsed.bundleTiers.length > 0
+          ? parsed.bundleTiers.map((b, idx) => ({
+              id: String(b?.id || `bundle_${idx + 1}`),
+              label: String(b?.label || 'Paket Bundel'),
+              minModules: Math.max(2, Number(b?.minModules) || 2),
+              discountPercent: Math.max(0, Math.min(80, Number(b?.discountPercent) || 0)),
+              enabled: typeof b?.enabled === 'boolean' ? b.enabled : true,
+            }))
+          : defaults.bundleTiers,
+      promoCodes:
+        Array.isArray(parsed.promoCodes) && parsed.promoCodes.length > 0
+          ? parsed.promoCodes.map((p) => ({
+              code: String(p?.code || '').trim().toUpperCase(),
+              label: String(p?.label || 'Kode Promo'),
+              discountType: p?.discountType === 'fixed' ? 'fixed' : 'percent',
+              discountValue: Math.max(0, Number(p?.discountValue) || 0),
+              minModules: Math.max(1, Number(p?.minModules) || 1),
+              enabled: typeof p?.enabled === 'boolean' ? p.enabled : true,
+              expiresAt: p?.expiresAt ? String(p.expiresAt) : undefined,
+            }))
+          : defaults.promoCodes,
       heroStats:
         Array.isArray(parsed.heroStats) && parsed.heroStats.length > 0
           ? parsed.heroStats
@@ -672,6 +761,23 @@ export function loadSiteConfig(): SiteConfig {
       subTopicPrefixes: mergedSubTopicPrefixes,
       excelAdminPassword:
         String(parsed.excelAdminPassword || '').trim() || DEFAULT_EXCEL_ADMIN_PASSWORD,
+      expiryReminder: {
+        ...DEFAULT_EXPIRY_REMINDER,
+        ...(parsed.expiryReminder && typeof parsed.expiryReminder === 'object'
+          ? parsed.expiryReminder
+          : {}),
+        daysBefore: Math.max(
+          1,
+          Math.min(90, Number(parsed.expiryReminder?.daysBefore) || DEFAULT_EXPIRY_REMINDER.daysBefore)
+        ),
+        dailyScheduleHour: Math.max(
+          0,
+          Math.min(
+            23,
+            Number(parsed.expiryReminder?.dailyScheduleHour ?? DEFAULT_EXPIRY_REMINDER.dailyScheduleHour)
+          )
+        ),
+      },
     };
   } catch {
     return defaults;
@@ -784,6 +890,16 @@ export async function fetchSiteConfigFromSpreadsheet(
         json.site_config.excelAdminPassword.trim()
           ? json.site_config.excelAdminPassword
           : existing.excelAdminPassword,
+      // Pertahankan token WhatsApp lokal bila endpoint publik menyembunyikannya
+      expiryReminder: {
+        ...existing.expiryReminder,
+        ...(json.site_config.expiryReminder || {}),
+        waApiToken:
+          typeof json.site_config.expiryReminder?.waApiToken === 'string' &&
+          json.site_config.expiryReminder.waApiToken.trim()
+            ? json.site_config.expiryReminder.waApiToken
+            : existing.expiryReminder.waApiToken,
+      },
     };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(mergedRaw));
     const normalized = loadSiteConfig();

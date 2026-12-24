@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MotionConfig } from 'motion/react';
 import {
   Activity,
+  AlertTriangle,
+  Bell,
   BookOpen,
   CheckCircle2,
   ChevronDown,
@@ -22,6 +24,7 @@ import {
   Loader2,
   Lock,
   LogOut,
+  Mail,
   Menu,
   MessageCircle,
   Moon,
@@ -35,6 +38,7 @@ import {
   Settings,
   ShieldCheck,
   ShoppingBag,
+  SlidersHorizontal,
   Store,
   Sun,
   Table2,
@@ -65,6 +69,9 @@ import {
   fetchOrders,
   formatTodayDate,
   getLastSyncTimestamp,
+  getLicenseDaysRemaining,
+  getLicenseMaxSlots,
+  getLicenseUsedSlotsCount,
   getSavedGasUrl,
   getSavedRolePermissions,
   getSavedSpreadsheetUrl,
@@ -80,9 +87,11 @@ import {
   saveRolePermissionsSettings,
   saveSpreadsheetUrl,
   saveValiditySettings,
+  sendLicenseReminderEmail,
   syncDatabaseStructure,
   toggleLicenseLabAccess,
   toggleLicenseStatus,
+  triggerAutoExpiryReminders,
   updateAppUser,
   updateAppUserRole,
   updateLicense,
@@ -114,6 +123,7 @@ import { AddLicenseModal } from './AddLicenseModal';
 import { BrandLogo } from './BrandLogo';
 import { BulkAddLicenseModal } from './BulkAddLicenseModal';
 import { DatabaseSettingsView } from './DatabaseSettingsView';
+import { DeviceHistoryModal } from './DeviceHistoryModal';
 import { EditLicenseModal } from './EditLicenseModal';
 import {
   deriveAllowedLabsFromModuleCodes,
@@ -171,6 +181,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [activeTab, setActiveTab] = useState<DashboardView>('overview');
   const [appearanceTab, setAppearanceTab] = useState<SettingsTabId>('umum');
   const [settingsMenuExpanded, setSettingsMenuExpanded] = useState<boolean>(true);
+  const [advancedMenuExpanded, setAdvancedMenuExpanded] = useState<boolean>(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarHidden, setSidebarHidden] = useState<boolean>(() => getSavedSidebarHidden());
   const [viewMode, setViewMode] = useState<LicenseViewMode>('grid');
@@ -224,11 +235,14 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<LicenseFilter>('all');
   const [labFilter, setLabFilter] = useState<string>('all');
+  const [expiringOnly, setExpiringOnly] = useState<boolean>(false);
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [editingLicense, setEditingLicense] = useState<LicenseItem | null>(null);
   const [excelModalLicense, setExcelModalLicense] = useState<LicenseItem | null>(null);
+  const [historyLicense, setHistoryLicense] = useState<LicenseItem | null>(null);
+  const [reminderBatchBusy, setReminderBatchBusy] = useState(false);
 
   // Menu Informasi Pengguna di pojok kanan atas & modal Reset Password mandiri
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -444,11 +458,23 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     });
   }, [licenses]);
 
+  const reminderDaysWindow = siteConfig.expiryReminder?.daysBefore || 14;
+
+  const expiringLicenses = useMemo(() => {
+    return licenses.filter((item) => {
+      if (item.status !== 'Aktif') return false;
+      const days = getLicenseDaysRemaining(item.expired_date);
+      return days !== null && days <= reminderDaysWindow;
+    });
+  }, [licenses, reminderDaysWindow]);
+
   const stats = useMemo(() => {
     const today = formatTodayDate();
     const total = licenses.length;
     const active = licenses.filter((l) => l.status === 'Aktif').length;
-    const full = licenses.filter((l) => Boolean(l.slot_1_id && l.slot_2_id)).length;
+    const full = licenses.filter(
+      (l) => getLicenseUsedSlotsCount(l) >= getLicenseMaxSlots(l)
+    ).length;
     const todayAccess = logs.filter((log) => String(log.waktu || '').startsWith(today)).length;
     return { total, active, full, todayAccess };
   }, [licenses, logs]);
@@ -456,10 +482,14 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const filteredLicenses = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return licenses.filter((item) => {
-      const isFull = Boolean(item.slot_1_id && item.slot_2_id);
+      const isFull = getLicenseUsedSlotsCount(item) >= getLicenseMaxSlots(item);
       if (filter === 'active' && item.status !== 'Aktif') return false;
       if (filter === 'inactive' && item.status !== 'Nonaktif') return false;
       if (filter === 'full' && !isFull) return false;
+      if (expiringOnly) {
+        const days = getLicenseDaysRemaining(item.expired_date);
+        if (item.status !== 'Aktif' || days === null || days > reminderDaysWindow) return false;
+      }
       if (labFilter !== 'all') {
         const activeCodes = parseSellableModuleCodes(
           item.kode_modul,
@@ -476,14 +506,23 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         item.slot_1_id.toLowerCase().includes(q) ||
         item.slot_1_info.toLowerCase().includes(q) ||
         item.slot_2_id.toLowerCase().includes(q) ||
-        item.slot_2_info.toLowerCase().includes(q)
+        item.slot_2_info.toLowerCase().includes(q) ||
+        (item.email_klien || '').toLowerCase().includes(q) ||
+        (item.no_whatsapp || '').toLowerCase().includes(q) ||
+        Boolean(
+          item.extra_slots?.some(
+            (s) =>
+              s.id.toLowerCase().includes(q) ||
+              (s.info || '').toLowerCase().includes(q)
+          )
+        )
       );
     });
-  }, [licenses, searchQuery, filter, labFilter]);
+  }, [licenses, searchQuery, filter, labFilter, expiringOnly]);
 
   useEffect(() => {
     setLicensePage(1);
-  }, [searchQuery, filter, labFilter]);
+  }, [searchQuery, filter, labFilter, expiringOnly]);
 
   const totalLicensePages = Math.max(1, Math.ceil(filteredLicenses.length / LICENSE_PAGE_SIZE));
   useEffect(() => {
@@ -530,6 +569,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     allowed_labs?: LabId[];
     kode_modul?: string;
     nama_modul?: string;
+    max_slots?: number;
+    email_klien?: string;
+    no_whatsapp?: string;
   }) => {
     const res = await addLicense(session.mode, gasUrl, payload);
     if (!res.success) {
@@ -557,6 +599,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     allowed_labs?: LabId[];
     kode_modul?: string;
     nama_modul?: string;
+    max_slots?: number;
+    email_klien?: string;
+    no_whatsapp?: string;
   }) => {
     const res = await updateLicense(session.mode, gasUrl, payload);
     if (!res.success) {
@@ -659,7 +704,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     }
   };
 
-  const handleResetSlot = async (key: string, slot: '1' | '2' | 'all') => {
+  const handleResetSlot = async (key: string, slot: string) => {
     setBusyKey(key);
     try {
       const res = await resetLicenseSlot(session.mode, gasUrl, key, slot);
@@ -673,6 +718,47 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       setErrorBanner(err instanceof Error ? err.message : 'Gagal mereset slot.');
     } finally {
       setBusyKey(null);
+    }
+  };
+
+  const handleSendReminderEmail = async (item: LicenseItem) => {
+    setBusyKey(item.license_key);
+    try {
+      const res = await sendLicenseReminderEmail(session.mode, gasUrl, {
+        license_key: item.license_key,
+        email_klien: item.email_klien,
+      });
+      if (!res.success) {
+        setErrorBanner(res.message);
+        return;
+      }
+      showToast(res.message);
+      await loadDashboard();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Gagal mengirim email pengingat.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleTriggerAutoReminders = async () => {
+    setReminderBatchBusy(true);
+    try {
+      const res = await triggerAutoExpiryReminders(session.mode, gasUrl, {
+        daysAhead: reminderDaysWindow,
+        sendEmail: siteConfig.expiryReminder?.sendEmail !== false,
+        sendWhatsapp: siteConfig.expiryReminder?.sendWhatsapp !== false,
+      });
+      if (!res.success) {
+        setErrorBanner(res.message);
+        return;
+      }
+      showToast(res.message);
+      await loadDashboard();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Gagal mengirim pengingat otomatis.');
+    } finally {
+      setReminderBatchBusy(false);
     }
   };
 
@@ -1095,6 +1181,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       visible: canSeeAppearance || canSeeInfoSettings,
     },
     {
+      id: 'pengingat',
+      label: 'Pengingat Otomatis',
+      icon: <Bell className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
+      visible: canSeeAppearance || session.role === 'Super Admin',
+    },
+    {
       id: 'modul',
       label: 'Modul & Prefix',
       icon: <Layers className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
@@ -1106,6 +1198,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     umum: {
       title: 'Pengaturan · Umum & Brand',
       subtitle: 'Atur nama brand, slogan, email resmi, password admin Excel, dan teks footer toko',
+    },
+    pengingat: {
+      title: 'Pengaturan · Pengingat Otomatis (WhatsApp & Email)',
+      subtitle: 'Atur jadwal pengingat masa aktif lisensi, template pesan WhatsApp, dan gateway pengiriman',
     },
     media: {
       title: 'Pengaturan · Logo & Gambar',
@@ -1148,7 +1244,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     }[];
   }[] = [
     {
-      groupLabel: 'Utama',
+      groupLabel: 'Operasional Harian',
       items: [
         {
           id: 'overview',
@@ -1167,7 +1263,14 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           id: 'licenses',
           label: 'Produk & Lisensi',
           icon: <KeyRound className="h-4 w-4 shrink-0" />,
+          badge: expiringLicenses.length > 0 ? expiringLicenses.length : undefined,
           visible: tabPerms.licenses,
+        },
+        {
+          id: 'logs',
+          label: 'Log Aktivitas',
+          icon: <Activity className="h-4 w-4 shrink-0" />,
+          visible: tabPerms.logs,
         },
         {
           id: 'chat',
@@ -1178,41 +1281,46 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         },
       ],
     },
+  ];
+
+  const advancedNavItems: {
+    id: DashboardView;
+    label: string;
+    icon: React.ReactNode;
+    visible: boolean;
+  }[] = [
     {
-      groupLabel: 'Manajemen',
-      items: [
-        {
-          id: 'users',
-          label: 'Pengguna',
-          icon: <Users className="h-4 w-4 shrink-0" />,
-          visible: tabPerms.users,
-        },
-        {
-          id: 'scripts',
-          label: 'Modul LAB',
-          icon: <Code2 className="h-4 w-4 shrink-0" />,
-          visible: tabPerms.scripts,
-        },
-        {
-          id: 'logs',
-          label: 'Log Aktivitas',
-          icon: <Activity className="h-4 w-4 shrink-0" />,
-          visible: tabPerms.logs,
-        },
-      ],
+      id: 'users',
+      label: 'Pengguna & Peran',
+      icon: <Users className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
+      visible: tabPerms.users,
     },
     {
-      groupLabel: 'Dokumentasi',
-      items: [
-        {
-          id: 'guide',
-          label: 'Panduan',
-          icon: <BookOpen className="h-4 w-4 shrink-0" />,
-          visible: tabPerms.guide,
-        },
-      ],
+      id: 'scripts',
+      label: 'Brankas Modul LAB',
+      icon: <Code2 className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
+      visible: tabPerms.scripts,
+    },
+    {
+      id: 'database',
+      label: 'Database & Code.gs',
+      icon: <Database className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
+      visible: tabPerms.database,
+    },
+    {
+      id: 'guide',
+      label: 'Panduan & Dokumentasi',
+      icon: <BookOpen className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
+      visible: tabPerms.guide,
     },
   ];
+
+  const canSeeAdvancedGroup = advancedNavItems.some((item) => item.visible);
+  const isAdvancedActive =
+    activeTab === 'users' ||
+    activeTab === 'scripts' ||
+    activeTab === 'database' ||
+    activeTab === 'guide';
 
   const pageMeta: Record<DashboardView, { title: string; subtitle: string }> = {
     overview: {
@@ -1257,6 +1365,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const handleSelectView = (view: DashboardView, subTab?: SettingsTabId) => {
     if (view === 'appearance' && subTab) {
       setAppearanceTab(subTab);
+    }
+    if (view === 'users' || view === 'scripts' || view === 'database' || view === 'guide') {
+      setAdvancedMenuExpanded(true);
     }
     setActiveTab(view);
     setMobileMenuOpen(false);
@@ -1443,77 +1554,113 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 );
               })}
 
-              {canSeeSettingsGroup && (
+              {(canSeeSettingsGroup || canSeeAdvancedGroup) && (
                 <div>
                   <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-emerald-300/55">
                     Sistem
                   </p>
                   <div className="mt-1.5 space-y-1">
-                    <button
-                      type="button"
-                      onClick={() => setSettingsMenuExpanded((prev) => !prev)}
-                      aria-expanded={settingsMenuExpanded}
-                      className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors ${
-                        activeTab === 'appearance' || activeTab === 'database'
-                          ? 'bg-emerald-500/20 font-semibold text-white'
-                          : 'text-emerald-100/75 hover:bg-emerald-900/50 hover:text-white'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <Settings className="h-4 w-4 shrink-0 text-emerald-300" />
-                        <span>Pengaturan</span>
-                      </span>
-                      <ChevronDown
-                        className={`h-3.5 w-3.5 text-emerald-300/75 transition-transform duration-150 ${
-                          settingsMenuExpanded ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </button>
+                    {canSeeSettingsGroup && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setSettingsMenuExpanded((prev) => !prev)}
+                          aria-expanded={settingsMenuExpanded}
+                          className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors ${
+                            activeTab === 'appearance'
+                              ? 'bg-emerald-500/20 font-semibold text-white'
+                              : 'text-emerald-100/75 hover:bg-emerald-900/50 hover:text-white'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <Settings className="h-4 w-4 shrink-0 text-emerald-300" />
+                            <span>Pengaturan</span>
+                          </span>
+                          <ChevronDown
+                            className={`h-3.5 w-3.5 text-emerald-300/75 transition-transform duration-150 ${
+                              settingsMenuExpanded ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
 
-                    {settingsMenuExpanded && (
-                      <ul className="ml-3 space-y-1 border-l border-emerald-700/60 pl-2.5">
-                        {appearanceSubItems
-                          .filter((item) => item.visible)
-                          .map((item) => {
-                            const isSubActive =
-                              activeTab === 'appearance' &&
-                              (item.id === 'modul'
-                                ? appearanceTab === 'modul' || appearanceTab === 'prefix'
-                                : appearanceTab !== 'modul' && appearanceTab !== 'prefix');
-                            return (
-                              <li key={item.id}>
-                                <button
-                                  type="button"
-                                  onClick={() => handleSelectView('appearance', item.id)}
-                                  className={`flex min-h-[36px] w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
-                                    isSubActive
-                                      ? 'bg-emerald-500/25 font-semibold text-white'
-                                      : 'text-emerald-100/75 hover:bg-emerald-900/50 hover:text-white'
-                                  }`}
-                                >
-                                  {item.icon}
-                                  <span className="truncate">{item.label}</span>
-                                </button>
-                              </li>
-                            );
-                          })}
-                        {tabPerms.database && (
-                          <li>
-                            <button
-                              type="button"
-                              onClick={() => handleSelectView('database')}
-                              className={`flex min-h-[36px] w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
-                                activeTab === 'database'
-                                  ? 'bg-emerald-500/25 font-semibold text-white'
-                                  : 'text-emerald-100/75 hover:bg-emerald-900/50 hover:text-white'
-                              }`}
-                            >
-                              <Database className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />
-                              <span className="truncate">Database</span>
-                            </button>
-                          </li>
+                        {settingsMenuExpanded && (
+                          <ul className="ml-3 space-y-1 border-l border-emerald-700/60 pl-2.5">
+                            {appearanceSubItems
+                              .filter((item) => item.visible)
+                              .map((item) => {
+                                const isSubActive =
+                                  activeTab === 'appearance' &&
+                                  (item.id === 'modul'
+                                    ? appearanceTab === 'modul' || appearanceTab === 'prefix'
+                                    : appearanceTab !== 'modul' && appearanceTab !== 'prefix');
+                                return (
+                                  <li key={item.id}>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSelectView('appearance', item.id)}
+                                      className={`flex min-h-[36px] w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
+                                        isSubActive
+                                          ? 'bg-emerald-500/25 font-semibold text-white'
+                                          : 'text-emerald-100/75 hover:bg-emerald-900/50 hover:text-white'
+                                      }`}
+                                    >
+                                      {item.icon}
+                                      <span className="truncate">{item.label}</span>
+                                    </button>
+                                  </li>
+                                );
+                              })}
+                          </ul>
                         )}
-                      </ul>
+                      </>
+                    )}
+
+                    {canSeeAdvancedGroup && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setAdvancedMenuExpanded((prev) => !prev)}
+                          aria-expanded={advancedMenuExpanded}
+                          className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors ${
+                            isAdvancedActive
+                              ? 'bg-emerald-500/20 font-semibold text-white'
+                              : 'text-emerald-100/75 hover:bg-emerald-900/50 hover:text-white'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <SlidersHorizontal className="h-4 w-4 shrink-0 text-emerald-300" />
+                            <span>Pengaturan Lanjutan</span>
+                          </span>
+                          <ChevronDown
+                            className={`h-3.5 w-3.5 text-emerald-300/75 transition-transform duration-150 ${
+                              advancedMenuExpanded ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+
+                        {advancedMenuExpanded && (
+                          <ul className="ml-3 space-y-1 border-l border-emerald-700/60 pl-2.5">
+                            {advancedNavItems
+                              .filter((item) => item.visible)
+                              .map((item) => (
+                                <li key={item.id}>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSelectView(item.id)}
+                                    className={`flex min-h-[36px] w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
+                                      activeTab === item.id
+                                        ? 'bg-emerald-500/25 font-semibold text-white'
+                                        : 'text-emerald-100/75 hover:bg-emerald-900/50 hover:text-white'
+                                    }`}
+                                  >
+                                    {item.icon}
+                                    <span className="truncate">{item.label}</span>
+                                  </button>
+                                </li>
+                              ))}
+                          </ul>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
@@ -1633,75 +1780,109 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                     );
                   })}
 
-                  {canSeeSettingsGroup && (
+                  {(canSeeSettingsGroup || canSeeAdvancedGroup) && (
                     <div>
                       <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-emerald-300/55">
                         Sistem
                       </p>
                       <div className="mt-1.5 space-y-1">
-                        <button
-                          type="button"
-                          onClick={() => setSettingsMenuExpanded((prev) => !prev)}
-                          className={`flex min-h-[42px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium ${
-                            activeTab === 'appearance' || activeTab === 'database'
-                              ? 'bg-emerald-500/20 font-semibold text-white'
-                              : 'text-emerald-100/80 hover:bg-emerald-900/50 hover:text-white'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2.5">
-                            <Settings className="h-4 w-4 shrink-0" />
-                            <span>Pengaturan</span>
-                          </span>
-                          <ChevronDown
-                            className={`h-3.5 w-3.5 transition-transform duration-150 ${
-                              settingsMenuExpanded ? 'rotate-180' : ''
-                            }`}
-                          />
-                        </button>
-                        {settingsMenuExpanded && (
-                          <ul className="ml-3 space-y-1 border-l border-emerald-700/60 pl-2.5">
-                            {appearanceSubItems
-                              .filter((item) => item.visible)
-                              .map((item) => {
-                                const isSubActive =
-                                  activeTab === 'appearance' &&
-                                  (item.id === 'modul'
-                                    ? appearanceTab === 'modul' || appearanceTab === 'prefix'
-                                    : appearanceTab !== 'modul' && appearanceTab !== 'prefix');
-                                return (
-                                  <li key={item.id}>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleSelectView('appearance', item.id)}
-                                      className={`flex min-h-[38px] w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium ${
-                                        isSubActive
-                                          ? 'bg-emerald-500/25 font-semibold text-white'
-                                          : 'text-emerald-100/80 hover:bg-emerald-900/50'
-                                      }`}
-                                    >
-                                      {item.icon}
-                                      <span className="truncate">{item.label}</span>
-                                    </button>
-                                  </li>
-                                );
-                              })}
-                            {tabPerms.database && (
-                              <li>
-                                <button
-                                  type="button"
-                                  onClick={() => handleSelectView('database')}
-                                  className={`flex min-h-[38px] w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium ${
-                                    activeTab === 'database'
-                                      ? 'bg-emerald-500/25 font-semibold text-white'
-                                      : 'text-emerald-100/80 hover:bg-emerald-900/50'
-                                  }`}
-                                >
-                                  <Database className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />
-                                  <span className="truncate">Database</span>
-                                </button>
-                              </li>
+                        {canSeeSettingsGroup && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setSettingsMenuExpanded((prev) => !prev)}
+                              className={`flex min-h-[42px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium ${
+                                activeTab === 'appearance'
+                                  ? 'bg-emerald-500/20 font-semibold text-white'
+                                  : 'text-emerald-100/80 hover:bg-emerald-900/50 hover:text-white'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2.5">
+                                <Settings className="h-4 w-4 shrink-0" />
+                                <span>Pengaturan</span>
+                              </span>
+                              <ChevronDown
+                                className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                                  settingsMenuExpanded ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </button>
+                            {settingsMenuExpanded && (
+                              <ul className="ml-3 space-y-1 border-l border-emerald-700/60 pl-2.5">
+                                {appearanceSubItems
+                                  .filter((item) => item.visible)
+                                  .map((item) => {
+                                    const isSubActive =
+                                      activeTab === 'appearance' &&
+                                      (item.id === 'modul'
+                                        ? appearanceTab === 'modul' || appearanceTab === 'prefix'
+                                        : appearanceTab !== 'modul' && appearanceTab !== 'prefix');
+                                    return (
+                                      <li key={item.id}>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleSelectView('appearance', item.id)}
+                                          className={`flex min-h-[38px] w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium ${
+                                            isSubActive
+                                              ? 'bg-emerald-500/25 font-semibold text-white'
+                                              : 'text-emerald-100/80 hover:bg-emerald-900/50'
+                                          }`}
+                                        >
+                                          {item.icon}
+                                          <span className="truncate">{item.label}</span>
+                                        </button>
+                                      </li>
+                                    );
+                                  })}
+                              </ul>
                             )}
-                          </ul>
+                          </>
+                        )}
+
+                        {canSeeAdvancedGroup && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setAdvancedMenuExpanded((prev) => !prev)}
+                              className={`flex min-h-[42px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium ${
+                                isAdvancedActive
+                                  ? 'bg-emerald-500/20 font-semibold text-white'
+                                  : 'text-emerald-100/80 hover:bg-emerald-900/50 hover:text-white'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2.5">
+                                <SlidersHorizontal className="h-4 w-4 shrink-0" />
+                                <span>Pengaturan Lanjutan</span>
+                              </span>
+                              <ChevronDown
+                                className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                                  advancedMenuExpanded ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </button>
+                            {advancedMenuExpanded && (
+                              <ul className="ml-3 space-y-1 border-l border-emerald-700/60 pl-2.5">
+                                {advancedNavItems
+                                  .filter((item) => item.visible)
+                                  .map((item) => (
+                                    <li key={item.id}>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleSelectView(item.id)}
+                                        className={`flex min-h-[38px] w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium ${
+                                          activeTab === item.id
+                                            ? 'bg-emerald-500/25 font-semibold text-white'
+                                            : 'text-emerald-100/80 hover:bg-emerald-900/50'
+                                        }`}
+                                      >
+                                        {item.icon}
+                                        <span className="truncate">{item.label}</span>
+                                      </button>
+                                    </li>
+                                  ))}
+                              </ul>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>
@@ -1986,6 +2167,66 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               {/* Tab 1: Daftar Lisensi & Produk */}
               {activeTab === 'licenses' && tabPerms.licenses && (
                 <section className="space-y-4">
+                  {/* Peringatan Pengingat Masa Aktif H-N */}
+                  {expiringLicenses.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/90 bg-amber-50/95 px-4 py-3 text-xs text-amber-950 backdrop-blur-md dark:border-amber-800/80 dark:bg-amber-950/50 dark:text-amber-100">
+                      <div className="flex items-start gap-2.5">
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                        <div>
+                          <p className="font-bold">
+                            {expiringLicenses.length} lisensi aktif akan berakhir dalam &le;{reminderDaysWindow} hari atau sudah expired.
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-amber-800/90 dark:text-amber-200/80">
+                            Kirim pengingat perpanjangan via WhatsApp / Email atau kelola jadwal otomatis di menu pengaturan.
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setExpiringOnly((prev) => !prev)}
+                          className={`min-h-[36px] rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                            expiringOnly
+                              ? 'border-amber-700 bg-amber-700 text-white'
+                              : 'border-amber-300 bg-white text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-[#062117] dark:text-amber-200'
+                          }`}
+                        >
+                          {expiringOnly
+                            ? `Tampilkan Semua (${licenses.length})`
+                            : `Filter H-${reminderDaysWindow} (${expiringLicenses.length})`}
+                        </button>
+
+                        {(session.role === 'Super Admin' || Boolean(tabPerms.appearance)) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveTab('appearance');
+                              setAppearanceTab('pengingat');
+                            }}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100 whitespace-nowrap dark:border-amber-700 dark:bg-[#062117] dark:text-amber-200"
+                          >
+                            <Bell className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" />
+                            <span>Atur Pengingat</span>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={reminderBatchBusy}
+                          onClick={() => void handleTriggerAutoReminders()}
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] disabled:opacity-50 whitespace-nowrap"
+                        >
+                          <Mail className="h-3.5 w-3.5" />
+                          <span>
+                            {reminderBatchBusy
+                              ? 'Mengirim...'
+                              : `Jalankan Pengingat (H-${reminderDaysWindow})`}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Ringkasan Angka Lisensi Ringkas */}
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                     {[
@@ -2000,7 +2241,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                         colorClass: 'text-emerald-800 dark:text-emerald-300',
                       },
                       {
-                        label: 'Penuh (2/2)',
+                        label: 'Kuota Penuh',
                         value: stats.full,
                         colorClass: 'text-amber-700 dark:text-amber-400',
                       },
@@ -2308,6 +2549,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                           selected={selectedKeys.has(item.license_key)}
                           busyKey={busyKey}
                           permissions={actionPerms}
+                          siteWhatsappFallback={siteConfig.contactInfo?.whatsapp}
                           onToggleSelect={toggleSelectKey}
                           onToggleStatus={handleToggleStatus}
                           onToggleLab={handleToggleLabAccess}
@@ -2317,6 +2559,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                           onEditLicense={(it) => setEditingLicense(it)}
                           onPrintPdf={(it) => printSingleLicensePdf(it)}
                           onDownloadExcelVba={(it) => setExcelModalLicense(it)}
+                          onViewDevices={(it) => setHistoryLicense(it)}
+                          onSendReminderEmail={handleSendReminderEmail}
                         />
                       ))}
                     </div>
@@ -2336,6 +2580,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       selectedKeys={selectedKeys}
                       busyKey={busyKey}
                       permissions={actionPerms}
+                      siteWhatsappFallback={siteConfig.contactInfo?.whatsapp}
                       onToggleSelect={toggleSelectKey}
                       onToggleSelectPage={toggleSelectPage}
                       onToggleStatus={handleToggleStatus}
@@ -2346,6 +2591,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       onEditLicense={(it) => setEditingLicense(it)}
                       onPrintPdf={(it) => printSingleLicensePdf(it)}
                       onDownloadExcelVba={(it) => setExcelModalLicense(it)}
+                      onViewDevices={(it) => setHistoryLicense(it)}
+                      onSendReminderEmail={handleSendReminderEmail}
                     />
                     <PaginationBar
                       currentPage={licensePage}
@@ -2427,7 +2674,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   visibleTabs={
                     appearanceTab === 'modul' || appearanceTab === 'prefix'
                       ? ['modul', 'prefix']
-                      : ['umum', 'media', 'katalog', 'pesan', 'info', 'dashboard']
+                      : ['umum', 'media', 'katalog', 'pesan', 'info', 'pengingat', 'dashboard']
                   }
                   onToast={(type, text) => {
                     if (type === 'error') {
@@ -2566,6 +2813,22 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           item={excelModalLicense}
           gasUrl={gasUrl}
           onClose={() => setExcelModalLicense(null)}
+        />
+
+        <DeviceHistoryModal
+          item={
+            historyLicense
+              ? licenses.find((l) => l.license_key === historyLicense.license_key) ||
+                historyLicense
+              : null
+          }
+          logs={logs}
+          busyKey={busyKey}
+          canResetSlot={actionPerms.can_reset_slot}
+          siteWhatsappFallback={siteConfig.contactInfo?.whatsapp}
+          onClose={() => setHistoryLicense(null)}
+          onResetSlot={handleResetSlot}
+          onSendReminderEmail={handleSendReminderEmail}
         />
 
         {showResetOwnPwModal && (

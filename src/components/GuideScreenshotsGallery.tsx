@@ -62,7 +62,7 @@ const SCREENSHOTS: ScreenshotItem[] = [
     number: 'Gambar 6',
     title: `Database 9 Tab & Google Apps Script (Code.gs ${APP_VERSION})`,
     caption:
-      `Skema 9 tab ${APP_VERSION} (+ tab Chat_Pesan 12 kolom, katalog & Prefix_Lisensi dinamis, kunci custom_template_upload_enabled, modern_hta_gate_enabled, xlsm_activex_userform_removed, vba_split_modules_64kb, test_api_tab_removed, dan statistik pengunjung) beserta Code.gs ${APP_VERSION}.`,
+      `Skema 9 tab ${APP_VERSION} (Lisensi 16 kol termasuk Max_Slots/Extra_Slots/Kontak, Pembelian 30 kol termasuk Order_Type/Promo_Code/Discount_Amount, trigger otomatis H-14 installExpiryReminderTrigger, Chat_Pesan 12 kol, & statistik pengunjung) beserta Code.gs ${APP_VERSION}.`,
     src: '/screenshots/06-database-codegs-v210.svg',
     alt: `Tangkapan layar struktur 9 tab spreadsheet dan Code.gs ${APP_VERSION}`,
   },
@@ -138,6 +138,15 @@ const SCREENSHOTS: ScreenshotItem[] = [
     src: '/screenshots/14-custom-template-modern-gate-v210.svg',
     alt: 'Tangkapan layar Upload Excel Kustom Lossless, Popup Gerbang Akses HTML5 Modern, Modul VBA <64KB, dan penghapusan Test API',
   },
+  {
+    id: 'security-renewal-promo-dashboard-v211',
+    number: 'Gambar 15',
+    title: 'Keamanan VBA Offline 7 Hari, Perpanjang/+Slot, Promo/Bundel, Riwayat Perangkat & Pengingat H-14',
+    caption:
+      'Pembaruan v2.11.0: toleransi offline VBA 7 hari + signature anti-tamper & relock rumus saat Save, portal mandiri Perpanjang / +Perangkat, kode promo & paket bundel otomatis, modal Riwayat Perangkat Multi-Slot, pengingat WA/Email H-14, dan menu Pengaturan Lanjutan.',
+    src: '/screenshots/15-keamanan-perpanjangan-v211.svg',
+    alt: 'Tangkapan layar Keamanan VBA Offline 7 Hari, Perpanjangan Mandiri, Promo Bundel, Riwayat Perangkat, dan Pengingat H-14',
+  },
 ];
 
 export const GuideScreenshotsGallery: React.FC = () => {
@@ -153,7 +162,7 @@ export const GuideScreenshotsGallery: React.FC = () => {
               Tangkapan Layar Antarmuka Aplikasi (AHA MATH LAB {APP_VERSION})
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Panduan visual terbaru {APP_VERSION}: Template Modul Otomatis + Upload Excel Kustom Lossless OOXML (baris 22+ tanpa penutup, tombol Hapus kembali default), Popup Gerbang Akses HTML5 modern berlogo resmi AHA MathLab (bebas error ActiveX TypeInfo &amp; tanpa hint password default), pemisahan modul VBA &lt; 64 KB (Mod_AHA_Sheet + Mod_AHA_Gate), penghapusan menu Test API, serta Database 9 tab &amp; Code.gs {APP_VERSION}.
+              Panduan visual terbaru {APP_VERSION}: Keamanan Excel VBA Offline 7 Hari + Anti-Salin Sheet &amp; Relock saat Save, Portal Perpanjang / +Perangkat, Kode Promo &amp; Bundel Otomatis, Riwayat Perangkat Multi-Slot, Pengingat WA/Email H-14, Menu Pengaturan Lanjutan, serta Database 9 tab &amp; Code.gs {APP_VERSION}.
             </p>
           </div>
         </div>

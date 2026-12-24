@@ -5,9 +5,23 @@ export interface VersionEntry {
   changes: string[];
 }
 
-export const APP_VERSION = 'v2.10.0';
+export const APP_VERSION = 'v2.11.0';
 
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: 'v2.11.0',
+    date: '2026-12-24',
+    title:
+      'Keamanan VBA Offline 7 Hari & Anti-Salin Sheet, Perpanjangan Mandiri + Slot Perangkat, Kode Promo & Bundel, Riwayat Perangkat, Pengingat WA/Email H-14 & Dasbor Ringkas',
+    changes: [
+      'Memperketat keamanan Excel VBA (.xlsm & .vbs): toleransi verifikasi offline 7 hari lalu wajib verifikasi online Google Sheets, tanda tangan integritas (B14) & deteksi jam mundur, FormulaHidden = True, relock sel otomatis saat Save (Workbook_BeforeSave), serta kunci Structure workbook + blokir salin/pindah sheet (SheetBeforeRightClick, SheetSelectionChange, SheetDeactivate).',
+      'Mempertahankan penyimpanan Template Excel Kustom tetap lokal privat di IndexedDB browser tanpa unggahan cloud, tetap otomatis mendapatkan seluruh proteksi VBA v2.11.0.',
+      'Menambahkan portal Perpanjang / +Perangkat mandiri di halaman beranda toko: pembeli cukup memasukkan kode lisensi untuk memperpanjang masa berlaku (1–3 tahun) atau menambah slot perangkat (+1 s.d. +5 perangkat), lengkap dengan integrasi checkout dan penambahan otomatis Expired_Date serta Max_Slots saat dikonfirmasi admin.',
+      'Menambahkan sistem Kode Promo Diskon (persen maupun nominal) dan Paket Bundel Otomatis (mulai 2+ & 3+ modul) beserta tarif per tambahan slot perangkat yang dapat dikelola langsung dari menu Pengaturan → Tampilan & Toko → Cara Pesan & Bayar.',
+      'Menghadirkan modal Detail Perangkat & Riwayat Aktivasi per kunci lisensi (Slot 1, Slot 2, dan Extra Slot 3..N dengan 1-klik reset + linimasa log), tombol pengingat langsung via WhatsApp dan Email pada kartu/tabel lisensi, strip peringatan H-14 di dasbor dengan trigger email otomatis Code.gs v2.11.0 (installExpiryReminderTrigger), serta penyederhanaan sidebar via menu Pengaturan Lanjutan.',
+      'Memperbarui Google Apps Script (Code.gs v2.11.0), Template & Backup Google Spreadsheet 9 tab v2.11 (Lisensi 16 kolom, Pembelian 30 kolom), Buku Panduan + tangkapan layar Gambar 15, ekspor PDF, dan README.md.',
+    ],
+  },
   {
     version: 'v2.10.0',
     date: '2026-12-24',

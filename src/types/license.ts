@@ -43,6 +43,12 @@ export const LAB_CATALOG: LabCatalogItem[] = [
   { id: 'STATPROB_LAB', shortLabel: 'STP', title: 'STATPROB LAB' },
 ];
 
+export interface LicenseExtraSlot {
+  id: string;
+  info: string;
+  last_seen?: string;
+}
+
 export interface LicenseItem {
   license_key: string;
   nama_klien: string;
@@ -56,6 +62,11 @@ export interface LicenseItem {
   allowed_labs?: LabId[];
   kode_modul?: string;
   nama_modul?: string;
+  max_slots?: number;
+  extra_slots?: LicenseExtraSlot[];
+  email_klien?: string;
+  no_whatsapp?: string;
+  last_reminder_at?: string;
 }
 
 export type VerifyResultCode =
@@ -203,6 +214,62 @@ export const PURCHASE_PACKAGES: PurchasePackage[] = [
   },
 ];
 
+export interface PromoCodeConfig {
+  code: string;
+  label: string;
+  discountType: 'percent' | 'fixed';
+  discountValue: number;
+  minModules: number;
+  enabled: boolean;
+  expiresAt?: string;
+}
+
+export interface BundleTierConfig {
+  id: string;
+  label: string;
+  minModules: number;
+  discountPercent: number;
+  enabled: boolean;
+}
+
+export const DEFAULT_EXTRA_SLOT_PRICE = 50000;
+
+export const DEFAULT_BUNDLE_TIERS: BundleTierConfig[] = [
+  {
+    id: 'bundle_2',
+    label: 'Paket Hemat 2+ Modul (Diskon 10%)',
+    minModules: 2,
+    discountPercent: 10,
+    enabled: true,
+  },
+  {
+    id: 'bundle_4',
+    label: 'Paket Sekolah 4+ Modul (Diskon 20%)',
+    minModules: 4,
+    discountPercent: 20,
+    enabled: true,
+  },
+];
+
+export const DEFAULT_PROMO_CODES: PromoCodeConfig[] = [
+  {
+    code: 'AHASEKOLAH15',
+    label: 'Diskon Sekolah & MGMP 15%',
+    discountType: 'percent',
+    discountValue: 15,
+    minModules: 1,
+    enabled: true,
+  },
+  {
+    code: 'HEMAT25RB',
+    label: 'Potongan Langsung Rp 25.000',
+    discountType: 'fixed',
+    discountValue: 25000,
+    minModules: 1,
+    enabled: true,
+  },
+];
+
 export function calculateMonthlyRate(pkg: PurchasePackage, labCount: number): number {
   const annual = pkg.hargaTahunan || pkg.hargaBulanan * 12;
   if (pkg.pricingMode === 'per_module') {
@@ -222,6 +289,80 @@ export function calculatePurchasePrice(
     return Math.max(1, labCount) * annual * activeYears;
   }
   return annual * activeYears;
+}
+
+export interface OrderPricingBreakdown {
+  subtotal: number;
+  bundleDiscount: number;
+  appliedBundleLabel: string;
+  promoDiscount: number;
+  appliedPromoCode: string;
+  appliedPromoLabel: string;
+  promoError?: string;
+  finalTotal: number;
+}
+
+export function calculateOrderPricingBreakdown(params: {
+  baseSubtotal: number;
+  moduleCount: number;
+  bundleTiers?: BundleTierConfig[];
+  promoCodes?: PromoCodeConfig[];
+  enteredPromoCode?: string;
+  allowBundle?: boolean;
+}): OrderPricingBreakdown {
+  const subtotal = Math.max(0, Math.round(params.baseSubtotal));
+  const modCount = Math.max(1, params.moduleCount);
+
+  let bundleDiscount = 0;
+  let appliedBundleLabel = '';
+  if (params.allowBundle !== false && Array.isArray(params.bundleTiers)) {
+    const matched = params.bundleTiers
+      .filter((t) => t.enabled && modCount >= Math.max(2, t.minModules) && t.discountPercent > 0)
+      .sort((a, b) => b.discountPercent - a.discountPercent)[0];
+    if (matched) {
+      bundleDiscount = Math.round((subtotal * Math.min(80, matched.discountPercent)) / 100);
+      appliedBundleLabel = matched.label;
+    }
+  }
+
+  const afterBundle = Math.max(0, subtotal - bundleDiscount);
+  const cleanCode = String(params.enteredPromoCode || '').trim().toUpperCase();
+  let promoDiscount = 0;
+  let appliedPromoCode = '';
+  let appliedPromoLabel = '';
+  let promoError: string | undefined;
+
+  if (cleanCode) {
+    const promo = (params.promoCodes || []).find(
+      (p) => p.enabled && p.code.trim().toUpperCase() === cleanCode
+    );
+    if (!promo) {
+      promoError = 'Kode promo tidak ditemukan atau sedang nonaktif.';
+    } else if (promo.expiresAt && promo.expiresAt < new Date().toISOString().slice(0, 10)) {
+      promoError = `Kode promo ${promo.code} sudah kedaluwarsa.`;
+    } else if (modCount < Math.max(1, promo.minModules || 1)) {
+      promoError = `Kode promo ${promo.code} berlaku minimal ${promo.minModules} modul.`;
+    } else {
+      promoDiscount =
+        promo.discountType === 'percent'
+          ? Math.round((afterBundle * Math.min(90, Math.max(0, promo.discountValue))) / 100)
+          : Math.min(afterBundle, Math.max(0, Math.round(promo.discountValue)));
+      appliedPromoCode = promo.code.trim().toUpperCase();
+      appliedPromoLabel = promo.label;
+    }
+  }
+
+  const finalTotal = Math.max(0, afterBundle - promoDiscount);
+  return {
+    subtotal,
+    bundleDiscount,
+    appliedBundleLabel,
+    promoDiscount,
+    appliedPromoCode,
+    appliedPromoLabel,
+    promoError,
+    finalTotal,
+  };
 }
 
 export function formatOrderDurationLabel(durasiHari: string): string {
@@ -351,4 +492,10 @@ export interface PurchaseOrder {
   email_error?: string;
   admin_notified?: boolean;
   admin_notify_error?: string;
+  order_type?: 'new' | 'renewal' | 'add_slot';
+  target_license_key?: string;
+  extra_slots?: number;
+  promo_code?: string;
+  subtotal_harga?: number;
+  discount_amount?: number;
 }

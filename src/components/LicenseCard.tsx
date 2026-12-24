@@ -7,12 +7,22 @@ import {
   CheckCircle2,
   Copy,
   FileSpreadsheet,
+  History,
   Laptop,
+  Mail,
+  MessageCircle,
   Pencil,
   Printer,
   RotateCcw,
   Trash2,
 } from 'lucide-react';
+import {
+  buildWhatsAppReminderUrl,
+  getLicenseDaysRemaining,
+  getLicenseMaxSlots,
+  getLicenseUsedSlotsCount,
+} from '../services/licenseApi';
+import { useSiteConfig } from '../services/siteConfig';
 import type { LabId, LicenseItem, RoleActionPermissions } from '../types/license';
 import { InlineLabStrip } from './LabAccessMatrix';
 
@@ -22,15 +32,18 @@ interface LicenseCardProps {
   selected: boolean;
   busyKey: string | null;
   permissions?: Partial<RoleActionPermissions>;
+  siteWhatsappFallback?: string;
   onToggleSelect: (key: string) => void;
   onToggleStatus: (key: string) => Promise<void>;
   onToggleLab?: (key: string, labId: LabId, enabled: boolean) => Promise<void>;
   onToggleModuleCode?: (key: string, moduleCode: string, enabled: boolean) => Promise<void>;
-  onResetSlot: (key: string, slot: '1' | '2' | 'all') => Promise<void>;
+  onResetSlot: (key: string, slot: string) => Promise<void>;
   onDelete: (key: string) => Promise<void>;
   onEditLicense: (item: LicenseItem) => void;
   onPrintPdf: (item: LicenseItem) => void;
   onDownloadExcelVba?: (item: LicenseItem) => void;
+  onViewDevices?: (item: LicenseItem) => void;
+  onSendReminderEmail?: (item: LicenseItem) => Promise<void>;
 }
 
 export const LicenseCard: React.FC<LicenseCardProps> = ({
@@ -48,7 +61,12 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
   onEditLicense,
   onPrintPdf,
   onDownloadExcelVba,
+  onViewDevices,
+  onSendReminderEmail,
+  siteWhatsappFallback,
 }) => {
+  const siteConfig = useSiteConfig();
+  const reminderThreshold = siteConfig.expiryReminder?.daysBefore || 14;
   const canEdit = permissions?.can_edit_license !== false;
   const canDelete = permissions?.can_delete_license !== false;
   const canResetSlot = permissions?.can_reset_slot !== false;
@@ -57,9 +75,17 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
   const canBulk = permissions?.can_bulk_action !== false;
   const [copied, setCopied] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [sendingEmail, setSendingEmail] = useState(false);
 
   const isBusy = busyKey === item.license_key;
-  const usedSlots = (item.slot_1_id ? 1 : 0) + (item.slot_2_id ? 1 : 0);
+  const maxSlots = getLicenseMaxSlots(item);
+  const usedSlots = getLicenseUsedSlotsCount(item);
+  const daysRemaining = getLicenseDaysRemaining(item.expired_date);
+  const waReminderUrl = buildWhatsAppReminderUrl(
+    item,
+    siteWhatsappFallback,
+    siteConfig.expiryReminder?.waTemplate
+  );
   const isActive = item.status === 'Aktif';
 
   const handleCopy = async () => {
@@ -115,15 +141,30 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
                   <Calendar className="h-3 w-3" />
                   <span>{item.expired_date ? `Exp ${item.expired_date}` : 'Selamanya'}</span>
                 </span>
+                {daysRemaining !== null && daysRemaining <= reminderThreshold && (
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                      daysRemaining < 0
+                        ? 'bg-red-100 text-red-800 dark:bg-red-900/60 dark:text-red-200'
+                        : 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200'
+                    }`}
+                  >
+                    {daysRemaining < 0
+                      ? 'Expired'
+                      : daysRemaining === 0
+                        ? 'Exp Hari Ini'
+                        : `Exp ${daysRemaining} hr`}
+                  </span>
+                )}
                 <span aria-hidden="true">·</span>
                 <span
                   className={`font-mono font-semibold tabular-nums ${
-                    usedSlots === 2
+                    usedSlots >= maxSlots
                       ? 'text-amber-700 dark:text-amber-400'
                       : 'text-slate-700 dark:text-slate-300'
                   }`}
                 >
-                  {usedSlots}/2 Perangkat
+                  {usedSlots}/{maxSlots} Perangkat
                 </span>
               </div>
             </div>
@@ -255,6 +296,26 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
               </button>
             )}
           </div>
+
+          {maxSlots > 2 && (
+            <div className="flex items-center justify-between gap-2 py-2.5 text-[11px] text-slate-600 dark:text-emerald-200/80">
+              <span>
+                Slot Tambahan (3–{maxSlots}):{' '}
+                <strong className="font-mono">
+                  {item.extra_slots?.filter((s) => Boolean(s?.id)).length || 0}/{maxSlots - 2} terisi
+                </strong>
+              </span>
+              {onViewDevices && (
+                <button
+                  type="button"
+                  onClick={() => onViewDevices(item)}
+                  className="font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
+                >
+                  Lihat Detail
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         <InlineLabStrip
@@ -274,6 +335,55 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
         </span>
 
         <div className="flex flex-wrap items-center gap-2">
+          {onViewDevices && (
+            <button
+              type="button"
+              onClick={() => onViewDevices(item)}
+              title="Lihat riwayat perangkat aktif dan log aktivasi lisensi"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/60 whitespace-nowrap"
+            >
+              <History className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-300" />
+              <span>Perangkat</span>
+            </button>
+          )}
+
+          {waReminderUrl && (
+            <a
+              href={waReminderUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Kirim pengingat perpanjangan via WhatsApp"
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-200 dark:hover:bg-emerald-900/60 whitespace-nowrap"
+            >
+              <MessageCircle className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>WA</span>
+            </a>
+          )}
+
+          {onSendReminderEmail && (
+            <button
+              type="button"
+              disabled={sendingEmail || isBusy}
+              onClick={async () => {
+                setSendingEmail(true);
+                try {
+                  await onSendReminderEmail(item);
+                } finally {
+                  setSendingEmail(false);
+                }
+              }}
+              title={
+                item.email_klien
+                  ? `Kirim email pengingat ke ${item.email_klien}`
+                  : 'Isi Email Klien di menu Edit untuk kirim pengingat'
+              }
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-200 dark:hover:bg-emerald-900/60 whitespace-nowrap"
+            >
+              <Mail className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-300" />
+              <span>{sendingEmail ? '...' : 'Email'}</span>
+            </button>
+          )}
+
           {onDownloadExcelVba && (
             <button
               type="button"

@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" font-family="Inter, system-ui, -apple-system, sans-serif">
+  <defs>
+    <linearGradient id="bgGrad15" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F2F7F4" />
+      <stop offset="100%" stop-color="#E6F0EA" />
+    </linearGradient>
+    <linearGradient id="hdrGrad15" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#064E3B" />
+      <stop offset="100%" stop-color="#065F46" />
+    </linearGradient>
+  </defs>
+
+  <rect width="960" height="540" fill="url(#bgGrad15)" />
+
+  <!-- Top Header -->
+  <rect x="0" y="0" width="960" height="54" fill="url(#hdrGrad15)" />
+  <circle cx="28" cy="27" r="10" fill="#10B981" opacity="0.25" />
+  <circle cx="28" cy="27" r="5" fill="#34D399" />
+  <text x="48" y="25" fill="#FFFFFF" font-size="13.5" font-weight="800">AHA MATH LAB v2.11.0 — Keamanan VBA, Perpanjangan Mandiri, Promo &amp; Dasbor Ringkas</text>
+  <text x="48" y="42" fill="#A7F3D0" font-size="9.8">Toleransi Offline 7 Hari · Anti-Salin Sheet &amp; Relock Save · +Slot Perangkat · Kode Promo/Bundel · Pengingat H-14 WA &amp; Email</text>
+  <rect x="826" y="15" width="114" height="24" rx="6" fill="#059669" />
+  <text x="883" y="31" text-anchor="middle" fill="#FFFFFF" font-size="10" font-weight="700">Code.gs v2.11.0</text>
+
+  <!-- Panel 1: Keamanan Excel VBA & Anti-Pembajakan -->
+  <rect x="20" y="70" width="302" height="448" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.5" />
+  <rect x="20" y="70" width="302" height="40" rx="14" fill="#ECFDF5" />
+  <rect x="20" y="96" width="302" height="14" fill="#ECFDF5" />
+  <text x="36" y="95" fill="#064E3B" font-size="11.5" font-weight="800">1. Keamanan Excel VBA &amp; Offline 7 Hari</text>
+
+  <rect x="34" y="122" width="274" height="90" rx="9" fill="#031A12" />
+  <text x="48" y="142" fill="#34D399" font-size="10" font-weight="800">Kebijakan Offline 7 Hari + Anti-Tamper</text>
+  <text x="48" y="159" fill="#ECFDF5" font-size="8.6">• Cache sesi offline terverifikasi maks. 7 hari</text>
+  <text x="48" y="174" fill="#ECFDF5" font-size="8.6">• Lewat 7 hari: wajib verifikasi online Google Sheets</text>
+  <text x="48" y="189" fill="#FDE68A" font-size="8.6">• Signature SHA-hash (B14) &amp; deteksi jam mundur</text>
+  <text x="48" y="203" fill="#A7F3D0" font-size="8">AHA_OFFLINE_GRACE_DAYS = 7 · TryAutoVerifyOrGate</text>
+
+  <rect x="34" y="222" width="274" height="134" rx="9" fill="#F8FAFC" stroke="#CBD5E1" />
+  <text x="46" y="241" fill="#0F172A" font-size="10" font-weight="700">Proteksi Rumus &amp; Anti-Salin / Pindah Sheet</text>
+  <rect x="46" y="251" width="250" height="28" rx="5" fill="#ECFDF5" stroke="#6EE7B7" />
+  <text x="56" y="268" fill="#065F46" font-size="8.6" font-weight="700">✓ FormulaHidden = True &amp; Sel Rumus Terkunci</text>
+  <rect x="46" y="285" width="250" height="28" rx="5" fill="#EFF6FF" stroke="#BFDBFE" />
+  <text x="56" y="302" fill="#1E40AF" font-size="8.6" font-weight="700">✓ Auto-Relock Saat Save (Workbook_BeforeSave)</text>
+  <rect x="46" y="319" width="250" height="28" rx="5" fill="#FEF3C7" stroke="#FCD34D" />
+  <text x="56" y="336" fill="#92400E" font-size="8.6" font-weight="700">✓ Lock Structure:=True &amp; Blokir Klik Kanan Tab</text>
+
+  <rect x="34" y="366" width="274" height="138" rx="9" fill="#FFFFFF" stroke="#A7F3D0" />
+  <text x="46" y="385" fill="#064E3B" font-size="9.8" font-weight="800">Template Excel Kustom Tetap Lokal Browser</text>
+  <text x="46" y="401" fill="#475569" font-size="8.4">Template kustom &amp; starter tersimpan privat di</text>
+  <text x="46" y="414" fill="#475569" font-size="8.4">IndexedDB browser ini tanpa unggahan cloud,</text>
+  <text x="46" y="427" fill="#475569" font-size="8.4">tetap otomatis disuntik proteksi VBA terbaru.</text>
+  <rect x="46" y="440" width="250" height="50" rx="6" fill="#F0FDF4" stroke="#86EFAC" />
+  <text x="56" y="458" fill="#166534" font-size="8.5" font-weight="700">Perlindungan Berlapis Aktif:</text>
+  <text x="56" y="473" fill="#15803D" font-size="8">SheetBeforeRightClick · SheetSelectionChange ·</text>
+  <text x="56" y="484" fill="#15803D" font-size="8">SheetDeactivate &amp; Protect Structure Workbook</text>
+
+  <!-- Panel 2: Perpanjangan Mandiri, +Slot, Promo & Bundel -->
+  <rect x="334" y="70" width="302" height="448" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.5" />
+  <rect x="334" y="70" width="302" height="40" rx="14" fill="#ECFDF5" />
+  <rect x="334" y="96" width="302" height="14" fill="#ECFDF5" />
+  <text x="350" y="95" fill="#064E3B" font-size="11.5" font-weight="800">2. Perpanjang, +Perangkat &amp; Promo/Bundel</text>
+
+  <!-- Portal Tabs -->
+  <rect x="348" y="122" width="132" height="26" rx="6" fill="#E2E8F0" />
+  <text x="414" y="139" text-anchor="middle" fill="#475569" font-size="8.8" font-weight="700">Beli Lisensi Baru</text>
+  <rect x="486" y="122" width="136" height="26" rx="6" fill="#064E3B" />
+  <text x="554" y="139" text-anchor="middle" fill="#FFFFFF" font-size="8.8" font-weight="700">Perpanjang / +Perangkat</text>
+
+  <!-- Renewal Lookup Box -->
+  <rect x="348" y="156" width="274" height="156" rx="9" fill="#F8FAFC" stroke="#CBD5E1" />
+  <text x="360" y="174" fill="#0F172A" font-size="9.5" font-weight="700">Cek Lisensi &amp; Pilih Opsi Perpanjangan</text>
+  <rect x="360" y="182" width="182" height="24" rx="5" fill="#FFFFFF" stroke="#94A3B8" />
+  <text x="368" y="198" fill="#0F172A" font-family="ui-monospace, monospace" font-size="8.8" font-weight="700">AHA111-K9P2-M4X8</text>
+  <rect x="548" y="182" width="62" height="24" rx="5" fill="#064E3B" />
+  <text x="579" y="198" text-anchor="middle" fill="#FFFFFF" font-size="8.5" font-weight="700">Cek Kode</text>
+
+  <rect x="360" y="214" width="250" height="44" rx="5" fill="#ECFDF5" stroke="#6EE7B7" />
+  <text x="370" y="231" fill="#064E3B" font-size="8.5" font-weight="700">SMA N 1 Nusantara · Kuota: 2/2 Perangkat</text>
+  <text x="370" y="246" fill="#047857" font-size="8">Exp: 2027-01-05 (Akan berakhir H-12)</text>
+
+  <rect x="360" y="266" width="120" height="34" rx="5" fill="#FFFFFF" stroke="#059669" />
+  <text x="420" y="281" text-anchor="middle" fill="#064E3B" font-size="8.3" font-weight="700">+ 1 Tahun Aktif</text>
+  <text x="420" y="293" text-anchor="middle" fill="#475569" font-size="7.8">Perpanjang Masa Aktif</text>
+  <rect x="488" y="266" width="122" height="34" rx="5" fill="#FFFFFF" stroke="#059669" />
+  <text x="549" y="281" text-anchor="middle" fill="#064E3B" font-size="8.3" font-weight="700">+ 2 Slot Perangkat</text>
+  <text x="549" y="293" text-anchor="middle" fill="#475569" font-size="7.8">Rp 50.000 / slot</text>
+
+  <!-- Promo & Bundle Box -->
+  <rect x="348" y="322" width="274" height="182" rx="9" fill="#FFFFFF" stroke="#6EE7B7" />
+  <text x="360" y="341" fill="#064E3B" font-size="9.8" font-weight="800">Kode Promo Diskon &amp; Paket Bundel</text>
+  <rect x="360" y="350" width="154" height="24" rx="5" fill="#F8FAFC" stroke="#94A3B8" />
+  <text x="368" y="366" fill="#064E3B" font-family="ui-monospace, monospace" font-size="9" font-weight="800">HEMAT20</text>
+  <rect x="520" y="350" width="90" height="24" rx="5" fill="#D97706" />
+  <text x="565" y="366" text-anchor="middle" fill="#FFFFFF" font-size="8.3" font-weight="700">Diskon 20% ✓</text>
+
+  <rect x="360" y="382" width="250" height="52" rx="6" fill="#FEF3C7" stroke="#FCD34D" />
+  <text x="370" y="399" fill="#92400E" font-size="8.5" font-weight="700">Bundel Otomatis Aktif:</text>
+  <text x="370" y="413" fill="#78350F" font-size="8">• Paket Duet (2+ Modul): Diskon 10%</text>
+  <text x="370" y="425" fill="#78350F" font-size="8">• Paket Sekolah (3+ Modul): Diskon 15%</text>
+
+  <rect x="360" y="444" width="250" height="46" rx="6" fill="#064E3B" />
+  <text x="485" y="463" text-anchor="middle" fill="#FFFFFF" font-size="9.2" font-weight="800">Konfirmasi Admin Otomatis Tambah</text>
+  <text x="485" y="478" text-anchor="middle" fill="#A7F3D0" font-size="8.2">Expired_Date &amp; Max_Slots di Spreadsheet</text>
+
+  <!-- Panel 3: Dasbor Ringkas, Riwayat Perangkat & Pengingat H-14 -->
+  <rect x="648" y="70" width="292" height="448" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.5" />
+  <rect x="648" y="70" width="292" height="40" rx="14" fill="#ECFDF5" />
+  <rect x="648" y="96" width="292" height="14" fill="#ECFDF5" />
+  <text x="664" y="95" fill="#064E3B" font-size="11.5" font-weight="800">3. Dasbor Ringkas &amp; Pengingat H-14</text>
+
+  <!-- Sidebar Grouping Preview -->
+  <rect x="662" y="122" width="264" height="122" rx="9" fill="#031A12" />
+  <text x="676" y="142" fill="#34D399" font-size="9.8" font-weight="800">Sidebar Operasional Harian Ringkas</text>
+  <text x="676" y="159" fill="#FFFFFF" font-size="8.5">▸ Ringkasan · Pesanan · Produk &amp; Lisensi · Log · Chat</text>
+  <rect x="676" y="170" width="236" height="62" rx="6" fill="#062E22" stroke="#10B981" />
+  <text x="688" y="187" fill="#A7F3D0" font-size="8.8" font-weight="700">⚙ Pengaturan Lanjutan (Collapsible)</text>
+  <text x="688" y="203" fill="#6EE7B7" font-size="8">Pengguna &amp; Peran · Brankas Modul LAB ·</text>
+  <text x="688" y="216" fill="#6EE7B7" font-size="8">Database &amp; Code.gs · Panduan &amp; Dokumentasi</text>
+
+  <!-- Device History & Multi-Slot -->
+  <rect x="662" y="254" width="264" height="118" rx="9" fill="#F8FAFC" stroke="#CBD5E1" />
+  <text x="676" y="273" fill="#0F172A" font-size="9.6" font-weight="700">Riwayat Perangkat &amp; Multi-Slot (2..N)</text>
+  <rect x="676" y="282" width="236" height="38" rx="5" fill="#FFFFFF" stroke="#94A3B8" />
+  <text x="686" y="297" fill="#064E3B" font-size="8.4" font-weight="700">Kuota: 3/4 Perangkat · Tombol Perangkat</text>
+  <text x="686" y="311" fill="#475569" font-size="7.9">Slot 1, Slot 2, Extra Slot 3..N + Log Timeline</text>
+  <rect x="676" y="328" width="114" height="30" rx="5" fill="#DCFCE7" stroke="#86EFAC" />
+  <text x="733" y="347" text-anchor="middle" fill="#166534" font-size="8.4" font-weight="700">💬 Ingatkan WA</text>
+  <rect x="798" y="328" width="114" height="30" rx="5" fill="#064E3B" />
+  <text x="855" y="347" text-anchor="middle" fill="#FFFFFF" font-size="8.4" font-weight="700">✉ Email H-14</text>
+
+  <!-- H-14 Banner & Code.gs Schema -->
+  <rect x="662" y="382" width="264" height="122" rx="9" fill="#FEF3C7" stroke="#FCD34D" />
+  <text x="676" y="401" fill="#92400E" font-size="9.5" font-weight="800">Peringatan &amp; Trigger Otomatis H-14</text>
+  <text x="676" y="417" fill="#78350F" font-size="8.2">• Strip alert H-14 di Produk &amp; Lisensi + 1-klik kirim</text>
+  <text x="676" y="431" fill="#78350F" font-size="8.2">• Code.gs v2.11.0: installExpiryReminderTrigger()</text>
+  <rect x="676" y="444" width="236" height="48" rx="6" fill="#FFFFFF" stroke="#F59E0B" />
+  <text x="686" y="462" fill="#0F172A" font-size="8.4" font-weight="700">Skema DB Spreadsheet v2.11.0:</text>
+  <text x="686" y="477" fill="#475569" font-size="8">Tab Lisensi (16 Kolom) · Pembelian (30 Kolom)</text>
+</svg>

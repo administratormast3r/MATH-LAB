@@ -1,6 +1,6 @@
 # AHA MATH LAB — Media Pembelajaran Matematika Interaktif, Manajemen Lisensi & Suite Excel VBA
 
-**Versi Terbaru:** `v2.10.0`  
+**Versi Terbaru:** `v2.11.0`  
 **Slogan:** *Where Math Comes Alive*  
 **Server Lokal:** Port `9510` (`http://localhost:9510` & `http://127.0.0.1:9510`)  
 **Email Resmi & Notifikasi Admin:** `admin@aha-mathlab.com` & `poncow@aha-mathlab.com`  
@@ -10,18 +10,31 @@
 
 ## Tentang Aplikasi AHA MATH LAB
 
-**AHA MATH LAB** menghadirkan pengalaman belajar matematika yang interaktif berbasis Microsoft Excel VBA: pengguna memasukkan data, mencoba berbagai kemungkinan, mengamati perubahan visual secara langsung, dan menemukan sendiri konsep matematikanya. Aplikasi web progresif (PWA) ini menghubungkan beranda toko publik (dilengkapi penghitung pengunjung real yang tersimpan di Google Sheets, halaman Kontak ringkas tanpa alamat kantor, harga per modul induk, dan **widget Chat Pengunjung ↔ Admin yang dapat ditutup + tombol Chat Admin di footer**), proses pemesanan resmi (`ORD.AHA-`), dashboard admin ringkas (**menu Pengaturan 3 item**, **ikon status Google Sheets di header**, tanpa menu **Test API**), manajemen lisensi tahunan (prefix alfanumerik `AHA` + 3 segmen, maks. 2 perangkat), **Template Otomatis & Upload Excel Kustom Lossless OOXML**, generator & unduhan langsung file Excel VBA (`.xlsm` bebas error ActiveX dengan **Popup Gerbang Akses HTML5 2-tab berlogo resmi AHA MathLab** serta modul VBA terpecah `< 64 KB`), serta backend Google Sheets **9 tab** & Google Apps Script (`Code.gs v2.10.0`).
+**AHA MATH LAB** menghadirkan pengalaman belajar matematika yang interaktif berbasis Microsoft Excel VBA: pengguna memasukkan data, mencoba berbagai kemungkinan, mengamati perubahan visual secara langsung, dan menemukan sendiri konsep matematikanya. Aplikasi web progresif (PWA) ini menghubungkan beranda toko publik (dilengkapi portal mandiri **Perpanjang / +Perangkat**, dukungan **Kode Promo Diskon & Paket Bundel Otomatis**, penghitung pengunjung real yang tersimpan di Google Sheets, halaman Kontak ringkas, dan **widget Chat Pengunjung ↔ Admin**), proses pemesanan resmi (`ORD.AHA-`), dashboard admin ringkas (**operasional harian + menu lipat Pengaturan Lanjutan**, **modal Riwayat Perangkat Multi-Slot**, serta **pengingat H-14 via WhatsApp & Email**), manajemen lisensi tahunan (`2..25` perangkat), **Template Otomatis & Upload Excel Kustom lokal browser (IndexedDB)**, proteksi Excel VBA (`v2.11.0`: **toleransi offline 7 hari**, **deteksi jam mundur & tanda tangan integritas**, **FormulaHidden + Auto-Relock Save**, dan **anti-salin/pindah sheet**), serta backend Google Sheets **9 tab** & Google Apps Script (`Code.gs v2.11.0`).
 
 ### Katalog 4 Grup Utama (Seluruh Modul Induk Menggunakan Generator Terbaru)
 - **GEO LAB → Function Lab**:
   - **Transformasi Fungsi** (`AHA111` — *Tersedia*): Terhadap Sumbu X, Terhadap Sumbu Y, Terhadap Garis `x = h`, Terhadap Garis `y = k`.
   - **Rotasi Fungsi** (`AHA116` — *Tersedia*): Dengan Sudut `0°`, `90°`, `180°`, `270°`, `-90°`.
-  - Modul baru yang ditambahkan admin melalui **Pengaturan → Modul & Sub-Sub** otomatis memakai template Dashboard hijau emerald, logo resmi, 8 warna sheet, Gerbang Akses, panduan membuka blokir makro, dan UserForm interaktif yang sama.
+  - Modul baru yang ditambahkan admin melalui **Pengaturan → Modul & Sub-Sub** otomatis memakai template Dashboard hijau emerald, logo resmi, 8 warna sheet, Gerbang Akses, panduan membuka blokir makro, dan proteksi VBA v2.11.0 yang sama.
   - Sub-menu lainnya serta grup **MATRIX LAB**, **STAT LAB**, dan **QUIZ LAB** menampilkan penanda **"Dalam Proses Pengembangan"**.
 
 ---
 
-## Pembaruan Utama `v2.10.0` & Tangkapan Layar
+## Pembaruan Utama `v2.11.0` & Tangkapan Layar
+
+### 0. Keamanan Excel VBA (Offline 7 Hari & Anti-Salin Sheet), Perpanjangan Mandiri + Slot, Promo/Bundel & Dasbor Ringkas
+- **Proteksi Excel VBA v2.11.0**: Toleransi offline **7 hari** (`AHA_OFFLINE_GRACE_DAYS = 7`) sebelum wajib verifikasi online Google Sheets, tanda tangan integritas (`B14`) & deteksi jam mundur, penyembunyian rumus (`FormulaHidden = True`) + penguncian ulang saat menyimpan (`Workbook_BeforeSave`), serta proteksi struktur workbook (`Structure:=True`) & pemblokiran klik kanan/salin-pindah sheet.
+- **Perpanjang Mandiri & Tambah Slot Perangkat**: Pembeli dapat mengecek kunci lisensi di tab **`Perpanjang / +Perangkat`** beranda toko untuk menambah durasi (`1–3 Tahun`) atau kuota perangkat (`+1 s.d. +5`), dan saat admin mengonfirmasi pesanan, masa berlaku & `Max_Slots` di Google Sheets otomatis bertambah.
+- **Kode Promo Diskon & Paket Bundel Otomatis**: Admin dapat mengelola kode promo (`HEMAT20`, dll.), diskon bundel otomatis (mulai `2+` & `3+` modul), dan tarif per tambah perangkat di **Pengaturan → Tampilan & Toko → Cara Pesan & Bayar**.
+- **Dasbor Admin Ringkas, Riwayat Perangkat & Pengingat WA/Email H-14**: Menu jarang pakai (`Pengguna & Peran`, `Brankas Modul LAB`, `Database & Code.gs`, `Panduan`) dirapikan ke dalam menu **`Pengaturan Lanjutan`**. Tersedia modal **Detail Perangkat & Riwayat Aktivasi** multi-slot (`Slot 1`, `Slot 2`, `Slot 3..N`), tombol pengingat **WA** & **Email** per lisensi, serta strip peringatan **H-14** dengan tombol kirim email otomatis dan trigger harian `installExpiryReminderTrigger()`.
+- **Template Excel Kustom Tetap Lokal**: Template kustom tetap tersimpan privat di browser ini (IndexedDB) tanpa unggahan cloud.
+
+![Keamanan VBA Offline 7 Hari, Perpanjang/+Slot, Promo/Bundel, Riwayat Perangkat & Pengingat H-14](public/screenshots/15-keamanan-perpanjangan-v211.svg)
+
+---
+
+## Pembaruan `v2.10.0` & Tangkapan Layar
 
 ### 0A. Template Modul Otomatis, Upload Excel Kustom Lossless OOXML, Popup Gerbang HTML5 Modern & Modul VBA `< 64 KB`
 - **Template Modul Otomatis (`.xlsx`)**: Di menu **Modul LAB → Upload Excel Anda & Terapkan VBA**, setiap modul induk dari **Pengaturan → Modul & Prefix** otomatis memiliki tombol **`Download Template (.xlsx)`** berisi tab `Dashboard` + sheet untuk setiap sub-modul beserta sheet tersembunyi `AHA_TEMPLATE_META`.
@@ -118,29 +131,29 @@
 
 ---
 
-### 10. Database 9 Tab Google Sheets & `Code.gs v2.10.0`
-Struktur Google Spreadsheet & Template Excel (`Template_Kosong_Database_AHA_MATH_LAB_v2.10.xlsx`) terdiri atas **9 tab** sinkron:
-1. **`Lisensi`** *(11 kolom: `License_Key`, `Nama_Klien`, `Status`, `Expired_Date`, `Slot_1_ID`, `Slot_1_Info`, `Slot_2_ID`, `Slot_2_Info`, `Last_Seen`, `Allowed_Labs`, `Kode_Modul`)*
-2. **`Pembelian`** *(25 kolom termasuk format `ORD.AHA-`, `Kode_Modul`, `Nama_Modul`, `Bukti_Bayar`, dan `File_Modul_Url`)*
+### 10. Database 9 Tab Google Sheets & `Code.gs v2.11.0`
+Struktur Google Spreadsheet & Template Excel (`Template_Kosong_Database_AHA_MATH_LAB_v2.11.xlsx`) terdiri atas **9 tab** sinkron:
+1. **`Lisensi`** *(16 kolom: `License_Key`, `Nama_Klien`, `Status`, `Expired_Date`, `Slot_1_ID`, `Slot_1_Info`, `Slot_2_ID`, `Slot_2_Info`, `Last_Seen`, `Allowed_Labs`, `Kode_Modul`, `Max_Slots`, `Extra_Slots_Json`, `Email_Klien`, `No_WhatsApp`, `Last_Reminder_At`)*
+2. **`Pembelian`** *(30 kolom termasuk format `ORD.AHA-`, `Kode_Modul`, `Nama_Modul`, `Bukti_Bayar`, `File_Modul_Url`, `Order_Type`, `Target_License_Key`, `Extra_Slots`, `Promo_Code`, dan `Discount_Amount`)*
 3. **`Log_Aktivitas`** *(5 kolom)*
 4. **`Admin`** *(3 kolom RBAC: `Super Admin` & `Admin`)*
-5. **`Pengaturan`** *(memuat `app_version: v2.10.0`, `script_version: 2.10.0`, `vba_module_version: 2.10.0`, `xlsm_userform_embedded: false`, `xlsm_activex_userform_removed: true`, `modern_hta_gate_enabled: true`, `custom_template_upload_enabled: true`, `lossless_ooxml_vba_injection: true`, `vba_split_modules_64kb: true`, `test_api_tab_removed: true`, `compact_settings_menu: true`, `topbar_sheets_icon: true`, `contact_has_address: false`, `visitor_stats_in_sheets: true`, `prefix_format: AHA<ModulUtama><ModulInduk><SubModul>-XXXX-XXXX`, `site_config_json` terpecah/chunked, kunci `visitor_*`, `macro_unblock_guide`, `per_module_pricing`, `hierarchical_prefixes`, `visitor_chat_enabled`, `direct_xlsm_enabled`, `direct_admin_xlsm_enabled`, `interactive_userform_v2`, `admin_password_sync`, `excel_admin_password`, `license_cycle: annual`, `auto_unblock_vbs`, `userform_resizable`, `default_validity_days: 365`, `admin_notify_emails`, `format_order_id`, dan `role_permissions`)*
+5. **`Pengaturan`** *(memuat `app_version: v2.11.0`, `script_version: 2.11.0`, `vba_module_version: 2.11.0`, `offline_grace_days: 7`, `anti_tamper_signature: true`, `formula_hidden_relock: true`, `prevent_sheet_copy: true`, `self_service_renewal_enabled: true`, `promo_bundle_enabled: true`, `expiry_reminder_days: 14`, `custom_template_upload_enabled: true`, `lossless_ooxml_vba_injection: true`, `modern_hta_gate_enabled: true`, `vba_split_modules_64kb: true`, `site_config_json` terpecah/chunked, kunci `visitor_*`, `excel_admin_password`, `license_cycle: annual`, `default_validity_days: 365`, `admin_notify_emails`, dan `role_permissions`)*
 6. **`Referensi_Kode_Modul`** *(9 kolom referensi modul & status pengembangan yang tersinkron dinamis dengan katalog terbaru)*
 7. **`Prefix_Lisensi`** *(hierarkis khusus Admin per sub-modul: `AHA` + 3 segmen alfanumerik `A–Z / 0–9` dari Modul Utama → Modul Induk → Sub Modul)*
 8. **`Metode_Pembayaran`** *(multi-metode dengan kontrol tampil/sembunyi; Bank BCA `7640 7979 11 a/n Dominiscus Ponco Wibowo` aktif default)*
 9. **`Chat_Pesan`** *(12 kolom: `Message_ID`, `Thread_ID`, `Sender_Role`, `Sender_Name`, `Visitor_Name`, `Visitor_Email`, `Visitor_WhatsApp`, `Text`, `Created_At`, `Read_By_Admin`, `Read_By_Visitor`, dan `Thread_Status`)*
 
-![Database 9 Tab & Code.gs v2.10.0](public/screenshots/06-database-codegs-v210.svg)
+![Database 9 Tab & Code.gs v2.11.0](public/screenshots/06-database-codegs-v210.svg)
 
 ---
 
-## Panduan Pembaruan Google Apps Script (`Code.gs v2.10.0`)
+## Panduan Pembaruan Google Apps Script (`Code.gs v2.11.0`)
 
-1. Login sebagai **Super Admin**, buka menu **Pengaturan → Database**.
-2. Pada panel **Script Google Apps Script (`Code.gs`)**, klik **Salin Code.gs** atau **Unduh Code.gs** (`v2.10.0`).
-3. Buka Google Sheets database Anda → **Extensions > Apps Script**, tempel seluruh isi `Code.gs v2.10.0`, lalu simpan.
-4. Jalankan fungsi **`setupDatabase`** agar seluruh **9 tab** (termasuk **`Chat_Pesan`**, **`Referensi_Kode_Modul`**, dan **`Prefix_Lisensi`**), kunci pengaturan `v2.10.0` (`custom_template_upload_enabled`, `lossless_ooxml_vba_injection`, `modern_hta_gate_enabled`, `xlsm_activex_userform_removed`, `vba_split_modules_64kb`, `test_api_tab_removed`), serta izin **MailApp** tersinkronisasi.
-5. Klik **Deploy > Manage deployments > Edit > New version > Deploy** (*Execute as: Me*, *Who has access: Anyone*) agar seluruh endpoint `v2.10.0` aktif penuh.
+1. Login sebagai **Super Admin**, buka menu **Pengaturan Lanjutan → Database & Code.gs**.
+2. Pada panel **Script Google Apps Script (`Code.gs`)**, klik **Salin Code.gs** atau **Unduh Code.gs** (`v2.11.0`).
+3. Buka Google Sheets database Anda → **Extensions > Apps Script**, tempel seluruh isi `Code.gs v2.11.0`, lalu simpan.
+4. Jalankan fungsi **`setupDatabase`** agar seluruh **9 tab** (`Lisensi` 16 kolom, `Pembelian` 30 kolom, `Chat_Pesan` 12 kolom, dll.), kunci pengaturan `v2.11.0`, serta izin **MailApp** tersinkronisasi; jalankan juga **`installExpiryReminderTrigger`** (opsional) untuk mengaktifkan pengingat otomatis H-14 harian.
+5. Klik **Deploy > Manage deployments > Edit > New version > Deploy** (*Execute as: Me*, *Who has access: Anyone*) agar seluruh endpoint `v2.11.0` aktif penuh.
 
 ---
 

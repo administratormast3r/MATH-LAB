@@ -5,6 +5,9 @@ import {
   CheckCircle2,
   Copy,
   FileSpreadsheet,
+  History,
+  Mail,
+  MessageCircle,
   Pencil,
   Printer,
   RotateCcw,
@@ -12,7 +15,14 @@ import {
 } from 'lucide-react';
 import { type LabId, type LicenseItem, type RoleActionPermissions } from '../types/license';
 import { SELLABLE_MODULES } from '../data/productCatalog';
-import { normalizeAllowedLabs } from '../services/licenseApi';
+import {
+  buildWhatsAppReminderUrl,
+  getLicenseDaysRemaining,
+  getLicenseMaxSlots,
+  getLicenseUsedSlotsCount,
+  normalizeAllowedLabs,
+} from '../services/licenseApi';
+import { useSiteConfig } from '../services/siteConfig';
 import { parseSellableModuleCodes } from './LabAccessMatrix';
 
 interface LicenseTableViewProps {
@@ -20,16 +30,19 @@ interface LicenseTableViewProps {
   selectedKeys: Set<string>;
   busyKey: string | null;
   permissions?: Partial<RoleActionPermissions>;
+  siteWhatsappFallback?: string;
   onToggleSelect: (key: string) => void;
   onToggleSelectPage: (keys: string[], checked: boolean) => void;
   onToggleStatus: (key: string) => Promise<void>;
   onToggleLab?: (key: string, labId: LabId, enabled: boolean) => Promise<void>;
   onToggleModuleCode?: (key: string, moduleCode: string, enabled: boolean) => Promise<void>;
-  onResetSlot: (key: string, slot: '1' | '2' | 'all') => Promise<void>;
+  onResetSlot: (key: string, slot: string) => Promise<void>;
   onDelete: (key: string) => Promise<void>;
   onEditLicense: (item: LicenseItem) => void;
   onPrintPdf: (item: LicenseItem) => void;
   onDownloadExcelVba?: (item: LicenseItem) => void;
+  onViewDevices?: (item: LicenseItem) => void;
+  onSendReminderEmail?: (item: LicenseItem) => Promise<void>;
 }
 
 export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
@@ -37,6 +50,7 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
   selectedKeys,
   busyKey,
   permissions,
+  siteWhatsappFallback,
   onToggleSelect,
   onToggleSelectPage,
   onToggleStatus,
@@ -47,6 +61,8 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
   onEditLicense,
   onPrintPdf,
   onDownloadExcelVba,
+  onViewDevices,
+  onSendReminderEmail,
 }) => {
   const canEdit = permissions?.can_edit_license !== false;
   const canDelete = permissions?.can_delete_license !== false;
@@ -56,8 +72,12 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
   const canBulk = permissions?.can_bulk_action !== false;
   const showCheckbox = canBulk || canPrintPdf;
 
+  const siteConfig = useSiteConfig();
+  const reminderThreshold = siteConfig.expiryReminder?.daysBefore || 14;
+
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
+  const [sendingEmailKey, setSendingEmailKey] = useState<string | null>(null);
 
   const pageKeys = items.map((i) => i.license_key);
   const allSelectedOnPage = pageKeys.length > 0 && pageKeys.every((k) => selectedKeys.has(k));
@@ -97,7 +117,14 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
           {items.map((item) => {
             const isBusy = busyKey === item.license_key;
             const isActive = item.status === 'Aktif';
-            const usedSlots = (item.slot_1_id ? 1 : 0) + (item.slot_2_id ? 1 : 0);
+            const maxSlots = getLicenseMaxSlots(item);
+            const usedSlots = getLicenseUsedSlotsCount(item);
+            const daysRemaining = getLicenseDaysRemaining(item.expired_date);
+            const waUrl = buildWhatsAppReminderUrl(
+              item,
+              siteWhatsappFallback,
+              siteConfig.expiryReminder?.waTemplate
+            );
             const isSelected = selectedKeys.has(item.license_key);
 
             return (
@@ -163,6 +190,21 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
                   <div className="mt-0.5 font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
                     {item.expired_date || 'Selamanya'}
                   </div>
+                  {daysRemaining !== null && daysRemaining <= reminderThreshold && (
+                    <span
+                      className={`mt-1 inline-block rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                        daysRemaining < 0
+                          ? 'bg-red-100 text-red-800 dark:bg-red-900/60 dark:text-red-200'
+                          : 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200'
+                      }`}
+                    >
+                      {daysRemaining < 0
+                        ? 'Expired'
+                        : daysRemaining === 0
+                          ? 'Exp Hari Ini'
+                          : `Exp ${daysRemaining} hr`}
+                    </span>
+                  )}
                 </td>
 
                 <td className="px-4 py-3.5">
@@ -213,12 +255,12 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
                   <div className="flex items-center gap-2">
                     <span
                       className={`font-mono font-bold tabular-nums ${
-                        usedSlots === 2
+                        usedSlots >= maxSlots
                           ? 'text-amber-700 dark:text-amber-400'
                           : 'text-slate-700 dark:text-slate-300'
                       }`}
                     >
-                      {usedSlots}/2
+                      {usedSlots}/{maxSlots}
                     </span>
                     <div className="space-y-0.5 text-[11px] text-slate-600 dark:text-slate-400">
                       <div className="flex items-center gap-1.5">
@@ -249,6 +291,12 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
                           </button>
                         )}
                       </div>
+                      {maxSlots > 2 && (
+                        <div className="text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                          +Slot 3–{maxSlots}: {item.extra_slots?.filter((s) => Boolean(s?.id)).length || 0}/
+                          {maxSlots - 2} terisi
+                        </div>
+                      )}
                     </div>
                   </div>
                 </td>
@@ -259,6 +307,55 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
 
                 <td className="whitespace-nowrap px-4 py-3.5 text-right">
                   <div className="inline-flex items-center gap-1.5">
+                    {onViewDevices && (
+                      <button
+                        type="button"
+                        onClick={() => onViewDevices(item)}
+                        title="Riwayat & Slot Perangkat"
+                        aria-label={`Riwayat perangkat ${item.license_key}`}
+                        className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md border border-slate-200 text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-800 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
+                      >
+                        <History className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+
+                    {waUrl && (
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Ingatkan Perpanjangan via WhatsApp"
+                        aria-label={`WhatsApp ${item.license_key}`}
+                        className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md border border-emerald-200 text-emerald-700 transition-colors hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+
+                    {onSendReminderEmail && (
+                      <button
+                        type="button"
+                        disabled={sendingEmailKey === item.license_key || isBusy}
+                        onClick={async () => {
+                          setSendingEmailKey(item.license_key);
+                          try {
+                            await onSendReminderEmail(item);
+                          } finally {
+                            setSendingEmailKey(null);
+                          }
+                        }}
+                        title={
+                          item.email_klien
+                            ? `Kirim pengingat email ke ${item.email_klien}`
+                            : 'Isi email klien di Edit Lisensi terlebih dahulu'
+                        }
+                        aria-label={`Kirim email pengingat ${item.license_key}`}
+                        className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md border border-slate-200 text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-800 disabled:opacity-50 dark:border-emerald-800 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
+                      >
+                        <Mail className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+
                     {onDownloadExcelVba && (
                       <button
                         type="button"

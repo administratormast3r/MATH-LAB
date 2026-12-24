@@ -7,6 +7,7 @@ import {
   type AppUser,
   type DashboardData,
   type LabId,
+  type LicenseExtraSlot,
   type LicenseItem,
   type OrderExcelAttachment,
   type OrderStatus,
@@ -377,6 +378,144 @@ export function addYearsToToday(years: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+export function addDaysToBaseIso(baseIso: string, daysStr: string): string {
+  const days = Math.round(Number(daysStr) || 0);
+  if (days <= 0) return baseIso || '';
+  const d = new Date();
+  if (baseIso && /^\d{4}-\d{2}-\d{2}$/.test(baseIso)) {
+    const [y, m, day] = baseIso.split('-').map(Number);
+    const parsed = new Date(y, (m || 1) - 1, day || 1);
+    if (parsed.getTime() > d.getTime()) {
+      d.setTime(parsed.getTime());
+    }
+  }
+  d.setDate(d.getDate() + days);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export function getLicenseMaxSlots(item: Pick<LicenseItem, 'max_slots'>): number {
+  return Math.max(2, Number(item.max_slots || 2) || 2);
+}
+
+export function getLicenseUsedSlotsCount(
+  item: Pick<LicenseItem, 'slot_1_id' | 'slot_2_id' | 'extra_slots'>
+): number {
+  const s1 = item.slot_1_id ? 1 : 0;
+  const s2 = item.slot_2_id ? 1 : 0;
+  const extra = Array.isArray(item.extra_slots)
+    ? item.extra_slots.filter((s) => Boolean(s && s.id)).length
+    : 0;
+  return s1 + s2 + extra;
+}
+
+export function getLicenseDaysRemaining(expiredDate?: string): number | null {
+  const s = String(expiredDate || '').trim();
+  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const [y, m, d] = s.split('-').map(Number);
+  const exp = new Date(y, (m || 1) - 1, d || 1);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Math.round((exp.getTime() - today.getTime()) / 86_400_000);
+}
+
+export function formatReminderTemplate(
+  template: string,
+  item: LicenseItem,
+  portalUrl?: string
+): string {
+  if (!template) return '';
+  const days = getLicenseDaysRemaining(item.expired_date);
+  const daysStr = days !== null ? String(days) : '0';
+  const effectivePortalUrl =
+    portalUrl?.trim() ||
+    (typeof window !== 'undefined' ? `${window.location.origin}` : 'https://aha-mathlab.com');
+
+  const statusMasa =
+    days !== null && days < 0
+      ? `Telah Berakhir ${Math.abs(days)} hari lalu`
+      : days === 0
+        ? 'Berakhir Hari Ini'
+        : `Tersisa ${daysStr} hari`;
+
+  return template
+    .replace(/\{nama\}/gi, item.nama_klien || 'Pelanggan')
+    .replace(/\{kode\}/gi, item.license_key || '-')
+    .replace(/\{modul\}/gi, item.nama_modul || item.kode_modul || 'AHA MATH LAB')
+    .replace(/\{kode_modul\}/gi, item.kode_modul || '-')
+    .replace(/\{expired\}/gi, item.expired_date || '-')
+    .replace(/\{sisa_hari\}/gi, daysStr)
+    .replace(/\{status_masa\}/gi, statusMasa)
+    .replace(/\{portal_url\}/gi, effectivePortalUrl)
+    .replace(/\{email\}/gi, item.email_klien || '-')
+    .replace(/\{whatsapp\}/gi, item.no_whatsapp || '-');
+}
+
+export function buildWhatsAppReminderUrl(
+  item: LicenseItem,
+  fallbackWhatsapp?: string,
+  customTemplate?: string,
+  portalUrl?: string
+): string | null {
+  const rawPhone = (item.no_whatsapp || fallbackWhatsapp || '').replace(/\D/g, '');
+  if (!rawPhone || rawPhone.length < 8) return null;
+  const phone = rawPhone.startsWith('0')
+    ? '62' + rawPhone.slice(1)
+    : rawPhone.startsWith('62')
+      ? rawPhone
+      : '62' + rawPhone;
+
+  let text = '';
+  if (customTemplate && customTemplate.trim()) {
+    text = formatReminderTemplate(customTemplate, item, portalUrl);
+  } else {
+    const expLabel = item.expired_date || 'Segera Berakhir';
+    const days = getLicenseDaysRemaining(item.expired_date);
+    const statusNote =
+      days !== null && days < 0
+        ? `sudah berakhir ${Math.abs(days)} hari lalu (${expLabel})`
+        : days !== null
+          ? `akan berakhir dalam ${days} hari (${expLabel})`
+          : `berlaku hingga ${expLabel}`;
+    text = `Halo ${item.nama_klien}, kami dari *AHA MATH LAB* menginformasikan bahwa lisensi Anda (${item.license_key}) ${statusNote}. Anda dapat memperpanjang masa aktif atau menambah kuota perangkat secara mandiri lewat menu *Perpanjang / +Perangkat* di portal web kami. Terima kasih.`;
+  }
+  return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+}
+
+function normalizeLicenseItemRecord(lic: Partial<LicenseItem>): LicenseItem {
+  const code = (lic.kode_modul || extractModuleCodeFromKey(lic.license_key || '')).trim().toUpperCase();
+  const mod = getModuleByCode(code);
+  let extraSlots: LicenseExtraSlot[] = [];
+  if (Array.isArray(lic.extra_slots)) {
+    extraSlots = lic.extra_slots
+      .filter((s): s is LicenseExtraSlot => Boolean(s && s.id))
+      .map((s) => ({
+        id: String(s.id || '').trim(),
+        info: String(s.info || '').trim(),
+        last_seen: s.last_seen ? String(s.last_seen).trim() : undefined,
+      }));
+  }
+  return {
+    license_key: String(lic.license_key || '').trim().toUpperCase(),
+    nama_klien: String(lic.nama_klien || '').trim(),
+    status: lic.status === 'Nonaktif' ? 'Nonaktif' : 'Aktif',
+    expired_date: String(lic.expired_date || '').trim(),
+    slot_1_id: String(lic.slot_1_id || '').trim(),
+    slot_1_info: String(lic.slot_1_info || '').trim(),
+    slot_2_id: String(lic.slot_2_id || '').trim(),
+    slot_2_info: String(lic.slot_2_info || '').trim(),
+    last_seen: String(lic.last_seen || '').trim(),
+    allowed_labs: normalizeAllowedLabs(lic.allowed_labs),
+    kode_modul: code,
+    nama_modul: lic.nama_modul || mod?.legacyLabel || '',
+    max_slots: Math.max(2, Number(lic.max_slots || 2) || 2),
+    extra_slots: extraSlots,
+    email_klien: String(lic.email_klien || '').trim(),
+    no_whatsapp: String(lic.no_whatsapp || '').trim(),
+    last_reminder_at: String(lic.last_reminder_at || '').trim(),
+  };
+}
+
 export function generateOrderId(dateStr?: string): string {
   const datePart = (dateStr || formatTodayDate()).slice(0, 10).replace(/-/g, '');
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -415,12 +554,16 @@ function seedDemoData(): {
       allowed_labs: ['FUNCTION_LAB'],
       kode_modul: 'AHA111',
       nama_modul: 'GEO LAB → Function Lab → Transformasi Fungsi',
+      max_slots: 3,
+      extra_slots: [],
+      email_klien: 'lab.matematika@sman1nusantara.sch.id',
+      no_whatsapp: '081234567890',
     },
     {
       license_key: 'AHA116-Q77N-R2VX',
       nama_klien: 'Bimbel Cerdas Mandiri',
       status: 'Aktif',
-      expired_date: '2027-06-30',
+      expired_date: addDaysToToday('10'),
       slot_1_id: 'WIN-110D442A8E31',
       slot_1_info: `PC-TUTOR-01 (${today} 07:45:03)`,
       slot_2_id: '',
@@ -429,6 +572,10 @@ function seedDemoData(): {
       allowed_labs: ['FUNCTION_LAB'],
       kode_modul: 'AHA116',
       nama_modul: 'GEO LAB → Function Lab → Rotasi Fungsi',
+      max_slots: 2,
+      extra_slots: [],
+      email_klien: 'admin@bimbelcerdasmandiri.id',
+      no_whatsapp: '085612349876',
     },
     {
       license_key: 'AHA111-T31W-M6YK',
@@ -443,6 +590,8 @@ function seedDemoData(): {
       allowed_labs: ['FUNCTION_LAB'],
       kode_modul: 'AHA111',
       nama_modul: 'GEO LAB → Function Lab → Transformasi Fungsi',
+      max_slots: 2,
+      extra_slots: [],
     },
     {
       license_key: 'AHA116-Z84P-L5CJ',
@@ -457,6 +606,8 @@ function seedDemoData(): {
       allowed_labs: ['FUNCTION_LAB'],
       kode_modul: 'AHA116',
       nama_modul: 'GEO LAB → Function Lab → Rotasi Fungsi',
+      max_slots: 2,
+      extra_slots: [],
     },
   ];
 
@@ -541,10 +692,7 @@ function getDemoStore() {
     const rawUsers = localStorage.getItem(STORAGE_KEYS.DEMO_USERS);
     const rawSettings = localStorage.getItem(STORAGE_KEYS.DEMO_SETTINGS);
     if (!rawL || !rawLogs || !rawUsers || !rawSettings) return seedDemoData();
-    const parsedLicenses = (JSON.parse(rawL) as LicenseItem[]).map((lic) => ({
-      ...lic,
-      allowed_labs: normalizeAllowedLabs(lic.allowed_labs),
-    }));
+    const parsedLicenses = (JSON.parse(rawL) as Partial<LicenseItem>[]).map(normalizeLicenseItemRecord);
     return {
       licenses: parsedLicenses,
       logs: JSON.parse(rawLogs) as ActivityLog[],
@@ -967,16 +1115,7 @@ export async function fetchDashboardData(
     parsedPerms = saveRolePermissionsLocal(rawPerms);
   }
 
-  const normalizedLicenses = (res.licenses || []).map((lic) => {
-    const code = (lic.kode_modul || extractModuleCodeFromKey(lic.license_key)).toUpperCase();
-    const mod = getModuleByCode(code);
-    return {
-      ...lic,
-      allowed_labs: normalizeAllowedLabs(lic.allowed_labs),
-      kode_modul: code,
-      nama_modul: lic.nama_modul || mod?.legacyLabel || '',
-    };
-  });
+  const normalizedLicenses = (res.licenses || []).map(normalizeLicenseItemRecord);
 
   // Simpan salinan lokal terbaru agar siap dipakai saat Tarik Data / Mode Lokal
   const currentDemo = getDemoStore();
@@ -1049,16 +1188,7 @@ export async function pullDataFromDatabase(
     parsedPerms = saveRolePermissionsLocal(rawPerms);
   }
 
-  const normalizedLicenses = (res.licenses || []).map((lic) => {
-    const code = (lic.kode_modul || extractModuleCodeFromKey(lic.license_key)).toUpperCase();
-    const mod = getModuleByCode(code);
-    return {
-      ...lic,
-      allowed_labs: normalizeAllowedLabs(lic.allowed_labs),
-      kode_modul: code,
-      nama_modul: lic.nama_modul || mod?.legacyLabel || '',
-    };
-  });
+  const normalizedLicenses = (res.licenses || []).map(normalizeLicenseItemRecord);
 
   const store = getDemoStore();
   const nextSettings: AppSettings = {
@@ -1118,6 +1248,11 @@ export async function pushDataToDatabase(
     last_seen: String(lic.last_seen || '').trim(),
     allowed_labs: serializeAllowedLabs(lic.allowed_labs),
     kode_modul: String(lic.kode_modul || extractModuleCodeFromKey(lic.license_key)).trim().toUpperCase(),
+    max_slots: getLicenseMaxSlots(lic),
+    extra_slots: Array.isArray(lic.extra_slots) ? lic.extra_slots : [],
+    email_klien: String(lic.email_klien || '').trim(),
+    no_whatsapp: String(lic.no_whatsapp || '').trim(),
+    last_reminder_at: String(lic.last_reminder_at || '').trim(),
   }));
 
   const logsToPush = snapshot?.logs ?? store.logs;
@@ -1202,6 +1337,9 @@ export async function addLicense(
     allowed_labs?: LabId[];
     kode_modul?: string;
     nama_modul?: string;
+    max_slots?: number;
+    email_klien?: string;
+    no_whatsapp?: string;
   }
 ): Promise<{ success: boolean; message: string }> {
   const key = payload.license_key.trim().toUpperCase();
@@ -1211,6 +1349,9 @@ export async function addLicense(
   const kodeModul = (payload.kode_modul || extractModuleCodeFromKey(key)).trim().toUpperCase();
   const mod = getModuleByCode(kodeModul);
   const namaModul = (payload.nama_modul || mod?.legacyLabel || '').trim();
+  const maxSlots = Math.max(2, Number(payload.max_slots || 2) || 2);
+  const emailKlien = String(payload.email_klien || '').trim();
+  const noWa = String(payload.no_whatsapp || '').trim();
 
   if (mode === 'demo') {
     const store = getDemoStore();
@@ -1230,6 +1371,11 @@ export async function addLicense(
       allowed_labs: allowedLabs,
       kode_modul: kodeModul,
       nama_modul: namaModul,
+      max_slots: maxSlots,
+      extra_slots: [],
+      email_klien: emailKlien,
+      no_whatsapp: noWa,
+      last_reminder_at: '',
     };
     store.licenses.unshift(item);
     saveDemoStore(store);
@@ -1244,6 +1390,9 @@ export async function addLicense(
     allowed_labs: serializeAllowedLabs(allowedLabs),
     kode_modul: kodeModul,
     nama_modul: namaModul,
+    max_slots: maxSlots,
+    ...(emailKlien ? { email_klien: emailKlien } : {}),
+    ...(noWa ? { no_whatsapp: noWa } : {}),
   });
 }
 
@@ -1404,6 +1553,9 @@ export async function updateLicense(
     allowed_labs?: LabId[];
     kode_modul?: string;
     nama_modul?: string;
+    max_slots?: number;
+    email_klien?: string;
+    no_whatsapp?: string;
   }
 ): Promise<{ success: boolean; message: string }> {
   const key = payload.license_key.trim().toUpperCase();
@@ -1414,6 +1566,12 @@ export async function updateLicense(
   const kodeModul =
     payload.kode_modul !== undefined ? payload.kode_modul.trim().toUpperCase() : undefined;
   const namaModul = payload.nama_modul !== undefined ? payload.nama_modul.trim() : undefined;
+  const maxSlots =
+    payload.max_slots !== undefined ? Math.max(2, Number(payload.max_slots || 2) || 2) : undefined;
+  const emailKlien =
+    payload.email_klien !== undefined ? payload.email_klien.trim() : undefined;
+  const noWa =
+    payload.no_whatsapp !== undefined ? payload.no_whatsapp.trim() : undefined;
 
   if (mode === 'demo') {
     const store = getDemoStore();
@@ -1422,15 +1580,12 @@ export async function updateLicense(
     target.nama_klien = nama;
     target.status = payload.status;
     target.expired_date = expired;
-    if (allowedLabs !== undefined) {
-      target.allowed_labs = allowedLabs;
-    }
-    if (kodeModul !== undefined) {
-      target.kode_modul = kodeModul;
-    }
-    if (namaModul !== undefined) {
-      target.nama_modul = namaModul;
-    }
+    if (allowedLabs !== undefined) target.allowed_labs = allowedLabs;
+    if (kodeModul !== undefined) target.kode_modul = kodeModul;
+    if (namaModul !== undefined) target.nama_modul = namaModul;
+    if (maxSlots !== undefined) target.max_slots = maxSlots;
+    if (emailKlien !== undefined) target.email_klien = emailKlien;
+    if (noWa !== undefined) target.no_whatsapp = noWa;
     saveDemoStore(store);
     return { success: true, message: `Lisensi ${key} berhasil diperbarui.` };
   }
@@ -1444,6 +1599,9 @@ export async function updateLicense(
     ...(allowedLabs !== undefined ? { allowed_labs: serializeAllowedLabs(allowedLabs) } : {}),
     ...(kodeModul !== undefined ? { kode_modul: kodeModul } : {}),
     ...(namaModul !== undefined ? { nama_modul: namaModul } : {}),
+    ...(maxSlots !== undefined ? { max_slots: maxSlots } : {}),
+    ...(emailKlien !== undefined ? { email_klien: emailKlien } : {}),
+    ...(noWa !== undefined ? { no_whatsapp: noWa } : {}),
   });
 }
 
@@ -1511,6 +1669,7 @@ export async function bulkLicensesAction(
           l.slot_1_info = '';
           l.slot_2_id = '';
           l.slot_2_info = '';
+          l.extra_slots = [];
         }
       });
     }
@@ -1575,19 +1734,30 @@ export async function resetLicenseSlot(
   mode: 'gas' | 'demo',
   gasUrl: string,
   licenseKey: string,
-  slot: '1' | '2' | 'all'
+  slot: string
 ): Promise<{ success: boolean; message: string }> {
+  const normSlot = String(slot || 'all').trim().toLowerCase();
   if (mode === 'demo') {
     const store = getDemoStore();
     const target = store.licenses.find((l) => l.license_key === licenseKey);
     if (!target) return { success: false, message: 'Lisensi tidak ditemukan.' };
-    if (slot === '1' || slot === 'all') {
+    if (normSlot === '1' || normSlot === 'all') {
       target.slot_1_id = '';
       target.slot_1_info = '';
     }
-    if (slot === '2' || slot === 'all') {
+    if (normSlot === '2' || normSlot === 'all') {
       target.slot_2_id = '';
       target.slot_2_info = '';
+    }
+    if (normSlot === 'all') {
+      target.extra_slots = [];
+    } else {
+      const slotNum = Number(normSlot);
+      if (Number.isFinite(slotNum) && slotNum >= 3 && Array.isArray(target.extra_slots)) {
+        const nextExtra = [...target.extra_slots];
+        nextExtra.splice(slotNum - 3, 1);
+        target.extra_slots = nextExtra;
+      }
     }
     saveDemoStore(store);
     return { success: true, message: 'Slot perangkat berhasil direset.' };
@@ -1596,7 +1766,7 @@ export async function resetLicenseSlot(
   return postToGas(gasUrl, {
     action: 'reset_slot',
     license_key: licenseKey,
-    slot,
+    slot: normSlot,
   });
 }
 
@@ -1967,6 +2137,9 @@ export async function simulateVerifyApi(
       };
     }
 
+    const extraSlots = Array.isArray(lic.extra_slots) ? lic.extra_slots : [];
+    const maxSlots = getLicenseMaxSlots(lic);
+
     if (devId === lic.slot_1_id || devId === lic.slot_2_id) {
       lic.last_seen = nowStr;
       recordLog(targetLab ? `VALID_${targetLab}` : 'VALID');
@@ -1974,6 +2147,26 @@ export async function simulateVerifyApi(
         status: 'VALID',
         message: 'Perangkat terverifikasi',
         slot: devId === lic.slot_1_id ? 1 : 2,
+        nama_klien: lic.nama_klien,
+        expired_date: lic.expired_date || null,
+        lab: targetLab || undefined,
+      };
+    }
+
+    const extraIdx = extraSlots.findIndex((s) => s.id === devId);
+    if (extraIdx >= 0) {
+      extraSlots[extraIdx] = {
+        id: devId,
+        info: `${devName} (${nowStr})`,
+        last_seen: nowStr,
+      };
+      lic.extra_slots = extraSlots;
+      lic.last_seen = nowStr;
+      recordLog(targetLab ? `VALID_${targetLab}` : 'VALID');
+      return {
+        status: 'VALID',
+        message: 'Perangkat terverifikasi',
+        slot: 3 + extraIdx,
         nama_klien: lic.nama_klien,
         expired_date: lic.expired_date || null,
         lab: targetLab || undefined,
@@ -2010,8 +2203,26 @@ export async function simulateVerifyApi(
       };
     }
 
+    if (2 + extraSlots.length < maxSlots) {
+      const slotNo = 3 + extraSlots.length;
+      lic.extra_slots = [
+        ...extraSlots,
+        { id: devId, info: `${devName} (${nowStr})`, last_seen: nowStr },
+      ];
+      lic.last_seen = nowStr;
+      recordLog(targetLab ? `VALID_${targetLab}` : 'VALID');
+      return {
+        status: 'VALID',
+        message: `Terdaftar di Slot ${slotNo}`,
+        slot: slotNo,
+        nama_klien: lic.nama_klien,
+        expired_date: lic.expired_date || null,
+        lab: targetLab || undefined,
+      };
+    }
+
     recordLog('LIMIT_REACHED');
-    return { status: 'LIMIT_REACHED', message: 'Batas maksimal 2 perangkat telah tercapai' };
+    return { status: 'LIMIT_REACHED', message: `Batas maksimal ${maxSlots} perangkat telah tercapai` };
   }
 
   return postToGas<VerifyResponse>(gasUrl, {
@@ -2130,6 +2341,11 @@ function appendDatabaseWorkbookSheets(
       'Last_Seen',
       'Allowed_Labs',
       'Kode_Modul',
+      'Max_Slots',
+      'Extra_Slots_JSON',
+      'Email_Klien',
+      'No_WhatsApp',
+      'Last_Reminder_At',
     ],
     ...payload.licenseRows,
   ]);
@@ -2145,6 +2361,11 @@ function appendDatabaseWorkbookSheets(
     { wch: 21 },
     { wch: 36 },
     { wch: 14 },
+    { wch: 11 },
+    { wch: 34 },
+    { wch: 26 },
+    { wch: 16 },
+    { wch: 21 },
   ];
   XLSX.utils.book_append_sheet(wb, lisensiWs, 'Lisensi');
 
@@ -2175,10 +2396,15 @@ function appendDatabaseWorkbookSheets(
       'Nama_Modul',
       'Bukti_Bayar',
       'File_Modul_Url',
+      'Order_Type',
+      'Target_License_Key',
+      'Extra_Slots',
+      'Promo_Code',
+      'Discount_Amount',
     ],
     ...(payload.orderRows || []),
   ]);
-  pembelianWs['!cols'] = Array.from({ length: 25 }, (_, idx) => ({
+  pembelianWs['!cols'] = Array.from({ length: 30 }, (_, idx) => ({
     wch: idx === 22 ? 40 : idx === 23 || idx === 24 ? 32 : idx === 6 ? 28 : 20,
   }));
   XLSX.utils.book_append_sheet(wb, pembelianWs, 'Pembelian');
@@ -2345,6 +2571,13 @@ function buildDatabaseSettingsRows(
     ['app_version', APP_VERSION],
     ['script_version', scriptVer],
     ['vba_module_version', scriptVer],
+    ['vba_offline_grace_days', '7'],
+    ['vba_formula_hidden', 'true'],
+    ['vba_anti_copy_move', 'true'],
+    ['self_service_renewal_enabled', 'true'],
+    ['promo_bundle_enabled', 'true'],
+    ['auto_expiry_reminder_enabled', 'true'],
+    ['dashboard_advanced_menu_grouped', 'true'],
     ['xlsm_userform_embedded', 'false'],
     ['xlsm_activex_userform_removed', 'true'],
     ['modern_hta_gate_enabled', 'true'],
@@ -2402,7 +2635,7 @@ export function downloadEmptyExcelDatabaseTemplate(): void {
       DEFAULT_ROLE_PERMISSIONS
     ),
   });
-  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v2.10.xlsx');
+  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v2.11.xlsx');
 }
 
 function readLocalChatRowsForBackup(): string[][] {
@@ -2480,6 +2713,11 @@ export function exportFullDatabaseToExcel(payload: {
       l.last_seen || '',
       serializeAllowedLabs(l.allowed_labs),
       l.kode_modul || extractModuleCodeFromKey(l.license_key),
+      String(getLicenseMaxSlots(l)),
+      JSON.stringify(Array.isArray(l.extra_slots) ? l.extra_slots : []),
+      l.email_klien || '',
+      l.no_whatsapp || '',
+      l.last_reminder_at || '',
     ]),
     orderRows: effectiveOrders.map((o) => [
       o.order_id,
@@ -2507,6 +2745,11 @@ export function exportFullDatabaseToExcel(payload: {
       o.nama_modul || '',
       o.bukti_bayar ? `[Lampiran: ${o.bukti_bayar_nama || 'bukti_bayar'}]` : '',
       o.file_modul_url || '',
+      o.order_type || 'new',
+      o.target_license_key || '',
+      String(o.extra_slots || 0),
+      o.promo_code || '',
+      String(o.discount_amount || 0),
     ]),
     logRows: payload.logs.map((lg) => [
       lg.waktu,
@@ -2528,7 +2771,7 @@ export function exportFullDatabaseToExcel(payload: {
     ),
     chatRows: readLocalChatRowsForBackup(),
   });
-  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v2.10_${formatTodayDate()}.xlsx`);
+  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v2.11_${formatTodayDate()}.xlsx`);
 }
 
 export function downloadEmptyCsvTemplate(): void {
@@ -2544,6 +2787,9 @@ export function downloadEmptyCsvTemplate(): void {
     'Last_Seen',
     'Allowed_Labs',
     'Kode_Modul',
+    'Max_Slots',
+    'Email_Klien',
+    'No_WhatsApp',
   ];
   const csvContent = '\uFEFF' + headers.map(escapeCsvCell).join(',') + '\r\n';
   triggerDownload(csvContent, 'Template_Kosong_Lisensi_AHA_MATH_LAB_v2.csv', 'text/csv;charset=utf-8;');
@@ -2562,6 +2808,9 @@ export function exportLicensesToCsv(licenses: LicenseItem[]): void {
     'Last_Seen',
     'Allowed_Labs',
     'Kode_Modul',
+    'Max_Slots',
+    'Email_Klien',
+    'No_WhatsApp',
   ];
   const rows = licenses.map((l) => [
     l.license_key,
@@ -2575,6 +2824,9 @@ export function exportLicensesToCsv(licenses: LicenseItem[]): void {
     l.last_seen,
     serializeAllowedLabs(l.allowed_labs),
     l.kode_modul || extractModuleCodeFromKey(l.license_key),
+    String(getLicenseMaxSlots(l)),
+    l.email_klien || '',
+    l.no_whatsapp || '',
   ]);
 
   const csvContent =
@@ -2630,6 +2882,14 @@ function normalizeOrderRecord(raw: Partial<PurchaseOrder>): PurchaseOrder {
     email_error: raw.email_error ? String(raw.email_error).trim() : undefined,
     admin_notified: raw.admin_notified,
     admin_notify_error: raw.admin_notify_error ? String(raw.admin_notify_error).trim() : undefined,
+    order_type:
+      raw.order_type === 'renewal' || raw.order_type === 'add_slot' ? raw.order_type : 'new',
+    target_license_key: String(raw.target_license_key || '').trim().toUpperCase(),
+    extra_slots: Math.max(0, Number(raw.extra_slots || 0) || 0),
+    promo_code: String(raw.promo_code || '').trim().toUpperCase(),
+    subtotal_harga:
+      raw.subtotal_harga !== undefined ? Number(raw.subtotal_harga || 0) : undefined,
+    discount_amount: Math.max(0, Number(raw.discount_amount || 0) || 0),
   };
 }
 
@@ -2810,6 +3070,12 @@ export async function createPurchaseOrder(
     total_harga: number;
     metode_pembayaran: PaymentMethod;
     catatan_pembeli?: string;
+    order_type?: 'new' | 'renewal' | 'add_slot';
+    target_license_key?: string;
+    extra_slots?: number;
+    promo_code?: string;
+    subtotal_harga?: number;
+    discount_amount?: number;
   }
 ): Promise<{
   success: boolean;
@@ -2853,6 +3119,12 @@ export async function createPurchaseOrder(
     dikonfirmasi_oleh: '',
     catatan_admin: '',
     license_key: '',
+    order_type: payload.order_type || 'new',
+    target_license_key: (payload.target_license_key || '').trim().toUpperCase(),
+    extra_slots: Math.max(0, Number(payload.extra_slots || 0) || 0),
+    promo_code: (payload.promo_code || '').trim().toUpperCase(),
+    subtotal_harga: payload.subtotal_harga,
+    discount_amount: Math.max(0, Number(payload.discount_amount || 0) || 0),
   });
 
   try {
@@ -3176,30 +3448,67 @@ export async function confirmOrderByAdmin(
   emailSent?: boolean;
   emailError?: string;
 }> {
+  const orderType = payload.order.order_type || 'new';
+  const isRenewalOrAddSlot =
+    (orderType === 'renewal' || orderType === 'add_slot') &&
+    Boolean(payload.order.target_license_key);
   const firstCode = (payload.order.kode_modul || 'AHA111').split(',')[0].trim().toUpperCase();
-  const newKey = (payload.customLicenseKey || generateLicenseKey(firstCode)).trim().toUpperCase();
+  const newKey = isRenewalOrAddSlot
+    ? String(payload.order.target_license_key || '').trim().toUpperCase()
+    : (payload.customLicenseKey || generateLicenseKey(firstCode)).trim().toUpperCase();
   const fileModulUrl = (payload.fileModulUrl || '').trim();
   const clientLabel = payload.order.instansi
     ? `${payload.order.nama_pembeli} (${payload.order.instansi})`
     : payload.order.nama_pembeli;
-  const expiredDate =
+  const extraSlotsAdd = Math.max(0, Number(payload.order.extra_slots || 0) || 0);
+
+  let expiredDate =
     payload.expiredDate !== undefined
       ? payload.expiredDate.trim()
       : addDaysToToday(payload.order.durasi_hari);
   const kodeModul = payload.order.kode_modul || extractModuleCodeFromKey(newKey);
   const namaModul = payload.order.nama_modul || getModuleByCode(kodeModul)?.legacyLabel || '';
 
-  const addRes = await addLicense(mode, gasUrl, {
-    license_key: newKey,
-    nama_klien: clientLabel,
-    expired_date: expiredDate,
-    allowed_labs: payload.order.allowed_labs,
-    kode_modul: kodeModul,
-    nama_modul: namaModul,
-  });
+  if (isRenewalOrAddSlot) {
+    if (mode === 'demo') {
+      const store = getDemoStore();
+      const targetLic = store.licenses.find(
+        (l) => l.license_key.toUpperCase() === newKey
+      );
+      if (targetLic) {
+        const durDays = Number(payload.order.durasi_hari || 0);
+        if (durDays > 0) {
+          expiredDate =
+            payload.expiredDate !== undefined
+              ? payload.expiredDate.trim()
+              : addDaysToBaseIso(targetLic.expired_date || '', payload.order.durasi_hari);
+          targetLic.expired_date = expiredDate;
+        } else {
+          expiredDate = targetLic.expired_date || expiredDate;
+        }
+        targetLic.status = 'Aktif';
+        targetLic.max_slots = getLicenseMaxSlots(targetLic) + extraSlotsAdd;
+        if (payload.order.email_pembeli) targetLic.email_klien = payload.order.email_pembeli;
+        if (payload.order.no_whatsapp) targetLic.no_whatsapp = payload.order.no_whatsapp;
+        saveDemoStore(store);
+      }
+    }
+  } else {
+    const addRes = await addLicense(mode, gasUrl, {
+      license_key: newKey,
+      nama_klien: clientLabel,
+      expired_date: expiredDate,
+      allowed_labs: payload.order.allowed_labs,
+      kode_modul: kodeModul,
+      nama_modul: namaModul,
+      max_slots: 2 + extraSlotsAdd,
+      email_klien: payload.order.email_pembeli,
+      no_whatsapp: payload.order.no_whatsapp,
+    });
 
-  if (!addRes.success) {
-    throw new Error(addRes.message || 'Gagal menerbitkan kode lisensi baru.');
+    if (!addRes.success) {
+      throw new Error(addRes.message || 'Gagal menerbitkan kode lisensi baru.');
+    }
   }
 
   const siteCfg = loadSiteConfig();
@@ -3230,7 +3539,9 @@ export async function confirmOrderByAdmin(
     dikonfirmasi_oleh: payload.adminUsername,
     catatan_admin:
       payload.catatan_admin ||
-      'Lisensi diterbitkan dan file Excel VBA (.xlsm) dikirim ke email pembeli.',
+      (isRenewalOrAddSlot
+        ? `Perpanjangan / penambahan ${extraSlotsAdd} slot perangkat pada lisensi ${newKey} berhasil dikonfirmasi.`
+        : 'Lisensi diterbitkan dan file Excel VBA (.xlsm) dikirim ke email pembeli.'),
     waktu_konfirmasi: now,
   });
 
@@ -3249,7 +3560,7 @@ export async function confirmOrderByAdmin(
     if (resp.ok) {
       const data = (await resp.json()) as { success?: boolean; order?: Partial<PurchaseOrder> };
       if (data.success && data.order) {
-        confirmedOrder = normalizeOrderRecord(data.order);
+        confirmedOrder = normalizeOrderRecord({ ...confirmedOrder, ...data.order });
       }
     }
   } catch {
@@ -3260,38 +3571,46 @@ export async function confirmOrderByAdmin(
   let emailError = '';
   const effectiveGas = resolveEffectiveOrderGasUrl(mode, gasUrl);
   if (effectiveGas) {
-    const gasRes = await tryGasOrderAction<GasOrderResponseBase>(effectiveGas, {
-      action: 'confirm_order',
-      spreadsheet_url: getSavedSpreadsheetUrl(),
-      admin_email: OFFICIAL_ADMIN_EMAIL,
-      admin_notify_emails: [...ADMIN_NOTIFY_EMAILS],
-      order_id: confirmedOrder.order_id,
-      email_pembeli: confirmedOrder.email_pembeli,
-      nama_pembeli: confirmedOrder.nama_pembeli,
-      no_whatsapp: confirmedOrder.no_whatsapp,
-      instansi: confirmedOrder.instansi,
-      paket_id: confirmedOrder.paket_id,
-      paket_nama: confirmedOrder.paket_nama,
-      durasi_hari: confirmedOrder.durasi_hari,
-      allowed_labs: serializeAllowedLabs(confirmedOrder.allowed_labs),
-      total_harga: confirmedOrder.total_harga,
-      metode_pembayaran: confirmedOrder.metode_pembayaran,
-      kode_modul: kodeModul,
-      nama_modul: namaModul,
-      license_key: newKey,
-      file_modul_url: fileModulUrl,
-      expired_date: expiredDate,
-      dikonfirmasi_oleh: payload.adminUsername,
-      catatan_admin: confirmedOrder.catatan_admin,
-      waktu_dibuat: confirmedOrder.waktu_dibuat,
-      waktu_konfirmasi: confirmedOrder.waktu_konfirmasi,
-      excel_attachments: excelAttachments,
-    });
+    const gasRes = await tryGasOrderAction<GasOrderResponseBase & { expired_date?: string }>(
+      effectiveGas,
+      {
+        action: 'confirm_order',
+        spreadsheet_url: getSavedSpreadsheetUrl(),
+        admin_email: OFFICIAL_ADMIN_EMAIL,
+        admin_notify_emails: [...ADMIN_NOTIFY_EMAILS],
+        order_id: confirmedOrder.order_id,
+        email_pembeli: confirmedOrder.email_pembeli,
+        nama_pembeli: confirmedOrder.nama_pembeli,
+        no_whatsapp: confirmedOrder.no_whatsapp,
+        instansi: confirmedOrder.instansi,
+        paket_id: confirmedOrder.paket_id,
+        paket_nama: confirmedOrder.paket_nama,
+        durasi_hari: confirmedOrder.durasi_hari,
+        allowed_labs: serializeAllowedLabs(confirmedOrder.allowed_labs),
+        total_harga: confirmedOrder.total_harga,
+        metode_pembayaran: confirmedOrder.metode_pembayaran,
+        kode_modul: kodeModul,
+        nama_modul: namaModul,
+        license_key: newKey,
+        file_modul_url: fileModulUrl,
+        expired_date: isRenewalOrAddSlot && !payload.expiredDate ? '' : expiredDate,
+        order_type: orderType,
+        target_license_key: confirmedOrder.target_license_key || newKey,
+        extra_slots: extraSlotsAdd,
+        promo_code: confirmedOrder.promo_code || '',
+        discount_amount: confirmedOrder.discount_amount || 0,
+        dikonfirmasi_oleh: payload.adminUsername,
+        catatan_admin: confirmedOrder.catatan_admin,
+        waktu_dibuat: confirmedOrder.waktu_dibuat,
+        waktu_konfirmasi: confirmedOrder.waktu_konfirmasi,
+        excel_attachments: excelAttachments,
+      }
+    );
     if (gasRes.ok) {
       emailSent = Boolean(gasRes.data.email_sent);
       emailError = String(gasRes.data.email_error || '').trim();
       if (!emailSent && !emailError) {
-        emailError = 'Email lisensi tidak terkirim. Pastikan Code.gs v2.7.0 sudah di-deploy & MailApp diizinkan.';
+        emailError = 'Email lisensi tidak terkirim. Pastikan Code.gs v2.11.0 sudah di-deploy & MailApp diizinkan.';
       }
     } else {
       emailError = gasRes.error;
@@ -3311,7 +3630,7 @@ export async function confirmOrderByAdmin(
     emailSent,
     emailError: emailError || undefined,
     message: emailSent
-      ? `Lisensi ${newKey} diterbitkan & ${excelAttachments.length > 0 ? 'file Excel VBA (.xlsm) ' : ''}dikirim ke ${confirmedOrder.email_pembeli}.`
+      ? `Lisensi ${newKey} aktif & ${excelAttachments.length > 0 ? 'file Excel VBA (.xlsm) ' : ''}dikirim ke ${confirmedOrder.email_pembeli}.`
       : `Lisensi ${newKey} aktif untuk pesanan ${confirmedOrder.order_id}, tetapi email gagal dikirim (${emailError}).`,
   };
 }
@@ -3541,5 +3860,243 @@ export async function deleteOrderByAdmin(
   const next = getLocalOrders().filter((o) => o.order_id !== orderId);
   saveLocalOrders(next);
   return { success: true, message: `Pesanan ${orderId} dihapus.` };
+}
+
+export interface LicenseLookupInfo {
+  found: boolean;
+  license_key: string;
+  nama_klien: string;
+  status: string;
+  expired_date: string;
+  used_slots: number;
+  max_slots: number;
+  allowed_labs: LabId[];
+  kode_modul: string;
+}
+
+export async function lookupLicenseForRenewal(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  licenseKey: string
+): Promise<{ success: boolean; info?: LicenseLookupInfo; message: string }> {
+  const key = licenseKey.trim().toUpperCase();
+  if (!key) return { success: false, message: 'Masukkan kode lisensi terlebih dahulu.' };
+
+  if (mode === 'demo' || !gasUrl.trim()) {
+    const store = getDemoStore();
+    const found = store.licenses.find((l) => l.license_key.toUpperCase() === key);
+    if (!found) {
+      return { success: false, message: 'Kode lisensi tidak ditemukan di database lokal.' };
+    }
+    return {
+      success: true,
+      message: 'Lisensi ditemukan.',
+      info: {
+        found: true,
+        license_key: found.license_key,
+        nama_klien: found.nama_klien,
+        status: found.status,
+        expired_date: found.expired_date,
+        used_slots: getLicenseUsedSlotsCount(found),
+        max_slots: getLicenseMaxSlots(found),
+        allowed_labs: normalizeAllowedLabs(found.allowed_labs),
+        kode_modul: found.kode_modul || extractModuleCodeFromKey(found.license_key),
+      },
+    };
+  }
+
+  const res = await postToGas<{
+    success: boolean;
+    found?: boolean;
+    license_key?: string;
+    nama_klien?: string;
+    status?: string;
+    expired_date?: string;
+    used_slots?: number;
+    max_slots?: number;
+    allowed_labs?: LabId[];
+    kode_modul?: string;
+    message?: string;
+  }>(gasUrl, {
+    action: 'lookup_license',
+    license_key: key,
+    spreadsheet_url: getSavedSpreadsheetUrl(),
+  });
+
+  if (!res.success || !res.found) {
+    return { success: false, message: res.message || 'Kode lisensi tidak ditemukan.' };
+  }
+
+  return {
+    success: true,
+    message: 'Lisensi ditemukan.',
+    info: {
+      found: true,
+      license_key: res.license_key || key,
+      nama_klien: res.nama_klien || '',
+      status: res.status || 'Aktif',
+      expired_date: res.expired_date || '',
+      used_slots: Number(res.used_slots || 0),
+      max_slots: Math.max(2, Number(res.max_slots || 2) || 2),
+      allowed_labs: normalizeAllowedLabs(res.allowed_labs),
+      kode_modul: res.kode_modul || extractModuleCodeFromKey(key),
+    },
+  };
+}
+
+export async function sendLicenseReminderEmail(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  payload: { license_key: string; email_klien?: string; custom_message?: string }
+): Promise<{ success: boolean; message: string; email_to?: string }> {
+  const key = payload.license_key.trim().toUpperCase();
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    const target = store.licenses.find((l) => l.license_key.toUpperCase() === key);
+    if (!target) return { success: false, message: 'Lisensi tidak ditemukan.' };
+    const emailTo = (payload.email_klien || target.email_klien || '').trim();
+    if (!emailTo || !emailTo.includes('@')) {
+      return { success: false, message: 'Isi alamat Email Klien pada lisensi ini terlebih dahulu.' };
+    }
+    target.last_reminder_at = formatNowTimestamp();
+    saveDemoStore(store);
+    return {
+      success: true,
+      email_to: emailTo,
+      message: `Simulasi Demo: Pengingat perpanjangan untuk ${key} dicatat menuju ${emailTo}.`,
+    };
+  }
+
+  const res = await postToGas<{
+    success: boolean;
+    email_sent?: boolean;
+    email_to?: string;
+    message?: string;
+  }>(gasUrl, {
+    action: 'send_license_reminder',
+    license_key: key,
+    email_klien: payload.email_klien || '',
+    custom_message: payload.custom_message || '',
+    spreadsheet_url: getSavedSpreadsheetUrl(),
+  });
+  return {
+    success: Boolean(res.success),
+    email_to: res.email_to,
+    message: res.message || (res.success ? 'Email pengingat terkirim.' : 'Gagal mengirim email pengingat.'),
+  };
+}
+
+export interface TriggerExpiryReminderOptions {
+  daysAhead?: number;
+  sendEmail?: boolean;
+  sendWhatsapp?: boolean;
+  forceResend?: boolean;
+  actorUsername?: string;
+}
+
+export async function triggerAutoExpiryReminders(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  options?: number | TriggerExpiryReminderOptions
+): Promise<{
+  success: boolean;
+  sent_count: number;
+  message: string;
+  email_count?: number;
+  wa_count?: number;
+}> {
+  const opts: TriggerExpiryReminderOptions =
+    typeof options === 'number' ? { daysAhead: options } : options || {};
+  const daysAhead = opts.daysAhead ?? 14;
+
+  if (mode === 'demo') {
+    const store = getDemoStore();
+    let count = 0;
+    let emailCount = 0;
+    let waCount = 0;
+    const nowStr = formatNowTimestamp();
+    store.licenses.forEach((l) => {
+      if (l.status !== 'Aktif') return;
+      const days = getLicenseDaysRemaining(l.expired_date);
+      if (days !== null && days <= daysAhead && days >= -3) {
+        l.last_reminder_at = nowStr;
+        count++;
+        if (l.email_klien && opts.sendEmail !== false) emailCount++;
+        if (l.no_whatsapp && opts.sendWhatsapp !== false) waCount++;
+      }
+    });
+    saveDemoStore(store);
+    return {
+      success: true,
+      sent_count: count,
+      email_count: emailCount,
+      wa_count: waCount,
+      message: `Mode Demo: Berhasil memproses pengingat untuk ${count} lisensi (Email: ${emailCount}, WhatsApp: ${waCount}) dengan masa aktif ≤ H-${daysAhead}.`,
+    };
+  }
+
+  const res = await postToGas<{
+    success: boolean;
+    sent_count?: number;
+    email_count?: number;
+    wa_count?: number;
+    message?: string;
+  }>(gasUrl, {
+    action: 'send_expiry_reminders',
+    days_ahead: daysAhead,
+    send_email: opts.sendEmail !== false,
+    send_whatsapp: opts.sendWhatsapp !== false,
+    force_resend: Boolean(opts.forceResend),
+    actor_username: opts.actorUsername || '',
+    spreadsheet_url: getSavedSpreadsheetUrl(),
+  });
+  return {
+    success: Boolean(res.success),
+    sent_count: Number(res.sent_count || 0),
+    email_count: Number(res.email_count || 0),
+    wa_count: Number(res.wa_count || 0),
+    message: res.message || 'Proses pengingat otomatis selesai.',
+  };
+}
+
+export async function installExpiryReminderTriggerRemote(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  actorUsername?: string,
+  dailyHour = 8,
+  enabled = true
+): Promise<{ success: boolean; message: string }> {
+  if (mode === 'demo') {
+    try {
+      window.localStorage.setItem(
+        'aha_demo_expiry_trigger',
+        JSON.stringify({ enabled, dailyHour, updatedAt: new Date().toISOString() })
+      );
+    } catch {
+      // ignore
+    }
+    return {
+      success: true,
+      message: enabled
+        ? `Mode Demo: Jadwal harian pengingat otomatis disimulasikan aktif setiap pukul ${String(dailyHour).padStart(2, '0')}:00 WIB.`
+        : 'Mode Demo: Jadwal harian pengingat otomatis dinonaktifkan.',
+    };
+  }
+
+  const res = await postToGas<{
+    success: boolean;
+    message?: string;
+  }>(gasUrl, {
+    action: 'install_expiry_trigger',
+    daily_hour: dailyHour,
+    enabled: enabled,
+    actor_username: actorUsername || '',
+    spreadsheet_url: getSavedSpreadsheetUrl(),
+  });
+
+  return {
+    success: Boolean(res.success),
+    message: res.message || (res.success ? 'Pemicu jadwal harian berhasil diperbarui.' : 'Gagal memperbarui pemicu jadwal.'),
+  };
 }
 
