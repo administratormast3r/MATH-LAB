@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  CheckCircle2,
   ChevronDown,
   CornerDownRight,
   Download,
@@ -11,6 +12,7 @@ import {
   Search,
   Shield,
   ShieldAlert,
+  Trash2,
   Wand2,
 } from 'lucide-react';
 import {
@@ -23,6 +25,12 @@ import {
 import { MODULE_CATALOG_GROUPS } from '../data/productCatalog';
 import { APP_VERSION } from '../data/versionHistory';
 import { useSiteConfig } from '../services/siteConfig';
+import {
+  deleteCustomModuleWorkbook,
+  listCustomModuleWorkbookMetas,
+  subscribeCustomModuleWorkbooks,
+  type CustomModuleWorkbookMeta,
+} from '../services/customModuleTemplates';
 import { CustomExcelLabUploader } from './CustomExcelLabUploader';
 
 interface ScriptsVaultViewProps {
@@ -83,6 +91,30 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
   const [collapsedModules, setCollapsedModules] = useState<Record<string, boolean>>({});
   const [downloadingXlsmId, setDownloadingXlsmId] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string>('');
+  const [customNotice, setCustomNotice] = useState<string>('');
+  const [customWorkbookMetas, setCustomWorkbookMetas] = useState<CustomModuleWorkbookMeta[]>([]);
+
+  const handleDeleteCustomWorkbook = async (moduleId: string, moduleName: string) => {
+    setDownloadError('');
+    await deleteCustomModuleWorkbook(moduleId);
+    setCustomNotice(
+      `Hasil upload template untuk "${moduleName}" telah dihapus. Modul otomatis kembali ke Excel default.`
+    );
+  };
+
+  useEffect(() => {
+    const refresh = () => {
+      void listCustomModuleWorkbookMetas().then(setCustomWorkbookMetas);
+    };
+    refresh();
+    return subscribeCustomModuleWorkbooks(refresh);
+  }, []);
+
+  const customWorkbookMap = useMemo(() => {
+    const m = new Map<string, CustomModuleWorkbookMeta>();
+    for (const item of customWorkbookMetas) m.set(item.moduleId, item);
+    return m;
+  }, [customWorkbookMetas]);
 
   const handleDownloadModuleXlsm = async (
     modEntry: CatalogSheetEntry,
@@ -256,6 +288,22 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
               <strong>Download Sheet &amp; VBA Modul</strong> pada menu Pengguna &amp; Hak Akses.
             </p>
           </div>
+        </div>
+      )}
+
+      {customNotice && vaultTab === 'sheets4' && (
+        <div className="flex items-start justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 p-3.5 text-xs text-emerald-950 dark:border-emerald-700/80 dark:bg-emerald-950/50 dark:text-emerald-100">
+          <div className="flex items-start gap-2.5">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+            <p className="font-semibold">{customNotice}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setCustomNotice('')}
+            className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 dark:text-emerald-200 dark:hover:bg-emerald-900/60"
+          >
+            Tutup
+          </button>
         </div>
       )}
 
@@ -479,6 +527,36 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
                                         Tab Excel: {modEntry.excelTabName} ({modEntry.excelTabName.length}/31)
                                       </span>
                                     </div>
+                                    {customWorkbookMap.get(modEntry.id) && (
+                                      <div className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-200">
+                                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                                        <span>
+                                          Isi Excel Kustom Aktif:{' '}
+                                          <code className="font-mono">
+                                            {customWorkbookMap.get(modEntry.id)!.fileName}
+                                          </code>{' '}
+                                          ({customWorkbookMap.get(modEntry.id)!.selectedSheets.length} sheet)
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => setVaultTab('custom_upload')}
+                                          className="underline hover:text-emerald-700 dark:hover:text-emerald-100"
+                                        >
+                                          Kelola
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            void handleDeleteCustomWorkbook(modEntry.id, mod.name)
+                                          }
+                                          title="Hapus hasil upload dan otomatis kembalikan ke Excel default"
+                                          className="inline-flex items-center gap-1 rounded border border-red-200 bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-700 hover:bg-red-100 dark:border-red-900/70 dark:bg-red-950/60 dark:text-red-300"
+                                        >
+                                          <Trash2 className="h-3 w-3" />
+                                          <span>Hapus (Kembali Default)</span>
+                                        </button>
+                                      </div>
+                                    )}
                                   </div>
 
                                   <div className="flex shrink-0 items-center gap-3 self-start">
@@ -555,7 +633,8 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
                                         modEntry,
                                         gasUrl,
                                         workbookMeta,
-                                        subEntries
+                                        subEntries,
+                                        customWorkbookMap.get(modEntry.id)?.selectedSheets
                                       )
                                     }
                                     className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-emerald-700 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-950 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-emerald-700 dark:bg-[#062117] dark:text-emerald-200 dark:hover:bg-emerald-900/60 whitespace-nowrap"
@@ -636,8 +715,19 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
         </div>
       )}
 
-      {/* TAB 2: UPLOAD EXCEL SENDIRI */}
-      {vaultTab === 'custom_upload' && <CustomExcelLabUploader gasUrl={gasUrl} />}
+      {/* TAB 2: UPLOAD EXCEL SENDIRI & TEMPLATE MODUL */}
+      {vaultTab === 'custom_upload' && (
+        <CustomExcelLabUploader
+          gasUrl={gasUrl}
+          canDownloadSheets={canDownloadSheets}
+          workbookMeta={workbookMeta}
+          onJumpToCatalog={(groupId) => {
+            if (groupId) setSelectedGroupId(groupId);
+            setSelectedCategoryId('all');
+            setVaultTab('sheets4');
+          }}
+        />
+      )}
     </section>
   );
 };

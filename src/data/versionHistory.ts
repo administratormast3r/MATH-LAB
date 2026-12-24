@@ -5,9 +5,39 @@ export interface VersionEntry {
   changes: string[];
 }
 
-export const APP_VERSION = 'v2.8.0';
+export const APP_VERSION = 'v2.10.0';
 
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: 'v2.10.0',
+    date: '2026-12-24',
+    title:
+      'Template Modul Otomatis & Upload Excel Kustom Lossless OOXML, Popup Gerbang Akses HTML5 Modern + Logo Resmi, Bebas Error ActiveX, Pemisahan Modul VBA < 64 KB & Penghapusan Test API',
+    changes: [
+      'Menghapus menu dan halaman Test API dari antarmuka dashboard agar navigasi admin lebih ringkas dan fokus pada operasional lisensi, pesanan, modul, chat, log, dan database.',
+      'Menambahkan pembuat Template Otomatis (.xlsx) di Modul LAB → Upload Excel Anda & Terapkan VBA yang langsung membentuk sheet Dashboard beserta sheet untuk setiap sub modul yang diatur di Pengaturan → Modul & Prefix (dengan deteksi otomatis via AHA_TEMPLATE_META).',
+      'Menerapkan injeksi OOXML lossless saat mengunggah Excel interaktif pengguna ke .xlsm sehingga seluruh rumus, nilai sel, format, border, warna, shape, dan grafik tetap utuh — header hero ditempatkan di baris 1–21 dan isi pengguna di baris 22+ hanya diberi bingkai BorderAround tanpa tertutup kotak putih penutup, serta tersedia tombol "Hapus (Kembali Default)" di Katalog 4 LAB maupun daftar template aktif.',
+      'Menghapus komponen biner MSForms UserForm dari file unduhan langsung .xlsm untuk menghilangkan permanen popup peringatan Windows "The ActiveX Designer\'s Type Information does not match what was saved", sekaligus tetap mempertahankan MSForms UserForm native pada Generator Excel VBA (.vbs).',
+      'Menghadirkan Popup Gerbang Akses HTML5 Modern 2-tab (Aktivasi Lisensi & Login Admin) via mshta.exe dengan logo resmi gelas kimia AHA MathLab, tombol Tempel/Bersihkan, Lihat/Sembunyikan Password, validasi inline, pintasan Enter/Esc, serta menghapus teks petunjuk password default pada tab Login Admin.',
+      'Memecah kode VBA menjadi dua modul terpisah (< 64 KB per modul: Mod_AHA_Sheet dan Mod_AHA_Gate), menempatkan deklarasi variabel modul di bawah Option Explicit sebelum prosedur Sub/Function, serta memperbaiki proteksi Tab.Color agar Workbook_Open terkompilasi dan berjalan tanpa error.',
+      'Memperbarui Google Apps Script (Code.gs v2.10.0), Template & Backup Database Google Spreadsheet 9 tab (v2.10 dengan sinkronisasi dinamis katalog & Chat_Pesan), Buku Panduan + tangkapan layar SVG baru (Gambar 14 & pembaruan Gambar 6), ekspor PDF, serta README.md v2.10.0.',
+    ],
+  },
+  {
+    version: 'v2.9.0',
+    date: '2026-12-24',
+    title:
+      'Menu Pengaturan Ringkas (3 Item), Status Google Sheets Ikon-Only di Header, Hapus Alamat Kantor, Sinkron Penuh Sheets, Prefix Alfanumerik AHA & Chat Footer',
+    changes: [
+      'Menyederhanakan grup menu Pengaturan di sidebar & drawer mobile dari 9 item menjadi 3 item ringkas: "Tampilan & Toko" (tab horizontal: Umum & Brand, Logo & Gambar, Tampilan & Harga, Cara Pesan & Bayar, Halaman Info, Dashboard Admin), "Modul & Prefix" (tab horizontal: Modul & Sub-Sub, Prefix Lisensi), dan "Database".',
+      'Memindahkan indikator status "Google Sheets Aktif" dari kartu besar di footer sidebar ke bar atas (header) dalam bentuk tombol ikon ringkas dengan tooltip & aria-label interaktif (tetap tampil di desktop maupun mobile).',
+      'Menghapus kolom dan tampilan "Alamat Kantor / Instansi" dari Pengaturan Kontak, nilai default Kontak, serta jendela Kontak publik agar informasi kontak lebih ringkas dan fokus pada telepon, WhatsApp, email, jam operasional, dan kontak tambahan dinamis.',
+      'Menyimpan seluruh pengaturan situs (siteConfig terpecah/chunked di tab Pengaturan + sinkronisasi otomatis ke Metode_Pembayaran, Prefix_Lisensi, dan Referensi_Kode_Modul) serta statistik pengunjung (get_visitor_stats & record_visit) langsung di Google Sheets.',
+      'Menyelaraskan format prefix kode lisensi menjadi AHA + 3 segmen alfanumerik (huruf A–Z / angka 0–9) dari Modul Utama + Modul Induk + Sub Modul (contoh: AHA111-XXXX-XXXX atau AHAGTX-XXXX-XXXX) yang otomatis tersinkron ke seluruh fitur.',
+      'Menambahkan tombol tutup (×) pada widget mengambang Chat Admin dan menempatkan tombol Chat Admin di dalam footer (mengembalikan jarak normal footer) agar teks Masuk Admin tidak pernah tertutup.',
+      'Memperbarui Google Apps Script (Code.gs v2.9.0), Template & Backup Google Spreadsheet 9 tab (v2.9), Buku Panduan + tangkapan layar SVG baru (Gambar 13), ekspor PDF, serta README.md v2.9.0.',
+    ],
+  },
   {
     version: 'v2.8.0',
     date: '2026-12-24',

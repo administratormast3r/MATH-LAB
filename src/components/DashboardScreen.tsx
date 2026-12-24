@@ -80,7 +80,6 @@ import {
   saveRolePermissionsSettings,
   saveSpreadsheetUrl,
   saveValiditySettings,
-  simulateVerifyApi,
   syncDatabaseStructure,
   toggleLicenseLabAccess,
   toggleLicenseStatus,
@@ -143,7 +142,6 @@ import {
   getLocalUnreadAdminCount,
   subscribeChatUpdates,
 } from '../services/chatService';
-import { VerifySimulatorModal } from './VerifySimulatorModal';
 
 interface DashboardScreenProps {
   session: UserSession;
@@ -231,8 +229,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [editingLicense, setEditingLicense] = useState<LicenseItem | null>(null);
   const [excelModalLicense, setExcelModalLicense] = useState<LicenseItem | null>(null);
-  const [showVerifyModal, setShowVerifyModal] = useState(false);
-  const [verifyInitialKey, setVerifyInitialKey] = useState('');
 
   // Menu Informasi Pengguna di pojok kanan atas & modal Reset Password mandiri
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -1025,17 +1021,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     }
   };
 
-  const handleVerifySimulation = async (params: {
-    key: string;
-    dev_id: string;
-    dev_name: string;
-    lab?: LabId | '';
-  }) => {
-    const res = await simulateVerifyApi(session.mode, gasUrl, params);
-    await loadDashboard();
-    return res;
-  };
-
   const handleSubmitResetOwnPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setResetPwError('');
@@ -1105,51 +1090,15 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   }[] = [
     {
       id: 'umum',
-      label: 'Umum & Brand',
+      label: 'Tampilan & Toko',
       icon: <Store className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
-      visible: canSeeAppearance,
-    },
-    {
-      id: 'media',
-      label: 'Logo & Gambar',
-      icon: <ImageIcon className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
-      visible: canSeeAppearance,
-    },
-    {
-      id: 'katalog',
-      label: 'Tampilan & Harga',
-      icon: <Package className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
-      visible: canSeeAppearance,
+      visible: canSeeAppearance || canSeeInfoSettings,
     },
     {
       id: 'modul',
-      label: 'Modul & Sub-Sub',
+      label: 'Modul & Prefix',
       icon: <Layers className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
-      visible: canSeeModulSettings,
-    },
-    {
-      id: 'pesan',
-      label: 'Cara Pesan & Bayar',
-      icon: <CreditCard className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
-      visible: canSeeAppearance && canSeePaymentSettings,
-    },
-    {
-      id: 'info',
-      label: 'Halaman Info',
-      icon: <FileText className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
-      visible: canSeeInfoSettings,
-    },
-    {
-      id: 'prefix',
-      label: 'Prefix Lisensi',
-      icon: <KeyRound className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
-      visible: canSeePrefixSettings,
-    },
-    {
-      id: 'dashboard',
-      label: 'Dashboard Admin',
-      icon: <LayoutDashboard className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
-      visible: canSeeAppearance,
+      visible: canSeeModulSettings || canSeePrefixSettings,
     },
   ];
 
@@ -1339,18 +1288,18 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   const renderDbConnectionBadge = () => {
     const commonClass =
-      'inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0';
+      'inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors shrink-0';
 
     if (dbStatus === 'checking') {
       return (
         <button
           type="button"
           onClick={loadDashboard}
-          title="Memeriksa koneksi database"
+          title="Menghubungkan ke Google Sheets..."
+          aria-label="Menghubungkan ke Google Sheets"
           className={`${commonClass} border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300`}
         >
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          <span className="hidden sm:inline">Menghubungkan...</span>
+          <Loader2 className="h-4 w-4 animate-spin" />
         </button>
       );
     }
@@ -1362,14 +1311,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           onClick={() => (tabPerms.database ? setActiveTab('database') : loadDashboard())}
           title={
             lastSyncAt
-              ? `Terhubung ke Google Sheets (Sinkron terakhir: ${lastSyncAt})`
-              : 'Terhubung ke Database Google Sheets (Auto-Sync 1 Menit)'
+              ? `Google Sheets Aktif (Sync terakhir: ${lastSyncAt})`
+              : 'Google Sheets Aktif (Auto-Sync 1 Menit)'
           }
+          aria-label="Google Sheets Aktif"
           className={`${commonClass} border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-900/60 dark:bg-emerald-950/60 dark:text-emerald-300`}
         >
-          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden sm:inline">Terhubung · Sheets</span>
-          <span className="sm:hidden">Sheets</span>
+          <CheckCircle2 className="h-4 w-4" />
         </button>
       );
     }
@@ -1380,11 +1328,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           type="button"
           onClick={loadDashboard}
           title="Koneksi ke Google Sheets gagal — klik untuk muat ulang"
+          aria-label="Koneksi Google Sheets Terputus"
           className={`${commonClass} border-red-200 bg-red-50 text-red-800 hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-300`}
         >
-          <WifiOff className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden sm:inline">Database Terputus</span>
-          <span className="sm:hidden">Terputus</span>
+          <WifiOff className="h-4 w-4" />
         </button>
       );
     }
@@ -1393,12 +1340,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       <button
         type="button"
         onClick={() => (tabPerms.database ? setActiveTab('database') : loadDashboard())}
-        title="Menggunakan Database Demo Lokal"
+        title="Mode Demo Lokal — klik untuk pengaturan database"
+        aria-label="Mode Demo Lokal"
         className={`${commonClass} border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200`}
       >
-        <HardDrive className="h-3.5 w-3.5 shrink-0" />
-        <span className="hidden sm:inline">Database Lokal</span>
-        <span className="sm:hidden">Lokal</span>
+        <HardDrive className="h-4 w-4" />
       </button>
     );
   };
@@ -1530,7 +1476,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                           .filter((item) => item.visible)
                           .map((item) => {
                             const isSubActive =
-                              activeTab === 'appearance' && appearanceTab === item.id;
+                              activeTab === 'appearance' &&
+                              (item.id === 'modul'
+                                ? appearanceTab === 'modul' || appearanceTab === 'prefix'
+                                : appearanceTab !== 'modul' && appearanceTab !== 'prefix');
                             return (
                               <li key={item.id}>
                                 <button
@@ -1571,45 +1520,31 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               )}
             </nav>
 
-            <div className="shrink-0 space-y-3 border-t border-emerald-800/40 p-4">
-              <div className="rounded-lg bg-[#031F17] p-3 text-[11px]">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-emerald-200">
-                    {dbStatus === 'connected'
-                      ? 'Google Sheets Aktif'
-                      : dbStatus === 'error'
-                        ? 'Koneksi Terputus'
-                        : dbStatus === 'checking'
-                          ? 'Menghubungkan...'
-                          : 'Mode Demo Lokal'}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      disabled={syncBusy !== null}
-                      onClick={() => void handlePushToDatabase()}
-                      title="Kirim Data ke Database (Push)"
-                      aria-label="Kirim Data ke Database"
-                      className="rounded-md p-1 text-emerald-300 transition-colors hover:bg-emerald-900/60 hover:text-white disabled:opacity-50"
-                    >
-                      <UploadCloud className={`h-3.5 w-3.5 ${syncBusy === 'push' ? 'animate-pulse' : ''}`} />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={syncBusy !== null}
-                      onClick={() => void handlePullFromDatabase()}
-                      title="Tarik Data dari Database (Pull)"
-                      aria-label="Tarik Data dari Database"
-                      className="rounded-md p-1 text-emerald-300 transition-colors hover:bg-emerald-900/60 hover:text-white disabled:opacity-50"
-                    >
-                      <DownloadCloud className={`h-3.5 w-3.5 ${syncBusy === 'pull' ? 'animate-pulse' : ''}`} />
-                    </button>
-                  </div>
+            <div className="shrink-0 space-y-2.5 border-t border-emerald-800/40 p-4">
+              <div className="flex items-center justify-between px-1 text-[10px] font-mono text-emerald-300/65">
+                <span>{APP_VERSION}</span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={syncBusy !== null}
+                    onClick={() => void handlePushToDatabase()}
+                    title="Kirim Data ke Google Sheets (Push)"
+                    aria-label="Kirim Data ke Google Sheets"
+                    className="rounded-md p-1 text-emerald-300 transition-colors hover:bg-emerald-900/60 hover:text-white disabled:opacity-50"
+                  >
+                    <UploadCloud className={`h-3.5 w-3.5 ${syncBusy === 'push' ? 'animate-pulse' : ''}`} />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={syncBusy !== null}
+                    onClick={() => void handlePullFromDatabase()}
+                    title="Tarik Data dari Google Sheets (Pull)"
+                    aria-label="Tarik Data dari Google Sheets"
+                    className="rounded-md p-1 text-emerald-300 transition-colors hover:bg-emerald-900/60 hover:text-white disabled:opacity-50"
+                  >
+                    <DownloadCloud className={`h-3.5 w-3.5 ${syncBusy === 'pull' ? 'animate-pulse' : ''}`} />
+                  </button>
                 </div>
-                <p className="mt-1 font-mono text-[10px] tabular-nums text-emerald-300/65">
-                  {APP_VERSION}
-                  {lastSyncAt ? ` · Sync ${lastSyncAt.slice(11)}` : ''}
-                </p>
               </div>
 
               <button
@@ -1729,7 +1664,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                               .filter((item) => item.visible)
                               .map((item) => {
                                 const isSubActive =
-                                  activeTab === 'appearance' && appearanceTab === item.id;
+                                  activeTab === 'appearance' &&
+                                  (item.id === 'modul'
+                                    ? appearanceTab === 'modul' || appearanceTab === 'prefix'
+                                    : appearanceTab !== 'modul' && appearanceTab !== 'prefix');
                                 return (
                                   <li key={item.id}>
                                     <button
@@ -1845,7 +1783,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                     </form>
                   )}
 
-                  <div className="hidden sm:block">{renderDbConnectionBadge()}</div>
+                  <div>{renderDbConnectionBadge()}</div>
 
                   <div className="hidden items-center gap-1 sm:flex lg:hidden">
                     <button
@@ -2036,15 +1974,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   canViewLicenses={tabPerms.licenses}
                   canAddLicense={actionPerms.can_add_license}
                   canExportPdf={actionPerms.can_export_pdf}
-                  canTestApi={actionPerms.can_test_api}
                   onOpenOrders={() => setActiveTab('orders')}
                   onOpenLicenses={() => setActiveTab('licenses')}
                   onAddLicense={() => setShowAddModal(true)}
                   onOpenBulk={() => setShowBulkModal(true)}
-                  onOpenVerify={() => {
-                    setVerifyInitialKey('');
-                    setShowVerifyModal(true);
-                  }}
                   onExportPdf={() => exportLicensesReportPdf(licenses)}
                   siteConfig={siteConfig}
                 />
@@ -2384,10 +2317,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                           onEditLicense={(it) => setEditingLicense(it)}
                           onPrintPdf={(it) => printSingleLicensePdf(it)}
                           onDownloadExcelVba={(it) => setExcelModalLicense(it)}
-                          onTestKey={(k) => {
-                            setVerifyInitialKey(k);
-                            setShowVerifyModal(true);
-                          }}
                         />
                       ))}
                     </div>
@@ -2417,10 +2346,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       onEditLicense={(it) => setEditingLicense(it)}
                       onPrintPdf={(it) => printSingleLicensePdf(it)}
                       onDownloadExcelVba={(it) => setExcelModalLicense(it)}
-                      onTestKey={(k) => {
-                        setVerifyInitialKey(k);
-                        setShowVerifyModal(true);
-                      }}
                     />
                     <PaginationBar
                       currentPage={licensePage}
@@ -2498,7 +2423,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               (session.role === 'Super Admin' || Boolean(tabPerms.appearance)) && (
                 <SiteAppearanceSettingsView
                   initialTab={appearanceTab}
-                  showTabBar={false}
+                  showTabBar={true}
+                  visibleTabs={
+                    appearanceTab === 'modul' || appearanceTab === 'prefix'
+                      ? ['modul', 'prefix']
+                      : ['umum', 'media', 'katalog', 'pesan', 'info', 'dashboard']
+                  }
                   onToast={(type, text) => {
                     if (type === 'error') {
                       setErrorBanner(text);
@@ -2636,16 +2566,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           item={excelModalLicense}
           gasUrl={gasUrl}
           onClose={() => setExcelModalLicense(null)}
-        />
-
-        <VerifySimulatorModal
-          isOpen={showVerifyModal}
-          onClose={() => setShowVerifyModal(false)}
-          licenses={licenses}
-          initialKey={verifyInitialKey}
-          gasUrl={gasUrl}
-          mode={session.mode}
-          onVerify={handleVerifySimulation}
         />
 
         {showResetOwnPwModal && (

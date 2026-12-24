@@ -26,10 +26,19 @@ import {
   extractModuleCodeFromKey,
   generateCustomModuleLicenseKey,
   getCanonicalSheetName,
+  getLiveAllModules,
+  getLiveSellableModules,
   getModuleByCode,
 } from '../data/productCatalog';
 import { buildPersonalizedOrderExcelAttachments } from '../data/catalogSheetGenerator';
-import { loadSiteConfig } from './siteConfig';
+import { APP_VERSION } from '../data/versionHistory';
+import {
+  buildSubTopicPrefixKey,
+  cleanAhaDigitSegment,
+  composeAhaLicensePrefix,
+  DEFAULT_EXCEL_ADMIN_PASSWORD,
+  loadSiteConfig,
+} from './siteConfig';
 
 export const ADMIN_NOTIFY_EMAILS = [
   'admin@aha-mathlab.com',
@@ -2035,6 +2044,13 @@ function triggerDownload(content: string, filename: string, mime: string) {
 }
 
 export function buildLabReferenceSheetRows(): string[][] {
+  const siteCfg = loadSiteConfig();
+  const liveModules = getLiveAllModules(siteCfg.catalogGroups);
+  const effectiveModules = liveModules.length > 0 ? liveModules : ALL_CATALOG_MODULES;
+  const gMap = siteCfg.groupPrefixes || {};
+  const mSegMap = siteCfg.moduleSegmentPrefixes || {};
+  const sMap = siteCfg.subTopicPrefixes || {};
+
   return [
     [
       'Kode_Prefix',
@@ -2047,17 +2063,34 @@ export function buildLabReferenceSheetRows(): string[][] {
       'Lab_ID_Terkait',
       'Pilih_Modul_LAB',
     ],
-    ...ALL_CATALOG_MODULES.map((m) => [
-      m.code,
-      m.groupName,
-      m.categoryName,
-      m.name,
-      m.status === 'available' ? 'Tersedia' : 'Dalam Proses Pengembangan',
-      String(m.pricePerYear),
-      m.contents.map((c) => c.label).join('; '),
-      m.labMapping.join(','),
-      m.status === 'available' ? 'Ya (Dijual)' : 'Tidak',
-    ]),
+    ...effectiveModules.map((m, idx) => {
+      const gKey = (siteCfg.catalogGroups || []).find(
+        (g) => (g.title || g.shortTitle) === m.groupName || g.code === m.groupCode
+      )?.id;
+      const gSeg = cleanAhaDigitSegment(
+        (gKey ? gMap[gKey] : undefined) || m.groupCode || '1',
+        '1'
+      );
+      const mMatch = String(m.code || '').match(/^AHA\d\d([A-Z0-9])$/i);
+      const mSeg = cleanAhaDigitSegment(
+        mSegMap[m.code] || (mMatch ? mMatch[1] : String(idx + 1)),
+        '1'
+      );
+      const firstSubKey = buildSubTopicPrefixKey(m.code, 0);
+      const sSeg = cleanAhaDigitSegment(sMap[firstSubKey] || '1', '1');
+      const composedPrefix = composeAhaLicensePrefix(gSeg, mSeg, sSeg);
+      return [
+        composedPrefix,
+        m.groupName,
+        m.categoryName,
+        m.name,
+        m.status === 'available' ? 'Tersedia' : 'Dalam Proses Pengembangan',
+        String(m.pricePerYear),
+        m.contents.map((c) => c.label).join('; '),
+        m.labMapping.join(','),
+        m.status === 'available' ? 'Ya (Dijual)' : 'Tidak',
+      ];
+    }),
     ['---', '---', '---', 'Referensi Lab_ID Legacy', '---', '---', '---', '---', '---'],
     ...LAB_CATALOG.map((lab) => [
       lab.shortLabel,
@@ -2081,6 +2114,7 @@ function appendDatabaseWorkbookSheets(
     logRows: string[][];
     adminRows: string[][];
     settingsRows: string[][];
+    chatRows?: string[][];
   }
 ): void {
   const lisensiWs = XLSX.utils.aoa_to_sheet([
@@ -2164,12 +2198,12 @@ function appendDatabaseWorkbookSheets(
   XLSX.utils.book_append_sheet(wb, adminWs, 'Admin');
 
   const settingsWs = XLSX.utils.aoa_to_sheet([['Key', 'Value'], ...payload.settingsRows]);
-  settingsWs['!cols'] = [{ wch: 28 }, { wch: 80 }];
+  settingsWs['!cols'] = [{ wch: 30 }, { wch: 80 }];
   XLSX.utils.book_append_sheet(wb, settingsWs, 'Pengaturan');
 
   const refWs = XLSX.utils.aoa_to_sheet(buildLabReferenceSheetRows());
   refWs['!cols'] = [
-    { wch: 14 },
+    { wch: 16 },
     { wch: 16 },
     { wch: 22 },
     { wch: 26 },
@@ -2182,17 +2216,54 @@ function appendDatabaseWorkbookSheets(
   XLSX.utils.book_append_sheet(wb, refWs, 'Referensi_Kode_Modul');
 
   const siteCfg = loadSiteConfig();
+  const liveModules = getLiveAllModules(siteCfg.catalogGroups);
+  const effectiveModules = liveModules.length > 0 ? liveModules : ALL_CATALOG_MODULES;
+  const gMap = siteCfg.groupPrefixes || {};
+  const mSegMap = siteCfg.moduleSegmentPrefixes || {};
+  const sMap = siteCfg.subTopicPrefixes || {};
+
+  const prefixRows: string[][] = [];
+  effectiveModules.forEach((m, mi) => {
+    const gKey = (siteCfg.catalogGroups || []).find(
+      (g) => (g.title || g.shortTitle) === m.groupName || g.code === m.groupCode
+    )?.id;
+    const gSeg = cleanAhaDigitSegment((gKey ? gMap[gKey] : undefined) || m.groupCode || '1', '1');
+    const mMatch = String(m.code || '').match(/^AHA\d\d([A-Z0-9])$/i);
+    const mSeg = cleanAhaDigitSegment(
+      mSegMap[m.code] || (mMatch ? mMatch[1] : String(mi + 1)),
+      '1'
+    );
+    const statusLabel = m.status === 'available' ? 'Tersedia' : 'Dalam Proses Pengembangan';
+    const contents = m.contents || [];
+    if (contents.length > 0) {
+      contents.forEach((st, si) => {
+        const sKey = buildSubTopicPrefixKey(m.code, si);
+        const sSeg = cleanAhaDigitSegment(sMap[sKey] || String(si + 1), String(si + 1));
+        prefixRows.push([
+          m.code,
+          composeAhaLicensePrefix(gSeg, mSeg, sSeg),
+          `${m.name} — ${st.label}`,
+          statusLabel,
+          siteCfg.defaultModuleFileBaseUrl || '',
+        ]);
+      });
+    } else {
+      const sSeg = cleanAhaDigitSegment(sMap[buildSubTopicPrefixKey(m.code, 0)] || '1', '1');
+      prefixRows.push([
+        m.code,
+        composeAhaLicensePrefix(gSeg, mSeg, sSeg),
+        getCanonicalSheetName(m),
+        statusLabel,
+        siteCfg.defaultModuleFileBaseUrl || '',
+      ]);
+    }
+  });
+
   const prefixWs = XLSX.utils.aoa_to_sheet([
     ['Kode_Modul', 'Prefix_Kustom', 'Nama_Sheet', 'Status', 'Link_File_Modul'],
-    ...ALL_CATALOG_MODULES.map((m) => [
-      m.code,
-      (siteCfg.modulePrefixes?.[m.code] || m.code).toUpperCase(),
-      getCanonicalSheetName(m),
-      m.status === 'available' ? 'Tersedia' : 'Dalam Proses Pengembangan',
-      siteCfg.defaultModuleFileBaseUrl || '',
-    ]),
+    ...prefixRows,
   ]);
-  prefixWs['!cols'] = [{ wch: 14 }, { wch: 16 }, { wch: 40 }, { wch: 26 }, { wch: 40 }];
+  prefixWs['!cols'] = [{ wch: 14 }, { wch: 18 }, { wch: 42 }, { wch: 26 }, { wch: 40 }];
   XLSX.utils.book_append_sheet(wb, prefixWs, 'Prefix_Lisensi');
 
   const paymentRows = (siteCfg.paymentMethods || []).map((pm) => [
@@ -2232,6 +2303,7 @@ function appendDatabaseWorkbookSheets(
       'Read_By_Visitor',
       'Thread_Status',
     ],
+    ...(payload.chatRows || []),
   ]);
   chatWs['!cols'] = [
     { wch: 20 },
@@ -2250,12 +2322,70 @@ function appendDatabaseWorkbookSheets(
   XLSX.utils.book_append_sheet(wb, chatWs, 'Chat_Pesan');
 }
 
+function buildDatabaseSettingsRows(
+  siteCfg: ReturnType<typeof loadSiteConfig>,
+  validityDays: string,
+  spreadsheetUrl: string,
+  rolePermissions: RolePermissionsMap
+): string[][] {
+  const scriptVer = APP_VERSION.replace(/^v/i, '');
+  const sellableLive = getLiveSellableModules(siteCfg.catalogGroups);
+  const sellableCodes =
+    (sellableLive.length > 0 ? sellableLive : SELLABLE_MODULES).map((m) => m.code).join(',');
+  const sellableLabs = Array.from(
+    new Set((sellableLive.length > 0 ? sellableLive : SELLABLE_MODULES).flatMap((m) => m.labMapping))
+  ).join(',');
+  const activePayments =
+    (siteCfg.paymentMethods || [])
+      .filter((m) => m.enabled !== false)
+      .map((m) => m.id)
+      .join(', ') || 'Transfer Bank BCA';
+
+  return [
+    ['app_version', APP_VERSION],
+    ['script_version', scriptVer],
+    ['vba_module_version', scriptVer],
+    ['xlsm_userform_embedded', 'false'],
+    ['xlsm_activex_userform_removed', 'true'],
+    ['modern_hta_gate_enabled', 'true'],
+    ['custom_template_upload_enabled', 'true'],
+    ['lossless_ooxml_vba_injection', 'true'],
+    ['vba_split_modules_64kb', 'true'],
+    ['test_api_tab_removed', 'true'],
+    ['macro_unblock_guide', 'true'],
+    ['per_module_pricing', 'true'],
+    ['hierarchical_prefixes', 'true'],
+    ['prefix_format', 'AHA<ModulUtama><ModulInduk><SubModul>-XXXX-XXXX'],
+    ['visitor_chat_enabled', 'true'],
+    ['visitor_stats_in_sheets', 'true'],
+    ['compact_settings_menu', 'true'],
+    ['topbar_sheets_icon', 'true'],
+    ['contact_has_address', 'false'],
+    ['direct_xlsm_enabled', 'true'],
+    ['direct_admin_xlsm_enabled', 'true'],
+    ['interactive_userform_v2', 'true'],
+    ['admin_password_sync', 'true'],
+    ['excel_admin_password', siteCfg.excelAdminPassword || DEFAULT_EXCEL_ADMIN_PASSWORD],
+    ['license_cycle', 'annual'],
+    ['auto_unblock_vbs', 'true'],
+    ['userform_resizable', 'true'],
+    ['sellable_module_codes', sellableCodes],
+    ['sellable_lab_ids', sellableLabs],
+    ['active_payment_methods', activePayments],
+    ['info_pages_keys', 'tentang,profil,kontak,privasi,ketentuan'],
+    ['admin_email', siteCfg.adminEmail || OFFICIAL_ADMIN_EMAIL],
+    ['admin_notify_emails', ADMIN_NOTIFY_EMAILS.join(',')],
+    ['format_order_id', 'ORD.AHA-YYYYMMDDXXXXXXXX'],
+    ['bank_bca', `${OFFICIAL_BANK_BCA.nomorTujuan} a/n ${OFFICIAL_BANK_BCA.atasNama}`],
+    ['price_per_module_year', '100000'],
+    ['default_validity_days', validityDays],
+    ['spreadsheet_url', spreadsheetUrl],
+    ['role_permissions', JSON.stringify(rolePermissions)],
+  ];
+}
+
 export function downloadEmptyExcelDatabaseTemplate(): void {
   const siteCfg = loadSiteConfig();
-  const activePayments = (siteCfg.paymentMethods || [])
-    .filter((m) => m.enabled !== false)
-    .map((m) => m.id)
-    .join(', ');
   const wb = XLSX.utils.book_new();
   appendDatabaseWorkbookSheets(wb, {
     licenseRows: [],
@@ -2265,37 +2395,59 @@ export function downloadEmptyExcelDatabaseTemplate(): void {
       ['superadmin', 'super123', 'Super Admin'],
       ['admin', 'admin123', 'Admin'],
     ],
-    settingsRows: [
-      ['app_version', 'v2.8.0'],
-      ['script_version', '2.8.0'],
-      ['vba_module_version', '2.8.0'],
-      ['direct_xlsm_enabled', 'true'],
-      ['direct_admin_xlsm_enabled', 'true'],
-      ['interactive_userform_v2', 'true'],
-      ['xlsm_userform_embedded', 'true'],
-      ['macro_unblock_guide', 'true'],
-      ['per_module_pricing', 'true'],
-      ['hierarchical_prefixes', 'true'],
-      ['visitor_chat_enabled', 'true'],
-      ['admin_password_sync', 'true'],
-      ['license_cycle', 'annual'],
-      ['auto_unblock_vbs', 'true'],
-      ['userform_resizable', 'true'],
-      ['sellable_module_codes', SELLABLE_MODULES.map((m) => m.code).join(',')],
-      ['sellable_lab_ids', Array.from(new Set(SELLABLE_MODULES.flatMap((m) => m.labMapping))).join(',')],
-      ['active_payment_methods', activePayments || 'Transfer Bank BCA'],
-      ['info_pages_keys', 'tentang,profil,kontak,privasi,ketentuan'],
-      ['admin_email', OFFICIAL_ADMIN_EMAIL],
-      ['admin_notify_emails', ADMIN_NOTIFY_EMAILS.join(',')],
-      ['format_order_id', 'ORD.AHA-YYYYMMDDXXXXXXXX'],
-      ['bank_bca', `${OFFICIAL_BANK_BCA.nomorTujuan} a/n ${OFFICIAL_BANK_BCA.atasNama}`],
-      ['price_per_module_year', '100000'],
-      ['default_validity_days', '365'],
-      ['spreadsheet_url', getSavedSpreadsheetUrl() || DEFAULT_SPREADSHEET_URL],
-      ['role_permissions', JSON.stringify(DEFAULT_ROLE_PERMISSIONS)],
-    ],
+    settingsRows: buildDatabaseSettingsRows(
+      siteCfg,
+      '365',
+      getSavedSpreadsheetUrl() || DEFAULT_SPREADSHEET_URL,
+      DEFAULT_ROLE_PERMISSIONS
+    ),
   });
-  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v2.8.xlsx');
+  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v2.10.xlsx');
+}
+
+function readLocalChatRowsForBackup(): string[][] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const rawThreads = window.localStorage.getItem('aha_math_lab_chat_threads_v1');
+    const rawMsgs = window.localStorage.getItem('aha_math_lab_chat_messages_v1');
+    const threads = (rawThreads ? JSON.parse(rawThreads) : []) as {
+      threadId: string;
+      visitorName?: string;
+      visitorEmail?: string;
+      visitorWhatsapp?: string;
+      status?: string;
+    }[];
+    const msgs = (rawMsgs ? JSON.parse(rawMsgs) : []) as {
+      id: string;
+      threadId: string;
+      senderRole: string;
+      senderName: string;
+      text: string;
+      createdAt: string;
+      readByAdmin?: boolean;
+      readByVisitor?: boolean;
+    }[];
+    const threadMap = new Map(threads.map((t) => [t.threadId, t]));
+    return msgs.map((m) => {
+      const th = threadMap.get(m.threadId);
+      return [
+        m.id || '',
+        m.threadId || '',
+        m.senderRole || '',
+        m.senderName || '',
+        th?.visitorName || '',
+        th?.visitorEmail || '',
+        th?.visitorWhatsapp || '',
+        m.text || '',
+        m.createdAt || '',
+        m.readByAdmin ? 'TRUE' : 'FALSE',
+        m.readByVisitor ? 'TRUE' : 'FALSE',
+        th?.status || 'open',
+      ];
+    });
+  } catch {
+    return [];
+  }
 }
 
 export function exportFullDatabaseToExcel(payload: {
@@ -2307,6 +2459,7 @@ export function exportFullDatabaseToExcel(payload: {
   rolePermissions: RolePermissionsMap;
 }): void {
   const store = getDemoStore();
+  const siteCfg = loadSiteConfig();
   const demoPassMap = new Map(
     store.users.map((u) => [u.username.trim().toLowerCase(), u.password])
   );
@@ -2367,37 +2520,15 @@ export function exportFullDatabaseToExcel(payload: {
       demoPassMap.get(u.username.trim().toLowerCase()) || '(terenkripsi/di-Sheets)',
       u.role,
     ]),
-    settingsRows: [
-      ['app_version', 'v2.8.0'],
-      ['script_version', '2.8.0'],
-      ['vba_module_version', '2.8.0'],
-      ['xlsm_userform_embedded', 'true'],
-      ['macro_unblock_guide', 'true'],
-      ['per_module_pricing', 'true'],
-      ['hierarchical_prefixes', 'true'],
-      ['visitor_chat_enabled', 'true'],
-      ['direct_xlsm_enabled', 'true'],
-      ['direct_admin_xlsm_enabled', 'true'],
-      ['interactive_userform_v2', 'true'],
-      ['admin_password_sync', 'true'],
-      ['license_cycle', 'annual'],
-      ['auto_unblock_vbs', 'true'],
-      ['userform_resizable', 'true'],
-      ['sellable_module_codes', SELLABLE_MODULES.map((m) => m.code).join(',')],
-      ['sellable_lab_ids', Array.from(new Set(SELLABLE_MODULES.flatMap((m) => m.labMapping))).join(',')],
-      ['active_payment_methods', (loadSiteConfig().paymentMethods || []).filter((m) => m.enabled !== false).map((m) => m.id).join(', ') || 'Transfer Bank BCA'],
-      ['info_pages_keys', 'tentang,profil,kontak,privasi,ketentuan'],
-      ['admin_email', OFFICIAL_ADMIN_EMAIL],
-      ['admin_notify_emails', ADMIN_NOTIFY_EMAILS.join(',')],
-      ['format_order_id', 'ORD.AHA-YYYYMMDDXXXXXXXX'],
-      ['bank_bca', `${OFFICIAL_BANK_BCA.nomorTujuan} a/n ${OFFICIAL_BANK_BCA.atasNama}`],
-      ['price_per_module_year', '100000'],
-      ['default_validity_days', payload.settings.default_validity_days ?? '365'],
-      ['spreadsheet_url', payload.settings.spreadsheet_url || getSavedSpreadsheetUrl() || DEFAULT_SPREADSHEET_URL],
-      ['role_permissions', JSON.stringify(payload.rolePermissions || DEFAULT_ROLE_PERMISSIONS)],
-    ],
+    settingsRows: buildDatabaseSettingsRows(
+      siteCfg,
+      payload.settings.default_validity_days ?? '365',
+      payload.settings.spreadsheet_url || getSavedSpreadsheetUrl() || DEFAULT_SPREADSHEET_URL,
+      payload.rolePermissions || DEFAULT_ROLE_PERMISSIONS
+    ),
+    chatRows: readLocalChatRowsForBackup(),
   });
-  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v2.8_${formatTodayDate()}.xlsx`);
+  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v2.10_${formatTodayDate()}.xlsx`);
 }
 
 export function downloadEmptyCsvTemplate(): void {

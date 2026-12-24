@@ -181,52 +181,52 @@ function drawPdfScreenshotCard(
     doc.setDrawColor(167, 243, 208);
     doc.rect(bx, by, bw, 5.5, 'FD');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(5.5);
+    doc.setFontSize(5.2);
     doc.setTextColor(6, 95, 70);
-    doc.text('8 Tab: Lisensi(11), Pembelian(25), Log, Admin, Pengaturan, Ref, Prefix, Bayar', bx + 2, by + 3.8);
+    doc.text('9 Tab: Lisensi, Pembelian(25), Log, Admin, Pengaturan, Ref, Prefix, Bayar, Chat', bx + 1.5, by + 3.8);
 
     doc.setFillColor(15, 23, 42);
     doc.rect(bx, by + 7, bw, 17, 'F');
     doc.setFont('courier', 'bold');
     doc.setFontSize(5.5);
     doc.setTextColor(110, 231, 183);
-    doc.text(`Code.gs (${APP_VERSION}) · admin@aha-mathlab.com`, bx + 2, by + 12);
+    doc.text(`Code.gs (${APP_VERSION}) · custom_template & modern_hta_gate`, bx + 2, by + 12);
     doc.setTextColor(226, 232, 240);
     doc.setFont('courier', 'normal');
-    doc.text('Tab 8: Metode_Pembayaran | 5 Halaman Info', bx + 2, by + 16.5);
-    doc.text('BANK BCA : 7640 7979 11 (aktif default) + opsional', bx + 2, by + 20.5);
+    doc.text('Tab 9: Chat_Pesan (12 Kol) | SiteConfig & Ref Dinamis', bx + 2, by + 16.5);
+    doc.text('Template_Kosong_Database_AHA_MATH_LAB_v2.10.xlsx', bx + 2, by + 20.5);
   } else {
     const labs = [
-      'GEO_LAB',
-      'MATRIX_LAB',
-      'FUNCTION_LAB',
-      'ALGEBRA_LAB',
-      'POLYNOM_LAB',
-      'CALCULUS_LAB',
-      'TRIGONO_LAB',
-      'VECTOR_LAB',
-      'STATPROB_LAB',
+      'Template.xlsx',
+      'Upload Excel',
+      'Lossless OOXML',
+      'Mod_AHA_Sheet',
+      'Mod_AHA_Gate',
+      'HTML5 Gate 2Tab',
+      'Logo Resmi',
+      'Baris 22+ Utuh',
+      'Hapus Default',
     ];
     const cw = (bw - 3) / 3;
     labs.forEach((name, idx) => {
       const col = idx % 3;
       const row = Math.floor(idx / 3);
-      doc.setFillColor(idx === 0 ? 236 : 255, idx === 0 ? 253 : 255, idx === 0 ? 245 : 255);
-      doc.setDrawColor(idx === 0 ? 6 : 203, idx === 0 ? 78 : 213, idx === 0 ? 59 : 225);
+      doc.setFillColor(idx < 3 ? 236 : 255, idx < 3 ? 253 : 255, idx < 3 ? 245 : 255);
+      doc.setDrawColor(idx < 3 ? 6 : 203, idx < 3 ? 78 : 213, idx < 3 ? 59 : 225);
       doc.rect(bx + col * (cw + 1.5), by + row * 6, cw, 5, 'FD');
       doc.setFont('courier', 'bold');
-      doc.setFontSize(5);
+      doc.setFontSize(4.6);
       doc.setTextColor(15, 23, 42);
-      doc.text(name, bx + col * (cw + 1.5) + 1.5, by + row * 6 + 3.5);
+      doc.text(name, bx + col * (cw + 1.5) + 1.2, by + row * 6 + 3.5);
     });
     doc.setFillColor(6, 78, 59);
     doc.rect(bx, by + 19, bw * 0.48, 5, 'F');
-    doc.setFillColor(15, 118, 110);
+    doc.setFillColor(180, 83, 9);
     doc.rect(bx + bw * 0.52, by + 19, bw * 0.48, 5, 'F');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(5.2);
+    doc.setFontSize(5);
     doc.setTextColor(255, 255, 255);
-    doc.text('Excel (.xls) / .XLSM (.vbs)', bx + 2, by + 22.3);
+    doc.text('Download Excel (.xlsm)', bx + 2, by + 22.3);
     doc.text('Mode Edit Admin (.xlsm)', bx + bw * 0.52 + 2, by + 22.3);
   }
 
@@ -669,7 +669,7 @@ export function exportRoleGuideAndDocsPdf(
       ['Menu Pesanan (Konfirmasi Pesanan & Terbitkan Lisensi)', yn(sa.tabs.orders), yn(ad.tabs.orders)],
       ['Menu Manajemen Pengguna & Hak Akses', yn(sa.tabs.users), yn(ad.tabs.users)],
       ['Menu Pengaturan (Tampilan & Toko, Modul & Sub-Sub, DB)', yn(sa.tabs.appearance), yn(ad.tabs.appearance)],
-      ['Menu Modul Lab (1 Tombol Aksi + Upload Excel)', yn(sa.tabs.scripts), yn(ad.tabs.scripts)],
+      ['Menu Modul Lab (Katalog 4 Lab + Upload Excel Kustom)', yn(sa.tabs.scripts), yn(ad.tabs.scripts)],
       ['Menu Riwayat Log Aktivitas', yn(sa.tabs.logs), yn(ad.tabs.logs)],
       [`Menu Database 9 Tab & Code.gs ${APP_VERSION}`, yn(sa.tabs.database), yn(ad.tabs.database)],
       ['Menu Buku Panduan, Tentang Aplikasi & Tangkapan Layar', yn(sa.tabs.guide), yn(ad.tabs.guide)],
@@ -687,7 +687,6 @@ export function exportRoleGuideAndDocsPdf(
       ['Download Sheet Satuan & VBA Modul (.xlsx/.bas/.vbs)', yn(sa.actions.can_download_sheets), yn(ad.actions.can_download_sheets)],
       ['Ekspor & Cetak Dokumen PDF', yn(sa.actions.can_export_pdf), yn(ad.actions.can_export_pdf)],
       ['Hapus Log Aktivitas', yn(sa.actions.can_clear_logs), yn(ad.actions.can_clear_logs)],
-      ['Simulasi Test Verify API (Per-Lab)', yn(sa.actions.can_test_api), yn(ad.actions.can_test_api)],
     ],
     styles: { fontSize: 7.4, cellPadding: 1.9, textColor: [30, 41, 59] },
     headStyles: { fillColor: [6, 78, 59], textColor: [255, 255, 255], fontStyle: 'bold' },
@@ -734,18 +733,18 @@ export function exportRoleGuideAndDocsPdf(
     },
     {
       v: 'users',
-      title: 'Gambar 4: Menu Pengaturan -> Modul & Sub-Sub',
-      cap: 'Sub-menu Modul & Sub-Sub dipindahkan ke bawah grup Pengaturan pada sidebar bersama Tampilan & Toko & Database.',
+      title: 'Gambar 4: Menu Pengaturan Ringkas (3 Item)',
+      cap: 'Tampilan & Toko, Modul & Prefix (AHA alfanumerik), dan Database + ikon status Google Sheets di header.',
     },
     {
       v: 'database',
       title: `Gambar 5: Database 9 Tab & Code.gs ${APP_VERSION}`,
-      cap: 'Sinkronisasi ke admin@aha-mathlab.com & poncow@aha-mathlab.com, bukti bayar, Excel VBA, dan tab Chat_Pesan.',
+      cap: `Sinkron penuh siteConfig, Referensi/Prefix dinamis, Chat_Pesan (12 kol), bukti bayar, & Template_Kosong_Database_..._v2.10.xlsx.`,
     },
     {
       v: 'lab',
-      title: 'Gambar 6: Modul LAB — .XLSM, Mode Admin & UserForm 2-Tab',
-      cap: 'Download .xlsm, Excel Mode Admin (.xlsm) tanpa password, & .vbs dengan auto-unblock + UserForm interaktif 2-tab.',
+      title: 'Gambar 6: Modul LAB — Upload Kustom, Gerbang HTML5 & VBA <64KB',
+      cap: 'Template .xlsx otomatis + injeksi OOXML lossless, Popup HTML5 2-tab berlogo resmi (bebas ActiveX), & Hapus Kembali Default.',
     },
   ];
 
@@ -772,11 +771,11 @@ export function exportRoleGuideAndDocsPdf(
   y2 += 5;
 
   const steps = [
-    '• Download .XLSM, Excel Mode Admin & Generator Excel VBA: Tiap modul induk menyediakan Download Excel (.xlsm) terproteksi, Excel Mode Admin (.xlsm) langsung edit tanpa password (tetap memakai VBA), dan Generator Excel VBA dengan auto-unblock makro & UserForm interaktif 2-tab (Aktivasi Lisensi / Login Admin, tampilkan password, Zoom 100%–125%).',
-    '• Password Admin Excel (Pengaturan): Password default Admin di Excel VBA adalah admin123456 dan dapat diatur ulang kapan saja melalui menu Pengaturan (serta tetap mendukung verifikasi online ke Google Apps Script saat terhubung internet).',
-    '• Siklus Lisensi Tahunan: Pilihan di bawah 1 tahun (30/90/180 hari) dihapus — seluruh siklus lisensi resmi berbasis tahunan (1, 2, 3 Tahun, hingga Selamanya).',
-    '• Alur Pesanan ORD.AHA- & Dual Admin Email: Bukti pemesanan dikirim ke pembeli dan notifikasi + lampiran bukti bayar dikirim ke admin@aha-mathlab.com dan poncow@aha-mathlab.com.',
-    `• Update Google Apps Script (Code.gs ${APP_VERSION}) & Spreadsheet v2.8: Salin Code.gs ${APP_VERSION} dari menu Pengaturan -> Database, jalankan setupDatabase, lalu Deploy > New Version agar 9 tab (+ Chat_Pesan) & kunci pengaturan v2.8.0 aktif.`,
+    '• Template Modul Otomatis & Upload Excel Kustom Lossless OOXML: Unduh Template (.xlsx) per Modul Induk di Modul Lab -> Upload Excel Anda & Terapkan VBA (otomatis memuat Dashboard + sheet tiap sub-modul). Unggahan Excel interaktif diproses lossless (baris 1-21 hero header, baris 22+ bingkai BorderAround tanpa penutup kotak putih), dilengkapi tombol Hapus (Kembali Default).',
+    '• Popup Gerbang Akses HTML5 Modern + Logo Resmi (Bebas Error ActiveX): File .xlsm tidak lagi menyematkan MSForms UserForm biner sehingga bebas error Windows ActiveX TypeInfo. Gerbang Akses menampilkan dialog HTML5 2-tab (mshta.exe) dengan logo resmi gelas kimia AHA MathLab, Tempel/Bersihkan, Lihat Password, serta tanpa teks petunjuk password default.',
+    '• Pemisahan Modul VBA < 64 KB & Perbaikan Runtime: Kode VBA dipecah menjadi Mod_AHA_Sheet dan Mod_AHA_Gate (< 64 KB per modul), deklarasi Private mAW... di bawah Option Explicit sebelum prosedur, serta proteksi Tab.Color agar Workbook_Open berjalan stabil.',
+    '• Menu Ringkas Tanpa Test API, Pengaturan 3 Item & Chat Footer: Menu Test API dihapus; Pengaturan berisi 3 item (Tampilan & Toko, Modul & Prefix AHA alfanumerik, Database), ikon status Google Sheets di header, Kontak tanpa alamat, serta widget Chat Admin dapat ditutup (x) + tombol di footer.',
+    `• Update Google Apps Script (Code.gs ${APP_VERSION}) & Spreadsheet 9 Tab (v2.10): Salin Code.gs ${APP_VERSION} dari menu Pengaturan -> Database, jalankan setupDatabase, lalu Deploy > New Version agar 9 tab (katalog & Prefix dinamis, Chat_Pesan) dan seluruh kunci ${APP_VERSION} aktif penuh.`,
   ];
 
   doc.setFont('helvetica', 'normal');

@@ -6,7 +6,6 @@ import {
   Copy,
   FileSpreadsheet,
   Pencil,
-  Play,
   Printer,
   RotateCcw,
   Trash2,
@@ -30,7 +29,6 @@ interface LicenseTableViewProps {
   onDelete: (key: string) => Promise<void>;
   onEditLicense: (item: LicenseItem) => void;
   onPrintPdf: (item: LicenseItem) => void;
-  onTestKey: (key: string) => void;
   onDownloadExcelVba?: (item: LicenseItem) => void;
 }
 
@@ -48,7 +46,6 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
   onDelete,
   onEditLicense,
   onPrintPdf,
-  onTestKey,
   onDownloadExcelVba,
 }) => {
   const canEdit = permissions?.can_edit_license !== false;
@@ -56,7 +53,6 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
   const canResetSlot = permissions?.can_reset_slot !== false;
   const canToggleStatus = permissions?.can_toggle_status !== false;
   const canPrintPdf = permissions?.can_export_pdf !== false;
-  const canTestApi = permissions?.can_test_api !== false;
   const canBulk = permissions?.can_bulk_action !== false;
   const showCheckbox = canBulk || canPrintPdf;
 
@@ -296,18 +292,6 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
                         className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md border border-slate-200 text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                       >
                         <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-
-                    {canTestApi && (
-                      <button
-                        type="button"
-                        onClick={() => onTestKey(item.license_key)}
-                        title="Uji Endpoint Verify"
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                      >
-                        <Play className="h-3 w-3" />
-                        <span>Uji</span>
                       </button>
                     )}
 

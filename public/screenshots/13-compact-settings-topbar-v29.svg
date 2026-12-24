@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" font-family="Inter, system-ui, -apple-system, sans-serif">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F2F7F4" />
+      <stop offset="100%" stop-color="#E6F0EA" />
+    </linearGradient>
+    <linearGradient id="sideGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#064E3B" />
+      <stop offset="100%" stop-color="#031A12" />
+    </linearGradient>
+  </defs>
+
+  <rect width="960" height="540" fill="url(#bgGrad)" />
+
+  <!-- Header bar -->
+  <rect x="0" y="0" width="960" height="52" fill="#064E3B" />
+  <circle cx="28" cy="26" r="10" fill="#10B981" opacity="0.25" />
+  <circle cx="28" cy="26" r="5" fill="#34D399" />
+  <text x="48" y="24" fill="#FFFFFF" font-size="14" font-weight="700">AHA MATH LAB v2.9.0 — Pengaturan Ringkas, Ikon Status Header &amp; Sinkron Penuh</text>
+  <text x="48" y="40" fill="#A7F3D0" font-size="10">3 Item Menu Pengaturan · Status Google Sheets Ikon-Only · Prefix Alfanumerik AHA · Kontak Tanpa Alamat · Chat Footer</text>
+  <rect x="820" y="14" width="120" height="24" rx="6" fill="#059669" />
+  <text x="880" y="30" text-anchor="middle" fill="#FFFFFF" font-size="10" font-weight="700">Code.gs v2.9.0</text>
+
+  <!-- Left Card: Compact 3-Item Sidebar + Horizontal Tabs -->
+  <rect x="24" y="72" width="290" height="442" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.5" />
+  <rect x="24" y="72" width="290" height="42" rx="14" fill="#ECFDF5" />
+  <rect x="24" y="100" width="290" height="14" fill="#ECFDF5" />
+  <text x="42" y="98" fill="#064E3B" font-size="12" font-weight="700">1. Menu Pengaturan Ringkas (3 Item)</text>
+
+  <!-- Mini Sidebar -->
+  <rect x="42" y="130" width="254" height="226" rx="10" fill="url(#sideGrad)" />
+  <text x="58" y="152" fill="#6EE7B7" font-size="9" font-weight="700" letter-spacing="1">SISTEM</text>
+  <rect x="54" y="162" width="230" height="32" rx="7" fill="#10B981" fill-opacity="0.22" stroke="#34D399" stroke-opacity="0.4" />
+  <text x="68" y="182" fill="#FFFFFF" font-size="11" font-weight="700">Pengaturan ▾</text>
+
+  <!-- 3 compact items -->
+  <rect x="68" y="204" width="210" height="36" rx="7" fill="#059669" />
+  <text x="84" y="220" fill="#FFFFFF" font-size="11" font-weight="700">Tampilan &amp; Toko</text>
+  <text x="84" y="233" fill="#D1FAE5" font-size="8.5">Umum · Media · Harga · Bayar · Info · Dash</text>
+
+  <rect x="68" y="248" width="210" height="36" rx="7" fill="#065F46" />
+  <text x="84" y="264" fill="#ECFDF5" font-size="11" font-weight="700">Modul &amp; Prefix</text>
+  <text x="84" y="277" fill="#A7F3D0" font-size="8.5">Modul &amp; Sub-Sub · Prefix Lisensi AHA</text>
+
+  <rect x="68" y="292" width="210" height="30" rx="7" fill="#065F46" />
+  <text x="84" y="311" fill="#ECFDF5" font-size="11" font-weight="700">Database (Google Sheets 9 Tab)</text>
+
+  <!-- Compact Sidebar Footer -->
+  <rect x="54" y="330" width="230" height="18" rx="4" fill="#022C22" />
+  <text x="64" y="342" fill="#6EE7B7" font-size="8.5" font-weight="600">v2.9.0 · Push / Pull · Keluar (Tanpa Banner Besar)</text>
+
+  <!-- Explanation below -->
+  <rect x="42" y="370" width="254" height="126" rx="10" fill="#F8FAFC" stroke="#CBD5E1" />
+  <text x="56" y="392" fill="#0F172A" font-size="11" font-weight="700">Dari 9 Item → 3 Item</text>
+  <text x="56" y="410" fill="#475569" font-size="9.5">• Seluruh fitur tetap lengkap melalui</text>
+  <text x="64" y="424" fill="#475569" font-size="9.5">tab horizontal di dalam halaman.</text>
+  <text x="56" y="444" fill="#475569" font-size="9.5">• Sidebar jauh lebih lega di desktop</text>
+  <text x="64" y="458" fill="#475569" font-size="9.5">maupun drawer mobile.</text>
+  <rect x="56" y="468" width="226" height="18" rx="4" fill="#DCFCE7" />
+  <text x="169" y="480" text-anchor="middle" fill="#166534" font-size="8.5" font-weight="700">Semua Tab Tersinkron Penuh ke Google Sheets</text>
+
+  <!-- Top-Right Card: Header Icon-Only Google Sheets Status -->
+  <rect x="330" y="72" width="606" height="136" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.5" />
+  <text x="350" y="96" fill="#064E3B" font-size="12" font-weight="700">2. Status Google Sheets Aktif Dipindah ke Bar Atas (Ikon-Only)</text>
+
+  <!-- Mock Dashboard Header -->
+  <rect x="350" y="110" width="566" height="52" rx="10" fill="#F8FAFC" stroke="#CBD5E1" />
+  <rect x="364" y="122" width="28" height="28" rx="7" fill="#FFFFFF" stroke="#CBD5E1" />
+  <text x="378" y="140" text-anchor="middle" fill="#334155" font-size="11">≡</text>
+  <text x="404" y="135" fill="#0F172A" font-size="12" font-weight="700">Pengaturan Tampilan &amp; Toko</text>
+  <text x="404" y="149" fill="#64748B" font-size="9">Kelola tampilan, harga, kontak, modul, &amp; prefix</text>
+
+  <!-- Right icons cluster -->
+  <rect x="752" y="119" width="34" height="34" rx="8" fill="#ECFDF5" stroke="#10B981" stroke-width="1.8" />
+  <circle cx="769" cy="136" r="7" fill="#10B981" />
+  <text x="769" y="140" text-anchor="middle" fill="#FFFFFF" font-size="9" font-weight="700">✓</text>
+  <rect x="794" y="119" width="34" height="34" rx="8" fill="#FFFFFF" stroke="#CBD5E1" />
+  <text x="811" y="140" text-anchor="middle" fill="#334155" font-size="12">☾</text>
+  <rect x="836" y="119" width="66" height="34" rx="8" fill="#FFFFFF" stroke="#CBD5E1" />
+  <text x="869" y="140" text-anchor="middle" fill="#064E3B" font-size="10" font-weight="700">Admin ▾</text>
+
+  <!-- Tooltip bubble -->
+  <rect x="615" y="170" width="220" height="26" rx="6" fill="#064E3B" />
+  <text x="725" y="187" text-anchor="middle" fill="#ECFDF5" font-size="9.5" font-weight="600">Tooltip: "Google Sheets Aktif (Klik cek)"</text>
+  <text x="350" y="188" fill="#475569" font-size="9.5">• Tampil ringkas di desktop &amp; mobile (h-9 w-9).</text>
+
+  <!-- Bottom-Middle Card: Alphanumeric AHA Prefix & Full Sheets Sync -->
+  <rect x="330" y="222" width="298" height="292" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.5" />
+  <text x="350" y="246" fill="#064E3B" font-size="12" font-weight="700">3. Prefix Alfanumerik AHA</text>
+
+  <rect x="348" y="260" width="262" height="58" rx="9" fill="#ECFDF5" stroke="#6EE7B7" />
+  <text x="479" y="278" text-anchor="middle" fill="#065F46" font-size="9.5" font-weight="700">AHA + 3 Segmen (A–Z / 0–9)</text>
+  <text x="479" y="302" text-anchor="middle" fill="#064E3B" font-family="ui-monospace, monospace" font-size="15" font-weight="800">AHA111-XXXX-XXXX</text>
+
+  <rect x="348" y="328" width="82" height="44" rx="7" fill="#F8FAFC" stroke="#CBD5E1" />
+  <text x="389" y="346" text-anchor="middle" fill="#64748B" font-size="8.5" font-weight="600">Modul Utama</text>
+  <text x="389" y="363" text-anchor="middle" fill="#0F172A" font-family="ui-monospace, monospace" font-size="12" font-weight="700">1 / G</text>
+
+  <rect x="438" y="328" width="82" height="44" rx="7" fill="#F8FAFC" stroke="#CBD5E1" />
+  <text x="479" y="346" text-anchor="middle" fill="#64748B" font-size="8.5" font-weight="600">Modul Induk</text>
+  <text x="479" y="363" text-anchor="middle" fill="#0F172A" font-family="ui-monospace, monospace" font-size="12" font-weight="700">1 / T</text>
+
+  <rect x="528" y="328" width="82" height="44" rx="7" fill="#F8FAFC" stroke="#CBD5E1" />
+  <text x="569" y="346" text-anchor="middle" fill="#64748B" font-size="8.5" font-weight="600">Sub Modul</text>
+  <text x="569" y="363" text-anchor="middle" fill="#0F172A" font-family="ui-monospace, monospace" font-size="12" font-weight="700">1 / X</text>
+
+  <rect x="348" y="384" width="262" height="40" rx="7" fill="#FEF3C7" stroke="#FCD34D" />
+  <text x="479" y="401" text-anchor="middle" fill="#92400E" font-size="9" font-weight="700">Contoh Huruf: AHAGTX-XXXX-XXXX</text>
+  <text x="479" y="415" text-anchor="middle" fill="#78350F" font-size="8.5">Otomatis sinkron ke Modul, Pesanan &amp; Generator</text>
+
+  <rect x="348" y="434" width="262" height="62" rx="9" fill="#F8FAFC" stroke="#CBD5E1" />
+  <text x="362" y="454" fill="#0F172A" font-size="10" font-weight="700">Sinkron Penuh Google Sheets:</text>
+  <text x="362" y="470" fill="#475569" font-size="9">• get_site_config &amp; save_site_config (chunked)</text>
+  <text x="362" y="485" fill="#475569" font-size="9">• get_visitor_stats &amp; record_visit (real)</text>
+
+  <!-- Bottom-Right Card: Kontak Without Address + Footer Chat Admin -->
+  <rect x="642" y="222" width="294" height="292" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.5" />
+  <text x="662" y="246" fill="#064E3B" font-size="12" font-weight="700">4. Kontak Ringkas &amp; Chat Footer</text>
+
+  <rect x="660" y="260" width="258" height="114" rx="9" fill="#F8FAFC" stroke="#CBD5E1" />
+  <text x="674" y="280" fill="#0F172A" font-size="10" font-weight="700">Informasi Kontak Resmi</text>
+  <text x="674" y="298" fill="#065F46" font-size="9.5">✓ No. Telepon &amp; WhatsApp Resmi</text>
+  <text x="674" y="315" fill="#065F46" font-size="9.5">✓ Email Resmi (admin@aha-mathlab.com)</text>
+  <text x="674" y="332" fill="#065F46" font-size="9.5">✓ Jam Operasional &amp; Kontak Tambahan</text>
+  <rect x="674" y="344" width="230" height="20" rx="5" fill="#FEE2E2" />
+  <text x="789" y="357" text-anchor="middle" fill="#991B1B" font-size="8.5" font-weight="700">✕ Alamat Kantor / Instansi Dihapus</text>
+
+  <rect x="660" y="388" width="258" height="108" rx="9" fill="#031A12" />
+  <text x="674" y="408" fill="#A7F3D0" font-size="9.5" font-weight="700">Footer Beranda Normal (Tanpa Jarak Ekstra)</text>
+  <text x="674" y="428" fill="#D1FAE5" font-size="9">Tentang · Profil · Kontak · Privasi · Ketentuan</text>
+  <rect x="674" y="440" width="96" height="24" rx="6" fill="#059669" />
+  <text x="722" y="456" text-anchor="middle" fill="#FFFFFF" font-size="9" font-weight="700">💬 Chat Admin</text>
+  <rect x="782" y="440" width="94" height="24" rx="6" fill="#064E3B" stroke="#34D399" />
+  <text x="829" y="456" text-anchor="middle" fill="#ECFDF5" font-size="9" font-weight="700">Masuk Admin</text>
+  <text x="674" y="482" fill="#6EE7B7" font-size="8.5">Tombol mengambang Chat kini memiliki tombol tutup (×)</text>
+</svg>

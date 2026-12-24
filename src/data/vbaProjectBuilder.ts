@@ -228,6 +228,7 @@ interface CfbNodeInput {
   name: string;
   type: 'storage' | 'stream';
   data?: Uint8Array;
+  clsid?: number[];
   children?: CfbNodeInput[];
 }
 
@@ -239,6 +240,7 @@ interface FlatCfbNode {
   leftSiblingId: number;
   rightSiblingId: number;
   childId: number;
+  clsid?: number[];
   startSector: number;
   size: number;
   data: Uint8Array;
@@ -319,6 +321,7 @@ export function buildCompoundFileBinary(rootChildren: CfbNodeInput[]): Uint8Arra
         leftSiblingId: NOSTREAM,
         rightSiblingId: NOSTREAM,
         childId: NOSTREAM,
+        clsid: item.clsid,
         startSector: item.type === 'stream' && (item.data?.length || 0) === 0 ? ENDOFCHAIN : 0,
         size: item.type === 'stream' ? item.data?.length || 0 : 0,
         data: item.data || new Uint8Array(0),
@@ -418,9 +421,11 @@ export function buildCompoundFileBinary(rootChildren: CfbNodeInput[]): Uint8Arra
     dirView.setUint32(off + 0x44, n.leftSiblingId, true);
     dirView.setUint32(off + 0x48, n.rightSiblingId, true);
     dirView.setUint32(off + 0x4c, n.childId, true);
-    // For Root Entry set Excel VBA standard storage CLSID or leave zero
-    if (n.objectType === 5) {
-      // Zero CLSID is valid in MS-CFB
+    // Write storage CLSID at offset 0x50..0x5F when specified (required for MSForms UserForm storages)
+    if (n.clsid && n.clsid.length === 16) {
+      for (let b = 0; b < 16; b++) {
+        dirBytes[off + 0x50 + b] = n.clsid[b];
+      }
     }
     dirView.setUint32(off + 0x74, n.startSector, true);
     dirView.setUint32(off + 0x78, n.size >>> 0, true);
@@ -496,6 +501,7 @@ export interface VbaProjectBuildOptions {
   sheetCodeNames: string[];
   moduleName: string;
   moduleCode: string;
+  extraModules?: { name: string; code: string }[];
   workbookCode: string;
   userForms?: VbaUserFormSpec[];
 }
@@ -708,10 +714,14 @@ function makeStandardModuleSource(moduleName: string, moduleCode: string): strin
   return `Attribute VB_Name = "${moduleName}"\r\n${cleanBody}\r\n`;
 }
 
+const MSFORMS_FORM_CLSID_BYTES: number[] = [
+  0xf0, 0x69, 0x2a, 0xc6, 0xdc, 0x16, 0xce, 0x11, 0x9e, 0x98, 0x00, 0xaa, 0x00, 0x57, 0x4a, 0x4f,
+];
+
 function makeUserFormModuleSource(formName: string, formCode: string): string {
   const header = [
     `Attribute VB_Name = "${formName}"`,
-    'Attribute VB_Base = "0{C62A69F0-16DC-11CE-9E98-00AA00574A4F}{00000000-0000-0000-0000-000000000000}"',
+    'Attribute VB_Base = "0{C62A69F0-16DC-11CE-9E98-00AA00574A4F}{4A4D4154-484C-4142-9001-20260A1A0001}"',
     'Attribute VB_GlobalNameSpace = False',
     'Attribute VB_Creatable = False',
     'Attribute VB_PredeclaredId = True',
@@ -725,26 +735,19 @@ function makeUserFormModuleSource(formName: string, formCode: string): string {
 
 /**
  * Build minimal [MS-OFORMS] 2.2.10 FormControl stream (`f`) with 0 design-time controls.
- * Controls are constructed dynamically at runtime inside UserForm_Initialize using Me.Controls.Add.
+ * Controls and exact dimensions/colors are applied dynamically in UserForm_Initialize.
  */
-function buildEmptyFormFStream(widthPt: number, heightPt: number): Uint8Array {
+function buildEmptyFormFStream(): Uint8Array {
   const w = new ByteWriter();
-  // HIMETRIC conversion: 1 pt = 2540 / 72 ~= 35.2778 himetric units
-  const cx = Math.round(widthPt * 35.2778);
-  const cy = Math.round(heightPt * 35.2778);
-
-  // [MS-OFORMS] 2.2.10.2 FormPropMask exact bit positions:
+  // [MS-OFORMS] 2.2.10.2 FormPropMask:
   //   bit 1 (0x00000002): fBackColor (4 bytes)
   //   bit 3 (0x00000008): fNextAvailableID (4 bytes)
-  //   bit 9 (0x00000200): fLogicalSize (8 bytes in ExtraDataBlock: cx, cy in HIMETRIC)
-  // Total body = 4 (PropMask) + 4 (BackColor) + 4 (NextAvailableID) + 8 (LogicalSize) = 20 bytes (4-byte aligned).
-  const propMask = 0x00000002 | 0x00000008 | 0x00000200;
+  // Keeping ExtraDataBlock empty avoids Excel ActiveX Designer size/type mismatches.
+  const propMask = 0x00000002 | 0x00000008;
   const body = new ByteWriter();
   body.writeU32(propMask);
   body.writeU32(0x00f4fbf6); // BackColor (BGR for #F6FBF4)
   body.writeU32(1); // NextAvailableID
-  body.writeU32(cx); // LogicalSize.cx (ExtraDataBlock)
-  body.writeU32(cy); // LogicalSize.cy (ExtraDataBlock)
 
   const bodyBytes = body.toUint8Array();
 
@@ -755,7 +758,6 @@ function buildEmptyFormFStream(widthPt: number, heightPt: number): Uint8Array {
   w.writeBytes(bodyBytes);
 
   // [MS-OFORMS] 2.2.10.4 FormControl footer (no design-time sites):
-  //   CountOfSites (4 bytes) = 0, TotalSizeOfSiteData (4 bytes) = 0
   w.writeU32(0); // CountOfSites
   w.writeU32(0); // TotalSizeOfSiteData
 
@@ -770,9 +772,7 @@ function buildFormCompObjStream(): Uint8Array {
   w.writeU32(0x00000a03); // Version
   w.writeU32(0xffffffff); // Reserved2
   // CLSID of Microsoft Forms 2.0 Form: {C62A69F0-16DC-11CE-9E98-00AA00574A4F}
-  w.writeBytes([
-    0xf0, 0x69, 0x2a, 0xc6, 0xdc, 0x16, 0xce, 0x11, 0x9e, 0x98, 0x00, 0xaa, 0x00, 0x57, 0x4a, 0x4f,
-  ]);
+  w.writeBytes(MSFORMS_FORM_CLSID_BYTES);
   const userType = 'Microsoft Forms 2.0 Form\0';
   w.writeU32(userType.length);
   w.writeAnsi(userType);
@@ -808,7 +808,7 @@ function buildFormVbFrameStream(spec: VbaUserFormSpec): Uint8Array {
     '   ClientTop       =   465',
     `   ClientWidth     =   ${clientWidthTwips}`,
     "   StartUpPosition =   1  'CenterOwner",
-    '   TypeInfoVer     =   2',
+    '   TypeInfoVer     =   1',
     'End',
     '',
   ].join('\r\n');
@@ -846,6 +846,22 @@ export function buildVbaProjectBin(options: VbaProjectBuildOptions): Uint8Array 
     name: uf.name.replace(/[^A-Za-z0-9_]/g, '_').slice(0, 31) || 'frmGerbangAkses',
   }));
 
+  const extraMods = (options.extraModules || [])
+    .filter((em) => em && em.name && em.code)
+    .map((em) => {
+      let safeName = em.name.replace(/[^A-Za-z0-9_]/g, '_').slice(0, 31) || 'Mod_Extra';
+      if (/^[0-9]/.test(safeName)) safeName = `M_${safeName}`.slice(0, 31);
+      while (usedNames.has(safeName)) {
+        safeName = `Mod_${usedNames.size + 1}`;
+      }
+      usedNames.add(safeName);
+      return {
+        name: safeName,
+        isDocument: false,
+        sourceCode: makeStandardModuleSource(safeName, em.code),
+      };
+    });
+
   const modules: VbaModuleSpec[] = [
     {
       name: workbookCodeName,
@@ -862,6 +878,7 @@ export function buildVbaProjectBin(options: VbaProjectBuildOptions): Uint8Array 
       isDocument: false,
       sourceCode: makeStandardModuleSource(cleanModName, options.moduleCode),
     },
+    ...extraMods,
     ...userForms.map((uf) => ({
       name: uf.name,
       isDocument: true,
@@ -934,13 +951,14 @@ export function buildVbaProjectBin(options: VbaProjectBuildOptions): Uint8Array 
   const formStorages: CfbNodeInput[] = userForms.map((uf) => ({
     name: uf.name,
     type: 'storage' as const,
+    clsid: MSFORMS_FORM_CLSID_BYTES,
     children: [
       { name: '\x01CompObj', type: 'stream' as const, data: buildFormCompObjStream() },
       { name: '\x03VBFrame', type: 'stream' as const, data: buildFormVbFrameStream(uf) },
       {
         name: 'f',
         type: 'stream' as const,
-        data: buildEmptyFormFStream(uf.widthPt ?? 468, uf.heightPt ?? 392),
+        data: buildEmptyFormFStream(),
       },
       { name: 'o', type: 'stream' as const, data: new Uint8Array(0) },
     ],
@@ -958,6 +976,7 @@ export interface ConvertXlsmOptions {
   projectName?: string;
   moduleName: string;
   moduleCode: string;
+  extraModules?: { name: string; code: string }[];
   workbookCode: string;
   logoPngBytes?: Uint8Array | null;
   userForms?: VbaUserFormSpec[];
@@ -1067,6 +1086,7 @@ export async function convertXlsxBytesToXlsmWithVba(
     sheetCodeNames,
     moduleName: options.moduleName,
     moduleCode: options.moduleCode,
+    extraModules: options.extraModules,
     workbookCode: options.workbookCode,
     userForms: options.userForms,
   });

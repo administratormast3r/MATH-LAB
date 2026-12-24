@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * Brankas Script Tersembunyi — AHA MATH LAB (v2.8.0)
+ * Brankas Script Tersembunyi — AHA MATH LAB (v2.10.0)
  * Hanya dapat diakses oleh Super Admin setelah login.
  * ============================================================================
  */
@@ -44,9 +44,29 @@ export function buildCodeGsScript(spreadsheetUrl?: string): string {
   return `/**
  * ============================================================================
  * AHA MATH LAB - Google Apps Script Backend (Code.gs)
- * @version 2.8.0
+ * @version 2.10.0
  *
  * Riwayat Versi Code.gs:
+ * - v2.10.0: Template Excel Kustom Lossless OOXML, Popup Gerbang Akses HTML5 Modern + Logo Resmi,
+ *            Bebas ActiveX TypeInfo Error, Modul VBA Terpecah <64KB & Penghapusan Menu Test API:
+ *            - Memperbarui kunci pengaturan aplikasi untuk menandai fitur Upload Excel Kustom
+ *              (custom_template_upload_enabled, lossless_ooxml_vba_injection), popup gerbang
+ *              akses HTML5 modern (modern_hta_gate_enabled), penghapusan MSForms UserForm
+ *              biner dari .xlsm (xlsm_activex_userform_removed), pemisahan modul VBA
+ *              Mod_AHA_Sheet + Mod_AHA_Gate < 64 KB (vba_split_modules_64kb), serta
+ *              penghapusan menu Test API dari dashboard (test_api_tab_removed).
+ *            - Menjaga sinkronisasi penuh site_config_json, Metode_Pembayaran, Prefix_Lisensi,
+ *              Referensi_Kode_Modul, Chat_Pesan, dan statistik pengunjung di Spreadsheet 9 tab.
+ * - v2.9.0 : Menu Pengaturan Ringkas (3 Item), Ikon Status Sheets di Header, Hapus Alamat Kantor,
+ *            Sinkron Penuh Pengaturan & Pengunjung ke Google Sheets, serta Prefix Alfanumerik AHA:
+ *            - Memastikan penyimpanan site_config_json (chunked), Metode_Pembayaran, Prefix_Lisensi
+ *              (AHA + 3 segmen alfanumerik A-Z/0-9), serta statistik pengunjung (get_visitor_stats,
+ *              record_visit) tersinkron penuh saat setupDatabase() dijalankan.
+ *            - Menambah kunci pengaturan compact_settings_menu ('true'), topbar_sheets_icon ('true'),
+ *              contact_has_address ('false'), visitor_stats_in_sheets ('true'), dan
+ *              prefix_format ('AHA<ModulUtama><ModulInduk><SubModul>-XXXX-XXXX').
+ * - v2.8.1 : Endpoint get_site_config, save_site_config (chunked + auto-sync Metode_Pembayaran,
+ *            Prefix_Lisensi, Referensi_Kode_Modul), get_visitor_stats, dan record_visit.
  * - v2.8.0 : UserForm Interaktif di .XLSM, Panduan Anti-Blokir Makro, Prefix Hierarki,
  *            Harga Per Modul Induk, Kontak Terstruktur, & Chat Pengunjung ke Admin (9 Tab):
  *            - Tambah tab ke-9 Chat_Pesan (Message_ID, Thread_ID, Sender_Role, Sender_Name,
@@ -147,7 +167,7 @@ export function buildCodeGsScript(spreadsheetUrl?: string): string {
  * ============================================================================
  */
 
-var SCRIPT_VERSION = '2.8.1';
+var SCRIPT_VERSION = '2.10.0';
 var ADMIN_EMAIL = 'admin@aha-mathlab.com';
 var ADMIN_NOTIFY_EMAILS = ['admin@aha-mathlab.com', 'poncow@aha-mathlab.com'];
 var BRAND_NAME = 'AHA MATH LAB';
@@ -586,11 +606,22 @@ function setupDatabase(params) {
   upsertSetting_(settingsSheet, 'license_cycle', 'annual');
   upsertSetting_(settingsSheet, 'auto_unblock_vbs', 'true');
   upsertSetting_(settingsSheet, 'userform_resizable', 'true');
-  upsertSetting_(settingsSheet, 'xlsm_userform_embedded', 'true');
+  upsertSetting_(settingsSheet, 'xlsm_userform_embedded', 'false');
+  upsertSetting_(settingsSheet, 'xlsm_activex_userform_removed', 'true');
+  upsertSetting_(settingsSheet, 'modern_hta_gate_enabled', 'true');
+  upsertSetting_(settingsSheet, 'custom_template_upload_enabled', 'true');
+  upsertSetting_(settingsSheet, 'lossless_ooxml_vba_injection', 'true');
+  upsertSetting_(settingsSheet, 'vba_split_modules_64kb', 'true');
+  upsertSetting_(settingsSheet, 'test_api_tab_removed', 'true');
   upsertSetting_(settingsSheet, 'macro_unblock_guide', 'true');
   upsertSetting_(settingsSheet, 'per_module_pricing', 'true');
   upsertSetting_(settingsSheet, 'hierarchical_prefixes', 'true');
   upsertSetting_(settingsSheet, 'visitor_chat_enabled', 'true');
+  upsertSetting_(settingsSheet, 'compact_settings_menu', 'true');
+  upsertSetting_(settingsSheet, 'topbar_sheets_icon', 'true');
+  upsertSetting_(settingsSheet, 'contact_has_address', 'false');
+  upsertSetting_(settingsSheet, 'visitor_stats_in_sheets', 'true');
+  upsertSetting_(settingsSheet, 'prefix_format', 'AHA<ModulUtama><ModulInduk><SubModul>-XXXX-XXXX');
   upsertSetting_(settingsSheet, 'sellable_module_codes', SELLABLE_MODULE_CODES_.join(','));
   upsertSetting_(settingsSheet, 'sellable_lab_ids', SELLABLE_LAB_IDS_.join(','));
   upsertSetting_(settingsSheet, 'active_payment_methods', 'Transfer Bank BCA');
@@ -2650,6 +2681,7 @@ function handleSaveSiteConfig_(params) {
     writeChunkedSetting_(settingsSheet, 'site_config_json', JSON.stringify(cfg));
     upsertSetting_(settingsSheet, 'app_version', 'v' + SCRIPT_VERSION);
     upsertSetting_(settingsSheet, 'script_version', SCRIPT_VERSION);
+    upsertSetting_(settingsSheet, 'vba_module_version', SCRIPT_VERSION);
     upsertSetting_(settingsSheet, 'prefix_format', 'AHA<ModulUtama><ModulInduk><SubModul>-XXXX-XXXX');
 
     if (cfg.brandName) upsertSetting_(settingsSheet, 'brand_name', String(cfg.brandName));

@@ -18,7 +18,6 @@ import {
   KeyRound,
   Layers,
   Package,
-  Play,
   Plus,
   ShoppingBag,
   TrendingUp,
@@ -45,12 +44,10 @@ interface SalesOverviewViewProps {
   canViewLicenses: boolean;
   canAddLicense: boolean;
   canExportPdf: boolean;
-  canTestApi: boolean;
   onOpenOrders: () => void;
   onOpenLicenses: () => void;
   onAddLicense: () => void;
   onOpenBulk: () => void;
-  onOpenVerify: () => void;
   onExportPdf: () => void;
   siteConfig?: SiteConfig;
 }
@@ -99,12 +96,10 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
   canViewLicenses,
   canAddLicense,
   canExportPdf,
-  canTestApi,
   onOpenOrders,
   onOpenLicenses,
   onAddLicense,
   onOpenBulk,
-  onOpenVerify,
   onExportPdf,
   siteConfig,
 }) => {
@@ -636,16 +631,6 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
                 >
                   <Layers className="h-4 w-4 shrink-0 text-emerald-800 dark:text-emerald-400" />
                   <span className="truncate">Buat Massal</span>
-                </button>
-              )}
-              {canTestApi && (
-                <button
-                  type="button"
-                  onClick={onOpenVerify}
-                  className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-xs font-semibold text-slate-800 transition-colors hover:border-emerald-700/40 hover:bg-emerald-50 dark:border-emerald-900/80 dark:bg-[#031A12] dark:text-emerald-100 dark:hover:border-emerald-600"
-                >
-                  <Play className="h-4 w-4 shrink-0 text-emerald-800 dark:text-emerald-400" />
-                  <span className="truncate">Test API</span>
                 </button>
               )}
               {canExportPdf && (

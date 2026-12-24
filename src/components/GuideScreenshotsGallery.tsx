@@ -58,13 +58,13 @@ const SCREENSHOTS: ScreenshotItem[] = [
     alt: 'Tangkapan layar halaman Modul LAB dengan satu tombol dropdown Aksi',
   },
   {
-    id: 'database-codegs-v26',
+    id: 'database-codegs-v210',
     number: 'Gambar 6',
     title: `Database 9 Tab & Google Apps Script (Code.gs ${APP_VERSION})`,
     caption:
-      'Skema 9 tab v2.8.0 (+ tab Chat_Pesan 12 kolom) beserta Code.gs v2.8.0 dengan kunci pengaturan xlsm_userform_embedded, macro_unblock_guide, per_module_pricing, hierarchical_prefixes, dan visitor_chat_enabled.',
-    src: '/screenshots/06-database-codegs-v26.svg',
-    alt: 'Tangkapan layar struktur 9 tab spreadsheet dan Code.gs v2.8.0',
+      `Skema 9 tab ${APP_VERSION} (+ tab Chat_Pesan 12 kolom, katalog & Prefix_Lisensi dinamis, kunci custom_template_upload_enabled, modern_hta_gate_enabled, xlsm_activex_userform_removed, vba_split_modules_64kb, test_api_tab_removed, dan statistik pengunjung) beserta Code.gs ${APP_VERSION}.`,
+    src: '/screenshots/06-database-codegs-v210.svg',
+    alt: `Tangkapan layar struktur 9 tab spreadsheet dan Code.gs ${APP_VERSION}`,
   },
   {
     id: 'excel-dashboard-gerbang-v26',
@@ -120,6 +120,24 @@ const SCREENSHOTS: ScreenshotItem[] = [
     src: '/screenshots/12-prefix-hierarchy-pricing-chat-v28.svg',
     alt: 'Tangkapan layar prefix hierarkis, harga per modul, kontak terstruktur, chat pengunjung, dan database 9 tab',
   },
+  {
+    id: 'compact-settings-topbar-v29',
+    number: 'Gambar 13',
+    title: 'Pengaturan Ringkas (3 Item), Ikon Status Header & Prefix Alfanumerik AHA',
+    caption:
+      'Grup menu Pengaturan disederhanakan menjadi 3 item (Tampilan & Toko, Modul & Prefix, Database) dengan tab horizontal di dalamnya. Status Google Sheets kini berupa tombol ikon ringkas di bar atas, Alamat Kantor dihapus dari Kontak, widget Chat Admin bisa ditutup (×) + tombol di footer, seluruh pengaturan & statistik pengunjung tersimpan di Google Sheets, dan prefix berformat AHA + 3 segmen alfanumerik (A–Z / 0–9).',
+    src: '/screenshots/13-compact-settings-topbar-v29.svg',
+    alt: 'Tangkapan layar menu Pengaturan 3 item, ikon status Google Sheets di header, prefix alfanumerik AHA, dan kontak tanpa alamat',
+  },
+  {
+    id: 'custom-template-modern-gate-v210',
+    number: 'Gambar 14',
+    title: 'Template Otomatis, Upload Excel Kustom Lossless, Gerbang HTML5 Modern & VBA <64KB',
+    caption:
+      'Di Modul LAB → Upload Excel Anda & Terapkan VBA tersedia template .xlsx otomatis berisi Dashboard + sheet tiap sub-modul. Unggahan Excel interaktif diproses secara lossless OOXML (baris 1–21 hero header, baris 22+ hanya diberi bingkai BorderAround tanpa tertutup kotak putih), lengkap dengan tombol Hapus (Kembali Default). File .xlsm bebas error ActiveX TypeInfo berkat Popup Gerbang Akses HTML5 2-tab berlogo resmi AHA MathLab (tanpa petunjuk password default), modul VBA terpecah Mod_AHA_Sheet + Mod_AHA_Gate (<64 KB), serta penghapusan menu Test API.',
+    src: '/screenshots/14-custom-template-modern-gate-v210.svg',
+    alt: 'Tangkapan layar Upload Excel Kustom Lossless, Popup Gerbang Akses HTML5 Modern, Modul VBA <64KB, dan penghapusan Test API',
+  },
 ];
 
 export const GuideScreenshotsGallery: React.FC = () => {
@@ -135,7 +153,7 @@ export const GuideScreenshotsGallery: React.FC = () => {
               Tangkapan Layar Antarmuka Aplikasi (AHA MATH LAB {APP_VERSION})
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Panduan visual terbaru {APP_VERSION}: UserForm interaktif tertanam di .xlsm, panduan buka blokir makro di semua file Excel, tombol Simpan khusus Password Admin Excel, Prefix hierarkis &amp; minimize per Modul Utama, harga per modul induk, Kontak terstruktur, Chat Pengunjung ↔ Admin, serta Database 9 tab &amp; Code.gs {APP_VERSION}.
+              Panduan visual terbaru {APP_VERSION}: Template Modul Otomatis + Upload Excel Kustom Lossless OOXML (baris 22+ tanpa penutup, tombol Hapus kembali default), Popup Gerbang Akses HTML5 modern berlogo resmi AHA MathLab (bebas error ActiveX TypeInfo &amp; tanpa hint password default), pemisahan modul VBA &lt; 64 KB (Mod_AHA_Sheet + Mod_AHA_Gate), penghapusan menu Test API, serta Database 9 tab &amp; Code.gs {APP_VERSION}.
             </p>
           </div>
         </div>

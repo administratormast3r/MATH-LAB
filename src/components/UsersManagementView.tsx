@@ -80,7 +80,6 @@ const ACTION_PERMISSION_ITEMS: { key: keyof RoleActionPermissions; label: string
   { key: 'can_download_sheets', label: 'Download Sheet & VBA Modul' },
   { key: 'can_export_pdf', label: 'Cetak & Ekspor PDF' },
   { key: 'can_clear_logs', label: 'Hapus Log Aktivitas' },
-  { key: 'can_test_api', label: 'Simulasi Test API' },
 ];
 
 const PAGE_SIZE = 10;

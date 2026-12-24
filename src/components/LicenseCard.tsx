@@ -9,7 +9,6 @@ import {
   FileSpreadsheet,
   Laptop,
   Pencil,
-  Play,
   Printer,
   RotateCcw,
   Trash2,
@@ -31,7 +30,6 @@ interface LicenseCardProps {
   onDelete: (key: string) => Promise<void>;
   onEditLicense: (item: LicenseItem) => void;
   onPrintPdf: (item: LicenseItem) => void;
-  onTestKey: (key: string) => void;
   onDownloadExcelVba?: (item: LicenseItem) => void;
 }
 
@@ -49,7 +47,6 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
   onDelete,
   onEditLicense,
   onPrintPdf,
-  onTestKey,
   onDownloadExcelVba,
 }) => {
   const canEdit = permissions?.can_edit_license !== false;
@@ -57,7 +54,6 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
   const canResetSlot = permissions?.can_reset_slot !== false;
   const canToggleStatus = permissions?.can_toggle_status !== false;
   const canPrintPdf = permissions?.can_export_pdf !== false;
-  const canTestApi = permissions?.can_test_api !== false;
   const canBulk = permissions?.can_bulk_action !== false;
   const [copied, setCopied] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -154,17 +150,6 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
                 className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50/70 text-emerald-800 transition-colors hover:bg-emerald-100 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-200 dark:hover:bg-emerald-900"
               >
                 <Pencil className="h-3.5 w-3.5" />
-              </button>
-            )}
-            {canTestApi && (
-              <button
-                type="button"
-                onClick={() => onTestKey(item.license_key)}
-                title="Uji endpoint verify"
-                className="inline-flex h-9 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-200 dark:hover:bg-emerald-900 whitespace-nowrap"
-              >
-                <Play className="h-3 w-3" />
-                <span>Uji</span>
               </button>
             )}
           </div>

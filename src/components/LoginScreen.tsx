@@ -14,7 +14,6 @@ import {
   Link2,
   Loader2,
   Mail,
-  MapPin,
   MessageCircle,
   Moon,
   Phone,
@@ -1624,19 +1623,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                         </p>
                         <p className="mt-0.5 font-semibold text-slate-900 dark:text-white">
                           {siteConfig.contactInfo.operatingHours}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                  {siteConfig.contactInfo?.address && (
-                    <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs sm:col-span-2 dark:border-emerald-800 dark:bg-[#031A12]">
-                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
-                      <div className="min-w-0">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-emerald-300">
-                          Alamat Kantor
-                        </p>
-                        <p className="mt-0.5 font-semibold text-slate-900 dark:text-white">
-                          {siteConfig.contactInfo.address}
                         </p>
                       </div>
                     </div>

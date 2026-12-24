@@ -13,7 +13,6 @@ import {
   LayoutDashboard,
   Lock,
   Mail,
-  MapPin,
   MessageCircle,
   Package,
   Palette,
@@ -63,6 +62,7 @@ interface SiteAppearanceSettingsViewProps {
   onToast: (type: 'success' | 'error', text: string) => void;
   initialTab?: SettingsTabId;
   showTabBar?: boolean;
+  visibleTabs?: SettingsTabId[];
   canManagePrefixes?: boolean;
   canManageCatalog?: boolean;
   canManagePayments?: boolean;
@@ -94,6 +94,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
   onToast,
   initialTab = 'umum',
   showTabBar = false,
+  visibleTabs,
   canManagePrefixes = true,
   canManageCatalog = true,
   canManagePayments = true,
@@ -295,7 +296,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
       {/* Sub-Navigasi Tab (Opsional — Secara Default Tampil di Side Menu > Pengaturan) */}
       {showTabBar && (
         <div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white/95 p-2 backdrop-blur-md dark:border-emerald-800/80 dark:bg-[#062117]/95">
-          {TAB_ITEMS.map((tab) => {
+          {TAB_ITEMS.filter((tab) => !visibleTabs || visibleTabs.includes(tab.id)).map((tab) => {
             if (tab.id === 'prefix' && !canManagePrefixes) return null;
             if (tab.id === 'modul' && !canManageCatalog) return null;
             if (tab.id === 'info' && !canManageInfoPages) return null;
@@ -1515,7 +1516,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                   Informasi Kontak Resmi (Terstruktur)
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-emerald-200/60">
-                  Ditampilkan sebagai kartu kontak interaktif (telepon, WhatsApp, email, jam operasional, alamat, &amp; info tambahan) pada jendela <strong>Kontak</strong> di beranda.
+                  Ditampilkan sebagai kartu kontak interaktif (telepon, WhatsApp, email, jam operasional, &amp; info tambahan) pada jendela <strong>Kontak</strong> di beranda.
                 </p>
               </div>
               <button
@@ -1604,24 +1605,6 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                     })
                   }
                   placeholder="Senin s.d. Sabtu, 08.00 – 17.00 WIB"
-                  className={inputClass}
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className={`${labelClass} flex items-center gap-1.5`}>
-                  <MapPin className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
-                  <span>Alamat Kantor / Instansi</span>
-                </label>
-                <input
-                  type="text"
-                  value={draft.contactInfo.address}
-                  onChange={(e) =>
-                    updateField('contactInfo', {
-                      ...draft.contactInfo,
-                      address: e.target.value,
-                    })
-                  }
-                  placeholder="Jl. Pendidikan Matematika No. 45, Jakarta Pusat"
                   className={inputClass}
                 />
               </div>
