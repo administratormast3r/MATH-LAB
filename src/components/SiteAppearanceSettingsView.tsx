@@ -1,28 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   Bell,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   CreditCard,
   Eye,
   EyeOff,
   FileText,
+  Globe,
   Image as ImageIcon,
   KeyRound,
   Layers,
   LayoutDashboard,
+  Loader2,
   Lock,
   Mail,
   MessageCircle,
   Package,
   Palette,
   Phone,
-  Play,
   Plus,
-  RefreshCw,
   RotateCcw,
   Save,
   Send,
@@ -31,8 +31,15 @@ import {
   Store,
   Trash2,
   Upload,
-  Clock,
 } from 'lucide-react';
+import {
+  formatReminderMessage,
+  getSavedGasUrl,
+  getSavedSession,
+  installExpiryReminderTriggerRemote,
+  isExplicitDemoMode,
+  triggerAutoExpiryReminders,
+} from '../services/licenseApi';
 import { getLiveAllModules } from '../data/productCatalog';
 import { CatalogHierarchyEditor } from './CatalogHierarchyEditor';
 import {
@@ -69,10 +76,6 @@ import {
   type SiteConfig,
   type WhatsappProviderMode,
 } from '../services/siteConfig';
-import {
-  installExpiryReminderTriggerRemote,
-  triggerAutoExpiryReminders,
-} from '../services/licenseApi';
 
 export type SettingsTabId =
   | 'umum'
@@ -82,8 +85,8 @@ export type SettingsTabId =
   | 'pesan'
   | 'info'
   | 'prefix'
-  | 'dashboard'
-  | 'pengingat';
+  | 'pengingat'
+  | 'dashboard';
 
 interface SiteAppearanceSettingsViewProps {
   onToast: (type: 'success' | 'error', text: string) => void;
@@ -103,8 +106,8 @@ const TAB_ITEMS: { id: SettingsTabId; label: string; icon: React.ComponentType<{
   { id: 'modul', label: 'Modul & Sub-Sub', icon: Layers },
   { id: 'pesan', label: 'Cara Pesan & Bayar', icon: CreditCard },
   { id: 'info', label: 'Halaman Info', icon: FileText },
-  { id: 'pengingat', label: 'Pengingat Otomatis', icon: Bell },
   { id: 'prefix', label: 'Prefix Lisensi (Admin)', icon: KeyRound },
+  { id: 'pengingat', label: 'Pengingat Otomatis', icon: Bell },
   { id: 'dashboard', label: 'Dashboard Admin', icon: LayoutDashboard },
 ];
 
@@ -135,17 +138,15 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
   const [newMethodType, setNewMethodType] = useState<PaymentMethodType>('Bank');
   const [uploadingField, setUploadingField] = useState<string | null>(null);
   const [showExcelAdminPwd, setShowExcelAdminPwd] = useState(false);
-  const [collapsedPrefixGroups, setCollapsedPrefixGroups] = useState<Record<string, boolean>>({});
-  const [dirty, setDirty] = useState(false);
-
-  // Pengingat Masa Aktif Lisensi Otomatis
   const [showWaToken, setShowWaToken] = useState(false);
-  const [isTriggeringReminder, setIsTriggeringReminder] = useState(false);
-  const [isInstallingTrigger, setIsInstallingTrigger] = useState(false);
-  const [reminderRunStatus, setReminderRunStatus] = useState<{
-    type: 'success' | 'error';
+  const [runningReminderBatch, setRunningReminderBatch] = useState(false);
+  const [installingTrigger, setInstallingTrigger] = useState(false);
+  const [reminderActionFeedback, setReminderActionFeedback] = useState<{
+    ok: boolean;
     text: string;
   } | null>(null);
+  const [collapsedPrefixGroups, setCollapsedPrefixGroups] = useState<Record<string, boolean>>({});
+  const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -159,6 +160,94 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
   const updateField = <K extends keyof SiteConfig>(key: K, value: SiteConfig[K]) => {
     setDraft((prev) => ({ ...prev, [key]: value }));
     setDirty(true);
+  };
+
+  const updateReminderField = <K extends keyof ExpiryReminderConfig>(
+    key: K,
+    value: ExpiryReminderConfig[K]
+  ) => {
+    setDraft((prev) => ({
+      ...prev,
+      expiryReminder: {
+        ...DEFAULT_EXPIRY_REMINDER,
+        ...(prev.expiryReminder || {}),
+        [key]: value,
+      },
+    }));
+    setDirty(true);
+  };
+
+  const appendTemplateVar = (
+    field: 'emailTemplate' | 'waTemplate' | 'emailSubject',
+    token: string
+  ) => {
+    const current = String(draft.expiryReminder?.[field] || '');
+    const spacer = current && !current.endsWith(' ') && !current.endsWith('\n') ? ' ' : '';
+    updateReminderField(field, `${current}${spacer}${token}`);
+  };
+
+  const handleRunReminderNow = async (forceResend = false) => {
+    setRunningReminderBatch(true);
+    setReminderActionFeedback(null);
+    try {
+      const rem = { ...DEFAULT_EXPIRY_REMINDER, ...(draft.expiryReminder || {}) };
+      const nextConfig: SiteConfig = { ...draft, expiryReminder: rem };
+      saveSiteConfig(nextConfig);
+      await syncSiteConfigToSpreadsheet(nextConfig);
+
+      const session = getSavedSession();
+      const gasUrl = getSavedGasUrl();
+      const mode: 'gas' | 'demo' =
+        session?.mode || (!isExplicitDemoMode() && gasUrl.trim() ? 'gas' : 'demo');
+      const res = await triggerAutoExpiryReminders(mode, gasUrl, {
+        daysAhead: rem.daysBefore,
+        channel: 'both',
+        actorUsername: session?.username || '',
+        forceResend,
+      });
+      const nowLabel = new Date().toLocaleString('id-ID');
+      updateReminderField('lastAutoRunAt', nowLabel);
+      updateReminderField('lastAutoSummary', res.message);
+      setReminderActionFeedback({ ok: res.success, text: res.message });
+      onToast(res.success ? 'success' : 'error', res.message);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal menjalankan pengingat otomatis.';
+      setReminderActionFeedback({ ok: false, text: msg });
+      onToast('error', msg);
+    } finally {
+      setRunningReminderBatch(false);
+    }
+  };
+
+  const handleSyncDailyTrigger = async () => {
+    setInstallingTrigger(true);
+    setReminderActionFeedback(null);
+    try {
+      const rem = { ...DEFAULT_EXPIRY_REMINDER, ...(draft.expiryReminder || {}) };
+      const nextConfig: SiteConfig = { ...draft, expiryReminder: rem };
+      saveSiteConfig(nextConfig);
+      await syncSiteConfigToSpreadsheet(nextConfig);
+
+      const session = getSavedSession();
+      const gasUrl = getSavedGasUrl();
+      const mode: 'gas' | 'demo' =
+        session?.mode || (!isExplicitDemoMode() && gasUrl.trim() ? 'gas' : 'demo');
+      const res = await installExpiryReminderTriggerRemote(
+        mode,
+        gasUrl,
+        session?.username || '',
+        rem.dailyHour,
+        rem.enabled
+      );
+      setReminderActionFeedback({ ok: res.success, text: res.message });
+      onToast(res.success ? 'success' : 'error', res.message);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal menyinkronkan jadwal harian.';
+      setReminderActionFeedback({ ok: false, text: msg });
+      onToast('error', msg);
+    } finally {
+      setInstallingTrigger(false);
+    }
   };
 
   const handleUploadImage = async (
@@ -2451,575 +2540,426 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
         </section>
       )}
 
-      {/* TAB 8: PENGINGAT OTOMATIS (WHATSAPP & EMAIL) */}
+      {/* TAB 8: PENGINGAT MASA AKTIF OTOMATIS (WHATSAPP & EMAIL) */}
       {activeTab === 'pengingat' && (() => {
-        const reminder = draft.expiryReminder || DEFAULT_EXPIRY_REMINDER;
-        const setReminder = <K extends keyof ExpiryReminderConfig>(
-          key: K,
-          val: ExpiryReminderConfig[K]
-        ) => {
-          setDraft((prev) => ({
-            ...prev,
-            expiryReminder: {
-              ...(prev.expiryReminder || DEFAULT_EXPIRY_REMINDER),
-              [key]: val,
-            },
-          }));
-          setDirty(true);
+        const rem = { ...DEFAULT_EXPIRY_REMINDER, ...(draft.expiryReminder || {}) };
+        const previewSampleLicense = {
+          license_key: 'AHA111-K92M-X4LP',
+          nama_klien: 'SMA Negeri 1 Nusantara',
+          status: 'Aktif' as const,
+          expired_date: new Date(Date.now() + rem.daysBefore * 86_400_000).toISOString().slice(0, 10),
+          slot_1_id: '',
+          slot_1_info: '',
+          slot_2_id: '',
+          slot_2_info: '',
+          last_seen: '',
+          kode_modul: 'AHA111',
+          nama_modul: 'Transformasi Fungsi',
         };
-
-        const samplePreviewMsg = (reminder.waTemplate || '')
-          .replace(/\{nama\}/gi, 'Bpk. Ahmad Fauzi')
-          .replace(/\{kode\}/gi, 'AHA111-7821-9923')
-          .replace(/\{modul\}/gi, 'Transformasi Fungsi')
-          .replace(/\{expired\}/gi, '31 Des 2026')
-          .replace(/\{sisa_hari\}/gi, String(reminder.daysBefore || 14))
-          .replace(/\{status_masa\}/gi, `Tersisa ${reminder.daysBefore || 14} hari`)
-          .replace(
-            /\{portal_url\}/gi,
-            typeof window !== 'undefined' ? window.location.origin : 'https://aha-mathlab.com'
-          );
-
-        const handleRunRemindersNow = async () => {
-          setIsTriggeringReminder(true);
-          setReminderRunStatus(null);
-          try {
-            const gasUrl =
-              window.localStorage.getItem('aha_gas_webapp_url')?.trim() || '';
-            const mode = gasUrl && gasUrl.startsWith('http') ? 'gas' : 'demo';
-            const res = await triggerAutoExpiryReminders(mode, gasUrl, {
-              daysAhead: reminder.daysBefore || 14,
-              sendEmail: reminder.sendEmail,
-              sendWhatsapp: reminder.sendWhatsapp,
-              forceResend: true,
-            });
-            if (res.success) {
-              setReminderRunStatus({
-                type: 'success',
-                text: res.message || `Berhasil mengirim pengingat ke ${res.sent_count} lisensi.`,
-              });
-              onToast('success', res.message || 'Pengingat berhasil diproses.');
-            } else {
-              setReminderRunStatus({
-                type: 'error',
-                text: res.message || 'Gagal memproses pengingat.',
-              });
-              onToast('error', res.message || 'Gagal memproses pengingat.');
-            }
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : 'Terjadi kesalahan saat memproses pengingat.';
-            setReminderRunStatus({ type: 'error', text: msg });
-            onToast('error', msg);
-          } finally {
-            setIsTriggeringReminder(false);
-          }
-        };
-
-        const handleSyncTriggerSchedule = async () => {
-          setIsInstallingTrigger(true);
-          try {
-            const gasUrl =
-              window.localStorage.getItem('aha_gas_webapp_url')?.trim() || '';
-            const mode = gasUrl && gasUrl.startsWith('http') ? 'gas' : 'demo';
-            const res = await installExpiryReminderTriggerRemote(
-              mode,
-              gasUrl,
-              undefined,
-              reminder.dailyScheduleHour || 8,
-              reminder.enabled
-            );
-            if (res.success) {
-              onToast('success', res.message);
-            } else {
-              onToast('error', res.message);
-            }
-          } catch (err) {
-            onToast('error', err instanceof Error ? err.message : 'Gagal sinkron trigger harian.');
-          } finally {
-            setIsInstallingTrigger(false);
-          }
-        };
-
-        const insertWaTag = (tag: string) => {
-          setReminder('waTemplate', (reminder.waTemplate || '') + ' ' + tag);
-        };
-
-        const insertEmailTag = (tag: string) => {
-          setReminder('emailBodyTemplate', (reminder.emailBodyTemplate || '') + ' ' + tag);
-        };
-
+        const templateVars = [
+          '{nama}',
+          '{kode}',
+          '{modul}',
+          '{expired}',
+          '{sisa_hari}',
+          '{status_masa}',
+          '{portal_url}',
+        ];
         return (
           <div className="space-y-6">
-            {/* Header Card & Status Utama */}
+            {/* Status Master & Jendela Waktu */}
             <section className={cardClass}>
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300">
-                    <Bell className="h-5 w-5" />
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4 dark:border-emerald-900/60">
+                <div>
+                  <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                    <Bell className="h-4 w-4" />
+                    <span>Otomatisasi Pengingat Perpanjangan Lisensi</span>
                   </div>
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                      Pengaturan Otomatis Pengingat Masa Aktif Lisensi
-                    </h3>
-                    <p className="mt-1 text-xs text-slate-500 dark:text-emerald-200/70">
-                      Kirimkan pemberitahuan otomatis ke pemegang lisensi via WhatsApp dan Email menjelang masa aktif berakhir.
-                    </p>
-                  </div>
+                  <h3 className="mt-1 text-base font-bold text-slate-900 dark:text-white">
+                    Pengingat Otomatis WhatsApp &amp; Email Menjelang Masa Berlaku Habis
+                  </h3>
+                  <p className="mt-1 max-w-2xl text-xs text-slate-600 dark:text-emerald-200/75">
+                    Kirim pengingat terjadwal secara otomatis setiap hari melalui Email (MailApp) dan WhatsApp Gateway sebelum lisensi klien berakhir, serta terapkan template ini pada tombol kirim WhatsApp &amp; Email manual.
+                  </p>
                 </div>
 
-                <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 transition-colors hover:border-emerald-300 dark:border-emerald-800/80 dark:bg-[#031A12]">
-                  <span className="text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                    Sistem Pengingat:
-                  </span>
+                <label className="inline-flex cursor-pointer items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-2.5 text-xs font-bold text-emerald-950 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-100">
                   <input
                     type="checkbox"
-                    checked={reminder.enabled}
-                    onChange={(e) => setReminder('enabled', e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 text-emerald-700"
+                    checked={rem.enabled}
+                    onChange={(e) => updateReminderField('enabled', e.target.checked)}
+                    className="h-4 w-4 rounded border-emerald-400 text-emerald-700"
                   />
-                  <span
-                    className={`text-xs font-bold ${
-                      reminder.enabled
-                        ? 'text-emerald-700 dark:text-emerald-400'
-                        : 'text-slate-400 dark:text-slate-500'
-                    }`}
-                  >
-                    {reminder.enabled ? 'Aktif' : 'Nonaktif'}
-                  </span>
+                  <span>Aktifkan Pengingat Otomatis</span>
                 </label>
               </div>
 
-              {/* Jendela Hari Menjelang Kedaluwarsa */}
-              <div className="mt-6 border-t border-slate-100 pt-5 dark:border-emerald-900/60">
-                <label className="block text-xs font-bold text-slate-800 dark:text-emerald-100">
-                  Jendela Hari Pengingat (H-N Hari Menjelang Kedaluwarsa)
-                </label>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-emerald-200/70">
-                  Lisensi yang tersisa &le; nilai hari ini akan diproses otomatis dan disorot di dashboard admin.
-                </p>
-
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  {[3, 7, 14, 30].map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setReminder('daysBefore', preset)}
-                      className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all ${
-                        reminder.daysBefore === preset
-                          ? 'bg-emerald-800 text-white shadow-sm dark:bg-emerald-600'
-                          : 'border border-slate-200 bg-white text-slate-700 hover:border-emerald-300 hover:bg-slate-50 dark:border-emerald-800/70 dark:bg-[#021A11] dark:text-emerald-200'
-                      }`}
-                    >
-                      H-{preset} {preset === 14 ? '(Standar)' : preset === 3 ? '(Mendesak)' : ''}
-                    </button>
-                  ))}
-
-                  <div className="flex items-center gap-1.5 pl-2">
-                    <span className="text-xs text-slate-500 dark:text-emerald-200/70">Kustom:</span>
+              <div className="mt-5 grid gap-5 md:grid-cols-3">
+                <div>
+                  <label className={labelClass}>Mulai Ingatkan Sebelum Expired (H-N Hari)</label>
+                  <div className="mt-1.5 flex items-center gap-2">
                     <input
                       type="number"
                       min={1}
                       max={90}
-                      value={reminder.daysBefore || 14}
+                      value={rem.daysBefore}
                       onChange={(e) =>
-                        setReminder('daysBefore', Math.max(1, Math.min(90, Number(e.target.value) || 14)))
+                        updateReminderField(
+                          'daysBefore',
+                          Math.max(1, Math.min(90, Math.round(Number(e.target.value) || 14)))
+                        )
                       }
-                      className="w-18 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-center text-xs font-semibold text-slate-900 dark:border-emerald-800 dark:bg-[#031C13] dark:text-white"
+                      className="min-h-[42px] w-24 rounded-lg border border-slate-300 bg-white px-3 font-mono text-sm font-bold text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
                     />
-                    <span className="text-xs text-slate-500 dark:text-emerald-200/70">hari</span>
+                    <span className="text-xs font-semibold text-slate-600 dark:text-emerald-200/80">
+                      hari sebelum habis
+                    </span>
                   </div>
-                </div>
-              </div>
-
-              {/* Saluran Pengiriman Checkbox Bar */}
-              <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 transition-colors hover:border-emerald-300 dark:border-emerald-800/70 dark:bg-[#031A12]">
-                  <input
-                    type="checkbox"
-                    checked={reminder.sendEmail}
-                    onChange={(e) => setReminder('sendEmail', e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-700"
-                  />
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <Mail className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
-                      <p className="text-xs font-bold text-slate-900 dark:text-white">
-                        Kirim via Email Resmi
-                      </p>
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-emerald-200/70">
-                      Otomatis dikirim via Google Apps Script (MailApp) ke email klien yang terdaftar.
-                    </p>
-                  </div>
-                </label>
-
-                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 transition-colors hover:border-emerald-300 dark:border-emerald-800/70 dark:bg-[#031A12]">
-                  <input
-                    type="checkbox"
-                    checked={reminder.sendWhatsapp}
-                    onChange={(e) => setReminder('sendWhatsapp', e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-700"
-                  />
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <MessageCircle className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
-                      <p className="text-xs font-bold text-slate-900 dark:text-white">
-                        Kirim via WhatsApp
-                      </p>
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-emerald-200/70">
-                      Kirim melalui tautan instan wa.me atau otomatis via gateway webhook (Fonnte/Wablas).
-                    </p>
-                  </div>
-                </label>
-              </div>
-            </section>
-
-            {/* Bagian Saluran WhatsApp */}
-            <section className={cardClass}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <MessageCircle className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Konfigurasi Pengingat WhatsApp
-                  </h3>
-                </div>
-                <span className="text-[11px] font-medium text-slate-500 dark:text-emerald-200/60">
-                  Mode: {reminder.waProviderMode}
-                </span>
-              </div>
-
-              {/* Provider Selector */}
-              <div className="mt-4">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-200">
-                  Mode Integrasi WhatsApp:
-                </label>
-                <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                  {[
-                    {
-                      id: 'manual_wa_me' as WhatsappProviderMode,
-                      label: 'Tautan wa.me (Manual)',
-                      desc: 'Buka chat WhatsApp resmi langsung dari tombol aksi tabel & modal lisensi.',
-                    },
-                    {
-                      id: 'fonnte' as WhatsappProviderMode,
-                      label: 'Fonnte Gateway',
-                      desc: 'Kirim otomatis tanpa intervensi admin menggunakan API resmi Fonnte.',
-                    },
-                    {
-                      id: 'wablas' as WhatsappProviderMode,
-                      label: 'Wablas Gateway',
-                      desc: 'Kirim otomatis berkala menggunakan API Gateway Wablas.',
-                    },
-                    {
-                      id: 'custom_webhook' as WhatsappProviderMode,
-                      label: 'Custom Webhook',
-                      desc: 'Kirim payload JSON ke endpoint server atau webhook kustom Anda.',
-                    },
-                  ].map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => setReminder('waProviderMode', p.id)}
-                      className={`flex flex-col items-start rounded-xl border p-3 text-left transition-all ${
-                        reminder.waProviderMode === p.id
-                          ? 'border-emerald-600 bg-emerald-50/80 shadow-sm dark:border-emerald-500 dark:bg-emerald-950/40'
-                          : 'border-slate-200 bg-white hover:border-emerald-200 hover:bg-slate-50 dark:border-emerald-900/50 dark:bg-[#031C13]'
-                      }`}
-                    >
-                      <div className="flex w-full items-center justify-between">
-                        <span className="text-xs font-bold text-slate-900 dark:text-white">
-                          {p.label}
-                        </span>
-                        {reminder.waProviderMode === p.id && (
-                          <CheckCircle2 className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
-                        )}
-                      </div>
-                      <span className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-emerald-200/70">
-                        {p.desc}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Webhook Settings if not manual */}
-              {reminder.waProviderMode !== 'manual_wa_me' && (
-                <div className="mt-5 space-y-4 rounded-xl border border-emerald-100 bg-emerald-50/40 p-4 dark:border-emerald-900/60 dark:bg-[#021A11]">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-200">
-                      URL Endpoint Webhook / API
-                    </label>
-                    <input
-                      type="url"
-                      value={reminder.waWebhookUrl || ''}
-                      onChange={(e) => setReminder('waWebhookUrl', e.target.value)}
-                      placeholder="https://api.fonnte.com/send"
-                      className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-mono text-slate-900 placeholder:text-slate-400 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-                    />
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-200">
-                        API Token / Device Token
-                      </label>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {[3, 7, 14, 30].map((d) => (
                       <button
+                        key={d}
                         type="button"
-                        onClick={() => setShowWaToken(!showWaToken)}
-                        className="flex items-center gap-1 text-[11px] text-emerald-700 hover:underline dark:text-emerald-300"
+                        onClick={() => updateReminderField('daysBefore', d)}
+                        className={`rounded-md border px-2.5 py-1 font-mono text-[11px] font-bold transition-colors ${
+                          rem.daysBefore === d
+                            ? 'border-emerald-700 bg-[#064E3B] text-white'
+                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-200'
+                        }`}
                       >
-                        {showWaToken ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                        {showWaToken ? 'Sembunyikan' : 'Perlihatkan'}
+                        H-{d}
                       </button>
-                    </div>
-                    <input
-                      type={showWaToken ? 'text' : 'password'}
-                      value={reminder.waApiToken || ''}
-                      onChange={(e) => setReminder('waApiToken', e.target.value)}
-                      placeholder="Masukkan Token API WhatsApp..."
-                      className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-mono text-slate-900 placeholder:text-slate-400 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-                    />
-                    <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/60">
-                      Token disimpan aman pada sheet Pengaturan admin dan tidak pernah dikirim ke pengunjung publik.
-                    </p>
+                    ))}
                   </div>
-
-                  {reminder.waProviderMode === 'custom_webhook' && (
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-200">
-                        Header HTTP Tambahan (JSON, Opsional)
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={reminder.waCustomHeadersJson || ''}
-                        onChange={(e) => setReminder('waCustomHeadersJson', e.target.value)}
-                        placeholder='{"X-Custom-Auth": "secret_key"}'
-                        className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-mono text-slate-900 placeholder:text-slate-400 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-                      />
-                    </div>
-                  )}
                 </div>
-              )}
 
-              {/* Template WhatsApp */}
-              <div className="mt-5">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-bold text-slate-800 dark:text-emerald-100">
-                    Template Pesan WhatsApp
-                  </label>
+                <div>
+                  <label className={labelClass}>Jam Pengiriman Harian Otomatis (WIB)</label>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <Clock className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                    <select
+                      value={rem.dailyHour}
+                      onChange={(e) => updateReminderField('dailyHour', Number(e.target.value) || 8)}
+                      className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
+                    >
+                      {Array.from({ length: 24 }, (_, hr) => (
+                        <option key={hr} value={hr}>
+                          Pukul {String(hr).padStart(2, '0')}:00 WIB
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-slate-500 dark:text-emerald-200/70">
+                    Mencegah kirim ganda di hari yang sama lewat kolom Last_Reminder_At.
+                  </p>
+                </div>
+
+                <div>
+                  <label className={labelClass}>URL Portal Perpanjangan Mandiri</label>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <Globe className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                    <input
+                      type="text"
+                      value={rem.portalUrl}
+                      onChange={(e) => updateReminderField('portalUrl', e.target.value)}
+                      placeholder="https://aha-mathlab.com"
+                      className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
+                    />
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-slate-500 dark:text-emerald-200/70">
+                    Disisipkan otomatis ke variabel <code className="font-mono">{'{portal_url}'}</code>.
+                  </p>
+                </div>
+              </div>
+
+              {/* Eksekusi Langsung & Sinkronisasi Jadwal */}
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-[#F2F7F4] p-4 dark:border-emerald-800/80 dark:bg-[#031A12]">
+                <div className="text-xs text-slate-700 dark:text-emerald-100/85">
+                  <p className="font-bold text-slate-900 dark:text-white">
+                    Eksekusi Pengingat &amp; Sinkronisasi Trigger Google Apps Script
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-emerald-200/70">
+                    {rem.lastAutoRunAt
+                      ? `Terakhir dijalankan: ${rem.lastAutoRunAt}${rem.lastAutoSummary ? ` · ${rem.lastAutoSummary}` : ''}`
+                      : 'Simpan pengaturan terlebih dahulu atau klik jalankan untuk mengirim pengingat ke lisensi aktif yang masuk rentang H-' +
+                        rem.daysBefore +
+                        '.'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setReminder('waTemplate', DEFAULT_EXPIRY_REMINDER.waTemplate)}
-                    className="text-[11px] text-emerald-700 hover:underline dark:text-emerald-300"
+                    disabled={installingTrigger}
+                    onClick={() => void handleSyncDailyTrigger()}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-700 dark:bg-[#062117] dark:text-emerald-200"
                   >
-                    Reset Template Default
+                    {installingTrigger ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Clock className="h-3.5 w-3.5" />
+                    )}
+                    <span>Aktifkan Jadwal Harian ({String(rem.dailyHour).padStart(2, '0')}:00)</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={runningReminderBatch}
+                    onClick={() => void handleRunReminderNow(false)}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#065F46] disabled:opacity-50"
+                  >
+                    {runningReminderBatch ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Send className="h-3.5 w-3.5" />
+                    )}
+                    <span>Jalankan Pengingat H-{rem.daysBefore} Sekarang</span>
                   </button>
                 </div>
-
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  <span className="self-center text-[11px] text-slate-500 dark:text-emerald-200/60">
-                    Sisipkan Variabel:
-                  </span>
-                  {[
-                    { label: '+ {nama}', tag: '{nama}' },
-                    { label: '+ {kode}', tag: '{kode}' },
-                    { label: '+ {modul}', tag: '{modul}' },
-                    { label: '+ {expired}', tag: '{expired}' },
-                    { label: '+ {sisa_hari}', tag: '{sisa_hari}' },
-                    { label: '+ {portal_url}', tag: '{portal_url}' },
-                  ].map((v) => (
-                    <button
-                      key={v.tag}
-                      type="button"
-                      onClick={() => insertWaTag(v.tag)}
-                      className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-mono text-slate-700 transition hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-200"
-                    >
-                      {v.label}
-                    </button>
-                  ))}
-                </div>
-
-                <textarea
-                  rows={5}
-                  value={reminder.waTemplate || ''}
-                  onChange={(e) => setReminder('waTemplate', e.target.value)}
-                  className="mt-2.5 w-full rounded-xl border border-slate-200 bg-white p-3 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-                />
-
-                {/* Live Preview WhatsApp Bubble */}
-                <div className="mt-3 rounded-xl border border-slate-200 bg-[#E5DDD5] p-3.5 dark:border-emerald-900/60 dark:bg-[#0B141A]">
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                    <MessageCircle className="h-3.5 w-3.5 text-emerald-600" />
-                    <span>Pratinjau Pesan yang Diterima Pelanggan:</span>
-                  </div>
-                  <div className="mt-2 max-w-lg rounded-2xl rounded-tl-sm bg-white p-3.5 text-xs leading-relaxed text-slate-900 shadow-sm dark:bg-[#1F2C34] dark:text-white">
-                    <p className="whitespace-pre-wrap">{samplePreviewMsg}</p>
-                    <div className="mt-2 text-right text-[10px] text-slate-400">
-                      10:45 ✓✓
-                    </div>
-                  </div>
-                </div>
               </div>
+
+              {reminderActionFeedback && (
+                <div
+                  className={`mt-3 flex items-center gap-2 rounded-lg border px-3.5 py-2.5 text-xs font-medium ${
+                    reminderActionFeedback.ok
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
+                      : 'border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200'
+                  }`}
+                >
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>{reminderActionFeedback.text}</span>
+                </div>
+              )}
             </section>
 
-            {/* Bagian Saluran Email */}
-            <section className={cardClass}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Mail className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Konfigurasi Template Email Otomatis
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setReminder('emailSubjectTemplate', DEFAULT_EXPIRY_REMINDER.emailSubjectTemplate);
-                    setReminder('emailBodyTemplate', DEFAULT_EXPIRY_REMINDER.emailBodyTemplate);
-                  }}
-                  className="text-[11px] text-emerald-700 hover:underline dark:text-emerald-300"
-                >
-                  Reset Template Email
-                </button>
-              </div>
-
-              <div className="mt-4 space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-200">
-                    Subjek Email
+            {/* Kanal Email & Kanal WhatsApp Gateway */}
+            <div className="grid gap-6 lg:grid-cols-2">
+              {/* Kanal Email */}
+              <section className={cardClass}>
+                <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5 dark:border-emerald-900/60">
+                  <div className="flex items-center gap-2">
+                    <Mail className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        Pengingat Otomatis via Email
+                      </h3>
+                      <p className="text-[11px] text-slate-500 dark:text-emerald-200/70">
+                        Dikirim menggunakan MailApp resmi AHA MATH LAB ke alamat Email_Klien.
+                      </p>
+                    </div>
+                  </div>
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-800 dark:text-emerald-100">
+                    <input
+                      type="checkbox"
+                      checked={rem.autoEmailEnabled}
+                      onChange={(e) => updateReminderField('autoEmailEnabled', e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-emerald-700"
+                    />
+                    <span>Aktif</span>
                   </label>
-                  <input
-                    type="text"
-                    value={reminder.emailSubjectTemplate || ''}
-                    onChange={(e) => setReminder('emailSubjectTemplate', e.target.value)}
-                    className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-                  />
                 </div>
 
-                <div>
-                  <div className="flex items-center justify-between">
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-200">
-                      Isi Pesan Email (Body Text)
-                    </label>
-                    <div className="flex flex-wrap gap-1">
-                      {[
-                        { label: '+ {nama}', tag: '{nama}' },
-                        { label: '+ {kode}', tag: '{kode}' },
-                        { label: '+ {modul}', tag: '{modul}' },
-                        { label: '+ {expired}', tag: '{expired}' },
-                        { label: '+ {sisa_hari}', tag: '{sisa_hari}' },
-                        { label: '+ {portal_url}', tag: '{portal_url}' },
-                      ].map((v) => (
+                <div className="mt-4 space-y-4">
+                  <div>
+                    <label className={labelClass}>Subjek Email Pengingat</label>
+                    <input
+                      type="text"
+                      value={rem.emailSubject}
+                      onChange={(e) => updateReminderField('emailSubject', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className={labelClass}>Template Pesan Email</label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updateReminderField('emailSubject', DEFAULT_EXPIRY_REMINDER.emailSubject);
+                          updateReminderField('emailTemplate', DEFAULT_EXPIRY_REMINDER.emailTemplate);
+                        }}
+                        className="text-[11px] font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
+                      >
+                        Reset Default
+                      </button>
+                    </div>
+                    <textarea
+                      rows={4}
+                      value={rem.emailTemplate}
+                      onChange={(e) => updateReminderField('emailTemplate', e.target.value)}
+                      className={inputClass}
+                    />
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-semibold text-slate-500 dark:text-emerald-200/65">
+                        Sisip variabel:
+                      </span>
+                      {templateVars.map((v) => (
                         <button
-                          key={v.tag}
+                          key={v}
                           type="button"
-                          onClick={() => insertEmailTag(v.tag)}
-                          className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-mono text-slate-600 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-200"
+                          onClick={() => appendTemplateVar('emailTemplate', v)}
+                          className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-200"
                         >
-                          {v.label}
+                          {v}
                         </button>
                       ))}
                     </div>
                   </div>
-                  <textarea
-                    rows={6}
-                    value={reminder.emailBodyTemplate || ''}
-                    onChange={(e) => setReminder('emailBodyTemplate', e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white p-3 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-                  />
-                </div>
-              </div>
-            </section>
 
-            {/* Bagian Jadwal Harian & Tombol Uji Langsung */}
-            <section className={cardClass}>
-              <div className="flex items-center gap-2">
-                <Clock className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Jadwal Otomatis Harian &amp; Eksekusi Langsung
-                </h3>
-              </div>
-              <p className="mt-1 text-xs text-slate-500 dark:text-emerald-200/70">
-                Pemicu server Apps Script akan memeriksa seluruh lisensi aktif setiap hari pada jam yang ditentukan dan mengirimkan pengingat jika masa aktif memenuhi ambang batas H-{reminder.daysBefore || 14}.
-              </p>
-
-              <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-emerald-800/70 dark:bg-[#031A12]">
-                  <label className="block text-xs font-bold text-slate-800 dark:text-white">
-                    Jam Eksekusi Harian (WIB)
-                  </label>
-                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-emerald-200/70">
-                    Jadwal pengiriman otomatis harian oleh Google Apps Script.
-                  </p>
-                  <div className="mt-3 flex items-center gap-2">
-                    <select
-                      value={reminder.dailyScheduleHour ?? 8}
-                      onChange={(e) => setReminder('dailyScheduleHour', Number(e.target.value))}
-                      className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 dark:border-emerald-800 dark:bg-[#021A11] dark:text-white"
-                    >
-                      {[6, 7, 8, 9, 10, 11, 13, 14, 15, 17, 19, 20].map((h) => (
-                        <option key={h} value={h}>
-                          Pukul {String(h).padStart(2, '0')}:00 WIB
-                        </option>
-                      ))}
-                    </select>
-
-                    <button
-                      type="button"
-                      disabled={isInstallingTrigger}
-                      onClick={handleSyncTriggerSchedule}
-                      className="flex items-center gap-1.5 rounded-lg bg-emerald-800 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50 dark:bg-emerald-700 dark:hover:bg-emerald-600"
-                    >
-                      <RefreshCw
-                        className={`h-3.5 w-3.5 ${isInstallingTrigger ? 'animate-spin' : ''}`}
-                      />
-                      <span>{isInstallingTrigger ? 'Mendaftarkan...' : 'Aktifkan Jadwal Server'}</span>
-                    </button>
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs dark:border-emerald-800/70 dark:bg-[#031A12]">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-emerald-300/80">
+                      Pratinjau Email
+                    </p>
+                    <p className="mt-1 font-bold text-slate-900 dark:text-white">
+                      {formatReminderMessage(rem.emailSubject, previewSampleLicense, rem.portalUrl)}
+                    </p>
+                    <p className="mt-1 whitespace-pre-line text-[11px] leading-relaxed text-slate-600 dark:text-emerald-100/80">
+                      {formatReminderMessage(rem.emailTemplate, previewSampleLicense, rem.portalUrl)}
+                    </p>
                   </div>
                 </div>
+              </section>
 
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-emerald-800/70 dark:bg-[#031A12]">
-                  <label className="block text-xs font-bold text-slate-800 dark:text-white">
-                    Jalankan Pengingat Sekarang (Tes Manual)
-                  </label>
-                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-emerald-200/70">
-                    Pindai seluruh lisensi aktif dengan sisa waktu &le; H-{reminder.daysBefore || 14} dan kirimkan pengingat seketika.
-                  </p>
-
-                  <div className="mt-3 flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={isTriggeringReminder}
-                      onClick={handleRunRemindersNow}
-                      className="flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-600 disabled:opacity-50 dark:bg-emerald-600 dark:hover:bg-emerald-500"
-                    >
-                      <Play
-                        className={`h-3.5 w-3.5 ${isTriggeringReminder ? 'animate-spin' : ''}`}
-                      />
-                      <span>{isTriggeringReminder ? 'Sedang Memproses...' : 'Jalankan Pengingat Sekarang'}</span>
-                    </button>
+              {/* Kanal WhatsApp */}
+              <section className={cardClass}>
+                <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5 dark:border-emerald-900/60">
+                  <div className="flex items-center gap-2">
+                    <MessageCircle className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        Pengingat Otomatis via WhatsApp
+                      </h3>
+                      <p className="text-[11px] text-slate-500 dark:text-emerald-200/70">
+                        Kirim pesan otomatis via Webhook WA Gateway (Fonnte / Wablas / Kustom) atau gunakan template untuk tombol WA manual.
+                      </p>
+                    </div>
                   </div>
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-800 dark:text-emerald-100">
+                    <input
+                      type="checkbox"
+                      checked={rem.autoWhatsappEnabled}
+                      onChange={(e) => updateReminderField('autoWhatsappEnabled', e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-emerald-700"
+                    />
+                    <span>Otomatis Gateway</span>
+                  </label>
                 </div>
-              </div>
 
-              {reminderRunStatus && (
-                <div
-                  className={`mt-4 flex items-center gap-2 rounded-xl p-3 text-xs ${
-                    reminderRunStatus.type === 'success'
-                      ? 'border border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-100'
-                      : 'border border-red-200 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/50 dark:text-red-100'
-                  }`}
-                >
-                  {reminderRunStatus.type === 'success' ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                  ) : (
-                    <AlertTriangle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
+                <div className="mt-4 space-y-4">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className={labelClass}>Mode Pengiriman WhatsApp</label>
+                      <select
+                        value={rem.waProviderMode}
+                        onChange={(e) => {
+                          const mode = e.target.value as WhatsappProviderMode;
+                          updateReminderField('waProviderMode', mode);
+                          if (mode === 'fonnte' && (!rem.waWebhookUrl || rem.waWebhookUrl.includes('wablas'))) {
+                            updateReminderField('waWebhookUrl', 'https://api.fonnte.com/send');
+                          }
+                        }}
+                        className={inputClass}
+                      >
+                        <option value="fonnte">Gateway Fonnte (api.fonnte.com)</option>
+                        <option value="wablas">Gateway Wablas (JSON API)</option>
+                        <option value="custom_webhook">Webhook JSON Kustom (WAHA / Baileys)</option>
+                        <option value="manual_link">Link Klik Manual (wa.me di Dasbor)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className={labelClass}>Nama Header Otorisasi</label>
+                      <input
+                        type="text"
+                        value={rem.waCustomAuthHeader}
+                        onChange={(e) => updateReminderField('waCustomAuthHeader', e.target.value)}
+                        placeholder="Authorization"
+                        disabled={rem.waProviderMode === 'manual_link'}
+                        className={inputClass}
+                      />
+                    </div>
+                  </div>
+
+                  {rem.waProviderMode !== 'manual_link' && (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className={labelClass}>URL Endpoint Webhook Gateway</label>
+                        <input
+                          type="url"
+                          value={rem.waWebhookUrl}
+                          onChange={(e) => updateReminderField('waWebhookUrl', e.target.value)}
+                          placeholder="https://api.fonnte.com/send"
+                          className={inputClass}
+                        />
+                      </div>
+
+                      <div>
+                        <label className={labelClass}>Token / API Key Gateway (Privat Admin)</label>
+                        <div className="relative mt-1.5">
+                          <input
+                            type={showWaToken ? 'text' : 'password'}
+                            value={rem.waApiToken}
+                            onChange={(e) => updateReminderField('waApiToken', e.target.value)}
+                            placeholder="Tempel token gateway Anda..."
+                            className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white py-2 pr-10 pl-3.5 font-mono text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowWaToken((v) => !v)}
+                            aria-label="Tampilkan atau sembunyikan token"
+                            className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 hover:text-slate-800 dark:text-emerald-300"
+                          >
+                            {showWaToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
                   )}
-                  <span>{reminderRunStatus.text}</span>
+
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className={labelClass}>Template Pesan WhatsApp</label>
+                      <button
+                        type="button"
+                        onClick={() => updateReminderField('waTemplate', DEFAULT_EXPIRY_REMINDER.waTemplate)}
+                        className="text-[11px] font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
+                      >
+                        Reset Default
+                      </button>
+                    </div>
+                    <textarea
+                      rows={4}
+                      value={rem.waTemplate}
+                      onChange={(e) => updateReminderField('waTemplate', e.target.value)}
+                      className={inputClass}
+                    />
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-semibold text-slate-500 dark:text-emerald-200/65">
+                        Sisip variabel:
+                      </span>
+                      {templateVars.map((v) => (
+                        <button
+                          key={v}
+                          type="button"
+                          onClick={() => appendTemplateVar('waTemplate', v)}
+                          className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-200"
+                        >
+                          {v}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs dark:border-emerald-800/70 dark:bg-[#031A12]">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-emerald-300/80">
+                      Pratinjau Pesan WhatsApp
+                    </p>
+                    <p className="mt-1 whitespace-pre-line text-[11px] leading-relaxed text-slate-700 dark:text-emerald-100/85">
+                      {formatReminderMessage(rem.waTemplate, previewSampleLicense, rem.portalUrl)}
+                    </p>
+                  </div>
                 </div>
-              )}
-            </section>
+              </section>
+            </div>
           </div>
         );
       })()}

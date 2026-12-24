@@ -143,6 +143,26 @@ export interface InfoPagesConfig {
   ketentuan: InfoPageContent;
 }
 
+export type WhatsappProviderMode = 'fonnte' | 'wablas' | 'custom_webhook' | 'manual_link';
+
+export interface ExpiryReminderConfig {
+  enabled: boolean;
+  daysBefore: number;
+  dailyHour: number;
+  autoEmailEnabled: boolean;
+  autoWhatsappEnabled: boolean;
+  waProviderMode: WhatsappProviderMode;
+  waWebhookUrl: string;
+  waApiToken: string;
+  waCustomAuthHeader: string;
+  emailSubject: string;
+  emailTemplate: string;
+  waTemplate: string;
+  portalUrl: string;
+  lastAutoRunAt?: string;
+  lastAutoSummary?: string;
+}
+
 export interface SiteConfig {
   // Brand & identitas
   brandName: string;
@@ -208,7 +228,7 @@ export interface SiteConfig {
   defaultModuleFileBaseUrl: string;
   excelAdminPassword: string;
 
-  // Pengaturan Otomatis Pengingat Masa Aktif Lisensi (WhatsApp & Email)
+  // Pengaturan pengingat otomatis masa aktif lisensi (WhatsApp & Email)
   expiryReminder: ExpiryReminderConfig;
 
   // Tema & Dashboard Admin
@@ -221,55 +241,27 @@ export interface SiteConfig {
   dashboardShowHeaderSearch: boolean;
 }
 
-export type WhatsappProviderMode = 'manual_wa_me' | 'fonnte' | 'wablas' | 'custom_webhook';
-
-export interface ExpiryReminderConfig {
-  enabled: boolean;
-  daysBefore: number; // e.g. 14, 7, 3, 30
-  sendEmail: boolean;
-  sendWhatsapp: boolean;
-  dailyScheduleHour: number; // 0-23 (WIB)
-  waProviderMode: WhatsappProviderMode;
-  waWebhookUrl: string;
-  waApiToken: string;
-  waCustomHeadersJson: string;
-  waTemplate: string;
-  emailSubjectTemplate: string;
-  emailBodyTemplate: string;
-}
+export const DEFAULT_EXCEL_ADMIN_PASSWORD = 'admin123456';
 
 export const DEFAULT_EXPIRY_REMINDER: ExpiryReminderConfig = {
   enabled: true,
   daysBefore: 14,
-  sendEmail: true,
-  sendWhatsapp: true,
-  dailyScheduleHour: 8,
-  waProviderMode: 'manual_wa_me',
+  dailyHour: 8,
+  autoEmailEnabled: true,
+  autoWhatsappEnabled: false,
+  waProviderMode: 'fonnte',
   waWebhookUrl: 'https://api.fonnte.com/send',
   waApiToken: '',
-  waCustomHeadersJson: '',
-  waTemplate: `Halo *{nama}*, masa aktif lisensi AHA MATH LAB Anda untuk modul *{modul}* (Kode: \`{kode}\`) akan berakhir dalam *{sisa_hari} hari* (pada {expired}).
-
-Segera perpanjang masa aktif lisensi Anda melalui portal resmi agar modul Excel tetap dapat diakses:
-{portal_url}
-
-Terima kasih telah menggunakan AHA MATH LAB!`,
-  emailSubjectTemplate: `Pengingat Masa Aktif Lisensi AHA MATH LAB: {modul} ({sisa_hari} Hari Lagi)`,
-  emailBodyTemplate: `Halo {nama},
-
-Masa aktif lisensi AHA MATH LAB Anda untuk modul {modul} dengan kode lisensi {kode} akan segera berakhir dalam {sisa_hari} hari (pada tanggal {expired}).
-
-Untuk memastikan akses dan rumus Excel VBA Anda tetap aktif tanpa hambatan, silakan lakukan perpanjangan masa aktif lisensi Anda melalui portal resmi kami:
-{portal_url}
-
-Jika Anda memiliki pertanyaan atau membutuhkan bantuan, silakan membalas email ini atau hubungi layanan WhatsApp resmi kami.
-
-Salam hangat,
-Tim AHA MATH LAB
-Where Math Comes Alive`,
+  waCustomAuthHeader: 'Authorization',
+  emailSubject: '[AHA MATH LAB] Pengingat Perpanjangan Lisensi {kode} (Exp {expired})',
+  emailTemplate:
+    'Halo {nama}, masa aktif lisensi modul interaktif Anda ({kode} - {modul}) {status_masa}. Silakan lakukan perpanjangan mandiri melalui menu Perpanjang / +Perangkat di portal {portal_url} agar akses Excel VBA tetap aktif tanpa gangguan.',
+  waTemplate:
+    'Halo {nama}, kami dari *AHA MATH LAB* menginformasikan bahwa lisensi Anda ({kode} · {modul}) {status_masa}. Anda dapat memperpanjang masa aktif atau menambah kuota perangkat secara mandiri lewat menu *Perpanjang / +Perangkat* di portal {portal_url}. Terima kasih.',
+  portalUrl: 'https://aha-mathlab.com',
+  lastAutoRunAt: '',
+  lastAutoSummary: '',
 };
-
-export const DEFAULT_EXCEL_ADMIN_PASSWORD = 'admin123456';
 
 export const DEFAULT_CONTACT_INFO: ContactInfoConfig = {
   phone: '+62 812-3456-7890',
@@ -763,20 +755,33 @@ export function loadSiteConfig(): SiteConfig {
         String(parsed.excelAdminPassword || '').trim() || DEFAULT_EXCEL_ADMIN_PASSWORD,
       expiryReminder: {
         ...DEFAULT_EXPIRY_REMINDER,
-        ...(parsed.expiryReminder && typeof parsed.expiryReminder === 'object'
-          ? parsed.expiryReminder
-          : {}),
+        ...(parsed.expiryReminder || {}),
         daysBefore: Math.max(
           1,
-          Math.min(90, Number(parsed.expiryReminder?.daysBefore) || DEFAULT_EXPIRY_REMINDER.daysBefore)
+          Math.min(90, Math.round(Number(parsed.expiryReminder?.daysBefore ?? DEFAULT_EXPIRY_REMINDER.daysBefore) || 14))
         ),
-        dailyScheduleHour: Math.max(
+        dailyHour: Math.max(
           0,
-          Math.min(
-            23,
-            Number(parsed.expiryReminder?.dailyScheduleHour ?? DEFAULT_EXPIRY_REMINDER.dailyScheduleHour)
-          )
+          Math.min(23, Math.round(Number(parsed.expiryReminder?.dailyHour ?? DEFAULT_EXPIRY_REMINDER.dailyHour) || 8))
         ),
+        enabled:
+          typeof parsed.expiryReminder?.enabled === 'boolean'
+            ? parsed.expiryReminder.enabled
+            : DEFAULT_EXPIRY_REMINDER.enabled,
+        autoEmailEnabled:
+          typeof parsed.expiryReminder?.autoEmailEnabled === 'boolean'
+            ? parsed.expiryReminder.autoEmailEnabled
+            : DEFAULT_EXPIRY_REMINDER.autoEmailEnabled,
+        autoWhatsappEnabled:
+          typeof parsed.expiryReminder?.autoWhatsappEnabled === 'boolean'
+            ? parsed.expiryReminder.autoWhatsappEnabled
+            : DEFAULT_EXPIRY_REMINDER.autoWhatsappEnabled,
+        waProviderMode:
+          parsed.expiryReminder?.waProviderMode === 'wablas' ||
+          parsed.expiryReminder?.waProviderMode === 'custom_webhook' ||
+          parsed.expiryReminder?.waProviderMode === 'manual_link'
+            ? parsed.expiryReminder.waProviderMode
+            : 'fonnte',
       },
     };
   } catch {
@@ -881,6 +886,7 @@ export async function fetchSiteConfigFromSpreadsheet(
       return { loaded: false };
     }
     const existing = loadSiteConfig();
+    const remoteReminder = json.site_config.expiryReminder;
     const mergedRaw = {
       ...existing,
       ...json.site_config,
@@ -890,16 +896,16 @@ export async function fetchSiteConfigFromSpreadsheet(
         json.site_config.excelAdminPassword.trim()
           ? json.site_config.excelAdminPassword
           : existing.excelAdminPassword,
-      // Pertahankan token WhatsApp lokal bila endpoint publik menyembunyikannya
-      expiryReminder: {
-        ...existing.expiryReminder,
-        ...(json.site_config.expiryReminder || {}),
-        waApiToken:
-          typeof json.site_config.expiryReminder?.waApiToken === 'string' &&
-          json.site_config.expiryReminder.waApiToken.trim()
-            ? json.site_config.expiryReminder.waApiToken
-            : existing.expiryReminder.waApiToken,
-      },
+      expiryReminder: remoteReminder
+        ? {
+            ...existing.expiryReminder,
+            ...remoteReminder,
+            waApiToken:
+              typeof remoteReminder.waApiToken === 'string' && remoteReminder.waApiToken.trim()
+                ? remoteReminder.waApiToken
+                : existing.expiryReminder.waApiToken,
+          }
+        : existing.expiryReminder,
     };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(mergedRaw));
     const normalized = loadSiteConfig();

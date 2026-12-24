@@ -52,6 +52,8 @@ export const DeviceHistoryModal: React.FC<DeviceHistoryModalProps> = ({
   onResetSlot,
   onSendReminderEmail,
 }) => {
+  const siteConfig = useSiteConfig();
+  const reminderDaysWindow = Math.max(1, Number(siteConfig.expiryReminder?.daysBefore || 14) || 14);
   const [sendingEmail, setSendingEmail] = useState(false);
 
   const relatedLogs = useMemo(() => {
@@ -65,9 +67,6 @@ export const DeviceHistoryModal: React.FC<DeviceHistoryModalProps> = ({
 
   if (!item) return null;
 
-  const siteConfig = useSiteConfig();
-  const reminderThreshold = siteConfig.expiryReminder?.daysBefore || 14;
-
   const isBusy = busyKey === item.license_key;
   const maxSlots = getLicenseMaxSlots(item);
   const usedSlots = getLicenseUsedSlotsCount(item);
@@ -75,7 +74,8 @@ export const DeviceHistoryModal: React.FC<DeviceHistoryModalProps> = ({
   const waUrl = buildWhatsAppReminderUrl(
     item,
     siteWhatsappFallback,
-    siteConfig.expiryReminder?.waTemplate
+    siteConfig.expiryReminder?.waTemplate,
+    siteConfig.expiryReminder?.portalUrl
   );
 
   const slotEntries: {
@@ -118,7 +118,7 @@ export const DeviceHistoryModal: React.FC<DeviceHistoryModalProps> = ({
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
                 Detail Perangkat &amp; Riwayat Aktivasi
               </h2>
-              {daysRemaining !== null && daysRemaining <= reminderThreshold && (
+              {daysRemaining !== null && daysRemaining <= reminderDaysWindow && (
                 <span
                   className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
                     daysRemaining < 0

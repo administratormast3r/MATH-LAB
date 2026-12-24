@@ -1329,6 +1329,9 @@ function handleGetDashboard_(params) {
       parsedSiteCfg = JSON.parse(rawSiteCfg);
       if (!isAdminActor && parsedSiteCfg && typeof parsedSiteCfg === 'object') {
         delete parsedSiteCfg.excelAdminPassword;
+        if (parsedSiteCfg.expiryReminder && typeof parsedSiteCfg.expiryReminder === 'object') {
+          delete parsedSiteCfg.expiryReminder.waApiToken;
+        }
       }
     } catch (eCfg) {
       parsedSiteCfg = null;
@@ -2783,7 +2786,7 @@ function handleGetSiteConfig_(params) {
   }
   var isAdminActor = isAuthorizedAdminUser_(params && params.actor_username);
   if (cfg && typeof cfg === 'object' && !isAdminActor) {
-    // Jangan pernah ekspos password admin Excel atau token API WhatsApp ke publik
+    // Jangan pernah ekspos password admin Excel atau API token WhatsApp gateway ke publik
     delete cfg.excelAdminPassword;
     if (cfg.expiryReminder && typeof cfg.expiryReminder === 'object') {
       delete cfg.expiryReminder.waApiToken;
@@ -2838,18 +2841,12 @@ function handleSaveSiteConfig_(params) {
     if (cfg.moduleSegmentPrefixes) upsertSetting_(settingsSheet, 'module_segment_prefixes', JSON.stringify(cfg.moduleSegmentPrefixes));
     if (cfg.modulePrefixes) upsertSetting_(settingsSheet, 'module_prefixes', JSON.stringify(cfg.modulePrefixes));
     if (cfg.subTopicPrefixes) upsertSetting_(settingsSheet, 'sub_topic_prefixes', JSON.stringify(cfg.subTopicPrefixes));
-
     if (cfg.expiryReminder && typeof cfg.expiryReminder === 'object') {
-      upsertSetting_(settingsSheet, 'expiry_reminder_json', JSON.stringify(cfg.expiryReminder));
-      if (typeof cfg.expiryReminder.enabled !== 'undefined') {
-        upsertSetting_(settingsSheet, 'expiry_reminder_enabled', cfg.expiryReminder.enabled ? 'YA' : 'TIDAK');
-      }
-      if (cfg.expiryReminder.daysBefore) {
-        upsertSetting_(settingsSheet, 'expiry_reminder_days', String(cfg.expiryReminder.daysBefore));
-      }
-      if (cfg.expiryReminder.waProviderMode) {
-        upsertSetting_(settingsSheet, 'expiry_reminder_wa_provider', String(cfg.expiryReminder.waProviderMode));
-      }
+      upsertSetting_(settingsSheet, 'expiry_reminder_enabled', cfg.expiryReminder.enabled === false ? 'false' : 'true');
+      upsertSetting_(settingsSheet, 'expiry_reminder_days_before', String(cfg.expiryReminder.daysBefore || 14));
+      upsertSetting_(settingsSheet, 'expiry_reminder_daily_hour', String(typeof cfg.expiryReminder.dailyHour === 'number' ? cfg.expiryReminder.dailyHour : 8));
+      upsertSetting_(settingsSheet, 'expiry_reminder_auto_email', cfg.expiryReminder.autoEmailEnabled === false ? 'false' : 'true');
+      upsertSetting_(settingsSheet, 'expiry_reminder_auto_wa', cfg.expiryReminder.autoWhatsappEnabled ? 'true' : 'false');
     }
 
     // Sinkronkan tab Metode_Pembayaran
@@ -3567,32 +3564,196 @@ function handleLookupLicense_(params) {
   };
 }
 
-function sendReminderEmailForRow_(ss, lisensiSheet, rowIdx, customMessage, recipientOverride) {
-  var row = lisensiSheet.getRange(rowIdx, 1, 1, 16).getValues()[0];
+function getDefaultExpiryReminderConfig_() {
+  return {
+    enabled: true,
+    daysBefore: 14,
+    dailyHour: 8,
+    autoEmailEnabled: true,
+    autoWhatsappEnabled: false,
+    waProviderMode: 'fonnte',
+    waWebhookUrl: 'https://api.fonnte.com/send',
+    waApiToken: '',
+    waCustomAuthHeader: 'Authorization',
+    emailSubject: '[AHA MATH LAB] Pengingat Perpanjangan Lisensi {kode} (Exp {expired})',
+    emailTemplate:
+      'Halo {nama}, masa aktif lisensi modul interaktif Anda ({kode} - {modul}) {status_masa}. Silakan lakukan perpanjangan mandiri melalui menu Perpanjang / +Perangkat di portal {portal_url} agar akses Excel VBA tetap aktif tanpa gangguan.',
+    waTemplate:
+      'Halo {nama}, kami dari *AHA MATH LAB* menginformasikan bahwa lisensi Anda ({kode} · {modul}) {status_masa}. Anda dapat memperpanjang masa aktif atau menambah kuota perangkat secara mandiri lewat menu *Perpanjang / +Perangkat* di portal {portal_url}. Terima kasih.',
+    portalUrl: 'https://aha-mathlab.com'
+  };
+}
+
+function readExpiryReminderConfig_(ss) {
+  var def = getDefaultExpiryReminderConfig_();
+  try {
+    var settingsSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PENGATURAN, HEADERS.PENGATURAN);
+    var raw = readChunkedSetting_(settingsSheet, 'site_config_json');
+    if (raw) {
+      var parsed = JSON.parse(raw);
+      if (parsed && parsed.expiryReminder && typeof parsed.expiryReminder === 'object') {
+        var r = parsed.expiryReminder;
+        return {
+          enabled: typeof r.enabled === 'boolean' ? r.enabled : def.enabled,
+          daysBefore: Math.max(1, Math.min(90, Number(r.daysBefore || def.daysBefore) || def.daysBefore)),
+          dailyHour: Math.max(0, Math.min(23, Number(typeof r.dailyHour === 'number' ? r.dailyHour : def.dailyHour))),
+          autoEmailEnabled: typeof r.autoEmailEnabled === 'boolean' ? r.autoEmailEnabled : def.autoEmailEnabled,
+          autoWhatsappEnabled: typeof r.autoWhatsappEnabled === 'boolean' ? r.autoWhatsappEnabled : def.autoWhatsappEnabled,
+          waProviderMode: String(r.waProviderMode || def.waProviderMode),
+          waWebhookUrl: String(r.waWebhookUrl || def.waWebhookUrl).trim(),
+          waApiToken: String(r.waApiToken || '').trim(),
+          waCustomAuthHeader: String(r.waCustomAuthHeader || def.waCustomAuthHeader).trim(),
+          emailSubject: String(r.emailSubject || def.emailSubject),
+          emailTemplate: String(r.emailTemplate || def.emailTemplate),
+          waTemplate: String(r.waTemplate || def.waTemplate),
+          portalUrl: String(r.portalUrl || def.portalUrl).trim()
+        };
+      }
+    }
+  } catch (e) {}
+  return def;
+}
+
+function formatReminderTemplate_(tpl, info) {
+  var out = String(tpl || '');
+  out = out.replace(/\\{nama\\}/gi, info.clientName || 'Pengguna');
+  out = out.replace(/\\{kode\\}/gi, info.licKey || '');
+  out = out.replace(/\\{modul\\}/gi, info.moduleName || 'Modul AHA MATH LAB');
+  out = out.replace(/\\{expired\\}/gi, info.expDate || '-');
+  out = out.replace(/\\{sisa_hari\\}/gi, info.sisaHari || '-');
+  out = out.replace(/\\{status_masa\\}/gi, info.statusMasa || '-');
+  out = out.replace(/\\{portal_url\\}/gi, info.portalUrl || 'https://aha-mathlab.com');
+  return out;
+}
+
+function normalizeWhatsappPhone_(rawPhone) {
+  var digits = String(rawPhone || '').replace(/\\D/g, '');
+  if (!digits || digits.length < 8) return '';
+  if (digits.indexOf('0') === 0) return '62' + digits.substring(1);
+  if (digits.indexOf('62') === 0) return digits;
+  return '62' + digits;
+}
+
+function sendWhatsAppViaWebhook_(remCfg, rawPhone, messageText, meta) {
+  var phone = normalizeWhatsappPhone_(rawPhone);
+  if (!phone) {
+    return { ok: false, error: 'Nomor WhatsApp klien belum diisi / tidak valid.' };
+  }
+  var mode = String(remCfg.waProviderMode || 'fonnte');
+  if (mode === 'manual_link') {
+    return { ok: false, error: 'Mode WA disetel ke Link Manual wa.me (tanpa gateway otomatis).' };
+  }
+  var endpoint = String(remCfg.waWebhookUrl || '').trim();
+  if (!endpoint && mode === 'fonnte') endpoint = 'https://api.fonnte.com/send';
+  if (!endpoint) {
+    return { ok: false, error: 'URL Webhook WhatsApp Gateway belum diisi.' };
+  }
+  var token = String(remCfg.waApiToken || '').trim();
+  var authHeader = String(remCfg.waCustomAuthHeader || 'Authorization').trim() || 'Authorization';
+  var headers = {};
+  if (token) {
+    headers[authHeader] = token;
+  }
+  var options = {
+    method: 'post',
+    muteHttpExceptions: true,
+    headers: headers
+  };
+  if (mode === 'fonnte') {
+    options.payload = {
+      target: phone,
+      message: messageText,
+      countryCode: '62'
+    };
+  } else if (mode === 'wablas') {
+    options.contentType = 'application/json';
+    options.payload = JSON.stringify({
+      phone: phone,
+      message: messageText
+    });
+  } else {
+    options.contentType = 'application/json';
+    options.payload = JSON.stringify({
+      phone: phone,
+      target: phone,
+      message: messageText,
+      license_key: meta && meta.licKey ? meta.licKey : '',
+      nama_klien: meta && meta.clientName ? meta.clientName : '',
+      expired_date: meta && meta.expDate ? meta.expDate : ''
+    });
+  }
+  try {
+    var resp = UrlFetchApp.fetch(endpoint, options);
+    var code = resp.getResponseCode();
+    var bodyText = resp.getContentText() || '';
+    if (code >= 200 && code < 300) {
+      return { ok: true, phone: phone, response: bodyText.slice(0, 180) };
+    }
+    return { ok: false, error: 'WA Gateway HTTP ' + code + ': ' + bodyText.slice(0, 150) };
+  } catch (err) {
+    return { ok: false, error: 'Gagal menghubungi WA Gateway: ' + err.message };
+  }
+}
+
+function buildRowReminderInfo_(ss, row, remCfg) {
   var licKey = String(row[0] || '').trim();
   var clientName = String(row[1] || '').trim() || 'Pengguna';
   var expDate = normalizeDateString_(ss, row[3]) || '-';
+  var moduleName = String(row[10] || '').trim() || 'Modul AHA MATH LAB';
+  var today = new Date();
+  today.setHours(0, 0, 0, 0);
+  var statusMasa = 'berlaku hingga ' + expDate;
+  var sisaHari = 'aktif';
+  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(expDate)) {
+    var ep = expDate.split('-');
+    var expDt = new Date(Number(ep[0]), Number(ep[1]) - 1, Number(ep[2]));
+    var diff = Math.round((expDt.getTime() - today.getTime()) / 86400000);
+    if (diff < 0) {
+      statusMasa = 'sudah berakhir ' + Math.abs(diff) + ' hari lalu (' + expDate + ')';
+      sisaHari = 'lewat ' + Math.abs(diff) + ' hari';
+    } else {
+      statusMasa = 'akan berakhir dalam ' + diff + ' hari (' + expDate + ')';
+      sisaHari = diff + ' hari';
+    }
+  }
+  return {
+    licKey: licKey,
+    clientName: clientName,
+    expDate: expDate,
+    moduleName: moduleName,
+    sisaHari: sisaHari,
+    statusMasa: statusMasa,
+    portalUrl: remCfg.portalUrl || 'https://aha-mathlab.com'
+  };
+}
+
+function sendReminderEmailForRow_(ss, lisensiSheet, rowIdx, customMessage, recipientOverride, remCfgOverride) {
+  var remCfg = remCfgOverride || readExpiryReminderConfig_(ss);
+  var row = lisensiSheet.getRange(rowIdx, 1, 1, 16).getValues()[0];
+  var info = buildRowReminderInfo_(ss, row, remCfg);
   var toEmail = String(recipientOverride || row[13] || '').trim();
   if (!toEmail || toEmail.indexOf('@') === -1) {
-    return { ok: false, error: 'Email klien belum diisi pada lisensi ' + licKey };
+    return { ok: false, error: 'Email klien belum diisi pada lisensi ' + info.licKey };
   }
+  var bodyMessage = customMessage
+    ? String(customMessage)
+    : formatReminderTemplate_(remCfg.emailTemplate, info);
+  var subject = formatReminderTemplate_(remCfg.emailSubject, info);
   var html =
     '<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #fde68a;border-radius:12px;overflow:hidden;">' +
       '<div style="background:#064e3b;color:#ffffff;padding:18px 22px;">' +
         '<h2 style="margin:0;font-size:18px;">' + BRAND_NAME + ' · Pengingat Masa Aktif Lisensi</h2>' +
       '</div>' +
       '<div style="padding:22px;color:#0f172a;font-size:14px;line-height:1.6;">' +
-        '<p>Halo <strong>' + escapeHtml_(clientName) + '</strong>,</p>' +
-        '<p>Masa aktif lisensi modul interaktif Anda (<strong style="font-family:monospace;">' + escapeHtml_(licKey) + '</strong>) dijadwalkan berakhir pada <strong>' + escapeHtml_(expDate) + '</strong>.</p>' +
-        (customMessage ? '<p>' + escapeHtml_(customMessage) + '</p>' : '<p>Silakan lakukan perpanjangan mandiri melalui menu <strong>Perpanjang / +Perangkat</strong> di aplikasi AHA MATH LAB agar akses Excel VBA tetap aktif tanpa gangguan.</p>') +
-        '<p style="font-size:12px;color:#64748b;margin-top:18px;">Butuh bantuan? Hubungi <strong>' + ADMIN_EMAIL + '</strong>.</p>' +
+        '<p style="white-space:pre-line;">' + escapeHtml_(bodyMessage) + '</p>' +
+        '<p style="font-size:12px;color:#64748b;margin-top:18px;">Kode Lisensi: <strong style="font-family:monospace;">' + escapeHtml_(info.licKey) + '</strong> · Berlaku s.d. <strong>' + escapeHtml_(info.expDate) + '</strong><br/>Butuh bantuan? Hubungi <strong>' + ADMIN_EMAIL + '</strong>.</p>' +
       '</div>' +
     '</div>';
   var res = sendEmailSafe_(
     toEmail,
-    '[AHA MATH LAB] Pengingat Perpanjangan Lisensi ' + licKey + ' (Exp ' + expDate + ')',
+    subject,
     html,
-    'Halo ' + clientName + ', masa aktif lisensi ' + licKey + ' berakhir pada ' + expDate + '. Silakan ajukan perpanjangan di aplikasi AHA MATH LAB.'
+    bodyMessage
   );
   if (res.ok) {
     lisensiSheet.getRange(rowIdx, 16).setNumberFormat('@').setValue(formatTimestamp_(ss, new Date()));
@@ -3607,7 +3768,8 @@ function handleSendLicenseReminder_(params) {
   var lisensiSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
   var rowIdx = findLicenseRow_(lisensiSheet, key);
   if (rowIdx === -1) return { success: false, message: 'Lisensi tidak ditemukan.' };
-  var res = sendReminderEmailForRow_(ss, lisensiSheet, rowIdx, String(params.custom_message || ''), String(params.email_klien || ''));
+  var remCfg = readExpiryReminderConfig_(ss);
+  var res = sendReminderEmailForRow_(ss, lisensiSheet, rowIdx, String(params.custom_message || ''), String(params.email_klien || ''), remCfg);
   return {
     success: res.ok,
     email_sent: res.ok,
@@ -3619,15 +3781,31 @@ function handleSendLicenseReminder_(params) {
 }
 
 function checkAndSendExpiryReminders_(params) {
-  var daysAhead = Math.max(1, Number((params && params.days_ahead) || 14) || 14);
   var ss = getTargetSpreadsheet_();
+  var remCfg = readExpiryReminderConfig_(ss);
+  var isManual = Boolean(params && params.manual);
+  if (!isManual && !remCfg.enabled) {
+    return { success: true, sent_count: 0, email_sent: 0, wa_sent: 0, skipped_count: 0, message: 'Pengingat otomatis sedang dinonaktifkan.' };
+  }
+  var daysAhead = Math.max(1, Number((params && params.days_ahead) || remCfg.daysBefore || 14) || 14);
+  var channel = String((params && params.channel) || 'both').toLowerCase();
+  var forceResend = Boolean(params && params.force_resend);
+  var wantEmail = (channel === 'both' || channel === 'email') && remCfg.autoEmailEnabled !== false;
+  var wantWa = (channel === 'both' || channel === 'whatsapp') && remCfg.autoWhatsappEnabled === true;
+
   var lisensiSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
   var lastRow = lisensiSheet.getLastRow();
-  if (lastRow < 2) return { success: true, sent_count: 0, message: 'Belum ada lisensi.' };
+  if (lastRow < 2) {
+    return { success: true, sent_count: 0, email_sent: 0, wa_sent: 0, skipped_count: 0, message: 'Belum ada data lisensi.' };
+  }
   var rows = lisensiSheet.getRange(2, 1, lastRow - 1, 16).getValues();
   var today = new Date();
   today.setHours(0, 0, 0, 0);
-  var sentCount = 0;
+  var todayIso = Utilities.formatDate(today, 'Asia/Jakarta', 'yyyy-MM-dd');
+  var emailSent = 0;
+  var waSent = 0;
+  var skippedCount = 0;
+
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i];
     if (String(r[2] || '').trim().toLowerCase() !== 'aktif') continue;
@@ -3638,28 +3816,90 @@ function checkAndSendExpiryReminders_(params) {
     var diffDays = Math.round((expDt.getTime() - today.getTime()) / 86400000);
     if (diffDays <= daysAhead && diffDays >= -3) {
       var lastRem = String(r[15] || '').trim();
-      if (lastRem && lastRem.substring(0, 10) === Utilities.formatDate(today, 'Asia/Jakarta', 'yyyy-MM-dd')) {
+      if (!forceResend && lastRem && lastRem.substring(0, 10) === todayIso) {
+        skippedCount++;
         continue;
       }
-      var res = sendReminderEmailForRow_(ss, lisensiSheet, i + 2, '', '');
-      if (res.ok) sentCount++;
+      var anyOk = false;
+      if (wantEmail) {
+        var resMail = sendReminderEmailForRow_(ss, lisensiSheet, i + 2, '', '', remCfg);
+        if (resMail.ok) {
+          emailSent++;
+          anyOk = true;
+        }
+      }
+      if (wantWa) {
+        var info = buildRowReminderInfo_(ss, r, remCfg);
+        var waMsg = formatReminderTemplate_(remCfg.waTemplate, info);
+        var resWa = sendWhatsAppViaWebhook_(remCfg, r[14], waMsg, info);
+        if (resWa.ok) {
+          waSent++;
+          anyOk = true;
+        }
+      }
+      if (anyOk) {
+        lisensiSheet.getRange(i + 2, 16).setNumberFormat('@').setValue(formatTimestamp_(ss, new Date()));
+      } else {
+        skippedCount++;
+      }
     }
   }
+  var totalSent = emailSent + waSent;
   return {
     success: true,
-    sent_count: sentCount,
-    message: sentCount + ' email pengingat masa aktif lisensi berhasil dikirim.'
+    sent_count: totalSent,
+    email_sent: emailSent,
+    wa_sent: waSent,
+    skipped_count: skippedCount,
+    message: 'Pengingat H-' + daysAhead + ': ' + emailSent + ' Email & ' + waSent + ' WhatsApp terkirim (' + skippedCount + ' dilewati).'
   };
 }
 
+function handleInstallExpiryTrigger_(params) {
+  if (!isAuthorizedAdminUser_(params && params.actor_username)) {
+    return { success: false, message: 'Hanya Admin yang dapat mengatur jadwal pengingat otomatis.' };
+  }
+  var ss = getTargetSpreadsheet_();
+  var remCfg = readExpiryReminderConfig_(ss);
+  var enabled = typeof (params && params.enabled) === 'boolean' ? params.enabled : remCfg.enabled;
+  var hour = Math.max(0, Math.min(23, Number((params && params.daily_hour) !== undefined ? params.daily_hour : remCfg.dailyHour) || 8));
+  try {
+    var triggers = ScriptApp.getProjectTriggers();
+    for (var i = 0; i < triggers.length; i++) {
+      if (triggers[i].getHandlerFunction() === 'checkAndSendExpiryReminders_') {
+        ScriptApp.deleteTrigger(triggers[i]);
+      }
+    }
+    if (enabled) {
+      ScriptApp.newTrigger('checkAndSendExpiryReminders_').timeBased().everyDays(1).atHour(hour).create();
+    }
+    return {
+      success: true,
+      message: enabled
+        ? 'Trigger harian pengingat WhatsApp & Email aktif setiap hari pukul ' + (hour < 10 ? '0' + hour : hour) + ':00 WIB.'
+        : 'Trigger harian pengingat otomatis berhasil dimatikan.'
+    };
+  } catch (err) {
+    return {
+      success: false,
+      message: 'Jalankan fungsi installExpiryReminderTrigger() sekali di editor Google Apps Script untuk memberi izin jadwal otomatis (' + err.message + ').'
+    };
+  }
+}
+
 function installExpiryReminderTrigger() {
+  var ss = getTargetSpreadsheet_();
+  var remCfg = readExpiryReminderConfig_(ss);
+  var hour = Math.max(0, Math.min(23, Number(remCfg.dailyHour || 8)));
   var triggers = ScriptApp.getProjectTriggers();
   for (var i = 0; i < triggers.length; i++) {
     if (triggers[i].getHandlerFunction() === 'checkAndSendExpiryReminders_') {
       ScriptApp.deleteTrigger(triggers[i]);
     }
   }
-  ScriptApp.newTrigger('checkAndSendExpiryReminders_').timeBased().everyDays(1).atHour(8).create();
+  if (remCfg.enabled !== false) {
+    ScriptApp.newTrigger('checkAndSendExpiryReminders_').timeBased().everyDays(1).atHour(hour).create();
+  }
 }
 
 function handleTestEmail_(params) {

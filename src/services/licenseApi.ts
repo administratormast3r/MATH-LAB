@@ -419,36 +419,34 @@ export function getLicenseDaysRemaining(expiredDate?: string): number | null {
   return Math.round((exp.getTime() - today.getTime()) / 86_400_000);
 }
 
-export function formatReminderTemplate(
+export function formatReminderMessage(
   template: string,
   item: LicenseItem,
   portalUrl?: string
 ): string {
-  if (!template) return '';
+  const expLabel = item.expired_date || 'Segera Berakhir';
   const days = getLicenseDaysRemaining(item.expired_date);
-  const daysStr = days !== null ? String(days) : '0';
-  const effectivePortalUrl =
-    portalUrl?.trim() ||
-    (typeof window !== 'undefined' ? `${window.location.origin}` : 'https://aha-mathlab.com');
-
   const statusMasa =
     days !== null && days < 0
-      ? `Telah Berakhir ${Math.abs(days)} hari lalu`
-      : days === 0
-        ? 'Berakhir Hari Ini'
-        : `Tersisa ${daysStr} hari`;
-
-  return template
-    .replace(/\{nama\}/gi, item.nama_klien || 'Pelanggan')
-    .replace(/\{kode\}/gi, item.license_key || '-')
-    .replace(/\{modul\}/gi, item.nama_modul || item.kode_modul || 'AHA MATH LAB')
-    .replace(/\{kode_modul\}/gi, item.kode_modul || '-')
-    .replace(/\{expired\}/gi, item.expired_date || '-')
-    .replace(/\{sisa_hari\}/gi, daysStr)
+      ? `sudah berakhir ${Math.abs(days)} hari lalu (${expLabel})`
+      : days !== null
+        ? `akan berakhir dalam ${days} hari (${expLabel})`
+        : `berlaku hingga ${expLabel}`;
+  const sisaHari =
+    days !== null && days < 0
+      ? `lewat ${Math.abs(days)} hari`
+      : days !== null
+        ? `${days} hari`
+        : 'aktif';
+  const portal = (portalUrl || (typeof window !== 'undefined' ? window.location.origin : '') || 'https://aha-mathlab.com').trim();
+  return String(template || '')
+    .replace(/\{nama\}/gi, item.nama_klien || 'Pengguna')
+    .replace(/\{kode\}/gi, item.license_key || '')
+    .replace(/\{modul\}/gi, item.nama_modul || item.kode_modul || 'Modul AHA MATH LAB')
+    .replace(/\{expired\}/gi, expLabel)
+    .replace(/\{sisa_hari\}/gi, sisaHari)
     .replace(/\{status_masa\}/gi, statusMasa)
-    .replace(/\{portal_url\}/gi, effectivePortalUrl)
-    .replace(/\{email\}/gi, item.email_klien || '-')
-    .replace(/\{whatsapp\}/gi, item.no_whatsapp || '-');
+    .replace(/\{portal_url\}/gi, portal);
 }
 
 export function buildWhatsAppReminderUrl(
@@ -464,21 +462,12 @@ export function buildWhatsAppReminderUrl(
     : rawPhone.startsWith('62')
       ? rawPhone
       : '62' + rawPhone;
-
-  let text = '';
-  if (customTemplate && customTemplate.trim()) {
-    text = formatReminderTemplate(customTemplate, item, portalUrl);
-  } else {
-    const expLabel = item.expired_date || 'Segera Berakhir';
-    const days = getLicenseDaysRemaining(item.expired_date);
-    const statusNote =
-      days !== null && days < 0
-        ? `sudah berakhir ${Math.abs(days)} hari lalu (${expLabel})`
-        : days !== null
-          ? `akan berakhir dalam ${days} hari (${expLabel})`
-          : `berlaku hingga ${expLabel}`;
-    text = `Halo ${item.nama_klien}, kami dari *AHA MATH LAB* menginformasikan bahwa lisensi Anda (${item.license_key}) ${statusNote}. Anda dapat memperpanjang masa aktif atau menambah kuota perangkat secara mandiri lewat menu *Perpanjang / +Perangkat* di portal web kami. Terima kasih.`;
-  }
+  const siteCfg = typeof window !== 'undefined' ? loadSiteConfig() : null;
+  const tpl =
+    customTemplate ||
+    siteCfg?.expiryReminder?.waTemplate ||
+    'Halo {nama}, kami dari *AHA MATH LAB* menginformasikan bahwa lisensi Anda ({kode} · {modul}) {status_masa}. Anda dapat memperpanjang masa aktif atau menambah kuota perangkat secara mandiri lewat menu *Perpanjang / +Perangkat* di portal {portal_url}. Terima kasih.';
+  const text = formatReminderMessage(tpl, item, portalUrl || siteCfg?.expiryReminder?.portalUrl);
   return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
 }
 
@@ -3986,75 +3975,107 @@ export async function sendLicenseReminderEmail(
   };
 }
 
-export interface TriggerExpiryReminderOptions {
-  daysAhead?: number;
-  sendEmail?: boolean;
-  sendWhatsapp?: boolean;
-  forceResend?: boolean;
-  actorUsername?: string;
-}
-
 export async function triggerAutoExpiryReminders(
   mode: 'gas' | 'demo',
   gasUrl: string,
-  options?: number | TriggerExpiryReminderOptions
+  options:
+    | number
+    | {
+        daysAhead?: number;
+        channel?: 'both' | 'email' | 'whatsapp';
+        actorUsername?: string;
+        forceResend?: boolean;
+      } = 14
 ): Promise<{
   success: boolean;
   sent_count: number;
+  email_sent?: number;
+  wa_sent?: number;
+  skipped_count?: number;
   message: string;
-  email_count?: number;
-  wa_count?: number;
 }> {
-  const opts: TriggerExpiryReminderOptions =
-    typeof options === 'number' ? { daysAhead: options } : options || {};
-  const daysAhead = opts.daysAhead ?? 14;
+  const opts = typeof options === 'number' ? { daysAhead: options } : options;
+  const siteCfg = typeof window !== 'undefined' ? loadSiteConfig() : null;
+  const daysAhead = Math.max(
+    1,
+    Number(opts.daysAhead ?? siteCfg?.expiryReminder?.daysBefore ?? 14) || 14
+  );
+  const channel = opts.channel || 'both';
+  const forceResend = Boolean(opts.forceResend);
 
   if (mode === 'demo') {
     const store = getDemoStore();
-    let count = 0;
-    let emailCount = 0;
-    let waCount = 0;
+    let emailSent = 0;
+    let waSent = 0;
+    let skipped = 0;
     const nowStr = formatNowTimestamp();
+    const todayDate = nowStr.slice(0, 10);
+    const wantEmail =
+      channel === 'both' || channel === 'email'
+        ? siteCfg?.expiryReminder?.autoEmailEnabled !== false
+        : false;
+    const wantWa =
+      channel === 'both' || channel === 'whatsapp'
+        ? Boolean(siteCfg?.expiryReminder?.autoWhatsappEnabled)
+        : false;
+
     store.licenses.forEach((l) => {
       if (l.status !== 'Aktif') return;
       const days = getLicenseDaysRemaining(l.expired_date);
-      if (days !== null && days <= daysAhead && days >= -3) {
+      if (days === null || days > daysAhead || days < -3) return;
+      if (!forceResend && l.last_reminder_at && l.last_reminder_at.slice(0, 10) === todayDate) {
+        skipped++;
+        return;
+      }
+      let touched = false;
+      if (wantEmail && l.email_klien && l.email_klien.includes('@')) {
+        emailSent++;
+        touched = true;
+      }
+      if (wantWa && l.no_whatsapp && l.no_whatsapp.replace(/\D/g, '').length >= 8) {
+        waSent++;
+        touched = true;
+      }
+      if (touched) {
         l.last_reminder_at = nowStr;
-        count++;
-        if (l.email_klien && opts.sendEmail !== false) emailCount++;
-        if (l.no_whatsapp && opts.sendWhatsapp !== false) waCount++;
+      } else {
+        skipped++;
       }
     });
     saveDemoStore(store);
+    const total = emailSent + waSent;
     return {
       success: true,
-      sent_count: count,
-      email_count: emailCount,
-      wa_count: waCount,
-      message: `Mode Demo: Berhasil memproses pengingat untuk ${count} lisensi (Email: ${emailCount}, WhatsApp: ${waCount}) dengan masa aktif ≤ H-${daysAhead}.`,
+      sent_count: total,
+      email_sent: emailSent,
+      wa_sent: waSent,
+      skipped_count: skipped,
+      message: `Mode Demo (H-${daysAhead}): ${emailSent} Email & ${waSent} WhatsApp pengingat diproses (${skipped} dilewati).`,
     };
   }
 
   const res = await postToGas<{
     success: boolean;
     sent_count?: number;
-    email_count?: number;
-    wa_count?: number;
+    email_sent?: number;
+    wa_sent?: number;
+    skipped_count?: number;
     message?: string;
   }>(gasUrl, {
     action: 'send_expiry_reminders',
-    days_ahead: daysAhead,
-    send_email: opts.sendEmail !== false,
-    send_whatsapp: opts.sendWhatsapp !== false,
-    force_resend: Boolean(opts.forceResend),
     actor_username: opts.actorUsername || '',
+    days_ahead: daysAhead,
+    channel,
+    force_resend: forceResend,
+    manual: true,
     spreadsheet_url: getSavedSpreadsheetUrl(),
   });
   return {
     success: Boolean(res.success),
     sent_count: Number(res.sent_count || 0),
-    email_count: Number(res.email_count || 0),
-    wa_count: Number(res.wa_count || 0),
+    email_sent: Number(res.email_sent || 0),
+    wa_sent: Number(res.wa_sent || 0),
+    skipped_count: Number(res.skipped_count || 0),
     message: res.message || 'Proses pengingat otomatis selesai.',
   };
 }
@@ -4062,41 +4083,33 @@ export async function triggerAutoExpiryReminders(
 export async function installExpiryReminderTriggerRemote(
   mode: 'gas' | 'demo',
   gasUrl: string,
-  actorUsername?: string,
+  actorUsername: string,
   dailyHour = 8,
   enabled = true
 ): Promise<{ success: boolean; message: string }> {
   if (mode === 'demo') {
-    try {
-      window.localStorage.setItem(
-        'aha_demo_expiry_trigger',
-        JSON.stringify({ enabled, dailyHour, updatedAt: new Date().toISOString() })
-      );
-    } catch {
-      // ignore
-    }
     return {
       success: true,
       message: enabled
-        ? `Mode Demo: Jadwal harian pengingat otomatis disimulasikan aktif setiap pukul ${String(dailyHour).padStart(2, '0')}:00 WIB.`
-        : 'Mode Demo: Jadwal harian pengingat otomatis dinonaktifkan.',
+        ? `Mode Demo: Jadwal pengingat otomatis harian disetel pukul ${String(dailyHour).padStart(2, '0')}:00 WIB.`
+        : 'Mode Demo: Pengingat otomatis harian dinonaktifkan.',
     };
   }
-
-  const res = await postToGas<{
-    success: boolean;
-    message?: string;
-  }>(gasUrl, {
+  const res = await postToGas<{ success: boolean; message?: string }>(gasUrl, {
     action: 'install_expiry_trigger',
+    actor_username: actorUsername,
     daily_hour: dailyHour,
-    enabled: enabled,
-    actor_username: actorUsername || '',
+    enabled,
     spreadsheet_url: getSavedSpreadsheetUrl(),
   });
-
   return {
     success: Boolean(res.success),
-    message: res.message || (res.success ? 'Pemicu jadwal harian berhasil diperbarui.' : 'Gagal memperbarui pemicu jadwal.'),
+    message:
+      res.message ||
+      (res.success
+        ? 'Jadwal trigger harian pengingat otomatis berhasil diperbarui.'
+        : 'Gagal memperbarui trigger harian di Google Apps Script.'),
   };
 }
+
 

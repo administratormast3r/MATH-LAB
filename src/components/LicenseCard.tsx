@@ -65,8 +65,6 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
   onSendReminderEmail,
   siteWhatsappFallback,
 }) => {
-  const siteConfig = useSiteConfig();
-  const reminderThreshold = siteConfig.expiryReminder?.daysBefore || 14;
   const canEdit = permissions?.can_edit_license !== false;
   const canDelete = permissions?.can_delete_license !== false;
   const canResetSlot = permissions?.can_reset_slot !== false;
@@ -77,6 +75,8 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [sendingEmail, setSendingEmail] = useState(false);
 
+  const siteConfig = useSiteConfig();
+  const reminderDaysWindow = Math.max(1, Number(siteConfig.expiryReminder?.daysBefore || 14) || 14);
   const isBusy = busyKey === item.license_key;
   const maxSlots = getLicenseMaxSlots(item);
   const usedSlots = getLicenseUsedSlotsCount(item);
@@ -84,7 +84,8 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
   const waReminderUrl = buildWhatsAppReminderUrl(
     item,
     siteWhatsappFallback,
-    siteConfig.expiryReminder?.waTemplate
+    siteConfig.expiryReminder?.waTemplate,
+    siteConfig.expiryReminder?.portalUrl
   );
   const isActive = item.status === 'Aktif';
 
@@ -141,7 +142,7 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
                   <Calendar className="h-3 w-3" />
                   <span>{item.expired_date ? `Exp ${item.expired_date}` : 'Selamanya'}</span>
                 </span>
-                {daysRemaining !== null && daysRemaining <= reminderThreshold && (
+                {daysRemaining !== null && daysRemaining <= reminderDaysWindow && (
                   <span
                     className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
                       daysRemaining < 0

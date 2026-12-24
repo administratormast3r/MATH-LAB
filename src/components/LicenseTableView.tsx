@@ -73,8 +73,7 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
   const showCheckbox = canBulk || canPrintPdf;
 
   const siteConfig = useSiteConfig();
-  const reminderThreshold = siteConfig.expiryReminder?.daysBefore || 14;
-
+  const reminderDaysWindow = Math.max(1, Number(siteConfig.expiryReminder?.daysBefore || 14) || 14);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
   const [sendingEmailKey, setSendingEmailKey] = useState<string | null>(null);
@@ -123,7 +122,8 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
             const waUrl = buildWhatsAppReminderUrl(
               item,
               siteWhatsappFallback,
-              siteConfig.expiryReminder?.waTemplate
+              siteConfig.expiryReminder?.waTemplate,
+              siteConfig.expiryReminder?.portalUrl
             );
             const isSelected = selectedKeys.has(item.license_key);
 
@@ -190,7 +190,7 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
                   <div className="mt-0.5 font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
                     {item.expired_date || 'Selamanya'}
                   </div>
-                  {daysRemaining !== null && daysRemaining <= reminderThreshold && (
+                  {daysRemaining !== null && daysRemaining <= reminderDaysWindow && (
                     <span
                       className={`mt-1 inline-block rounded px-1.5 py-0.5 text-[10px] font-bold ${
                         daysRemaining < 0

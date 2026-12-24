@@ -458,7 +458,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     });
   }, [licenses]);
 
-  const reminderDaysWindow = siteConfig.expiryReminder?.daysBefore || 14;
+  const reminderDaysWindow = Math.max(1, Number(siteConfig.expiryReminder?.daysBefore || 14) || 14);
 
   const expiringLicenses = useMemo(() => {
     return licenses.filter((item) => {
@@ -746,8 +746,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     try {
       const res = await triggerAutoExpiryReminders(session.mode, gasUrl, {
         daysAhead: reminderDaysWindow,
-        sendEmail: siteConfig.expiryReminder?.sendEmail !== false,
-        sendWhatsapp: siteConfig.expiryReminder?.sendWhatsapp !== false,
+        channel: 'both',
+        actorUsername: session.username,
       });
       if (!res.success) {
         setErrorBanner(res.message);
@@ -1182,9 +1182,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     },
     {
       id: 'pengingat',
-      label: 'Pengingat Otomatis',
+      label: 'Pengingat WA & Email',
       icon: <Bell className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
-      visible: canSeeAppearance || session.role === 'Super Admin',
+      visible: canSeeAppearance,
     },
     {
       id: 'modul',
@@ -1198,10 +1198,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     umum: {
       title: 'Pengaturan · Umum & Brand',
       subtitle: 'Atur nama brand, slogan, email resmi, password admin Excel, dan teks footer toko',
-    },
-    pengingat: {
-      title: 'Pengaturan · Pengingat Otomatis (WhatsApp & Email)',
-      subtitle: 'Atur jadwal pengingat masa aktif lisensi, template pesan WhatsApp, dan gateway pengiriman',
     },
     media: {
       title: 'Pengaturan · Logo & Gambar',
@@ -1226,6 +1222,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     prefix: {
       title: 'Pengaturan · Prefix Lisensi (Admin)',
       subtitle: 'Atur hierarki nomor prefix lisensi rahasia (Modul Utama → Modul Induk → Sub Modul)',
+    },
+    pengingat: {
+      title: 'Pengaturan · Pengingat Otomatis WA & Email',
+      subtitle: 'Jadwalkan pengingat masa aktif lisensi otomatis via WhatsApp Gateway dan Email sebelum expired',
     },
     dashboard: {
       title: 'Pengaturan · Dashboard Admin',
@@ -2177,7 +2177,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                             {expiringLicenses.length} lisensi aktif akan berakhir dalam &le;{reminderDaysWindow} hari atau sudah expired.
                           </p>
                           <p className="mt-0.5 text-[11px] text-amber-800/90 dark:text-amber-200/80">
-                            Kirim pengingat perpanjangan via WhatsApp / Email atau kelola jadwal otomatis di menu pengaturan.
+                            Kirim pengingat perpanjangan via Email / WhatsApp atau saring daftar lisensi untuk tindak lanjut cepat.
                           </p>
                         </div>
                       </div>
@@ -2195,21 +2195,16 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                             ? `Tampilkan Semua (${licenses.length})`
                             : `Filter H-${reminderDaysWindow} (${expiringLicenses.length})`}
                         </button>
-
-                        {(session.role === 'Super Admin' || Boolean(tabPerms.appearance)) && (
+                        {canSeeAppearance && (
                           <button
                             type="button"
-                            onClick={() => {
-                              setActiveTab('appearance');
-                              setAppearanceTab('pengingat');
-                            }}
-                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100 whitespace-nowrap dark:border-amber-700 dark:bg-[#062117] dark:text-amber-200"
+                            onClick={() => handleSelectView('appearance', 'pengingat')}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-700 dark:bg-[#062117] dark:text-amber-200 whitespace-nowrap"
                           >
-                            <Bell className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" />
-                            <span>Atur Pengingat</span>
+                            <Bell className="h-3.5 w-3.5" />
+                            <span>Atur Otomatis</span>
                           </button>
                         )}
-
                         <button
                           type="button"
                           disabled={reminderBatchBusy}
@@ -2220,7 +2215,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                           <span>
                             {reminderBatchBusy
                               ? 'Mengirim...'
-                              : `Jalankan Pengingat (H-${reminderDaysWindow})`}
+                              : 'Kirim Pengingat WA & Email'}
                           </span>
                         </button>
                       </div>
@@ -2674,7 +2669,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   visibleTabs={
                     appearanceTab === 'modul' || appearanceTab === 'prefix'
                       ? ['modul', 'prefix']
-                      : ['umum', 'media', 'katalog', 'pesan', 'info', 'pengingat', 'dashboard']
+                      : appearanceTab === 'pengingat'
+                        ? ['pengingat']
+                        : ['umum', 'media', 'katalog', 'pesan', 'info', 'pengingat', 'dashboard']
                   }
                   onToast={(type, text) => {
                     if (type === 'error') {
