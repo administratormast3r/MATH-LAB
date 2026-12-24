@@ -578,7 +578,7 @@ export function extractModuleCodeFromKey(licenseKey?: string | null): string {
   if (!licenseKey) return 'AHA111';
   const cleaned = String(licenseKey).trim().toUpperCase();
   const first = cleaned.split('-')[0];
-  if (/^AHA\d{3}$/.test(first)) {
+  if (/^AHA[A-Z0-9]{2,12}$/.test(first)) {
     return first;
   }
   return 'AHA111';
@@ -607,7 +607,7 @@ export function generateModuleLicenseKey(moduleCode = 'AHA111'): string {
     .trim()
     .toUpperCase()
     .split('-')[0];
-  const prefix = /^AHA\d{3}$/.test(normalized) ? normalized : 'AHA111';
+  const prefix = /^AHA[A-Z0-9]{2,12}$/.test(normalized) ? normalized : 'AHA111';
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const makeBlock = (len: number) =>
     Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join('');

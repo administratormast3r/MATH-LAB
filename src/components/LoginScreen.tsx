@@ -14,7 +14,11 @@ import {
   Link2,
   Loader2,
   Mail,
+  MapPin,
+  MessageCircle,
   Moon,
+  Phone,
+  Clock,
   RefreshCw,
   RotateCcw,
   Settings2,
@@ -24,6 +28,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { VisitorChatWidget } from './VisitorChatWidget';
 import bgImage from '../assets/images/aha_math_bg_1797102624571.jpg';
 import showcaseImg from '../assets/images/aha_math_showcase_1797102625590.jpg';
 import { APP_VERSION } from '../data/versionHistory';
@@ -261,6 +266,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     subView: 'buy' | 'status';
   }>({ packageId: 'satuan_1', moduleCodes: ['AHA111'], subView: 'buy' });
   const [visitorStats, setVisitorStats] = useState<VisitorStats | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatUnreadCount, setChatUnreadCount] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -851,14 +858,40 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   <div className="flex flex-col justify-between rounded-2xl border border-[#064E3B] bg-[#052B20] p-6 text-white shadow-xl lg:col-span-5 dark:border-emerald-500/70 dark:bg-[#052419]">
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
-                        {siteConfig.pricingCardLabel || 'Lisensi Per Modul'}
+                        {siteConfig.pricingCardLabel || 'Daftar Harga Per Modul Induk'}
                       </p>
-                      <p className="mt-3 font-mono text-4xl font-extrabold tabular-nums">
-                        {formatRupiah(pricePerYear)}
-                      </p>
-                      <p className="mt-1 text-xs text-emerald-200/85">
-                        per modul / per tahun (bebas pilih berapa tahun aktivasi)
-                      </p>
+                      <div className="mt-4 space-y-2.5">
+                        {liveSellableModules.length > 0 ? (
+                          liveSellableModules.map((mod) => (
+                            <div
+                              key={mod.code}
+                              className="flex items-center justify-between gap-3 rounded-xl border border-emerald-700/60 bg-[#07382A] px-3.5 py-2.5"
+                            >
+                              <div className="min-w-0">
+                                <p className="truncate text-xs font-bold text-white">{mod.name}</p>
+                                <p className="truncate text-[10px] text-emerald-200/80">
+                                  {mod.groupName} · {mod.categoryName}
+                                </p>
+                              </div>
+                              <div className="shrink-0 text-right">
+                                <p className="font-mono text-sm font-extrabold tabular-nums text-emerald-300">
+                                  {formatRupiah(mod.pricePerYear || pricePerYear)}
+                                </p>
+                                <p className="text-[10px] text-emerald-200/75">/ tahun</p>
+                              </div>
+                            </div>
+                          ))
+                        ) : (
+                          <div>
+                            <p className="font-mono text-4xl font-extrabold tabular-nums">
+                              {formatRupiah(pricePerYear)}
+                            </p>
+                            <p className="mt-1 text-xs text-emerald-200/85">
+                              per modul / per tahun (bebas pilih berapa tahun aktivasi)
+                            </p>
+                          </div>
+                        )}
+                      </div>
                       <ul className="mt-5 space-y-2 border-t border-emerald-800/70 pt-4 text-xs text-emerald-100/90">
                         <li className="flex items-start gap-2">
                           <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
@@ -877,7 +910,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => openPurchase({ moduleCodes: ['AHA111'], subView: 'buy' })}
+                      onClick={() => openPurchase({ moduleCodes: liveSellableModules[0] ? [liveSellableModules[0].code] : ['AHA111'], subView: 'buy' })}
                       className="mt-6 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-bold text-emerald-950 transition-colors hover:bg-emerald-400"
                     >
                       <ShoppingBag className="h-4 w-4" />
@@ -1128,6 +1161,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 className="hover:text-[#064E3B] hover:underline dark:hover:text-white"
               >
                 Ketentuan
+              </button>
+              <button
+                type="button"
+                onClick={() => setChatOpen(true)}
+                className="inline-flex items-center gap-1 font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                <span>Chat Admin</span>
+                {chatUnreadCount > 0 && (
+                  <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-400 px-1 text-[10px] font-extrabold text-slate-950">
+                    {chatUnreadCount}
+                  </span>
+                )}
               </button>
               <button
                 type="button"
@@ -1517,6 +1563,104 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 ))}
               </div>
 
+              {activeInfoPage === 'kontak' && (
+                <div className="mb-4 grid gap-2.5 sm:grid-cols-2">
+                  {siteConfig.contactInfo?.phone && (
+                    <a
+                      href={`tel:${siteConfig.contactInfo.phone.replace(/[^+\d]/g, '')}`}
+                      className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs transition-colors hover:bg-emerald-100/70 dark:border-emerald-800 dark:bg-[#031A12] dark:hover:bg-[#092C1F]"
+                    >
+                      <Phone className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-emerald-300">
+                          Telepon
+                        </p>
+                        <p className="mt-0.5 break-all font-semibold text-slate-900 dark:text-white">
+                          {siteConfig.contactInfo.phone}
+                        </p>
+                      </div>
+                    </a>
+                  )}
+                  {siteConfig.contactInfo?.whatsapp && (
+                    <a
+                      href={`https://wa.me/${siteConfig.contactInfo.whatsapp.replace(/\D/g, '')}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs transition-colors hover:bg-emerald-100/70 dark:border-emerald-800 dark:bg-[#031A12] dark:hover:bg-[#092C1F]"
+                    >
+                      <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-emerald-300">
+                          WhatsApp
+                        </p>
+                        <p className="mt-0.5 break-all font-semibold text-slate-900 dark:text-white">
+                          +{siteConfig.contactInfo.whatsapp.replace(/\D/g, '')}
+                        </p>
+                      </div>
+                    </a>
+                  )}
+                  {siteConfig.contactInfo?.email && (
+                    <a
+                      href={`mailto:${siteConfig.contactInfo.email}`}
+                      className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs transition-colors hover:bg-emerald-100/70 dark:border-emerald-800 dark:bg-[#031A12] dark:hover:bg-[#092C1F]"
+                    >
+                      <Mail className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-emerald-300">
+                          Email Resmi
+                        </p>
+                        <p className="mt-0.5 break-all font-semibold text-slate-900 dark:text-white">
+                          {siteConfig.contactInfo.email}
+                        </p>
+                      </div>
+                    </a>
+                  )}
+                  {siteConfig.contactInfo?.operatingHours && (
+                    <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs dark:border-emerald-800 dark:bg-[#031A12]">
+                      <Clock className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-emerald-300">
+                          Jam Operasional
+                        </p>
+                        <p className="mt-0.5 font-semibold text-slate-900 dark:text-white">
+                          {siteConfig.contactInfo.operatingHours}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                  {siteConfig.contactInfo?.address && (
+                    <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs sm:col-span-2 dark:border-emerald-800 dark:bg-[#031A12]">
+                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-emerald-300">
+                          Alamat Kantor
+                        </p>
+                        <p className="mt-0.5 font-semibold text-slate-900 dark:text-white">
+                          {siteConfig.contactInfo.address}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                  {(siteConfig.contactInfo?.extraItems || [])
+                    .filter((it) => it.label.trim() && it.value.trim())
+                    .map((it, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-emerald-800/80 dark:bg-[#031A12]"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-emerald-300">
+                            {it.label}
+                          </p>
+                          <p className="mt-0.5 break-all font-semibold text-slate-900 dark:text-white">
+                            {it.value}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              )}
+
               <div className="whitespace-pre-line text-sm leading-relaxed text-slate-700 dark:text-emerald-100/85">
                 {siteConfig.infoPages[activeInfoPage].body}
               </div>
@@ -1551,6 +1695,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           </div>
         </div>
       )}
+
+      {/* Widget Floating Chat Pengunjung ke Admin AHA-MathLab */}
+      <VisitorChatWidget
+        accentPrimary={accent.primary}
+        open={chatOpen}
+        onOpenChange={setChatOpen}
+        onUnreadCountChange={setChatUnreadCount}
+      />
     </div>
   );
 };

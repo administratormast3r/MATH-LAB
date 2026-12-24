@@ -5,9 +5,25 @@ export interface VersionEntry {
   changes: string[];
 }
 
-export const APP_VERSION = 'v2.7.0';
+export const APP_VERSION = 'v2.8.0';
 
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: 'v2.8.0',
+    date: '2026-12-24',
+    title:
+      'UserForm Interaktif Tertanam di .XLSM, Panduan Anti-Blokir Makro, Prefix Hierarki Per Modul Utama, Kontak Terstruktur, Harga Per Modul Induk, Chat Pengunjung ke Admin & DB 9 Tab',
+    changes: [
+      'Menyematkan MSForms UserForm interaktif 2-tab (frmGerbangAkses) langsung ke dalam binari xl/vbaProject.bin pada seluruh file Download Excel (.xlsm) sehingga pop-up identik dengan Generator Excel VBA (header hijau emerald, tab Aktivasi Lisensi & Login Admin, tampilkan password, status inline, dan Zoom 100% <-> 125%) dengan judul jendela "AHA MATH LAB - Gerbang Akses Interaktif" (bukan UserForm1).',
+      'Menambahkan panduan visual menarik cara membuka blokir makro (4 langkah: Tutup Excel -> Klik kanan Properties -> centang Unblock -> buka ulang & klik Enable Content + tips Trusted Locations) di semua file Excel hasil download (sel statis Gerbang_Akses maupun shape VBA dan custom uploader).',
+      'Menghapus pengaturan Password Admin Excel dari menu Prefix Lisensi (kini terpusat di Pengaturan -> Umum & Brand dan Database) serta menambahkan tombol "Simpan Password" tersendiri untuk menyimpan password Admin Excel VBA langsung.',
+      'Merombak tab Prefix Lisensi menjadi satu kesatuan hierarki terpadu: Modul Utama -> Modul Induk -> Sub Modul, lengkap dengan tombol Minimize/Perbesar per Modul Utama (serta Minimize/Buka Semua), dan menyinkronkan prefix kode lisensi di halaman Modul & Sub-Sub.',
+      'Menambahkan editor terstruktur Informasi Kontak Resmi (No. Telepon, WhatsApp, Email Resmi, Jam Operasional, Alamat Kantor, serta daftar informasi kontak tambahan dinamis) yang tampil sebagai kartu interaktif pada jendela Kontak.',
+      'Menambahkan pengaturan Harga Per Modul Induk yang dijual di tab Tampilan & Harga dan menampilkannya secara terpisah per modul di bagian Harga beranda toko.',
+      'Menambahkan fitur Chat Pengunjung ke Admin AHA-MathLab (widget floating Chat Admin di beranda + Inbox Chat Pengunjung dengan badge pesan belum dibaca di dashboard admin) yang tersinkron dengan tab baru Chat_Pesan.',
+      'Memperbarui Google Apps Script (Code.gs v2.8.0), Template & Backup Google Spreadsheet 9 tab (v2.8), Buku Panduan + 2 tangkapan layar SVG baru, serta README.md v2.8.0.',
+    ],
+  },
   {
     version: 'v2.7.0',
     date: '2026-12-23',

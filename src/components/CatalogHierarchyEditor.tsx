@@ -22,6 +22,12 @@ interface CatalogHierarchyEditorProps {
   groups: CatalogGroupNode[];
   onChange: (next: CatalogGroupNode[]) => void;
   onToast: (type: 'success' | 'error', text: string) => void;
+  groupPrefixes?: Record<string, string>;
+  moduleSegmentPrefixes?: Record<string, string>;
+  onChangeModuleSegmentPrefixes?: (next: Record<string, string>) => void;
+  subTopicPrefixes?: Record<string, string>;
+  modulePrefixes?: Record<string, string>;
+  onChangeModulePrefixes?: (next: Record<string, string>) => void;
 }
 
 function makeSlug(text: string): string {
@@ -37,6 +43,12 @@ export const CatalogHierarchyEditor: React.FC<CatalogHierarchyEditorProps> = ({
   groups,
   onChange,
   onToast,
+  groupPrefixes = {},
+  moduleSegmentPrefixes = {},
+  onChangeModuleSegmentPrefixes,
+  subTopicPrefixes = {},
+  modulePrefixes = {},
+  onChangeModulePrefixes,
 }) => {
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
@@ -671,20 +683,50 @@ export const CatalogHierarchyEditor: React.FC<CatalogHierarchyEditorProps> = ({
                                               />
                                             </div>
                                             <div>
-                                              <label className={labelClass}>Prefix Kode Lisensi</label>
+                                              <label className={labelClass}>
+                                                Kode Modul Induk (Huruf/Angka · AHA + Utama + Induk + Sub)
+                                              </label>
                                               <input
                                                 type="text"
-                                                maxLength={10}
-                                                value={mod.code}
-                                                onChange={(e) =>
-                                                  updateModule(gi, ci, mi, {
-                                                    code: e.target.value
-                                                      .toUpperCase()
-                                                      .replace(/[^A-Z0-9]/g, ''),
-                                                  })
-                                                }
+                                                maxLength={3}
+                                                value={(() => {
+                                                  const mMatch = String(mod.code || '').match(/^AHA\d\d([A-Z0-9])$/i);
+                                                  const fallbackDigit = mMatch ? mMatch[1].toUpperCase() : String(mi + 1);
+                                                  return (
+                                                    moduleSegmentPrefixes[mod.code] ?? fallbackDigit
+                                                  ).toUpperCase();
+                                                })()}
+                                                onChange={(e) => {
+                                                  const cleaned = e.target.value
+                                                    .toUpperCase()
+                                                    .replace(/[^A-Z0-9]/g, '')
+                                                    .slice(0, 3);
+                                                  if (onChangeModuleSegmentPrefixes) {
+                                                    onChangeModuleSegmentPrefixes({
+                                                      ...moduleSegmentPrefixes,
+                                                      [mod.code]: cleaned,
+                                                    });
+                                                  } else if (onChangeModulePrefixes) {
+                                                    const gDigit = (groupPrefixes[group.id] || group.code || '1').toUpperCase();
+                                                    const sDigit = (subTopicPrefixes[`${mod.code.toUpperCase()}::01`] || '1').toUpperCase();
+                                                    onChangeModulePrefixes({
+                                                      ...modulePrefixes,
+                                                      [mod.code]: `AHA${gDigit}${cleaned || '1'}${sDigit}`,
+                                                    });
+                                                  }
+                                                }}
                                                 className={`${inputClass} font-mono font-bold uppercase`}
                                               />
+                                              <p className="mt-1 font-mono text-[10px] text-emerald-700 dark:text-emerald-300">
+                                                {(() => {
+                                                  const gDigit = (groupPrefixes[group.id] || group.code || '1').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || '1';
+                                                  const mMatch = String(mod.code || '').match(/^AHA\d\d([A-Z0-9])$/i);
+                                                  const fallbackDigit = mMatch ? mMatch[1].toUpperCase() : String(mi + 1);
+                                                  const mDigit = (moduleSegmentPrefixes[mod.code] || fallbackDigit).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || '1';
+                                                  const sDigit = (subTopicPrefixes[`${mod.code.toUpperCase()}::01`] || '1').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || '1';
+                                                  return `Hasil: AHA${gDigit}${mDigit}${sDigit}-XXXX-XXXX`;
+                                                })()}
+                                              </p>
                                             </div>
                                             <div>
                                               <label className={labelClass}>Status</label>

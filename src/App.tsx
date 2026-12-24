@@ -8,6 +8,7 @@ import {
   saveSession,
   saveTheme,
 } from './services/licenseApi';
+import { fetchSiteConfigFromSpreadsheet } from './services/siteConfig';
 import type { UserSession } from './types/license';
 
 export default function App() {
@@ -23,6 +24,10 @@ export default function App() {
     }
     saveTheme(theme);
   }, [theme]);
+
+  useEffect(() => {
+    void fetchSiteConfigFromSpreadsheet(session?.username);
+  }, [session?.username]);
 
   const handleLoginSuccess = (newSession: UserSession) => {
     saveSession(newSession);

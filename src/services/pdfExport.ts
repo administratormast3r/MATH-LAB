@@ -639,7 +639,7 @@ export function exportRoleGuideAndDocsPdf(
       ['Halaman Info Footer', 'Tentang, Profil, Kontak, Privasi, & Ketentuan (semua dapat diedit admin)'],
       ['Kebijakan Prefix Lisensi', 'Rahasia khusus Admin & dapat dikustomisasi bebas per modul (tidak tampil di publik)'],
       ['Pengiriman Modul', 'Konfirmasi Pesanan (validasi bayar) + Terbitkan Lisensi (email kode + lampiran Excel VBA)'],
-      ['Skema Database 8 Tab', 'Lisensi (11), Pembelian (25), Log_Aktivitas, Admin, Pengaturan, Referensi_Kode_Modul (9), Prefix_Lisensi, Metode_Pembayaran'],
+      ['Skema Database 9 Tab', 'Lisensi (11), Pembelian (25), Log_Aktivitas, Admin, Pengaturan, Referensi_Kode_Modul (9), Prefix_Lisensi, Metode_Pembayaran, Chat_Pesan (12)'],
       ['Spreadsheet URL', spreadsheetUrl || DEFAULT_SPREADSHEET_URL],
       ['Web App Apps Script (/exec)', gasUrl || DEFAULT_GAS_URL],
     ],
@@ -671,7 +671,7 @@ export function exportRoleGuideAndDocsPdf(
       ['Menu Pengaturan (Tampilan & Toko, Modul & Sub-Sub, DB)', yn(sa.tabs.appearance), yn(ad.tabs.appearance)],
       ['Menu Modul Lab (1 Tombol Aksi + Upload Excel)', yn(sa.tabs.scripts), yn(ad.tabs.scripts)],
       ['Menu Riwayat Log Aktivitas', yn(sa.tabs.logs), yn(ad.tabs.logs)],
-      ['Menu Database 8 Tab & Code.gs v2.4.0', yn(sa.tabs.database), yn(ad.tabs.database)],
+      [`Menu Database 9 Tab & Code.gs ${APP_VERSION}`, yn(sa.tabs.database), yn(ad.tabs.database)],
       ['Menu Buku Panduan, Tentang Aplikasi & Tangkapan Layar', yn(sa.tabs.guide), yn(ad.tabs.guide)],
       ['Tambah / Bulk Generator & Import 50 Lisensi', yn(sa.actions.can_add_license), yn(ad.actions.can_add_license)],
       ['Edit Data, Modul LAB Aktif & Siklus Tahunan', yn(sa.actions.can_edit_license), yn(ad.actions.can_edit_license)],
@@ -739,8 +739,8 @@ export function exportRoleGuideAndDocsPdf(
     },
     {
       v: 'database',
-      title: `Gambar 5: Database 8 Tab & Code.gs ${APP_VERSION}`,
-      cap: 'Sinkronisasi ke admin@aha-mathlab.com & poncow@aha-mathlab.com lengkap dengan lampiran bukti bayar & Excel VBA.',
+      title: `Gambar 5: Database 9 Tab & Code.gs ${APP_VERSION}`,
+      cap: 'Sinkronisasi ke admin@aha-mathlab.com & poncow@aha-mathlab.com, bukti bayar, Excel VBA, dan tab Chat_Pesan.',
     },
     {
       v: 'lab',
@@ -776,7 +776,7 @@ export function exportRoleGuideAndDocsPdf(
     '• Password Admin Excel (Pengaturan): Password default Admin di Excel VBA adalah admin123456 dan dapat diatur ulang kapan saja melalui menu Pengaturan (serta tetap mendukung verifikasi online ke Google Apps Script saat terhubung internet).',
     '• Siklus Lisensi Tahunan: Pilihan di bawah 1 tahun (30/90/180 hari) dihapus — seluruh siklus lisensi resmi berbasis tahunan (1, 2, 3 Tahun, hingga Selamanya).',
     '• Alur Pesanan ORD.AHA- & Dual Admin Email: Bukti pemesanan dikirim ke pembeli dan notifikasi + lampiran bukti bayar dikirim ke admin@aha-mathlab.com dan poncow@aha-mathlab.com.',
-    `• Update Google Apps Script (Code.gs ${APP_VERSION}) & Spreadsheet v2.7: Salin Code.gs ${APP_VERSION} dari menu Pengaturan -> Database, jalankan setupDatabase, lalu Deploy > New Version agar 8 tab & kunci pengaturan v2.7 aktif.`,
+    `• Update Google Apps Script (Code.gs ${APP_VERSION}) & Spreadsheet v2.8: Salin Code.gs ${APP_VERSION} dari menu Pengaturan -> Database, jalankan setupDatabase, lalu Deploy > New Version agar 9 tab (+ Chat_Pesan) & kunci pengaturan v2.8.0 aktif.`,
   ];
 
   doc.setFont('helvetica', 'normal');

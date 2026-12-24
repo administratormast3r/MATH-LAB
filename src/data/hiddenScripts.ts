@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * Brankas Script Tersembunyi — AHA MATH LAB (v2.7.0)
+ * Brankas Script Tersembunyi — AHA MATH LAB (v2.8.0)
  * Hanya dapat diakses oleh Super Admin setelah login.
  * ============================================================================
  */
@@ -44,9 +44,18 @@ export function buildCodeGsScript(spreadsheetUrl?: string): string {
   return `/**
  * ============================================================================
  * AHA MATH LAB - Google Apps Script Backend (Code.gs)
- * @version 2.7.0
+ * @version 2.8.0
  *
  * Riwayat Versi Code.gs:
+ * - v2.8.0 : UserForm Interaktif di .XLSM, Panduan Anti-Blokir Makro, Prefix Hierarki,
+ *            Harga Per Modul Induk, Kontak Terstruktur, & Chat Pengunjung ke Admin (9 Tab):
+ *            - Tambah tab ke-9 Chat_Pesan (Message_ID, Thread_ID, Sender_Role, Sender_Name,
+ *              Visitor_Name, Visitor_Email, Visitor_WhatsApp, Text, Created_At,
+ *              Read_By_Admin, Read_By_Visitor, Thread_Status).
+ *            - Tambah endpoint get_chat_threads, get_chat_messages, send_chat_message,
+ *              mark_chat_read, dan delete_chat_thread (validasi admin untuk aksi admin).
+ *            - Tambah kunci pengaturan xlsm_userform_embedded, macro_unblock_guide,
+ *              per_module_pricing, hierarchical_prefixes, dan visitor_chat_enabled.
  * - v2.7.0 : Siklus Lisensi Tahunan, Password Admin Sinkron, Mode Admin .XLSM & UserForm Interaktif 2-Tab:
  *            - Menambahkan kunci pengaturan admin_password_sync ('true'), license_cycle ('annual'),
  *              direct_admin_xlsm_enabled ('true'), interactive_userform_v2 ('true'), dan auto_unblock_vbs ('true').
@@ -138,7 +147,7 @@ export function buildCodeGsScript(spreadsheetUrl?: string): string {
  * ============================================================================
  */
 
-var SCRIPT_VERSION = '2.7.0';
+var SCRIPT_VERSION = '2.8.1';
 var ADMIN_EMAIL = 'admin@aha-mathlab.com';
 var ADMIN_NOTIFY_EMAILS = ['admin@aha-mathlab.com', 'poncow@aha-mathlab.com'];
 var BRAND_NAME = 'AHA MATH LAB';
@@ -216,7 +225,8 @@ var SHEET_NAMES = {
   PEMBELIAN: 'Pembelian',
   REFERENSI: 'Referensi_Kode_Modul',
   PREFIX: 'Prefix_Lisensi',
-  METODE_BAYAR: 'Metode_Pembayaran'
+  METODE_BAYAR: 'Metode_Pembayaran',
+  CHAT: 'Chat_Pesan'
 };
 
 var HEADERS = {
@@ -265,7 +275,21 @@ var HEADERS = {
   ],
   REFERENSI: ['Kode_Prefix', 'Grup_Utama', 'Sub_Grup', 'Nama_Modul', 'Status', 'Harga_Per_Tahun', 'Isi_Materi', 'Lab_ID_Terkait', 'Pilih_Modul_LAB'],
   PREFIX: ['Kode_Modul', 'Prefix_Kustom', 'Nama_Sheet', 'Status', 'Link_File_Modul'],
-  METODE_BAYAR: ['ID_Metode', 'Tipe', 'Nomor_Tujuan', 'Atas_Nama', 'Tampil', 'Instruksi']
+  METODE_BAYAR: ['ID_Metode', 'Tipe', 'Nomor_Tujuan', 'Atas_Nama', 'Tampil', 'Instruksi'],
+  CHAT: [
+    'Message_ID',
+    'Thread_ID',
+    'Sender_Role',
+    'Sender_Name',
+    'Visitor_Name',
+    'Visitor_Email',
+    'Visitor_WhatsApp',
+    'Text',
+    'Created_At',
+    'Read_By_Admin',
+    'Read_By_Visitor',
+    'Thread_Status'
+  ]
 };
 
 var DEFAULT_PAYMENT_METHOD_ROWS_ = [
@@ -562,6 +586,11 @@ function setupDatabase(params) {
   upsertSetting_(settingsSheet, 'license_cycle', 'annual');
   upsertSetting_(settingsSheet, 'auto_unblock_vbs', 'true');
   upsertSetting_(settingsSheet, 'userform_resizable', 'true');
+  upsertSetting_(settingsSheet, 'xlsm_userform_embedded', 'true');
+  upsertSetting_(settingsSheet, 'macro_unblock_guide', 'true');
+  upsertSetting_(settingsSheet, 'per_module_pricing', 'true');
+  upsertSetting_(settingsSheet, 'hierarchical_prefixes', 'true');
+  upsertSetting_(settingsSheet, 'visitor_chat_enabled', 'true');
   upsertSetting_(settingsSheet, 'sellable_module_codes', SELLABLE_MODULE_CODES_.join(','));
   upsertSetting_(settingsSheet, 'sellable_lab_ids', SELLABLE_LAB_IDS_.join(','));
   upsertSetting_(settingsSheet, 'active_payment_methods', 'Transfer Bank BCA');
@@ -607,6 +636,10 @@ function setupDatabase(params) {
   paySheet.getRange('A:F').setNumberFormat('@');
   applyColumnWidths_(paySheet, [185, 100, 210, 210, 165, 380]);
 
+  var chatSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.CHAT, HEADERS.CHAT);
+  chatSheet.getRange('A:L').setNumberFormat('@');
+  applyColumnWidths_(chatSheet, [155, 155, 95, 165, 165, 185, 130, 360, 165, 95, 95, 105]);
+
   // Panggil MailApp agar Google Apps Script langsung meminta izin kirim email saat setupDatabase dijalankan
   var mailAuth = checkMailAuth_();
 
@@ -620,7 +653,7 @@ function setupDatabase(params) {
     mail_authorized: mailAuth.authorized,
     mail_quota: mailAuth.remainingQuota,
     mail_error: mailAuth.error,
-    message: 'Struktur database 8 tab AHA MATH LAB v' + SCRIPT_VERSION + ' siap digunakan. Status email: ' + (mailAuth.authorized ? 'Aktif (kuota ' + mailAuth.remainingQuota + ')' : mailAuth.error)
+    message: 'Struktur database 9 tab AHA MATH LAB v' + SCRIPT_VERSION + ' siap digunakan. Status email: ' + (mailAuth.authorized ? 'Aktif (kuota ' + mailAuth.remainingQuota + ')' : mailAuth.error)
   };
 }
 
@@ -803,6 +836,33 @@ function handleRequest_(params) {
         break;
       case 'resend_order_email':
         result = handleResendOrderEmail_(params);
+        break;
+      case 'get_chat_threads':
+        result = handleGetChatThreads_(params);
+        break;
+      case 'get_chat_messages':
+        result = handleGetChatMessages_(params);
+        break;
+      case 'send_chat_message':
+        result = handleSendChatMessage_(params);
+        break;
+      case 'mark_chat_read':
+        result = handleMarkChatRead_(params);
+        break;
+      case 'delete_chat_thread':
+        result = handleDeleteChatThread_(params);
+        break;
+      case 'get_site_config':
+        result = handleGetSiteConfig_(params);
+        break;
+      case 'save_site_config':
+        result = handleSaveSiteConfig_(params);
+        break;
+      case 'get_visitor_stats':
+        result = handleGetVisitorStats_();
+        break;
+      case 'record_visit':
+        result = handleRecordVisit_(params);
         break;
       case 'setup_database':
         result = setupDatabase(params);
@@ -1122,12 +1182,28 @@ function handleGetDashboard_(params) {
     users = readUsersList_(ss);
   }
 
+  var isAdminActor = isAuthorizedAdminUser_(params && params.actor_username);
+  var rawSiteCfg = readChunkedSetting_(settingsSheet, 'site_config_json');
+  var parsedSiteCfg = null;
+  if (rawSiteCfg) {
+    try {
+      parsedSiteCfg = JSON.parse(rawSiteCfg);
+      if (!isAdminActor && parsedSiteCfg && typeof parsedSiteCfg === 'object') {
+        delete parsedSiteCfg.excelAdminPassword;
+      }
+    } catch (eCfg) {
+      parsedSiteCfg = null;
+    }
+  }
+
   return {
     success: true,
     version: SCRIPT_VERSION,
     licenses: licenses,
     logs: logs,
     users: users,
+    site_config: parsedSiteCfg,
+    visitor_stats: readVisitorStatsFromSheet_(settingsSheet),
     settings: {
       default_validity_days: defaultValidityDays,
       spreadsheet_url: spreadsheetUrl,
@@ -2293,6 +2369,498 @@ function handleGetOrders_() {
     }
   }
   return { success: true, orders: orders };
+}
+
+function isAuthorizedAdminUser_(username) {
+  var u = String(username || '').trim();
+  if (!u) return false;
+  var ss = getTargetSpreadsheet_();
+  var adminSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.ADMIN, HEADERS.ADMIN);
+  if (adminSheet.getLastRow() < 2) return false;
+  var rows = adminSheet.getRange(2, 1, adminSheet.getLastRow() - 1, 3).getValues();
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i][0] || '').trim() === u) return true;
+  }
+  return false;
+}
+
+function handleGetChatThreads_(params) {
+  if (!isAuthorizedAdminUser_(params && params.admin_username)) {
+    return { success: false, status: 'UNAUTHORIZED', message: 'Akses inbox chat khusus Admin.' };
+  }
+  var ss = getTargetSpreadsheet_();
+  var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.CHAT, HEADERS.CHAT);
+  var lastRow = sheet.getLastRow();
+  var map = {};
+  if (lastRow >= 2) {
+    var rows = sheet.getRange(2, 1, lastRow - 1, HEADERS.CHAT.length).getValues();
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var tid = String(r[1] || '').trim();
+      if (!tid) continue;
+      var senderRole = String(r[2] || 'visitor').trim().toLowerCase() === 'admin' ? 'admin' : 'visitor';
+      var readAdmin = String(r[9] || '').toLowerCase() === 'true';
+      var readVisitor = String(r[10] || '').toLowerCase() === 'true';
+      var ts = String(r[8] || '');
+      var status = String(r[11] || 'open').toLowerCase() === 'resolved' ? 'resolved' : 'open';
+      if (!map[tid]) {
+        map[tid] = {
+          threadId: tid,
+          visitorName: String(r[4] || r[3] || 'Pengunjung'),
+          visitorEmail: String(r[5] || ''),
+          visitorWhatsapp: String(r[6] || ''),
+          status: status,
+          lastMessage: String(r[7] || ''),
+          lastSenderRole: senderRole,
+          createdAt: ts,
+          updatedAt: ts,
+          unreadCountAdmin: 0,
+          unreadCountVisitor: 0
+        };
+      }
+      var t = map[tid];
+      if (String(r[4] || '').trim()) t.visitorName = String(r[4] || '').trim();
+      if (String(r[5] || '').trim()) t.visitorEmail = String(r[5] || '').trim();
+      if (String(r[6] || '').trim()) t.visitorWhatsapp = String(r[6] || '').trim();
+      t.status = status;
+      if (ts >= t.updatedAt) {
+        t.updatedAt = ts;
+        t.lastMessage = String(r[7] || '');
+        t.lastSenderRole = senderRole;
+      }
+      if (senderRole === 'visitor' && !readAdmin) t.unreadCountAdmin++;
+      if (senderRole === 'admin' && !readVisitor) t.unreadCountVisitor++;
+    }
+  }
+  var threads = Object.keys(map).map(function (k) { return map[k]; });
+  threads.sort(function (a, b) { return String(b.updatedAt).localeCompare(String(a.updatedAt)); });
+  return { success: true, threads: threads };
+}
+
+function handleGetChatMessages_(params) {
+  var tid = String(params && params.thread_id || '').trim();
+  if (!tid) return { success: true, messages: [] };
+  var ss = getTargetSpreadsheet_();
+  var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.CHAT, HEADERS.CHAT);
+  var lastRow = sheet.getLastRow();
+  var messages = [];
+  if (lastRow >= 2) {
+    var rows = sheet.getRange(2, 1, lastRow - 1, HEADERS.CHAT.length).getValues();
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (String(r[1] || '').trim() !== tid) continue;
+      messages.push({
+        id: String(r[0] || ''),
+        threadId: tid,
+        senderRole: String(r[2] || 'visitor').toLowerCase() === 'admin' ? 'admin' : 'visitor',
+        senderName: String(r[3] || ''),
+        text: String(r[7] || ''),
+        createdAt: String(r[8] || ''),
+        readByAdmin: String(r[9] || '').toLowerCase() === 'true',
+        readByVisitor: String(r[10] || '').toLowerCase() === 'true'
+      });
+    }
+  }
+  return { success: true, messages: messages };
+}
+
+function handleSendChatMessage_(params) {
+  var tid = String(params && params.thread_id || '').trim();
+  var text = String(params && params.text || '').trim().slice(0, 1500);
+  if (!tid || !text) {
+    return { success: false, message: 'thread_id dan text wajib diisi.' };
+  }
+  var role = String(params && params.sender_role || 'visitor').toLowerCase() === 'admin' ? 'admin' : 'visitor';
+  if (role === 'admin' && !isAuthorizedAdminUser_(params && params.admin_username)) {
+    return { success: false, status: 'UNAUTHORIZED', message: 'Balasan admin memerlukan akun admin yang valid.' };
+  }
+  var ss = getTargetSpreadsheet_();
+  var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.CHAT, HEADERS.CHAT);
+  var msgId = String(params && params.message_id || ('MSG-' + new Date().getTime()));
+  var nowIso = String(params && params.created_at || new Date().toISOString());
+  sheet.appendRow([
+    msgId,
+    tid,
+    role,
+    String(params && params.sender_name || (role === 'admin' ? 'Admin AHA-MathLab' : 'Pengunjung')),
+    String(params && params.visitor_name || ''),
+    String(params && params.visitor_email || ''),
+    String(params && params.visitor_whatsapp || ''),
+    text,
+    nowIso,
+    role === 'admin' ? 'true' : 'false',
+    role === 'visitor' ? 'true' : 'false',
+    'open'
+  ]);
+  return { success: true, message_id: msgId, thread_id: tid };
+}
+
+function handleMarkChatRead_(params) {
+  var tid = String(params && params.thread_id || '').trim();
+  if (!tid) return { success: false, message: 'thread_id wajib diisi.' };
+  var reader = String(params && params.reader || 'visitor').toLowerCase() === 'admin' ? 'admin' : 'visitor';
+  var newStatus = params && params.status ? String(params.status).toLowerCase() : '';
+  var ss = getTargetSpreadsheet_();
+  var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.CHAT, HEADERS.CHAT);
+  var lastRow = sheet.getLastRow();
+  if (lastRow >= 2) {
+    var rows = sheet.getRange(2, 1, lastRow - 1, HEADERS.CHAT.length).getValues();
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i][1] || '').trim() !== tid) continue;
+      if (reader === 'admin') rows[i][9] = 'true';
+      else rows[i][10] = 'true';
+      if (newStatus === 'open' || newStatus === 'resolved') rows[i][11] = newStatus;
+    }
+    sheet.getRange(2, 1, lastRow - 1, HEADERS.CHAT.length).setValues(rows);
+  }
+  return { success: true };
+}
+
+function handleDeleteChatThread_(params) {
+  if (!isAuthorizedAdminUser_(params && params.admin_username)) {
+    return { success: false, status: 'UNAUTHORIZED', message: 'Hapus chat khusus Admin.' };
+  }
+  var tid = String(params && params.thread_id || '').trim();
+  if (!tid) return { success: false, message: 'thread_id wajib diisi.' };
+  var ss = getTargetSpreadsheet_();
+  var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.CHAT, HEADERS.CHAT);
+  var lastRow = sheet.getLastRow();
+  for (var r = lastRow; r >= 2; r--) {
+    if (String(sheet.getRange(r, 2).getValue() || '').trim() === tid) {
+      sheet.deleteRow(r);
+    }
+  }
+  return { success: true };
+}
+
+// ============================================================================
+// PENGATURAN PENUH APLIKASI (siteConfig) & PENGUNJUNG WEB DI GOOGLE SHEETS
+// ============================================================================
+function writeChunkedSetting_(sheet, baseKey, strValue) {
+  var CHUNK_SIZE = 38000;
+  var text = String(strValue || '');
+  var parts = [];
+  if (text.length === 0) {
+    parts.push('');
+  } else {
+    for (var i = 0; i < text.length; i += CHUNK_SIZE) {
+      parts.push(text.slice(i, i + CHUNK_SIZE));
+    }
+  }
+  upsertSetting_(sheet, baseKey + '_chunks', String(parts.length));
+  for (var p = 0; p < parts.length; p++) {
+    upsertSetting_(sheet, baseKey + '_part_' + p, parts[p]);
+  }
+  // Bersihkan chunk lama yang tidak terpakai jika jumlah mengecil
+  var lastRow = sheet.getLastRow();
+  if (lastRow >= 2) {
+    var rows = sheet.getRange(2, 1, lastRow - 1, 2).getValues();
+    for (var r = rows.length - 1; r >= 0; r--) {
+      var k = String(rows[r][0] || '').trim();
+      var prefix = baseKey + '_part_';
+      if (k.indexOf(prefix) === 0) {
+        var idx = Number(k.slice(prefix.length));
+        if (!isNaN(idx) && idx >= parts.length) {
+          sheet.deleteRow(r + 2);
+        }
+      }
+    }
+  }
+}
+
+function readChunkedSetting_(sheet, baseKey) {
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return '';
+  var rows = sheet.getRange(2, 1, lastRow - 1, 2).getValues();
+  var map = {};
+  for (var i = 0; i < rows.length; i++) {
+    var k = String(rows[i][0] || '').trim();
+    if (k) map[k] = String(rows[i][1] || '');
+  }
+  var count = Number(map[baseKey + '_chunks'] || 0);
+  if (count > 0) {
+    var out = '';
+    for (var p = 0; p < count; p++) {
+      out += (map[baseKey + '_part_' + p] || '');
+    }
+    return out;
+  }
+  return map[baseKey] || '';
+}
+
+function cleanAhaSegment_(val, fallback) {
+  var c = String(val || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
+  return c || String(fallback || '1');
+}
+
+function composeAhaPrefixBackend_(groupSeg, modSeg, subSeg) {
+  return 'AHA' + cleanAhaSegment_(groupSeg, '1') + cleanAhaSegment_(modSeg, '1') + cleanAhaSegment_(subSeg, '1');
+}
+
+function handleGetSiteConfig_(params) {
+  var ss = getTargetSpreadsheet_();
+  var settingsSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PENGATURAN, HEADERS.PENGATURAN);
+  var raw = readChunkedSetting_(settingsSheet, 'site_config_json');
+  var cfg = null;
+  if (raw) {
+    try {
+      cfg = JSON.parse(raw);
+    } catch (e) {
+      cfg = null;
+    }
+  }
+  var isAdminActor = isAuthorizedAdminUser_(params && params.actor_username);
+  if (cfg && typeof cfg === 'object' && !isAdminActor) {
+    // Jangan pernah ekspos password admin Excel ke publik
+    delete cfg.excelAdminPassword;
+  }
+  return {
+    success: true,
+    version: SCRIPT_VERSION,
+    site_config: cfg,
+    visitor_stats: readVisitorStatsFromSheet_(settingsSheet)
+  };
+}
+
+function handleSaveSiteConfig_(params) {
+  if (!isSuperAdmin_(params && params.actor_username)) {
+    return { success: false, message: 'Hanya Super Admin yang dapat menyimpan seluruh pengaturan ke Spreadsheet.' };
+  }
+  var raw = params && params.site_config;
+  var cfg = null;
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      cfg = JSON.parse(raw);
+    } catch (e) {
+      return { success: false, message: 'Format JSON pengaturan tidak valid.' };
+    }
+  } else if (raw && typeof raw === 'object') {
+    cfg = raw;
+  }
+  if (!cfg || typeof cfg !== 'object') {
+    return { success: false, message: 'Data pengaturan kosong.' };
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var ss = getTargetSpreadsheet_();
+    var settingsSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PENGATURAN, HEADERS.PENGATURAN);
+
+    writeChunkedSetting_(settingsSheet, 'site_config_json', JSON.stringify(cfg));
+    upsertSetting_(settingsSheet, 'app_version', 'v' + SCRIPT_VERSION);
+    upsertSetting_(settingsSheet, 'script_version', SCRIPT_VERSION);
+    upsertSetting_(settingsSheet, 'prefix_format', 'AHA<ModulUtama><ModulInduk><SubModul>-XXXX-XXXX');
+
+    if (cfg.brandName) upsertSetting_(settingsSheet, 'brand_name', String(cfg.brandName));
+    if (cfg.slogan) upsertSetting_(settingsSheet, 'slogan', String(cfg.slogan));
+    if (cfg.accentTheme) upsertSetting_(settingsSheet, 'accent_theme', String(cfg.accentTheme));
+    if (cfg.adminEmail) upsertSetting_(settingsSheet, 'admin_email', String(cfg.adminEmail));
+    if (cfg.excelAdminPassword) upsertSetting_(settingsSheet, 'excel_admin_password', String(cfg.excelAdminPassword));
+    if (cfg.contactInfo) upsertSetting_(settingsSheet, 'contact_info_json', JSON.stringify(cfg.contactInfo));
+    if (cfg.groupPrefixes) upsertSetting_(settingsSheet, 'group_prefixes', JSON.stringify(cfg.groupPrefixes));
+    if (cfg.moduleSegmentPrefixes) upsertSetting_(settingsSheet, 'module_segment_prefixes', JSON.stringify(cfg.moduleSegmentPrefixes));
+    if (cfg.modulePrefixes) upsertSetting_(settingsSheet, 'module_prefixes', JSON.stringify(cfg.modulePrefixes));
+    if (cfg.subTopicPrefixes) upsertSetting_(settingsSheet, 'sub_topic_prefixes', JSON.stringify(cfg.subTopicPrefixes));
+
+    // Sinkronkan tab Metode_Pembayaran
+    if (Array.isArray(cfg.paymentMethods) && cfg.paymentMethods.length > 0) {
+      var paySheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.METODE_BAYAR, HEADERS.METODE_BAYAR);
+      var payRows = cfg.paymentMethods.map(function (pm) {
+        return [
+          String(pm.id || ''),
+          String(pm.tipe || 'Bank'),
+          String(pm.nomorTujuan || ''),
+          String(pm.atasNama || ''),
+          pm.enabled === false ? 'TIDAK' : 'YA',
+          String(pm.instruksi || '')
+        ];
+      });
+      if (paySheet.getLastRow() >= 2) {
+        paySheet.getRange(2, 1, paySheet.getLastRow() - 1, HEADERS.METODE_BAYAR.length).clearContent();
+      }
+      paySheet.getRange(2, 1, payRows.length, HEADERS.METODE_BAYAR.length).setNumberFormat('@').setValues(payRows);
+    }
+
+    // Sinkronkan tab Prefix_Lisensi & Referensi_Kode_Modul dari catalogGroups
+    if (Array.isArray(cfg.catalogGroups) && cfg.catalogGroups.length > 0) {
+      var refSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.REFERENSI, HEADERS.REFERENSI);
+      var prefixSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PREFIX, HEADERS.PREFIX);
+      var refRows = [];
+      var prefixRows = [];
+      var gMap = cfg.groupPrefixes || {};
+      var mSegMap = cfg.moduleSegmentPrefixes || {};
+      var sMap = cfg.subTopicPrefixes || {};
+
+      for (var gi = 0; gi < cfg.catalogGroups.length; gi++) {
+        var g = cfg.catalogGroups[gi];
+        var gSeg = cleanAhaSegment_(gMap[g.id] || g.code || String(gi + 1), String(gi + 1));
+        var cats = Array.isArray(g.categories) ? g.categories : [];
+        for (var ci = 0; ci < cats.length; ci++) {
+          var c = cats[ci];
+          var mods = Array.isArray(c.modules) ? c.modules : [];
+          for (var mi = 0; mi < mods.length; mi++) {
+            var m = mods[mi];
+            var mSegRaw = mSegMap[m.code];
+            if (!mSegRaw) {
+              var mt = String(m.code || '').match(/^AHA\d\d([A-Z0-9])$/i);
+              mSegRaw = mt ? mt[1] : String(mi + 1);
+            }
+            var mSeg = cleanAhaSegment_(mSegRaw, String(mi + 1));
+            var contents = Array.isArray(m.contents) ? m.contents : [];
+            var firstSubKey = String(m.code || '').toUpperCase() + '::01';
+            var firstSubSeg = cleanAhaSegment_(sMap[firstSubKey] || '1', '1');
+            var primaryPrefix = composeAhaPrefixBackend_(gSeg, mSeg, firstSubSeg);
+            var isiLabels = contents.map(function (st) { return (st && st.label) ? st.label : String(st || ''); }).join('; ');
+            var statusLabel = m.status === 'available' ? 'Tersedia' : 'Dalam Proses Pengembangan';
+            var labsStr = Array.isArray(m.labMapping) ? m.labMapping.join(',') : '';
+
+            refRows.push([
+              primaryPrefix,
+              String(g.title || g.shortTitle || ''),
+              String(c.name || ''),
+              String(m.name || ''),
+              statusLabel,
+              String(m.pricePerYear || 100000),
+              isiLabels,
+              labsStr,
+              String(m.legacyLabel || '')
+            ]);
+
+            if (contents.length > 0) {
+              for (var si = 0; si < contents.length; si++) {
+                var stObj = contents[si];
+                var sKey = String(m.code || '').toUpperCase() + '::' + ('0' + (si + 1)).slice(-2);
+                var sSeg = cleanAhaSegment_(sMap[sKey] || String(si + 1), String(si + 1));
+                var fullPfx = composeAhaPrefixBackend_(gSeg, mSeg, sSeg);
+                prefixRows.push([
+                  String(m.code || '').toUpperCase(),
+                  fullPfx,
+                  String(m.name || '') + ' — ' + ((stObj && stObj.label) ? stObj.label : String(stObj || '')),
+                  statusLabel,
+                  String(cfg.defaultModuleFileBaseUrl || '')
+                ]);
+              }
+            } else {
+              prefixRows.push([
+                String(m.code || '').toUpperCase(),
+                primaryPrefix,
+                String(m.name || ''),
+                statusLabel,
+                String(cfg.defaultModuleFileBaseUrl || '')
+              ]);
+            }
+          }
+        }
+      }
+
+      if (refRows.length > 0) {
+        if (refSheet.getLastRow() >= 2) {
+          refSheet.getRange(2, 1, refSheet.getLastRow() - 1, HEADERS.REFERENSI.length).clearContent();
+        }
+        refSheet.getRange(2, 1, refRows.length, HEADERS.REFERENSI.length).setNumberFormat('@').setValues(refRows);
+      }
+      if (prefixRows.length > 0) {
+        if (prefixSheet.getLastRow() >= 2) {
+          prefixSheet.getRange(2, 1, prefixSheet.getLastRow() - 1, HEADERS.PREFIX.length).clearContent();
+        }
+        prefixSheet.getRange(2, 1, prefixRows.length, HEADERS.PREFIX.length).setNumberFormat('@').setValues(prefixRows);
+      }
+    }
+
+    return {
+      success: true,
+      version: SCRIPT_VERSION,
+      message: 'Seluruh pengaturan, harga modul, kontak, metode bayar, dan prefix AHA berhasil disimpan ke Google Spreadsheet.'
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function getSettingMap_(settingsSheet) {
+  var map = {};
+  if (settingsSheet.getLastRow() >= 2) {
+    var rows = settingsSheet.getRange(2, 1, settingsSheet.getLastRow() - 1, 2).getValues();
+    for (var i = 0; i < rows.length; i++) {
+      var k = String(rows[i][0] || '').trim();
+      if (k) map[k] = String(rows[i][1] || '').trim();
+    }
+  }
+  return map;
+}
+
+function getTodayIsoKey_(ss) {
+  var tz = ss.getSpreadsheetTimeZone() || 'Asia/Jakarta';
+  return Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+}
+
+function readVisitorStatsFromSheet_(settingsSheet) {
+  var ss = settingsSheet.getParent();
+  var today = getTodayIsoKey_(ss);
+  var map = getSettingMap_(settingsSheet);
+  var prevDate = map['visitor_today_date'] || '';
+  return {
+    totalVisits: Math.max(0, Number(map['visitor_total_visits'] || 0) || 0),
+    uniqueVisitors: Math.max(0, Number(map['visitor_unique_count'] || 0) || 0),
+    todayVisits: prevDate === today ? Math.max(0, Number(map['visitor_today_visits'] || 0) || 0) : 0,
+    todayDate: today
+  };
+}
+
+function handleGetVisitorStats_() {
+  var ss = getTargetSpreadsheet_();
+  var settingsSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PENGATURAN, HEADERS.PENGATURAN);
+  var stats = readVisitorStatsFromSheet_(settingsSheet);
+  return {
+    success: true,
+    totalVisits: stats.totalVisits,
+    uniqueVisitors: stats.uniqueVisitors,
+    todayVisits: stats.todayVisits,
+    todayDate: stats.todayDate
+  };
+}
+
+function handleRecordVisit_(params) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var ss = getTargetSpreadsheet_();
+    var settingsSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PENGATURAN, HEADERS.PENGATURAN);
+    var today = getTodayIsoKey_(ss);
+    var map = getSettingMap_(settingsSheet);
+    var prevDate = map['visitor_today_date'] || '';
+    var totalVisits = Math.max(0, Number(map['visitor_total_visits'] || 0) || 0) + 1;
+    var todayVisits = (prevDate === today ? Math.max(0, Number(map['visitor_today_visits'] || 0) || 0) : 0) + 1;
+    var uniqueCount = Math.max(0, Number(map['visitor_unique_count'] || 0) || 0);
+    var seenIds = [];
+    if (map['visitor_seen_ids']) {
+      try { seenIds = JSON.parse(map['visitor_seen_ids']); } catch (e) { seenIds = []; }
+      if (!Array.isArray(seenIds)) seenIds = [];
+    }
+    var vid = String((params && params.visitor_id) || '').trim();
+    if (vid && seenIds.indexOf(vid) === -1) {
+      seenIds.push(vid);
+      if (seenIds.length > 500) seenIds = seenIds.slice(seenIds.length - 500);
+      uniqueCount += 1;
+    } else if (uniqueCount === 0) {
+      uniqueCount = 1;
+    }
+    upsertSetting_(settingsSheet, 'visitor_total_visits', String(totalVisits));
+    upsertSetting_(settingsSheet, 'visitor_today_visits', String(todayVisits));
+    upsertSetting_(settingsSheet, 'visitor_today_date', today);
+    upsertSetting_(settingsSheet, 'visitor_unique_count', String(uniqueCount));
+    upsertSetting_(settingsSheet, 'visitor_seen_ids', JSON.stringify(seenIds));
+    return {
+      success: true,
+      totalVisits: totalVisits,
+      uniqueVisitors: uniqueCount,
+      todayVisits: todayVisits,
+      todayDate: today
+    };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function handleCreateOrder_(params) {

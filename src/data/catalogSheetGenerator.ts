@@ -590,10 +590,13 @@ Public Sub BangunGerbangAkses()
     ' Hero banner hijau emerald sesuai website AHA MathLab
     Call DrawSharedHeroBanner(wsGate, clientVal, licKeyVal, expVal, "TERKUNCI (WAJIB AKTIVASI)", devVal, False, 0)
 
-    ' Banner Panduan Unblock Makro
-    Call AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "CARD_UNBLOCK_WARN", 24, 222, 912, 36, True, RGB(255, 247, 237), True, RGB(245, 158, 11), 1.2, 0.04, "")
-    Set shp = AddVisualPanel(wsGate, "TXT_UNBLOCK_WARN", 32, 224, 896, 32, False, 0, False, 0, 0)
-    Call SetShapeTextStyled(shp, "PENTING (ANTI BLOKIR MAKRO): Jika muncul 'Macro has been blocked' / Protected View, tutup Excel -> Klik kanan file .xlsm -> Properties -> centang Unblock -> OK -> Buka ulang & klik 'Enable Content'.", 8.2, True, False, RGB(180, 83, 9), AHA_XL_CENTER, AHA_XL_CENTER)
+    ' Banner Panduan Unblock Makro (3 Langkah Visual)
+    Call AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "CARD_UNBLOCK_WARN", 24, 218, 912, 42, True, RGB(255, 247, 237), True, RGB(245, 158, 11), 1.4, 0.04, "")
+    Call AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "BADGE_UNBLOCK_ICON", 34, 226, 74, 26, True, RGB(217, 119, 6), False, 0, 0, 0.2, "")
+    Set shp = AddVisualPanel(wsGate, "TXT_UNBLOCK_TAG", 34, 226, 74, 26, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, "ANTI BLOKIR", 7.2, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
+    Set shp = AddVisualPanel(wsGate, "TXT_UNBLOCK_WARN", 116, 220, 810, 38, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, "PANDUAN BUKA BLOKIR MAKRO:  (1) Tutup Excel jika muncul 'Macro has been blocked'   ->   (2) Klik kanan file .xlsm > Properties > centang [v] Unblock > OK   ->   (3) Buka ulang file & klik 'Enable Content'.", 8.2, True, False, RGB(146, 64, 14), AHA_XL_LEFT, AHA_XL_CENTER)
 
     ' Judul besar Gerbang Akses
     Set shp = AddVisualPanel(wsGate, "TXT_GATE_HEAD", 24, 264, 912, 30, False, 0, False, 0, 0)
@@ -1570,20 +1573,329 @@ End Sub
     .join('\n');
 }
 
+function buildInteractiveGateUserFormCode(
+  moduleTitle: string,
+  defaultLicenseKey: string
+): string {
+  const safeModTitle = escapeVbaString(moduleTitle || 'Modul Interaktif');
+  const safeSlogan = escapeVbaString(OFFICIAL_SLOGAN);
+  const safeLic = escapeVbaString((defaultLicenseKey || '').trim().toUpperCase());
+  return `Option Explicit
+Private mIsLarge As Boolean
+Private mMode As String
+Private mSavedLic As String
+Private mInitialized As Boolean
+Private mLblHdrBg As MSForms.Label
+Private mImgLogo As MSForms.Image
+Private mLblLogoBadge As MSForms.Label
+Private mLblBrand As MSForms.Label
+Private mLblSlogan As MSForms.Label
+Private WithEvents mBtnTabLic As MSForms.CommandButton
+Private WithEvents mBtnTabAdm As MSForms.CommandButton
+Private mLblCardBg As MSForms.Label
+Private mLblModeBadge As MSForms.Label
+Private mLblPrompt As MSForms.Label
+Private mTxtInput As MSForms.TextBox
+Private WithEvents mChkShowPwd As MSForms.CheckBox
+Private mLblStatus As MSForms.Label
+Private WithEvents mBtnSubmit As MSForms.CommandButton
+Private WithEvents mBtnClose As MSForms.CommandButton
+Private WithEvents mBtnResize As MSForms.CommandButton
+Private mLblHint As MSForms.Label
+
+Private Sub ApplyFormScale(ByVal z As Long)
+    On Error Resume Next
+    Dim chromeW As Double, chromeH As Double
+    chromeW = Me.Width - Me.InsideWidth
+    chromeH = Me.Height - Me.InsideHeight
+    If chromeW < 10 Then chromeW = 16
+    If chromeH < 24 Then chromeH = 34
+    Me.Zoom = z
+    Me.Width = Int(460 * (z / 100#)) + chromeW
+    Me.Height = Int(368 * (z / 100#)) + chromeH
+    If Not mLblHdrBg Is Nothing Then mLblHdrBg.Width = 540
+End Sub
+
+Private Sub BuildInteractiveControls()
+    On Error Resume Next
+    If mInitialized Then Exit Sub
+    mInitialized = True
+    Me.Caption = "AHA MATH LAB - Gerbang Akses Interaktif"
+    Me.BackColor = &HF4FBF6
+    Me.StartUpPosition = 1
+
+    Set mLblHdrBg = Me.Controls.Add("Forms.Label.1", "lblHdrBg")
+    mLblHdrBg.Left = 0: mLblHdrBg.Top = 0: mLblHdrBg.Width = 540: mLblHdrBg.Height = 84
+    mLblHdrBg.BackColor = &H3B4E06: mLblHdrBg.Caption = ""
+
+    Set mImgLogo = Me.Controls.Add("Forms.Image.1", "imgLogo")
+    mImgLogo.Left = 20: mImgLogo.Top = 14: mImgLogo.Width = 56: mImgLogo.Height = 56
+    mImgLogo.BackColor = &HFFFFFF: mImgLogo.PictureSizeMode = 3
+
+    Set mLblLogoBadge = Me.Controls.Add("Forms.Label.1", "lblLogoBadge")
+    mLblLogoBadge.Left = 20: mLblLogoBadge.Top = 28: mLblLogoBadge.Width = 56: mLblLogoBadge.Height = 28
+    mLblLogoBadge.BackStyle = 0: mLblLogoBadge.Caption = "AHA"
+    mLblLogoBadge.ForeColor = &H3B4E06: mLblLogoBadge.TextAlign = 2
+    mLblLogoBadge.Font.Name = "Segoe UI": mLblLogoBadge.Font.Size = 13: mLblLogoBadge.Font.Bold = True
+
+    Set mLblBrand = Me.Controls.Add("Forms.Label.1", "lblBrand")
+    mLblBrand.Left = 88: mLblBrand.Top = 14: mLblBrand.Width = 340: mLblBrand.Height = 26
+    mLblBrand.BackStyle = 0: mLblBrand.Caption = "AHA MATH LAB"
+    mLblBrand.ForeColor = &H2DB0F5: mLblBrand.Font.Name = "Segoe UI": mLblBrand.Font.Size = 16: mLblBrand.Font.Bold = True
+
+    Set mLblSlogan = Me.Controls.Add("Forms.Label.1", "lblSlogan")
+    mLblSlogan.Left = 88: mLblSlogan.Top = 42: mLblSlogan.Width = 346: mLblSlogan.Height = 32: mLblSlogan.WordWrap = True
+    mLblSlogan.BackStyle = 0: mLblSlogan.Caption = "${safeSlogan}  -  ${safeModTitle}"
+    mLblSlogan.ForeColor = &HFFFFFF: mLblSlogan.Font.Name = "Segoe UI": mLblSlogan.Font.Size = 8.5
+
+    Set mBtnTabLic = Me.Controls.Add("Forms.CommandButton.1", "btnTabLic")
+    mBtnTabLic.Left = 24: mBtnTabLic.Top = 98: mBtnTabLic.Width = 202: mBtnTabLic.Height = 32
+    mBtnTabLic.Caption = "Aktivasi Lisensi": mBtnTabLic.BackColor = &H699605: mBtnTabLic.ForeColor = &HFFFFFF
+    mBtnTabLic.Font.Name = "Segoe UI": mBtnTabLic.Font.Size = 9.5: mBtnTabLic.Font.Bold = True
+
+    Set mBtnTabAdm = Me.Controls.Add("Forms.CommandButton.1", "btnTabAdm")
+    mBtnTabAdm.Left = 234: mBtnTabAdm.Top = 98: mBtnTabAdm.Width = 202: mBtnTabAdm.Height = 32
+    mBtnTabAdm.Caption = "Login Admin": mBtnTabAdm.BackColor = &HE2EFE7: mBtnTabAdm.ForeColor = &H3B4E06
+    mBtnTabAdm.Font.Name = "Segoe UI": mBtnTabAdm.Font.Size = 9.5: mBtnTabAdm.Font.Bold = True
+
+    Set mLblCardBg = Me.Controls.Add("Forms.Label.1", "lblCardBg")
+    mLblCardBg.Left = 24: mLblCardBg.Top = 138: mLblCardBg.Width = 412: mLblCardBg.Height = 132
+    mLblCardBg.BackColor = &HFFFFFF: mLblCardBg.BorderStyle = 1: mLblCardBg.BorderColor = &H94D3B5: mLblCardBg.Caption = ""
+
+    Set mLblModeBadge = Me.Controls.Add("Forms.Label.1", "lblModeBadge")
+    mLblModeBadge.Left = 38: mLblModeBadge.Top = 148: mLblModeBadge.Width = 384: mLblModeBadge.Height = 18
+    mLblModeBadge.BackStyle = 0: mLblModeBadge.Caption = "MODE PENGGUNA LISENSI"
+    mLblModeBadge.ForeColor = &H699605: mLblModeBadge.Font.Name = "Segoe UI": mLblModeBadge.Font.Size = 8: mLblModeBadge.Font.Bold = True
+
+    Set mLblPrompt = Me.Controls.Add("Forms.Label.1", "lblPrompt")
+    mLblPrompt.Left = 38: mLblPrompt.Top = 166: mLblPrompt.Width = 384: mLblPrompt.Height = 28: mLblPrompt.WordWrap = True
+    mLblPrompt.BackStyle = 0
+    mLblPrompt.Caption = "Masukkan Kode Lisensi resmi Anda untuk membuka Dashboard dan sheet Sub Judul:"
+    mLblPrompt.ForeColor = &H334155: mLblPrompt.Font.Name = "Segoe UI": mLblPrompt.Font.Size = 8.5
+
+    Set mTxtInput = Me.Controls.Add("Forms.TextBox.1", "txtInput")
+    mTxtInput.Left = 38: mTxtInput.Top = 198: mTxtInput.Width = 384: mTxtInput.Height = 28
+    mTxtInput.Font.Name = "Segoe UI": mTxtInput.Font.Size = 10.5
+    mTxtInput.SpecialEffect = 2
+    mTxtInput.Text = "${safeLic}"
+
+    Set mChkShowPwd = Me.Controls.Add("Forms.CheckBox.1", "chkShowPwd")
+    mChkShowPwd.Left = 38: mChkShowPwd.Top = 232: mChkShowPwd.Width = 190: mChkShowPwd.Height = 18
+    mChkShowPwd.BackStyle = 0: mChkShowPwd.Caption = "Tampilkan password"
+    mChkShowPwd.ForeColor = &H334155: mChkShowPwd.Font.Name = "Segoe UI": mChkShowPwd.Font.Size = 8.5
+    mChkShowPwd.Visible = False
+
+    Set mLblStatus = Me.Controls.Add("Forms.Label.1", "lblStatus")
+    mLblStatus.Left = 38: mLblStatus.Top = 234: mLblStatus.Width = 384: mLblStatus.Height = 28: mLblStatus.WordWrap = True
+    mLblStatus.BackStyle = 0: mLblStatus.Caption = "Siap diverifikasi."
+    mLblStatus.ForeColor = &H699605: mLblStatus.Font.Name = "Segoe UI": mLblStatus.Font.Size = 8.5: mLblStatus.Font.Bold = True
+
+    Set mBtnSubmit = Me.Controls.Add("Forms.CommandButton.1", "btnSubmit")
+    mBtnSubmit.Left = 24: mBtnSubmit.Top = 282: mBtnSubmit.Width = 264: mBtnSubmit.Height = 36
+    mBtnSubmit.Caption = "Aktifkan & Buka Workbook": mBtnSubmit.BackColor = &H699605: mBtnSubmit.ForeColor = &HFFFFFF
+    mBtnSubmit.Font.Name = "Segoe UI": mBtnSubmit.Font.Size = 10: mBtnSubmit.Font.Bold = True: mBtnSubmit.Default = True
+
+    Set mBtnClose = Me.Controls.Add("Forms.CommandButton.1", "btnClose")
+    mBtnClose.Left = 298: mBtnClose.Top = 282: mBtnClose.Width = 138: mBtnClose.Height = 36
+    mBtnClose.Caption = "Batal": mBtnClose.BackColor = &HF0E8E2: mBtnClose.ForeColor = &H554133
+    mBtnClose.Font.Name = "Segoe UI": mBtnClose.Font.Size = 9.5: mBtnClose.Font.Bold = True: mBtnClose.Cancel = True
+
+    Set mBtnResize = Me.Controls.Add("Forms.CommandButton.1", "btnResize")
+    mBtnResize.Left = 24: mBtnResize.Top = 328: mBtnResize.Width = 186: mBtnResize.Height = 26
+    mBtnResize.Caption = "Perbesar Tampilan (+)": mBtnResize.BackColor = &HE5F7E6: mBtnResize.ForeColor = &H3B4E06
+    mBtnResize.Font.Name = "Segoe UI": mBtnResize.Font.Size = 8.5: mBtnResize.Font.Bold = True
+
+    Set mLblHint = Me.Controls.Add("Forms.Label.1", "lblHint")
+    mLblHint.Left = 220: mLblHint.Top = 330: mLblHint.Width = 216: mLblHint.Height = 26: mLblHint.WordWrap = True
+    mLblHint.BackStyle = 0
+    mLblHint.Caption = "Password Admin Excel diatur dari menu Pengaturan (atau login aplikasi web)."
+    mLblHint.ForeColor = &H69725C: mLblHint.Font.Name = "Segoe UI": mLblHint.Font.Size = 7.5
+End Sub
+
+Private Sub SwitchMode(ByVal targetMode As String)
+    On Error Resume Next
+    If mMode = "LICENSE" Then mSavedLic = mTxtInput.Text
+    mMode = targetMode
+    If mMode = "ADMIN" Then
+        mBtnTabAdm.BackColor = &H3B4E06: mBtnTabAdm.ForeColor = &H2DB0F5
+        mBtnTabLic.BackColor = &HE2EFE7: mBtnTabLic.ForeColor = &H3B4E06
+        mLblCardBg.BorderColor = &H2DB0F5
+        mLblModeBadge.Caption = "MODE ADMINISTRATOR (AKSES PENUH)"
+        mLblModeBadge.ForeColor = RGB(180, 83, 9)
+        mLblPrompt.Caption = "Masukkan Password Admin Excel untuk membuka & mengedit seluruh sheet:"
+        mTxtInput.Text = ""
+        mChkShowPwd.Value = False
+        mChkShowPwd.Visible = True
+        mTxtInput.PasswordChar = "*"
+        mLblStatus.Top = 250: mLblStatus.Height = 18
+        mLblStatus.ForeColor = RGB(180, 83, 9)
+        mLblStatus.Caption = "Siap login Admin."
+        mBtnSubmit.Caption = "Masuk Mode Admin"
+        mBtnSubmit.BackColor = &H3B4E06: mBtnSubmit.ForeColor = &H2DB0F5
+    Else
+        mBtnTabLic.BackColor = &H699605: mBtnTabLic.ForeColor = &HFFFFFF
+        mBtnTabAdm.BackColor = &HE2EFE7: mBtnTabAdm.ForeColor = &H3B4E06
+        mLblCardBg.BorderColor = &H94D3B5
+        mLblModeBadge.Caption = "MODE PENGGUNA LISENSI"
+        mLblModeBadge.ForeColor = RGB(5, 150, 105)
+        mLblPrompt.Caption = "Masukkan Kode Lisensi resmi Anda untuk membuka Dashboard dan sheet Sub Judul:"
+        mTxtInput.PasswordChar = ""
+        mTxtInput.Text = mSavedLic
+        mChkShowPwd.Visible = False
+        mLblStatus.Top = 234: mLblStatus.Height = 28
+        mLblStatus.ForeColor = RGB(5, 150, 105)
+        mLblStatus.Caption = "Siap diverifikasi."
+        mBtnSubmit.Caption = "Aktifkan & Buka Workbook"
+        mBtnSubmit.BackColor = &H699605: mBtnSubmit.ForeColor = &HFFFFFF
+    End If
+    mTxtInput.SetFocus
+End Sub
+
+Private Sub UserForm_Initialize()
+    On Error Resume Next
+    Dim lp As String
+    mIsLarge = False
+    Call BuildInteractiveControls
+    mSavedLic = mTxtInput.Text
+    mMode = "LICENSE"
+    Call ApplyFormScale(100)
+    lp = Environ$("TEMP") & "\\aha_mathlab_logo.jpg"
+    If Dir$(lp) <> "" Then
+        mImgLogo.Picture = LoadPicture(lp)
+        mLblLogoBadge.Visible = False
+    End If
+    If UCase$(gGateInitialTab) = "ADMIN" Then
+        Call SwitchMode("ADMIN")
+    Else
+        Call SwitchMode("LICENSE")
+    End If
+End Sub
+
+Private Sub mBtnTabLic_Click()
+    Call SwitchMode("LICENSE")
+End Sub
+
+Private Sub mBtnTabAdm_Click()
+    Call SwitchMode("ADMIN")
+End Sub
+
+Private Sub mChkShowPwd_Click()
+    If mChkShowPwd.Value Then mTxtInput.PasswordChar = "" Else mTxtInput.PasswordChar = "*"
+End Sub
+
+Private Sub mBtnResize_Click()
+    mIsLarge = Not mIsLarge
+    If mIsLarge Then
+        Call ApplyFormScale(125)
+        mBtnResize.Caption = "Ukuran Normal (-)"
+    Else
+        Call ApplyFormScale(100)
+        mBtnResize.Caption = "Perbesar Tampilan (+)"
+    End If
+    Me.Repaint
+End Sub
+
+Private Sub mBtnSubmit_Click()
+    Dim v As String
+    v = Trim$(mTxtInput.Text)
+    If mMode = "ADMIN" Then
+        If v = "" Then
+            mLblStatus.ForeColor = RGB(185, 28, 28)
+            mLblStatus.Caption = "Isi password Admin terlebih dahulu."
+            Exit Sub
+        End If
+        mLblStatus.ForeColor = RGB(180, 83, 9)
+        mLblStatus.Caption = "Memverifikasi password Admin..."
+        DoEvents
+        If CekPasswordAdmin(v) Then
+            Unload Me
+            Call TerapkanAksesAdminPenuh(True)
+        Else
+            mLblStatus.ForeColor = RGB(185, 28, 28)
+            mLblStatus.Caption = "Password Admin tidak sesuai."
+            mTxtInput.Text = ""
+            mTxtInput.SetFocus
+        End If
+    Else
+        If v = "" Then
+            mLblStatus.ForeColor = RGB(185, 28, 28)
+            mLblStatus.Caption = "Isi Kode Lisensi terlebih dahulu."
+            Exit Sub
+        End If
+        mLblStatus.ForeColor = RGB(5, 150, 105)
+        mLblStatus.Caption = "Memverifikasi lisensi..."
+        DoEvents
+        If VerifikasiLisensiKey(v, True) Then
+            Unload Me
+        Else
+            mLblStatus.ForeColor = RGB(185, 28, 28)
+            mLblStatus.Caption = "Lisensi tidak valid. Coba lagi atau tab Login Admin."
+        End If
+    End If
+End Sub
+
+Private Sub mBtnClose_Click()
+    Unload Me
+End Sub`;
+}
+
 function buildGateWorksheet(
-  _parentModules: CatalogSheetEntry[],
-  _licenseMeta?: LicenseWorkbookMeta
+  parentModules: CatalogSheetEntry[],
+  licenseMeta?: LicenseWorkbookMeta
 ): XLSX.WorkSheet {
-  // Kosongkan sel agar tidak ada teks bocor di pojok kiri atas; UI dibangun bersih oleh BangunGerbangAkses()
+  const modTitle = parentModules[0]?.moduleName || 'AHA MATH LAB';
+  const licStatus = licenseMeta?.adminDirectMode
+    ? 'MODE ADMIN LANGSUNG'
+    : licenseMeta?.licenseKey
+    ? `Kode Lisensi: ${licenseMeta.licenseKey}`
+    : 'Menunggu Aktivasi Lisensi / Login Admin';
+
+  // Tampilan awal Gerbang_Akses yang informatif & menarik bahkan SAAT MAKRO MASIH TERBLOKIR
   const wsGate = XLSX.utils.aoa_to_sheet([
     ['', '', '', '', ''],
+    ['', '', `AHA MATH LAB  —  ${modTitle.toUpperCase()}`, '', ''],
+    ['', '', `${OFFICIAL_SLOGAN}  |  ${licStatus}  |  Versi ${APP_VERSION}`, '', ''],
     ['', '', '', '', ''],
+    ['', '', '===========================================================================================', '', ''],
+    ['', '', '  PANDUAN MEMBUKA BLOKIR MAKRO  (Jika Muncul "Macro has been blocked" / Protected View)', '', ''],
+    ['', '', '===========================================================================================', '', ''],
+    ['', '', '  LANGKAH 1  |  Tutup file Excel ini terlebih dahulu agar status blokir file bisa dilepas.', '', ''],
+    ['', '', '  LANGKAH 2  |  Buka File Explorer -> Klik KANAN file .xlsm ini -> pilih Properties.', '', ''],
+    ['', '', '  LANGKAH 3  |  Di bagian bawah tab General, centang [v] Unblock -> klik Apply -> klik OK.', '', ''],
+    ['', '', '  LANGKAH 4  |  Buka ulang file ini -> jika muncul pita kuning, klik tombol "Enable Content".', '', ''],
     ['', '', '', '', ''],
-    ['', '', '', '', ''],
-    ['', '', '', '', ''],
-    ['', '', "AHA MATH LAB - Jika muncul 'Macro has been blocked', tutup Excel -> Klik kanan file -> Properties -> centang Unblock -> OK -> buka ulang & klik Enable Content.", '', ''],
+    ['', '', '  TIPS TAMBAHAN (OneDrive / Jaringan / Tanpa Kotak Unblock):', '', ''],
+    ['', '', '  Buka Excel -> File -> Options -> Trust Center -> Trust Center Settings -> Trusted Locations', '', ''],
+    ['', '', '  -> klik "Add new location..." -> pilih folder penyimpanan file .xlsm ini -> klik OK.', '', ''],
+    ['', '', '===========================================================================================', '', ''],
+    ['', '', '  Setelah makro aktif, klik tombol Aktivasi Lisensi atau Login Admin di Gerbang Akses.', '', ''],
+    ['', '', '  * Password Admin Excel dapat diatur dari menu Pengaturan aplikasi web AHA MATH LAB.', '', ''],
   ]);
-  wsGate['!cols'] = [{ wch: 4 }, { wch: 4 }, { wch: 112 }, { wch: 20 }, { wch: 20 }];
+  wsGate['!cols'] = [{ wch: 4 }, { wch: 8 }, { wch: 102 }, { wch: 16 }, { wch: 16 }];
+  wsGate['!rows'] = [
+    { hpt: 14 },
+    { hpt: 30 },
+    { hpt: 20 },
+    { hpt: 10 },
+    { hpt: 16 },
+    { hpt: 24 },
+    { hpt: 16 },
+    { hpt: 22 },
+    { hpt: 22 },
+    { hpt: 22 },
+    { hpt: 22 },
+    { hpt: 10 },
+    { hpt: 20 },
+    { hpt: 20 },
+    { hpt: 20 },
+    { hpt: 16 },
+    { hpt: 20 },
+    { hpt: 18 },
+  ];
+  wsGate['!merges'] = Array.from({ length: 18 }, (_, r) => ({
+    s: { r, c: 2 },
+    e: { r, c: 4 },
+  }));
   return wsGate;
 }
 
@@ -1741,6 +2053,18 @@ export async function downloadCatalogSheetXlsx(
     moduleCode,
     workbookCode: CATALOG_WORKBOOK_OPEN_VBA,
     logoPngBytes,
+    userForms: [
+      {
+        name: 'frmGerbangAkses',
+        caption: 'AHA MATH LAB - Gerbang Akses Interaktif',
+        widthPt: 468,
+        heightPt: 392,
+        sourceCode: buildInteractiveGateUserFormCode(
+          entry.moduleName,
+          licenseMeta?.licenseKey || ''
+        ),
+      },
+    ],
   });
   triggerUint8ArrayDownload(xlsmBytes, `${entry.canonicalName}${keyTag}.xlsm`);
 }
@@ -1793,12 +2117,28 @@ export async function downloadCombinedLicenseWorkbookXlsx(
       : undefined
   );
   const logoPngBytes = await fetchAhaLogoPngBytes();
+  const bundleTitle =
+    safeParents.length > 1
+      ? `Paket Multi-Modul (${safeParents.map((m) => m.moduleName).join(', ')})`
+      : safeParents[0].moduleName;
   const xlsmBytes = await convertWorkbookToXlsmBytes(wb, {
     projectName: 'AHA_MATH_LAB',
     moduleName: 'Mod_AHA_Sheet',
     moduleCode,
     workbookCode: CATALOG_WORKBOOK_OPEN_VBA,
     logoPngBytes,
+    userForms: [
+      {
+        name: 'frmGerbangAkses',
+        caption: 'AHA MATH LAB - Gerbang Akses Interaktif',
+        widthPt: 468,
+        heightPt: 392,
+        sourceCode: buildInteractiveGateUserFormCode(
+          bundleTitle,
+          licenseMeta?.licenseKey || ''
+        ),
+      },
+    ],
   });
   triggerUint8ArrayDownload(xlsmBytes, `AHA_MATH_LAB_BUNDEL_${keyTag}.xlsm`);
 }
@@ -2162,6 +2502,7 @@ If Err.Number = 0 And Not frmComp Is Nothing Then
     frmCode = frmCode & "Private Sub UserForm_Initialize()" & vbCrLf
     frmCode = frmCode & "    On Error Resume Next" & vbCrLf
     frmCode = frmCode & "    Dim lp As String" & vbCrLf
+    frmCode = frmCode & "    Me.Caption = ""AHA MATH LAB - Gerbang Akses Interaktif""" & vbCrLf
     frmCode = frmCode & "    mIsLarge = False" & vbCrLf
     frmCode = frmCode & "    mSavedLic = Me.txtInput.Text" & vbCrLf
     frmCode = frmCode & "    mMode = ""LICENSE""" & vbCrLf
@@ -2515,6 +2856,18 @@ export async function buildPersonalizedOrderExcelAttachments(
       moduleCode: vbaCode,
       workbookCode: CATALOG_WORKBOOK_OPEN_VBA,
       logoPngBytes,
+      userForms: [
+        {
+          name: 'frmGerbangAkses',
+          caption: 'AHA MATH LAB - Gerbang Akses Interaktif',
+          widthPt: 468,
+          heightPt: 392,
+          sourceCode: buildInteractiveGateUserFormCode(
+            modEntry.moduleName,
+            licenseMeta.licenseKey || ''
+          ),
+        },
+      ],
     });
     attachments.push({
       filename: `${modEntry.canonicalName}_${safeKey}.xlsm`,

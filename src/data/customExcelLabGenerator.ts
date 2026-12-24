@@ -364,6 +364,13 @@ export async function injectDashboardAndControlSheets(
   dashRows.push(['• Mode Edit Admin', 'Login Username & Password AHA MATH LAB untuk membuka edit semua sheet']);
   dashRows.push(['• Verifikasi Ulang', 'Jalankan macro CekLisensiAHAMathLab (Alt + F8)']);
   dashRows.push(['• Kunci Mode User', 'Jalankan macro KunciModeUser']);
+  dashRows.push(['']);
+  dashRows.push(['PANDUAN MEMBUKA BLOKIR MAKRO (Jika Muncul "Macro has been blocked")', '']);
+  dashRows.push(['Langkah 1', 'Tutup file Excel ini terlebih dahulu.']);
+  dashRows.push(['Langkah 2', 'Klik kanan file .xlsm di File Explorer -> pilih Properties.']);
+  dashRows.push(['Langkah 3', 'Centang [v] Unblock pada tab General -> klik Apply -> OK.']);
+  dashRows.push(['Langkah 4', 'Buka ulang file -> klik tombol "Enable Content" pada pita kuning Excel.']);
+  dashRows.push(['Tips Trusted Locations', 'File -> Options -> Trust Center -> Settings -> Trusted Locations -> Add new location.']);
 
   const dashWs = XLSX.utils.aoa_to_sheet(dashRows);
   dashWs['!cols'] = [
@@ -555,6 +562,10 @@ If wsCtrl Is Nothing Then
     Set wsCtrl = wb.Sheets.Add(, wb.Sheets(wb.Sheets.Count))
     wsCtrl.Name = "${controlName.replace(/"/g, '""')}"
 End If
+
+' Tambahkan Panduan Anti Blokir Makro di Sheet Dashboard
+wsDash.Range("A22").Value = "PANDUAN MEMBUKA BLOKIR MAKRO (Jika muncul 'Macro has been blocked'):"
+wsDash.Range("A23").Value = "1) Tutup Excel  ->  2) Klik kanan file .xlsm > Properties > centang Unblock > OK  ->  3) Buka ulang & klik Enable Content."
 
 ' Tambahkan Tombol Aplikasi di Sheet Dashboard
 ${sheetButtonCreators}

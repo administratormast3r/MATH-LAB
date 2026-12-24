@@ -60,9 +60,20 @@ function readLocalFallback(increment: boolean): VisitorStats {
   }
 }
 
+const DEFAULT_GAS_WEBAPP_FALLBACK =
+  'https://script.google.com/macros/s/AKfycbw38a7cO133fQDKfRxf6fMr0kM1bhAPk0f5GNss66sP2iPRvlsOllH5mv-ECCKdQ14xNA/exec';
+
+function getActiveGasUrl(): string {
+  try {
+    return window.localStorage.getItem('aha_gas_webapp_url')?.trim() || DEFAULT_GAS_WEBAPP_FALLBACK;
+  } catch {
+    return DEFAULT_GAS_WEBAPP_FALLBACK;
+  }
+}
+
 /**
  * Mencatat kunjungan (maks. 1 kali per sesi browser) dan mengembalikan statistik
- * pengunjung real dari server (/api/visitors), dengan fallback localStorage bila offline.
+ * pengunjung real dari database Google Spreadsheet (Apps Script), fallback ke /api/visitors & localStorage.
  */
 export async function recordAndFetchVisitorStats(): Promise<VisitorStats> {
   if (typeof window === 'undefined') {
@@ -83,6 +94,54 @@ export async function recordAndFetchVisitorStats(): Promise<VisitorStats> {
     alreadyCounted = false;
   }
 
+  // 1) Utama: Google Spreadsheet database via Apps Script
+  const gasUrl = getActiveGasUrl();
+  if (gasUrl && gasUrl.startsWith('http')) {
+    try {
+      const sheetResp = await fetch(gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: alreadyCounted ? 'get_visitor_stats' : 'record_visit',
+          visitor_id: visitorId,
+          spreadsheet_url: window.localStorage.getItem('aha_spreadsheet_url')?.trim() || '',
+        }),
+      });
+      const sheetJson = (await sheetResp.json()) as {
+        success?: boolean;
+        totalVisits?: number;
+        uniqueVisitors?: number;
+        todayVisits?: number;
+        todayDate?: string;
+      };
+      if (sheetJson?.success && typeof sheetJson.totalVisits === 'number') {
+        if (!alreadyCounted) {
+          try {
+            window.sessionStorage.setItem(SESSION_COUNTED_KEY, '1');
+          } catch {
+            // ignore
+          }
+        }
+        const stats: VisitorStats = {
+          totalVisits: Math.max(0, Number(sheetJson.totalVisits) || 0),
+          uniqueVisitors: Math.max(0, Number(sheetJson.uniqueVisitors) || 0),
+          todayVisits: Math.max(0, Number(sheetJson.todayVisits) || 0),
+          todayDate: typeof sheetJson.todayDate === 'string' ? sheetJson.todayDate : getTodayDateKey(),
+          source: 'server',
+        };
+        try {
+          window.localStorage.setItem(LOCAL_FALLBACK_KEY, JSON.stringify(stats));
+        } catch {
+          // ignore
+        }
+        return stats;
+      }
+    } catch {
+      // Lanjut ke fallback /api/visitors
+    }
+  }
+
+  // 2) Fallback: server lokal (/api/visitors)
   try {
     const resp = alreadyCounted
       ? await fetch('/api/visitors', { method: 'GET', cache: 'no-store' })

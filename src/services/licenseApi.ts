@@ -2216,6 +2216,38 @@ function appendDatabaseWorkbookSheets(
     { wch: 56 },
   ];
   XLSX.utils.book_append_sheet(wb, paymentWs, 'Metode_Pembayaran');
+
+  const chatWs = XLSX.utils.aoa_to_sheet([
+    [
+      'Message_ID',
+      'Thread_ID',
+      'Sender_Role',
+      'Sender_Name',
+      'Visitor_Name',
+      'Visitor_Email',
+      'Visitor_WhatsApp',
+      'Text',
+      'Created_At',
+      'Read_By_Admin',
+      'Read_By_Visitor',
+      'Thread_Status',
+    ],
+  ]);
+  chatWs['!cols'] = [
+    { wch: 20 },
+    { wch: 20 },
+    { wch: 12 },
+    { wch: 20 },
+    { wch: 20 },
+    { wch: 24 },
+    { wch: 16 },
+    { wch: 48 },
+    { wch: 22 },
+    { wch: 12 },
+    { wch: 12 },
+    { wch: 14 },
+  ];
+  XLSX.utils.book_append_sheet(wb, chatWs, 'Chat_Pesan');
 }
 
 export function downloadEmptyExcelDatabaseTemplate(): void {
@@ -2234,12 +2266,17 @@ export function downloadEmptyExcelDatabaseTemplate(): void {
       ['admin', 'admin123', 'Admin'],
     ],
     settingsRows: [
-      ['app_version', 'v2.7.0'],
-      ['script_version', '2.7.0'],
-      ['vba_module_version', '2.7.0'],
+      ['app_version', 'v2.8.0'],
+      ['script_version', '2.8.0'],
+      ['vba_module_version', '2.8.0'],
       ['direct_xlsm_enabled', 'true'],
       ['direct_admin_xlsm_enabled', 'true'],
       ['interactive_userform_v2', 'true'],
+      ['xlsm_userform_embedded', 'true'],
+      ['macro_unblock_guide', 'true'],
+      ['per_module_pricing', 'true'],
+      ['hierarchical_prefixes', 'true'],
+      ['visitor_chat_enabled', 'true'],
       ['admin_password_sync', 'true'],
       ['license_cycle', 'annual'],
       ['auto_unblock_vbs', 'true'],
@@ -2258,7 +2295,7 @@ export function downloadEmptyExcelDatabaseTemplate(): void {
       ['role_permissions', JSON.stringify(DEFAULT_ROLE_PERMISSIONS)],
     ],
   });
-  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v2.7.xlsx');
+  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v2.8.xlsx');
 }
 
 export function exportFullDatabaseToExcel(payload: {
@@ -2331,9 +2368,14 @@ export function exportFullDatabaseToExcel(payload: {
       u.role,
     ]),
     settingsRows: [
-      ['app_version', 'v2.7.0'],
-      ['script_version', '2.7.0'],
-      ['vba_module_version', '2.7.0'],
+      ['app_version', 'v2.8.0'],
+      ['script_version', '2.8.0'],
+      ['vba_module_version', '2.8.0'],
+      ['xlsm_userform_embedded', 'true'],
+      ['macro_unblock_guide', 'true'],
+      ['per_module_pricing', 'true'],
+      ['hierarchical_prefixes', 'true'],
+      ['visitor_chat_enabled', 'true'],
       ['direct_xlsm_enabled', 'true'],
       ['direct_admin_xlsm_enabled', 'true'],
       ['interactive_userform_v2', 'true'],
@@ -2355,7 +2397,7 @@ export function exportFullDatabaseToExcel(payload: {
       ['role_permissions', JSON.stringify(payload.rolePermissions || DEFAULT_ROLE_PERMISSIONS)],
     ],
   });
-  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v2.7_${formatTodayDate()}.xlsx`);
+  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v2.8_${formatTodayDate()}.xlsx`);
 }
 
 export function downloadEmptyCsvTemplate(): void {

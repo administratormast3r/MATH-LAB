@@ -23,6 +23,7 @@ import {
   Lock,
   LogOut,
   Menu,
+  MessageCircle,
   Moon,
   Package,
   PanelLeftClose,
@@ -137,6 +138,11 @@ import { SalesOverviewView } from './SalesOverviewView';
 import { ScriptsVaultView } from './ScriptsVaultView';
 import { SiteAppearanceSettingsView, type SettingsTabId } from './SiteAppearanceSettingsView';
 import { UsersManagementView } from './UsersManagementView';
+import { AdminChatInboxView } from './AdminChatInboxView';
+import {
+  getLocalUnreadAdminCount,
+  subscribeChatUpdates,
+} from '../services/chatService';
 import { VerifySimulatorModal } from './VerifySimulatorModal';
 
 interface DashboardScreenProps {
@@ -151,7 +157,7 @@ interface DashboardScreenProps {
 
 const LICENSE_PAGE_SIZE = 10;
 
-type DashboardView = 'overview' | 'appearance' | ActiveTab;
+type DashboardView = 'overview' | 'appearance' | 'chat' | ActiveTab;
 
 export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   session,
@@ -171,6 +177,14 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [sidebarHidden, setSidebarHidden] = useState<boolean>(() => getSavedSidebarHidden());
   const [viewMode, setViewMode] = useState<LicenseViewMode>('grid');
   const [licensePage, setLicensePage] = useState(1);
+  const [unreadChatCount, setUnreadChatCount] = useState<number>(() => getLocalUnreadAdminCount());
+
+  useEffect(() => {
+    setUnreadChatCount(getLocalUnreadAdminCount());
+    return subscribeChatUpdates(() => {
+      setUnreadChatCount(getLocalUnreadAdminCount());
+    });
+  }, []);
 
   const toggleSidebarHidden = () => {
     setSidebarHidden((prev) => {
@@ -398,6 +412,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       if (!canSeeAppearance) {
         setActiveTab(canSeeOverview ? 'overview' : 'guide');
       }
+      return;
+    }
+    if (activeTab === 'chat') {
       return;
     }
     if (!tabPerms[activeTab]) {
@@ -1124,7 +1141,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     },
     {
       id: 'prefix',
-      label: 'Prefix & Password Excel',
+      label: 'Prefix Lisensi',
       icon: <KeyRound className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
       visible: canSeePrefixSettings,
     },
@@ -1162,8 +1179,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       subtitle: 'Edit isi Tentang, Profil, Kontak, Privasi, dan Ketentuan di footer',
     },
     prefix: {
-      title: 'Pengaturan · Prefix & Password Excel (Admin)',
-      subtitle: 'Atur prefix lisensi rahasia per modul dan password Admin di file Excel VBA',
+      title: 'Pengaturan · Prefix Lisensi (Admin)',
+      subtitle: 'Atur hierarki nomor prefix lisensi rahasia (Modul Utama → Modul Induk → Sub Modul)',
     },
     dashboard: {
       title: 'Pengaturan · Dashboard Admin',
@@ -1202,6 +1219,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           label: 'Produk & Lisensi',
           icon: <KeyRound className="h-4 w-4 shrink-0" />,
           visible: tabPerms.licenses,
+        },
+        {
+          id: 'chat',
+          label: 'Chat Pengunjung',
+          icon: <MessageCircle className="h-4 w-4 shrink-0" />,
+          badge: unreadChatCount > 0 ? unreadChatCount : undefined,
+          visible: true,
         },
       ],
     },
@@ -1270,6 +1294,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     database: {
       title: 'Pengaturan · Database',
       subtitle: 'Koneksi Google Sheets, sinkronisasi, dan konfigurasi',
+    },
+    chat: {
+      title: 'Chat Pengunjung AHA-MathLab',
+      subtitle: 'Balas pertanyaan pengunjung dari beranda toko secara langsung',
     },
     guide: {
       title: 'Panduan & Informasi',
@@ -2513,6 +2541,14 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   showToast('Data demo lokal direset.');
                   loadDashboard();
                 }}
+              />
+            )}
+
+            {/* Chat Pengunjung ke Admin */}
+            {activeTab === 'chat' && (
+              <AdminChatInboxView
+                session={session}
+                onToast={(_type, text) => showToast(text)}
               />
             )}
 

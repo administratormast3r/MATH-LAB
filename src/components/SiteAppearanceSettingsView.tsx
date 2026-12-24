@@ -12,8 +12,12 @@ import {
   Layers,
   LayoutDashboard,
   Lock,
+  Mail,
+  MapPin,
+  MessageCircle,
   Package,
   Palette,
+  Phone,
   Plus,
   RotateCcw,
   Save,
@@ -22,22 +26,33 @@ import {
   Store,
   Trash2,
   Upload,
+  Clock,
 } from 'lucide-react';
-import { getDefaultModulePrefixMap, getLiveAllModules } from '../data/productCatalog';
+import { getLiveAllModules } from '../data/productCatalog';
 import { CatalogHierarchyEditor } from './CatalogHierarchyEditor';
 import type { PaymentMethodType } from '../types/license';
 import {
   ACCENT_PALETTES,
+  DEFAULT_CONTACT_INFO,
   DEFAULT_EXCEL_ADMIN_PASSWORD,
   DEFAULT_INFO_PAGES,
   DEFAULT_SHOWCASE_IMAGE_URL,
   SHOWCASE_HERO_PRESETS,
+  buildSubTopicPrefixKey,
+  buildSyncedModulePrefixes,
+  cleanAhaDigitSegment,
+  composeAhaLicensePrefix,
   compressImageFileToDataUrl,
+  getDefaultGroupPrefixMap,
+  getDefaultModuleSegmentMap,
   getDefaultSiteConfig,
+  getDefaultSubTopicPrefixMap,
   loadSiteConfig,
   resetSiteConfig,
   saveSiteConfig,
+  syncSiteConfigToSpreadsheet,
   type AccentThemeId,
+  type ContactInfoConfig,
   type InfoPagesConfig,
   type SiteConfig,
 } from '../services/siteConfig';
@@ -61,7 +76,7 @@ const TAB_ITEMS: { id: SettingsTabId; label: string; icon: React.ComponentType<{
   { id: 'modul', label: 'Modul & Sub-Sub', icon: Layers },
   { id: 'pesan', label: 'Cara Pesan & Bayar', icon: CreditCard },
   { id: 'info', label: 'Halaman Info', icon: FileText },
-  { id: 'prefix', label: 'Prefix & Password Excel (Admin)', icon: KeyRound },
+  { id: 'prefix', label: 'Prefix Lisensi (Admin)', icon: KeyRound },
   { id: 'dashboard', label: 'Dashboard Admin', icon: LayoutDashboard },
 ];
 
@@ -91,7 +106,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
   const [newMethodType, setNewMethodType] = useState<PaymentMethodType>('Bank');
   const [uploadingField, setUploadingField] = useState<string | null>(null);
   const [showExcelAdminPwd, setShowExcelAdminPwd] = useState(false);
-  const [isPrefixTableMinimized, setIsPrefixTableMinimized] = useState(false);
+  const [collapsedPrefixGroups, setCollapsedPrefixGroups] = useState<Record<string, boolean>>({});
   const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
@@ -138,19 +153,40 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
     return nums.length > 0 ? nums : [1, 2, 3, 4, 5];
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanedYears = parseYearOptions(yearInput);
-    const liveModules = getLiveAllModules(draft.catalogGroups);
-    const cleanedPrefixes: Record<string, string> = {};
-    for (const mod of liveModules) {
-      const raw = String(draft.modulePrefixes?.[mod.code] || mod.code)
-        .trim()
-        .toUpperCase()
-        .replace(/[^A-Z0-9]/g, '')
-        .slice(0, 12);
-      cleanedPrefixes[mod.code] = raw || mod.code;
-    }
+    const cleanedGroupSegs: Record<string, string> = {};
+    draft.catalogGroups.forEach((g, gi) => {
+      cleanedGroupSegs[g.id] = cleanAhaDigitSegment(draft.groupPrefixes?.[g.id] ?? g.code, String(gi + 1));
+    });
+    const cleanedModSegs: Record<string, string> = { ...(draft.moduleSegmentPrefixes || {}) };
+    draft.catalogGroups.forEach((g) => {
+      g.categories.forEach((c) => {
+        c.modules.forEach((m, mi) => {
+          const match = String(m.code || '').match(/^AHA\d\d([A-Z0-9])$/i);
+          const defMod = match ? match[1].toUpperCase() : String(mi + 1);
+          cleanedModSegs[m.code] = cleanAhaDigitSegment(cleanedModSegs[m.code] ?? defMod, defMod);
+        });
+      });
+    });
+    const cleanedSubSegs: Record<string, string> = { ...(draft.subTopicPrefixes || {}) };
+    draft.catalogGroups.forEach((g) => {
+      g.categories.forEach((c) => {
+        c.modules.forEach((m) => {
+          (m.contents || []).forEach((_, si) => {
+            const sk = buildSubTopicPrefixKey(m.code, si);
+            cleanedSubSegs[sk] = cleanAhaDigitSegment(cleanedSubSegs[sk] ?? String(si + 1), String(si + 1));
+          });
+        });
+      });
+    });
+    const syncedPrefixes = buildSyncedModulePrefixes(
+      draft.catalogGroups,
+      cleanedGroupSegs,
+      cleanedModSegs,
+      cleanedSubSegs
+    );
 
     const enabledPaymentsCount = draft.paymentMethods.filter((m) => m.enabled !== false).length;
     if (enabledPaymentsCount === 0) {
@@ -161,7 +197,10 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
     const nextConfig: SiteConfig = {
       ...draft,
       yearOptions: cleanedYears,
-      modulePrefixes: cleanedPrefixes,
+      groupPrefixes: cleanedGroupSegs,
+      moduleSegmentPrefixes: cleanedModSegs,
+      subTopicPrefixes: cleanedSubSegs,
+      modulePrefixes: syncedPrefixes,
       excelAdminPassword: draft.excelAdminPassword.trim() || DEFAULT_EXCEL_ADMIN_PASSWORD,
       footerCopyrightText:
         draft.footerCopyrightText.trim() || '© 2026 AHA MATH LAB · Where Math Comes Alive ·',
@@ -176,10 +215,12 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
     setDraft(nextConfig);
     setYearInput(cleanedYears.join(', '));
     setDirty(false);
-    onToast(
-      'success',
-      'Seluruh pengaturan tampilan, modul & sub-sub, metode pembayaran, dan halaman info berhasil disimpan.'
-    );
+    const cloud = await syncSiteConfigToSpreadsheet(nextConfig);
+    if (cloud.synced) {
+      onToast('success', 'Seluruh pengaturan & prefix AHA berhasil disimpan ke Google Spreadsheet.');
+    } else {
+      onToast('success', `Pengaturan tersimpan di browser (${cloud.message}).`);
+    }
   };
 
   const handleResetAll = () => {
@@ -374,9 +415,34 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                       {showExcelAdminPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const cleanPwd = draft.excelAdminPassword.trim() || DEFAULT_EXCEL_ADMIN_PASSWORD;
+                      const latest = loadSiteConfig();
+                      const nextCfg: SiteConfig = { ...latest, excelAdminPassword: cleanPwd };
+                      const res = saveSiteConfig(nextCfg);
+                      if (res.ok) {
+                        setDraft((prev) => ({ ...prev, excelAdminPassword: cleanPwd }));
+                        const cloud = await syncSiteConfigToSpreadsheet(nextCfg);
+                        onToast(
+                          'success',
+                          cloud.synced
+                            ? 'Password Admin Excel VBA berhasil disimpan ke Google Spreadsheet!'
+                            : 'Password Admin Excel VBA tersimpan di browser!'
+                        );
+                      } else {
+                        onToast('error', res.error || 'Gagal menyimpan Password Admin Excel.');
+                      }
+                    }}
+                    className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg bg-[#064E3B] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#065F46]"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    <span>Simpan Password</span>
+                  </button>
                 </div>
                 <p className="mt-1.5 text-[11px] text-slate-600 dark:text-emerald-200/75">
-                  Dipakai untuk membuka proteksi worksheet &amp; masuk ke <strong>Mode Admin</strong> di semua file Excel VBA (<code>.xlsm</code> dan <strong>Generator Excel VBA</strong>). Kosongkan tidak disarankan; klik <strong>Simpan Pengaturan</strong> setelah mengubah.
+                  Dipakai untuk membuka proteksi worksheet &amp; masuk ke <strong>Mode Admin</strong> di semua file Excel VBA (<code>.xlsm</code> dan <strong>Generator Excel VBA</strong>). Tersimpan langsung saat klik <strong>Simpan Password</strong>.
                 </p>
               </div>
             </div>
@@ -920,6 +986,78 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
             </div>
           </section>
 
+          {/* Harga Per Modul Induk yang Dijual */}
+          <section className={`${cardClass} lg:col-span-2`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Harga Per Modul Induk yang Dijual
+                </h3>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-emerald-200/65">
+                  Atur harga lisensi tahunan masing-masing modul induk berstatus <strong>Tersedia</strong>. Perubahan otomatis tampil di bagian Harga beranda toko &amp; simulasi biaya.
+                </p>
+              </div>
+              <span className="rounded-lg bg-emerald-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-900 dark:bg-emerald-950/70 dark:text-emerald-200">
+                {getLiveAllModules(draft.catalogGroups).filter((m) => m.status === 'available').length} Modul Dijual
+              </span>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {draft.catalogGroups.flatMap((group, gi) =>
+                group.categories.flatMap((cat, ci) =>
+                  cat.modules
+                    .map((mod, mi) => ({ group, cat, mod, gi, ci, mi }))
+                    .filter((item) => item.mod.status === 'available')
+                )
+              ).map(({ group, cat, mod, gi, ci, mi }) => (
+                <div
+                  key={`${group.id}-${cat.id}-${mod.id}`}
+                  className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3.5 dark:border-emerald-800/70 dark:bg-[#031A12]"
+                >
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                    {group.shortTitle} · {cat.name}
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">
+                    {mod.name}
+                  </p>
+                  <div className="mt-2.5">
+                    <label className={labelClass}>Harga / Tahun (Rp)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={5000}
+                      value={mod.pricePerYear}
+                      onChange={(e) => {
+                        const val = Math.max(0, Number(e.target.value) || 0);
+                        const nextGroups = draft.catalogGroups.map((g, gIdx) =>
+                          gIdx !== gi
+                            ? g
+                            : {
+                                ...g,
+                                categories: g.categories.map((c, cIdx) =>
+                                  cIdx !== ci
+                                    ? c
+                                    : {
+                                        ...c,
+                                        modules: c.modules.map((m, mIdx) =>
+                                          mIdx !== mi ? m : { ...m, pricePerYear: val }
+                                        ),
+                                      }
+                                ),
+                              }
+                        );
+                        updateField('catalogGroups', nextGroups);
+                      }}
+                      className={`${inputClass} font-mono font-bold`}
+                    />
+                    <p className="mt-1 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                      Tampil: {new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(mod.pricePerYear)} / tahun
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
           {/* Paket Lisensi */}
           <section className={`${cardClass} lg:col-span-2`}>
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -1002,6 +1140,23 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
         <CatalogHierarchyEditor
           groups={draft.catalogGroups}
           onChange={(next) => updateField('catalogGroups', next)}
+          groupPrefixes={draft.groupPrefixes}
+          moduleSegmentPrefixes={draft.moduleSegmentPrefixes}
+          onChangeModuleSegmentPrefixes={(next) => {
+            updateField('moduleSegmentPrefixes', next);
+            updateField(
+              'modulePrefixes',
+              buildSyncedModulePrefixes(
+                draft.catalogGroups,
+                draft.groupPrefixes || {},
+                next,
+                draft.subTopicPrefixes || {}
+              )
+            );
+          }}
+          subTopicPrefixes={draft.subTopicPrefixes}
+          modulePrefixes={draft.modulePrefixes}
+          onChangeModulePrefixes={(next) => updateField('modulePrefixes', next)}
           onToast={onToast}
         />
       )}
@@ -1351,206 +1506,568 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
 
       {/* TAB 5: HALAMAN INFO FOOTER */}
       {activeTab === 'info' && canManageInfoPages && (
-        <div className="grid gap-6 lg:grid-cols-2">
-          {INFO_KEYS.map(({ key, label, desc }) => {
-            const page = draft.infoPages[key];
-            return (
-              <section key={key} className={cardClass}>
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                      Halaman {label}
-                    </h3>
-                    <p className="text-[11px] text-slate-500 dark:text-emerald-200/60">
-                      {desc}
-                    </p>
+        <div className="space-y-6">
+          {/* Editor Terstruktur Informasi Kontak Resmi */}
+          <section className={cardClass}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Informasi Kontak Resmi (Terstruktur)
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-emerald-200/60">
+                  Ditampilkan sebagai kartu kontak interaktif (telepon, WhatsApp, email, jam operasional, alamat, &amp; info tambahan) pada jendela <strong>Kontak</strong> di beranda.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  updateField('contactInfo', {
+                    ...DEFAULT_CONTACT_INFO,
+                    extraItems: DEFAULT_CONTACT_INFO.extraItems.map((it) => ({ ...it })),
+                  });
+                  onToast('success', 'Informasi kontak dikembalikan ke default.');
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-emerald-800 dark:text-emerald-200"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>Default Kontak</span>
+              </button>
+            </div>
+
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div>
+                <label className={`${labelClass} flex items-center gap-1.5`}>
+                  <Phone className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                  <span>No. Telepon</span>
+                </label>
+                <input
+                  type="text"
+                  value={draft.contactInfo.phone}
+                  onChange={(e) =>
+                    updateField('contactInfo', {
+                      ...draft.contactInfo,
+                      phone: e.target.value,
+                    } as ContactInfoConfig)
+                  }
+                  placeholder="+62 812-3456-7890"
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={`${labelClass} flex items-center gap-1.5`}>
+                  <MessageCircle className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                  <span>No. WhatsApp (Format 628xxx)</span>
+                </label>
+                <input
+                  type="text"
+                  value={draft.contactInfo.whatsapp}
+                  onChange={(e) =>
+                    updateField('contactInfo', {
+                      ...draft.contactInfo,
+                      whatsapp: e.target.value,
+                    })
+                  }
+                  placeholder="6281234567890"
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={`${labelClass} flex items-center gap-1.5`}>
+                  <Mail className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                  <span>Email Resmi</span>
+                </label>
+                <input
+                  type="email"
+                  value={draft.contactInfo.email}
+                  onChange={(e) =>
+                    updateField('contactInfo', {
+                      ...draft.contactInfo,
+                      email: e.target.value,
+                    })
+                  }
+                  placeholder="admin@aha-mathlab.com"
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={`${labelClass} flex items-center gap-1.5`}>
+                  <Clock className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                  <span>Jam Operasional</span>
+                </label>
+                <input
+                  type="text"
+                  value={draft.contactInfo.operatingHours}
+                  onChange={(e) =>
+                    updateField('contactInfo', {
+                      ...draft.contactInfo,
+                      operatingHours: e.target.value,
+                    })
+                  }
+                  placeholder="Senin s.d. Sabtu, 08.00 – 17.00 WIB"
+                  className={inputClass}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className={`${labelClass} flex items-center gap-1.5`}>
+                  <MapPin className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                  <span>Alamat Kantor / Instansi</span>
+                </label>
+                <input
+                  type="text"
+                  value={draft.contactInfo.address}
+                  onChange={(e) =>
+                    updateField('contactInfo', {
+                      ...draft.contactInfo,
+                      address: e.target.value,
+                    })
+                  }
+                  placeholder="Jl. Pendidikan Matematika No. 45, Jakarta Pusat"
+                  className={inputClass}
+                />
+              </div>
+            </div>
+
+            <div className="mt-5 border-t border-slate-200 pt-4 dark:border-emerald-800/70">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold text-slate-800 dark:text-emerald-100">
+                  Informasi Kontak Lainnya (Opsional: Telegram, Instagram, Website, dll.)
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateField('contactInfo', {
+                      ...draft.contactInfo,
+                      extraItems: [
+                        ...(draft.contactInfo.extraItems || []),
+                        { label: '', value: '' },
+                      ],
+                    })
+                  }
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#064E3B] px-3 text-[11px] font-semibold text-white hover:bg-[#065F46]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Tambah Kontak</span>
+                </button>
+              </div>
+              <div className="mt-3 space-y-2.5">
+                {(draft.contactInfo.extraItems || []).length === 0 ? (
+                  <p className="text-[11px] text-slate-500 dark:text-emerald-200/60">
+                    Belum ada kontak tambahan. Klik <strong>Tambah Kontak</strong> untuk menambahkan saluran lainnya.
+                  </p>
+                ) : (
+                  draft.contactInfo.extraItems.map((item, idx) => (
+                    <div key={idx} className="grid gap-2 sm:grid-cols-12">
+                      <input
+                        type="text"
+                        value={item.label}
+                        onChange={(e) => {
+                          const next = draft.contactInfo.extraItems.map((it, i) =>
+                            i === idx ? { ...it, label: e.target.value } : it
+                          );
+                          updateField('contactInfo', { ...draft.contactInfo, extraItems: next });
+                        }}
+                        placeholder="Label (mis. Instagram / Telegram)"
+                        className={`${inputClass} sm:col-span-4`}
+                      />
+                      <input
+                        type="text"
+                        value={item.value}
+                        onChange={(e) => {
+                          const next = draft.contactInfo.extraItems.map((it, i) =>
+                            i === idx ? { ...it, value: e.target.value } : it
+                          );
+                          updateField('contactInfo', { ...draft.contactInfo, extraItems: next });
+                        }}
+                        placeholder="Nilai (mis. @ahamathlab atau link)"
+                        className={`${inputClass} sm:col-span-7`}
+                      />
+                      <button
+                        type="button"
+                        aria-label="Hapus kontak tambahan"
+                        onClick={() => {
+                          const next = draft.contactInfo.extraItems.filter((_, i) => i !== idx);
+                          updateField('contactInfo', { ...draft.contactInfo, extraItems: next });
+                        }}
+                        className="inline-flex min-h-[38px] items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 sm:col-span-1 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </section>
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            {INFO_KEYS.map(({ key, label, desc }) => {
+              const page = draft.infoPages[key];
+              return (
+                <section key={key} className={cardClass}>
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        Halaman {label}
+                      </h3>
+                      <p className="text-[11px] text-slate-500 dark:text-emerald-200/60">
+                        {desc}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateInfoPage(key, 'title', DEFAULT_INFO_PAGES[key].title);
+                        updateInfoPage(key, 'subtitle', DEFAULT_INFO_PAGES[key].subtitle);
+                        updateInfoPage(key, 'body', DEFAULT_INFO_PAGES[key].body);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-emerald-800 dark:text-emerald-200"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      <span>Default</span>
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      updateInfoPage(key, 'title', DEFAULT_INFO_PAGES[key].title);
-                      updateInfoPage(key, 'subtitle', DEFAULT_INFO_PAGES[key].subtitle);
-                      updateInfoPage(key, 'body', DEFAULT_INFO_PAGES[key].body);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-emerald-800 dark:text-emerald-200"
-                  >
-                    <RotateCcw className="h-3 w-3" />
-                    <span>Default</span>
-                  </button>
-                </div>
-                <div className="mt-4 space-y-3">
-                  <div>
-                    <label className={labelClass}>Judul Modal {label}</label>
-                    <input
-                      type="text"
-                      value={page.title}
-                      onChange={(e) => updateInfoPage(key, 'title', e.target.value)}
-                      className={inputClass}
-                    />
+                  <div className="mt-4 space-y-3">
+                    <div>
+                      <label className={labelClass}>Judul Modal {label}</label>
+                      <input
+                        type="text"
+                        value={page.title}
+                        onChange={(e) => updateInfoPage(key, 'title', e.target.value)}
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Subjudul</label>
+                      <input
+                        type="text"
+                        value={page.subtitle}
+                        onChange={(e) => updateInfoPage(key, 'subtitle', e.target.value)}
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Isi Halaman (Pisahkan paragraf dengan baris kosong)</label>
+                      <textarea
+                        rows={6}
+                        value={page.body}
+                        onChange={(e) => updateInfoPage(key, 'body', e.target.value)}
+                        className={inputClass}
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className={labelClass}>Subjudul</label>
-                    <input
-                      type="text"
-                      value={page.subtitle}
-                      onChange={(e) => updateInfoPage(key, 'subtitle', e.target.value)}
-                      className={inputClass}
-                    />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Isi Halaman (Pisahkan paragraf dengan baris kosong)</label>
-                    <textarea
-                      rows={6}
-                      value={page.body}
-                      onChange={(e) => updateInfoPage(key, 'body', e.target.value)}
-                      className={inputClass}
-                    />
-                  </div>
-                </div>
-              </section>
-            );
-          })}
+                </section>
+              );
+            })}
+          </div>
         </div>
       )}
 
-      {/* TAB 6: PREFIX LISENSI (RAHASIA KHUSUS ADMIN) */}
+      {/* TAB 6: PREFIX LISENSI (HIERARKI TERPADU, RAHASIA KHUSUS ADMIN) */}
       {activeTab === 'prefix' && canManagePrefixes && (
         <section className={cardClass}>
           <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 dark:border-amber-700/80 dark:bg-amber-950/40 dark:text-amber-100">
             <div className="flex items-start gap-2.5">
               <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-400" />
               <div>
-                <p className="font-bold">Rahasia Khusus Admin — Tidak Ditampilkan ke Konsumen</p>
+                <p className="font-bold">Rahasia Khusus Admin — Format Pasti: AHA + 3 Segmen (Huruf / Angka)</p>
                 <p className="mt-0.5 opacity-90">
-                  Prefix kode lisensi ini hanya terlihat dan dapat dikustomisasi oleh Admin di sini maupun saat menerbitkan/mengonfirmasi lisensi. Halaman depan toko, katalog, dan email pesanan tidak pernah membocorkan format prefix.
+                  Prefix lisensi selalu diawali <strong>AHA</strong> lalu 3 segmen bebas berisi <strong>huruf dan/atau angka</strong> (maks. 3 karakter per segmen): <strong>[Modul Utama]</strong> + <strong>[Modul Induk]</strong> + <strong>[Sub Modul]</strong>. Contoh: <code className="rounded bg-amber-200/80 px-1.5 py-0.5 font-mono font-bold text-amber-950 dark:bg-amber-900/70 dark:text-amber-100">AHA111-XXXX-XXXX</code> atau <code className="rounded bg-amber-200/80 px-1.5 py-0.5 font-mono font-bold text-amber-950 dark:bg-amber-900/70 dark:text-amber-100">AHAGTX-XXXX-XXXX</code>. Seluruh perubahan otomatis tersinkron ke seluruh fitur &amp; Google Spreadsheet.
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                updateField('modulePrefixes', getDefaultModulePrefixMap());
-                onToast('success', 'Prefix modul dikembalikan ke default internal. Klik Simpan untuk menerapkan.');
-              }}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-600 dark:bg-amber-900/50 dark:text-amber-100"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reset Prefix Default</span>
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const allCollapsed: Record<string, boolean> = {};
+                  draft.catalogGroups.forEach((g) => {
+                    allCollapsed[g.id] = true;
+                  });
+                  setCollapsedPrefixGroups(allCollapsed);
+                }}
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-200"
+              >
+                <ChevronUp className="h-3.5 w-3.5" />
+                <span>Minimize Semua</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCollapsedPrefixGroups({})}
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-200"
+              >
+                <ChevronDown className="h-3.5 w-3.5" />
+                <span>Buka Semua</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const defGroups = getDefaultGroupPrefixMap(draft.catalogGroups);
+                  const defModSegs = getDefaultModuleSegmentMap(draft.catalogGroups);
+                  const defSubs = getDefaultSubTopicPrefixMap(draft.catalogGroups);
+                  updateField('groupPrefixes', defGroups);
+                  updateField('moduleSegmentPrefixes', defModSegs);
+                  updateField('subTopicPrefixes', defSubs);
+                  updateField(
+                    'modulePrefixes',
+                    buildSyncedModulePrefixes(draft.catalogGroups, defGroups, defModSegs, defSubs)
+                  );
+                  onToast('success', 'Seluruh prefix angka AHA dikembalikan ke default (mis. AHA111). Klik Simpan untuk menerapkan ke Google Spreadsheet.');
+                }}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-600 dark:bg-amber-900/50 dark:text-amber-100"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Reset Prefix Default</span>
+              </button>
+            </div>
           </div>
 
           <div className="mt-5">
-            <div>
-              <label className={labelClass}>
-                Link Base Folder Download File Modul Default (Opsional, mis. Google Drive)
-              </label>
-              <input
-                type="url"
-                value={draft.defaultModuleFileBaseUrl}
-                onChange={(e) => updateField('defaultModuleFileBaseUrl', e.target.value)}
-                placeholder="https://drive.google.com/drive/folders/..."
-                className={inputClass}
-              />
-              <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/60">
-                Terisi otomatis sebagai link default saat admin mengonfirmasi pesanan pembeli agar file modul ikut terkirim ke email.
-              </p>
-            </div>
+            <label className={labelClass}>
+              Link Base Folder Download File Modul Default (Opsional, mis. Google Drive)
+            </label>
+            <input
+              type="url"
+              value={draft.defaultModuleFileBaseUrl}
+              onChange={(e) => updateField('defaultModuleFileBaseUrl', e.target.value)}
+              placeholder="https://drive.google.com/drive/folders/..."
+              className={inputClass}
+            />
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/60">
+              Terisi otomatis sebagai link default saat admin mengonfirmasi pesanan pembeli agar file modul ikut terkirim ke email.
+            </p>
           </div>
 
-          <div className="mt-6 rounded-xl border border-slate-200 dark:border-emerald-800">
-            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3 dark:border-emerald-800 dark:bg-[#031A12]">
-              <div className="flex items-center gap-2">
-                <Layers className="h-4 w-4 text-emerald-800 dark:text-emerald-400" />
-                <h3 className="text-xs font-bold text-slate-900 dark:text-white">
-                  Hierarki Nomor Prefix Modul (Group → Modul Induk → Sub Modul)
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsPrefixTableMinimized((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-200"
-              >
-                {isPrefixTableMinimized ? (
-                  <>
-                    <ChevronDown className="h-3 w-3" />
-                    <span>Perbesar Tabel</span>
-                  </>
-                ) : (
-                  <>
-                    <ChevronUp className="h-3 w-3" />
-                    <span>Minimize Tabel</span>
-                  </>
-                )}
-              </button>
-            </div>
+          <div className="mt-6 space-y-4">
+            {draft.catalogGroups.map((group, groupIdx) => {
+              const isCollapsed = Boolean(collapsedPrefixGroups[group.id]);
+              const defaultGroupDigit = cleanAhaDigitSegment(group.code, String(groupIdx + 1));
+              const currentGroupDigit = cleanAhaDigitSegment(
+                draft.groupPrefixes?.[group.id] ?? defaultGroupDigit,
+                defaultGroupDigit
+              );
+              const totalModules = group.categories.reduce((acc, c) => acc + c.modules.length, 0);
 
-            {!isPrefixTableMinimized && (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-100/70 font-semibold text-slate-700 dark:border-emerald-800 dark:bg-[#042419] dark:text-emerald-100">
-                    <tr>
-                      <th className="px-4 py-2.5">Hierarki (Group / Laboratorium & Modul)</th>
-                      <th className="px-4 py-2.5">Status</th>
-                      <th className="px-4 py-2.5">Prefix Kustom Admin</th>
-                      <th className="px-4 py-2.5">Contoh Format Kode Lisensi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-emerald-800/70">
-                    {getLiveAllModules(draft.catalogGroups).map((mod) => {
-                      const currentPrefix = (draft.modulePrefixes?.[mod.code] || mod.code).toUpperCase();
-                      return (
-                        <tr key={mod.code} className="hover:bg-slate-50/70 dark:hover:bg-emerald-900/20">
-                          <td className="px-4 py-2.5">
-                            <div className="flex items-center gap-2">
-                              <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-200">
-                                {mod.groupName}
-                              </span>
-                              <span className="text-slate-400">/</span>
-                              <span className="font-semibold text-slate-900 dark:text-white">{mod.name}</span>
-                            </div>
-                            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-emerald-200/60">
-                              Kategori: {mod.categoryName} • Kode Dasar: {mod.code}
-                            </p>
-                          </td>
-                          <td className="px-4 py-2.5">
-                            {mod.status === 'available' ? (
-                              <span className="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-200">
-                                Tersedia
-                              </span>
-                            ) : (
-                              <span className="inline-flex rounded-full border border-amber-400 bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900 dark:border-amber-600 dark:bg-amber-900/50 dark:text-amber-200">
-                                Pengembangan
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-2.5">
-                            <input
-                              type="text"
-                              maxLength={12}
-                              value={draft.modulePrefixes?.[mod.code] ?? mod.code}
-                              onChange={(e) => {
-                                const cleaned = e.target.value
-                                  .toUpperCase()
-                                  .replace(/[^A-Z0-9]/g, '')
-                                  .slice(0, 12);
-                                updateField('modulePrefixes', {
-                                  ...draft.modulePrefixes,
-                                  [mod.code]: cleaned,
-                                });
-                              }}
-                              className="min-h-[36px] w-36 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs font-bold uppercase text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-700 dark:bg-[#031A12] dark:text-emerald-200"
-                            />
-                          </td>
-                          <td className="px-4 py-2.5 font-mono text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
-                            {currentPrefix || mod.code}-XXXX-XXXX
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
+              return (
+                <div
+                  key={group.id}
+                  className="overflow-hidden rounded-xl border border-slate-200 dark:border-emerald-800"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3 dark:border-emerald-800 dark:bg-[#031A12]">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <Layers className="h-4 w-4 text-emerald-800 dark:text-emerald-400" />
+                      <div>
+                        <p className="text-xs font-bold text-slate-900 dark:text-white">
+                          Modul Utama: {group.title}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-emerald-200/60">
+                          {group.categories.length} Kategori • {totalModules} Modul Induk
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-2.5 py-1 dark:border-emerald-700 dark:bg-[#062117]">
+                        <span className="text-[10px] font-semibold text-slate-500 dark:text-emerald-300">
+                          Segmen 1 (Huruf/Angka):
+                        </span>
+                        <input
+                          type="text"
+                          maxLength={3}
+                          value={draft.groupPrefixes?.[group.id] ?? defaultGroupDigit}
+                          onChange={(e) => {
+                            const cleaned = e.target.value
+                              .toUpperCase()
+                              .replace(/[^A-Z0-9]/g, '')
+                              .slice(0, 3);
+                            const nextGroups = { ...draft.groupPrefixes, [group.id]: cleaned };
+                            updateField('groupPrefixes', nextGroups);
+                            updateField(
+                              'modulePrefixes',
+                              buildSyncedModulePrefixes(
+                                draft.catalogGroups,
+                                nextGroups,
+                                draft.moduleSegmentPrefixes || {},
+                                draft.subTopicPrefixes || {}
+                              )
+                            );
+                          }}
+                          className="w-12 rounded border border-slate-300 bg-transparent px-1.5 py-0.5 text-center font-mono text-xs font-bold uppercase text-emerald-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-700 dark:text-emerald-200"
+                        />
+                        <span className="font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                          AHA{currentGroupDigit}xx
+                        </span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCollapsedPrefixGroups((prev) => ({
+                          ...prev,
+                          [group.id]: !prev[group.id],
+                        }))
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-200"
+                    >
+                      {isCollapsed ? (
+                        <>
+                          <ChevronDown className="h-3.5 w-3.5" />
+                          <span>Perbesar</span>
+                        </>
+                      ) : (
+                        <>
+                          <ChevronUp className="h-3.5 w-3.5" />
+                          <span>Minimize</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {!isCollapsed && (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="border-b border-slate-200 bg-slate-100/70 font-semibold text-slate-700 dark:border-emerald-800 dark:bg-[#042419] dark:text-emerald-100">
+                          <tr>
+                            <th className="px-4 py-2.5">Level &amp; Nama (Modul Induk &rarr; Sub Modul)</th>
+                            <th className="px-4 py-2.5">Status</th>
+                            <th className="px-4 py-2.5">Kode Segmen (Huruf/Angka)</th>
+                            <th className="px-4 py-2.5">Hasil Prefix Lisensi</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 dark:divide-emerald-800/70">
+                          {group.categories.flatMap((cat) =>
+                            cat.modules.flatMap((mod, modIdx) => {
+                              const match = String(mod.code || '').match(/^AHA\d\d([A-Z0-9])$/i);
+                              const defaultModDigit = match ? match[1].toUpperCase() : String(modIdx + 1);
+                              const currentModDigit = cleanAhaDigitSegment(
+                                draft.moduleSegmentPrefixes?.[mod.code] ?? defaultModDigit,
+                                defaultModDigit
+                              );
+                              const firstSubKey = buildSubTopicPrefixKey(mod.code, 0);
+                              const firstSubDigit = cleanAhaDigitSegment(
+                                draft.subTopicPrefixes?.[firstSubKey] ?? '1',
+                                '1'
+                              );
+                              const modRow = (
+                                <tr
+                                  key={`${group.id}-${cat.id}-${mod.id}`}
+                                  className="bg-emerald-50/40 dark:bg-emerald-950/25"
+                                >
+                                  <td className="px-4 py-2.5">
+                                    <p className="font-bold text-slate-900 dark:text-white">
+                                      {mod.name}
+                                    </p>
+                                    <p className="text-[10px] text-slate-500 dark:text-emerald-200/60">
+                                      Modul Induk (Segmen ke-2) • {cat.name}
+                                    </p>
+                                  </td>
+                                  <td className="px-4 py-2.5">
+                                    {mod.status === 'available' ? (
+                                      <span className="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-200">
+                                        Tersedia
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex rounded-full border border-amber-400 bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900 dark:border-amber-600 dark:bg-amber-900/50 dark:text-amber-200">
+                                        Pengembangan
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="px-4 py-2.5">
+                                    <input
+                                      type="text"
+                                      maxLength={3}
+                                      value={draft.moduleSegmentPrefixes?.[mod.code] ?? defaultModDigit}
+                                      onChange={(e) => {
+                                        const cleaned = e.target.value
+                                          .toUpperCase()
+                                          .replace(/[^A-Z0-9]/g, '')
+                                          .slice(0, 3);
+                                        const nextModSegs = {
+                                          ...(draft.moduleSegmentPrefixes || {}),
+                                          [mod.code]: cleaned,
+                                        };
+                                        updateField('moduleSegmentPrefixes', nextModSegs);
+                                        updateField(
+                                          'modulePrefixes',
+                                          buildSyncedModulePrefixes(
+                                            draft.catalogGroups,
+                                            draft.groupPrefixes || {},
+                                            nextModSegs,
+                                            draft.subTopicPrefixes || {}
+                                          )
+                                        );
+                                      }}
+                                      className="min-h-[34px] w-16 rounded-lg border border-slate-300 bg-white px-2 text-center font-mono text-xs font-bold uppercase text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-700 dark:bg-[#031A12] dark:text-emerald-200"
+                                    />
+                                  </td>
+                                  <td className="px-4 py-2.5 font-mono text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+                                    {composeAhaLicensePrefix(currentGroupDigit, currentModDigit, firstSubDigit)}-XXXX-XXXX
+                                  </td>
+                                </tr>
+                              );
+
+                              const subRows = (mod.contents || []).map((subLabel, subIdx) => {
+                                const subKey = buildSubTopicPrefixKey(mod.code, subIdx);
+                                const defaultSub = String(subIdx + 1);
+                                const currentSub = cleanAhaDigitSegment(
+                                  draft.subTopicPrefixes?.[subKey] ?? defaultSub,
+                                  defaultSub
+                                );
+                                return (
+                                  <tr
+                                    key={subKey}
+                                    className="hover:bg-slate-50/70 dark:hover:bg-emerald-900/20"
+                                  >
+                                    <td className="py-2 pl-9 pr-4">
+                                      <p className="text-[11px] text-slate-700 dark:text-emerald-100/85">
+                                        &lfloor; {subLabel.label}
+                                      </p>
+                                    </td>
+                                    <td className="px-4 py-2 text-[10px] text-slate-400">
+                                      Sub Modul (Segmen ke-3)
+                                    </td>
+                                    <td className="px-4 py-2">
+                                      <input
+                                        type="text"
+                                        maxLength={3}
+                                        value={draft.subTopicPrefixes?.[subKey] ?? defaultSub}
+                                        onChange={(e) => {
+                                          const cleaned = e.target.value
+                                            .toUpperCase()
+                                            .replace(/[^A-Z0-9]/g, '')
+                                            .slice(0, 3);
+                                          const nextSubSegs = {
+                                            ...(draft.subTopicPrefixes || {}),
+                                            [subKey]: cleaned,
+                                          };
+                                          updateField('subTopicPrefixes', nextSubSegs);
+                                          updateField(
+                                            'modulePrefixes',
+                                            buildSyncedModulePrefixes(
+                                              draft.catalogGroups,
+                                              draft.groupPrefixes || {},
+                                              draft.moduleSegmentPrefixes || {},
+                                              nextSubSegs
+                                            )
+                                          );
+                                        }}
+                                        className="min-h-[30px] w-14 rounded-md border border-slate-300 bg-white px-2 text-center font-mono text-[11px] font-bold uppercase text-slate-800 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-200"
+                                      />
+                                    </td>
+                                    <td className="px-4 py-2 font-mono text-[11px] font-bold text-slate-700 dark:text-emerald-300">
+                                      {composeAhaLicensePrefix(currentGroupDigit, currentModDigit, currentSub)}-XXXX-XXXX
+                                    </td>
+                                  </tr>
+                                );
+                              });
+
+                              return [modRow, ...subRows];
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </section>
       )}

@@ -60,11 +60,11 @@ const SCREENSHOTS: ScreenshotItem[] = [
   {
     id: 'database-codegs-v26',
     number: 'Gambar 6',
-    title: `Database 8 Tab & Google Apps Script (Code.gs ${APP_VERSION})`,
+    title: `Database 9 Tab & Google Apps Script (Code.gs ${APP_VERSION})`,
     caption:
-      'Skema 8 tab v2.7 beserta Code.gs v2.7.0 dengan kunci pengaturan admin_password_sync, license_cycle (annual), direct_admin_xlsm_enabled, interactive_userform_v2, auto_unblock_vbs, dan lampiran .xlsm otomatis pada confirm_order.',
+      'Skema 9 tab v2.8.0 (+ tab Chat_Pesan 12 kolom) beserta Code.gs v2.8.0 dengan kunci pengaturan xlsm_userform_embedded, macro_unblock_guide, per_module_pricing, hierarchical_prefixes, dan visitor_chat_enabled.',
     src: '/screenshots/06-database-codegs-v26.svg',
-    alt: 'Tangkapan layar struktur 8 tab spreadsheet dan Code.gs v2.7.0',
+    alt: 'Tangkapan layar struktur 9 tab spreadsheet dan Code.gs v2.8.0',
   },
   {
     id: 'excel-dashboard-gerbang-v26',
@@ -98,9 +98,27 @@ const SCREENSHOTS: ScreenshotItem[] = [
     number: 'Gambar 10',
     title: 'Siklus Lisensi Tahunan, Password Admin Excel & Code.gs v2.7.0',
     caption:
-      'Opsi masa berlaku di bawah 1 tahun (30/90/180 hari) dihapus — hanya tahunan (1–3 Tahun & Selamanya). Default Password Admin Excel adalah admin123456 dan dapat diubah di menu Pengaturan, disertai auto-unblock makro di Generator Excel VBA serta penghitung pengunjung web real.',
+      'Opsi masa berlaku di bawah 1 tahun (30/90/180 hari) dihapus — hanya tahunan (1–3 Tahun & Selamanya). Default Password Admin Excel adalah admin123456 dan dapat diubah di menu Pengaturan Umum, disertai auto-unblock makro di Generator Excel VBA serta penghitung pengunjung web real.',
     src: '/screenshots/10-annual-cycle-codegs-v27.svg',
     alt: 'Tangkapan layar siklus lisensi tahunan, password admin Excel, dan Code.gs v2.7.0',
+  },
+  {
+    id: 'xlsm-userform-unblock-guide-v28',
+    number: 'Gambar 11',
+    title: 'UserForm Tertanam di .XLSM & Panduan Membuka Blokir Makro',
+    caption:
+      'Download Excel (.xlsm) langsung menyertakan MSForms UserForm interaktif 2-tab (judul "AHA MATH LAB - Gerbang Akses Interaktif", bukan UserForm1) serta tampilan 4 langkah membuka blokir makro dan tips Trusted Locations di seluruh file Excel hasil unduhan.',
+    src: '/screenshots/11-xlsm-userform-unblock-guide-v28.svg',
+    alt: 'Tangkapan layar UserForm interaktif tertanam di .xlsm dan panduan membuka blokir makro',
+  },
+  {
+    id: 'prefix-hierarchy-pricing-chat-v28',
+    number: 'Gambar 12',
+    title: 'Prefix Hierarkis, Harga Per Modul, Kontak & Chat Pengunjung',
+    caption:
+      'Prefix kode lisensi kini 1 kesatuan (Modul Utama -> Modul Induk -> Sub Modul) dengan tombol Minimize per Modul Utama & sinkron ke Modul & Sub-Sub. Tersedia harga per modul induk, halaman Kontak terstruktur, fitur Chat Pengunjung <-> Admin AHA-MathLab, dan Database 9 Tab (Chat_Pesan).',
+    src: '/screenshots/12-prefix-hierarchy-pricing-chat-v28.svg',
+    alt: 'Tangkapan layar prefix hierarkis, harga per modul, kontak terstruktur, chat pengunjung, dan database 9 tab',
   },
 ];
 
@@ -117,7 +135,7 @@ export const GuideScreenshotsGallery: React.FC = () => {
               Tangkapan Layar Antarmuka Aplikasi (AHA MATH LAB {APP_VERSION})
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Panduan visual terbaru {APP_VERSION}: UserForm interaktif 2-tab, Excel Mode Admin (.xlsm) tanpa password, pengaturan Password Admin Excel (default admin123456), Generator Excel VBA, siklus lisensi tahunan, penghitung pengunjung web, serta Database 8 tab &amp; Code.gs {APP_VERSION}.
+              Panduan visual terbaru {APP_VERSION}: UserForm interaktif tertanam di .xlsm, panduan buka blokir makro di semua file Excel, tombol Simpan khusus Password Admin Excel, Prefix hierarkis &amp; minimize per Modul Utama, harga per modul induk, Kontak terstruktur, Chat Pengunjung ↔ Admin, serta Database 9 tab &amp; Code.gs {APP_VERSION}.
             </p>
           </div>
         </div>

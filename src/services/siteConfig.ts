@@ -117,6 +117,20 @@ export interface InfoPageContent {
   body: string;
 }
 
+export interface ContactExtraItem {
+  label: string;
+  value: string;
+}
+
+export interface ContactInfoConfig {
+  phone: string;
+  whatsapp: string;
+  email: string;
+  operatingHours: string;
+  address: string;
+  extraItems: ContactExtraItem[];
+}
+
 export interface InfoPagesConfig {
   tentang: InfoPageContent;
   profil: InfoPageContent;
@@ -176,9 +190,14 @@ export interface SiteConfig {
 
   // Halaman info footer (Tentang, Profil, Kontak, Privasi, Ketentuan)
   infoPages: InfoPagesConfig;
+  contactInfo: ContactInfoConfig;
 
   // Pengaturan khusus Admin (TIDAK ditampilkan ke konsumen/publik)
+  // Format pasti: AHA + [Digit Modul Utama] + [Digit Modul Induk] + [Digit Sub Modul] -> AHA111-XXXX-XXXX
+  groupPrefixes: Record<string, string>;
+  moduleSegmentPrefixes: Record<string, string>;
   modulePrefixes: Record<string, string>;
+  subTopicPrefixes: Record<string, string>;
   defaultModuleFileBaseUrl: string;
   excelAdminPassword: string;
 
@@ -193,6 +212,109 @@ export interface SiteConfig {
 }
 
 export const DEFAULT_EXCEL_ADMIN_PASSWORD = 'admin123456';
+
+export const DEFAULT_CONTACT_INFO: ContactInfoConfig = {
+  phone: '+62 812-3456-7890',
+  whatsapp: '6281234567890',
+  email: 'admin@aha-mathlab.com',
+  operatingHours: 'Senin s.d. Sabtu, 08.00 – 17.00 WIB',
+  address: 'Jl. Pendidikan Matematika No. 45, Komplek Lab Sains, Jakarta Pusat',
+  extraItems: [
+    { label: 'Email Notifikasi Admin', value: 'poncow@aha-mathlab.com' },
+  ],
+};
+
+export function cleanAhaDigitSegment(raw: string | undefined | null, fallback = '1'): string {
+  const cleaned = String(raw ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 3);
+  return cleaned || fallback;
+}
+
+export function composeAhaLicensePrefix(
+  groupSeg?: string | null,
+  moduleSeg?: string | null,
+  subSeg?: string | null
+): string {
+  const g = cleanAhaDigitSegment(groupSeg, '1');
+  const m = cleanAhaDigitSegment(moduleSeg, '1');
+  const s = cleanAhaDigitSegment(subSeg, '1');
+  return `AHA${g}${m}${s}`;
+}
+
+export function getDefaultGroupPrefixMap(
+  groups: CatalogGroupNode[] = MODULE_CATALOG_GROUPS
+): Record<string, string> {
+  const map: Record<string, string> = {};
+  groups.forEach((g, idx) => {
+    map[g.id] = cleanAhaDigitSegment(g.code, String(idx + 1));
+  });
+  return map;
+}
+
+export function getDefaultModuleSegmentMap(
+  groups: CatalogGroupNode[] = MODULE_CATALOG_GROUPS
+): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const g of groups) {
+    for (const c of g.categories) {
+      c.modules.forEach((m, mi) => {
+        const match = String(m.code || '').match(/^AHA\d\d([A-Z0-9])$/i);
+        map[m.code] = match ? match[1].toUpperCase() : String(mi + 1);
+      });
+    }
+  }
+  return map;
+}
+
+export function buildSubTopicPrefixKey(modCode: string, subIndex: number): string {
+  return `${String(modCode || '').trim().toUpperCase()}::${String(subIndex + 1).padStart(2, '0')}`;
+}
+
+export function getDefaultSubTopicPrefixMap(
+  groups: CatalogGroupNode[] = MODULE_CATALOG_GROUPS
+): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const g of groups) {
+    for (const c of g.categories) {
+      for (const m of c.modules) {
+        (m.contents || []).forEach((_, idx) => {
+          map[buildSubTopicPrefixKey(m.code, idx)] = String(idx + 1);
+        });
+      }
+    }
+  }
+  return map;
+}
+
+/**
+ * Bangun peta modulePrefixes terpadu (AHA + ModulUtama + ModulInduk + SubModul Pertama, mis. AHA111)
+ * agar seluruh modal lisensi, pesanan, dan Excel VBA otomatis mengikuti 3 segmen angka.
+ */
+export function buildSyncedModulePrefixes(
+  groups: CatalogGroupNode[],
+  groupPrefixes: Record<string, string>,
+  moduleSegmentPrefixes: Record<string, string>,
+  subTopicPrefixes: Record<string, string>
+): Record<string, string> {
+  const synced: Record<string, string> = {};
+  groups.forEach((g, gi) => {
+    const gSeg = cleanAhaDigitSegment(groupPrefixes[g.id] ?? g.code, String(gi + 1));
+    g.categories.forEach((c) => {
+      c.modules.forEach((m, mi) => {
+        const fallbackModMatch = String(m.code || '').match(/^AHA\d\d([A-Z0-9])$/i);
+        const defaultModSeg = fallbackModMatch ? fallbackModMatch[1].toUpperCase() : String(mi + 1);
+        const mSeg = cleanAhaDigitSegment(moduleSegmentPrefixes[m.code] ?? defaultModSeg, defaultModSeg);
+        const firstSubKey = buildSubTopicPrefixKey(m.code, 0);
+        const sSeg = cleanAhaDigitSegment(subTopicPrefixes[firstSubKey] ?? '1', '1');
+        synced[m.code] = composeAhaLicensePrefix(gSeg, mSeg, sSeg);
+      });
+    });
+  });
+  return synced;
+}
 
 const STORAGE_KEY = 'aha_math_lab_site_config_v2';
 const SIDEBAR_HIDDEN_KEY = 'aha_math_lab_sidebar_hidden';
@@ -329,7 +451,14 @@ export function getDefaultSiteConfig(): SiteConfig {
       privasi: { ...DEFAULT_INFO_PAGES.privasi },
       ketentuan: { ...DEFAULT_INFO_PAGES.ketentuan },
     },
+    contactInfo: {
+      ...DEFAULT_CONTACT_INFO,
+      extraItems: DEFAULT_CONTACT_INFO.extraItems.map((item) => ({ ...item })),
+    },
+    groupPrefixes: getDefaultGroupPrefixMap(),
+    moduleSegmentPrefixes: getDefaultModuleSegmentMap(),
     modulePrefixes: getDefaultModulePrefixMap(),
+    subTopicPrefixes: getDefaultSubTopicPrefixMap(),
     defaultModuleFileBaseUrl: '',
     excelAdminPassword: DEFAULT_EXCEL_ADMIN_PASSWORD,
     accentTheme: 'emerald',
@@ -363,9 +492,91 @@ export function loadSiteConfig(): SiteConfig {
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<SiteConfig>;
 
+    const activeGroups =
+      Array.isArray(parsed.catalogGroups) && parsed.catalogGroups.length > 0
+        ? cloneCatalogGroups(parsed.catalogGroups)
+        : defaults.catalogGroups;
+
+    const defaultGroupSegs = getDefaultGroupPrefixMap(activeGroups);
+    const mergedGroupPrefixes: Record<string, string> = { ...defaultGroupSegs };
+    if (parsed.groupPrefixes && typeof parsed.groupPrefixes === 'object') {
+      for (const g of activeGroups) {
+        const rawG = String(parsed.groupPrefixes[g.id] ?? '').trim().toUpperCase();
+        const legacyAbbr = g.shortTitle.toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(0, 6);
+        // Normalisasi nilai lama berbasis huruf (mis. "GEOLAB") menjadi segmen angka default ("1")
+        if (rawG && rawG !== legacyAbbr && rawG.length <= 3) {
+          mergedGroupPrefixes[g.id] = cleanAhaDigitSegment(rawG, defaultGroupSegs[g.id] || '1');
+        }
+      }
+    }
+
+    const defaultModSegs = getDefaultModuleSegmentMap(activeGroups);
+    const mergedModuleSegmentPrefixes: Record<string, string> = { ...defaultModSegs };
+    if (parsed.moduleSegmentPrefixes && typeof parsed.moduleSegmentPrefixes === 'object') {
+      for (const [k, v] of Object.entries(parsed.moduleSegmentPrefixes)) {
+        const cleaned = cleanAhaDigitSegment(v, defaultModSegs[k] || '1');
+        if (cleaned) mergedModuleSegmentPrefixes[k] = cleaned;
+      }
+    } else if (parsed.modulePrefixes && typeof parsed.modulePrefixes === 'object') {
+      // Migrasi segmen digit modul jika sebelumnya tersimpan di modulePrefixes sebagai AHAxyz
+      for (const [k, v] of Object.entries(parsed.modulePrefixes)) {
+        const rawVal = String(v || '').trim().toUpperCase();
+        if (/^[A-Z0-9]{1,3}$/.test(rawVal) && rawVal !== k) {
+          mergedModuleSegmentPrefixes[k] = rawVal;
+        }
+      }
+    }
+
+    const defaultSubSegs = getDefaultSubTopicPrefixMap(activeGroups);
+    const mergedSubTopicPrefixes: Record<string, string> = { ...defaultSubSegs };
+    if (parsed.subTopicPrefixes && typeof parsed.subTopicPrefixes === 'object') {
+      for (const [k, v] of Object.entries(parsed.subTopicPrefixes)) {
+        const rawSub = String(v ?? '').trim().toUpperCase();
+        // Normalisasi "01" lama -> "1"
+        const stripped = /^0\d$/.test(rawSub) ? String(Number(rawSub)) : rawSub;
+        if (stripped) {
+          mergedSubTopicPrefixes[k] = cleanAhaDigitSegment(stripped, defaultSubSegs[k] || '1');
+        }
+      }
+    }
+
     const mergedPrefixes: Record<string, string> = {
       ...defaults.modulePrefixes,
-      ...(parsed.modulePrefixes && typeof parsed.modulePrefixes === 'object' ? parsed.modulePrefixes : {}),
+      ...buildSyncedModulePrefixes(
+        activeGroups,
+        mergedGroupPrefixes,
+        mergedModuleSegmentPrefixes,
+        mergedSubTopicPrefixes
+      ),
+    };
+
+    const mergedContactInfo: ContactInfoConfig = {
+      phone:
+        typeof parsed.contactInfo?.phone === 'string'
+          ? parsed.contactInfo.phone
+          : defaults.contactInfo.phone,
+      whatsapp:
+        typeof parsed.contactInfo?.whatsapp === 'string'
+          ? parsed.contactInfo.whatsapp
+          : defaults.contactInfo.whatsapp,
+      email:
+        typeof parsed.contactInfo?.email === 'string'
+          ? parsed.contactInfo.email
+          : defaults.contactInfo.email,
+      operatingHours:
+        typeof parsed.contactInfo?.operatingHours === 'string'
+          ? parsed.contactInfo.operatingHours
+          : defaults.contactInfo.operatingHours,
+      address:
+        typeof parsed.contactInfo?.address === 'string'
+          ? parsed.contactInfo.address
+          : defaults.contactInfo.address,
+      extraItems: Array.isArray(parsed.contactInfo?.extraItems)
+        ? parsed.contactInfo.extraItems.map((it) => ({
+            label: String(it?.label || ''),
+            value: String(it?.value || ''),
+          }))
+        : defaults.contactInfo.extraItems.map((it) => ({ ...it })),
     };
 
     const rawCopyright = String(parsed.footerCopyrightText || '').trim();
@@ -453,17 +664,18 @@ export function loadSiteConfig(): SiteConfig {
               return saved;
             })()
           : defaults.paymentMethods,
-      catalogGroups:
-        Array.isArray(parsed.catalogGroups) && parsed.catalogGroups.length > 0
-          ? cloneCatalogGroups(parsed.catalogGroups)
-          : defaults.catalogGroups,
+      catalogGroups: activeGroups,
       heroStats:
         Array.isArray(parsed.heroStats) && parsed.heroStats.length > 0
           ? parsed.heroStats
           : defaults.heroStats,
       yearOptions: validYears.length > 0 ? validYears : defaults.yearOptions,
       infoPages: mergedInfo,
+      contactInfo: mergedContactInfo,
+      groupPrefixes: mergedGroupPrefixes,
+      moduleSegmentPrefixes: mergedModuleSegmentPrefixes,
       modulePrefixes: mergedPrefixes,
+      subTopicPrefixes: mergedSubTopicPrefixes,
       excelAdminPassword:
         String(parsed.excelAdminPassword || '').trim() || DEFAULT_EXCEL_ADMIN_PASSWORD,
     };
@@ -476,9 +688,134 @@ export function getConfiguredExcelAdminPassword(): string {
   return loadSiteConfig().excelAdminPassword || DEFAULT_EXCEL_ADMIN_PASSWORD;
 }
 
+const DEFAULT_GAS_WEBAPP_FALLBACK =
+  'https://script.google.com/macros/s/AKfycbw38a7cO133fQDKfRxf6fMr0kM1bhAPk0f5GNss66sP2iPRvlsOllH5mv-ECCKdQ14xNA/exec';
+
+function getActiveGasEndpoint(): string {
+  if (typeof window === 'undefined') return DEFAULT_GAS_WEBAPP_FALLBACK;
+  try {
+    return window.localStorage.getItem('aha_gas_webapp_url')?.trim() || DEFAULT_GAS_WEBAPP_FALLBACK;
+  } catch {
+    return DEFAULT_GAS_WEBAPP_FALLBACK;
+  }
+}
+
+function getActiveSpreadsheetUrl(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.localStorage.getItem('aha_spreadsheet_url')?.trim() || '';
+  } catch {
+    return '';
+  }
+}
+
+export async function syncSiteConfigToSpreadsheet(
+  config: SiteConfig,
+  actorUsername?: string
+): Promise<{ synced: boolean; message: string }> {
+  const gasUrl = getActiveGasEndpoint();
+  if (!gasUrl || !gasUrl.startsWith('http')) {
+    return { synced: false, message: 'URL Web App Google Apps Script belum dikonfigurasi.' };
+  }
+  const actor = actorUsername?.trim() || (() => {
+    try {
+      const raw = window.localStorage.getItem('aha_admin_session');
+      return raw ? String((JSON.parse(raw) as { username?: string }).username || '') : '';
+    } catch {
+      return '';
+    }
+  })();
+  if (!actor) {
+    return { synced: false, message: 'Sesi admin tidak ditemukan (disimpan di cache lokal).' };
+  }
+  try {
+    const resp = await fetch(gasUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'save_site_config',
+        actor_username: actor,
+        spreadsheet_url: getActiveSpreadsheetUrl(),
+        site_config: JSON.stringify(config),
+      }),
+    });
+    const json = (await resp.json()) as { success?: boolean; message?: string };
+    if (json?.success) {
+      return {
+        synced: true,
+        message: json.message || 'Seluruh pengaturan berhasil disinkronkan ke Google Spreadsheet.',
+      };
+    }
+    return {
+      synced: false,
+      message: json?.message || 'Google Spreadsheet menolak penyimpanan pengaturan.',
+    };
+  } catch {
+    return {
+      synced: false,
+      message: 'Tidak dapat terhubung ke Google Spreadsheet saat ini (tersimpan sementara di browser).',
+    };
+  }
+}
+
+export async function fetchSiteConfigFromSpreadsheet(
+  actorUsername?: string
+): Promise<{ loaded: boolean; config?: SiteConfig }> {
+  const gasUrl = getActiveGasEndpoint();
+  if (!gasUrl || !gasUrl.startsWith('http')) return { loaded: false };
+  try {
+    const resp = await fetch(gasUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'get_site_config',
+        actor_username: actorUsername || '',
+        spreadsheet_url: getActiveSpreadsheetUrl(),
+      }),
+    });
+    const json = (await resp.json()) as {
+      success?: boolean;
+      site_config?: Partial<SiteConfig> | null;
+    };
+    if (!json?.success || !json.site_config || typeof json.site_config !== 'object') {
+      return { loaded: false };
+    }
+    const existing = loadSiteConfig();
+    const mergedRaw = {
+      ...existing,
+      ...json.site_config,
+      // Pertahankan password admin Excel lokal bila endpoint publik menyembunyikannya
+      excelAdminPassword:
+        typeof json.site_config.excelAdminPassword === 'string' &&
+        json.site_config.excelAdminPassword.trim()
+          ? json.site_config.excelAdminPassword
+          : existing.excelAdminPassword,
+    };
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(mergedRaw));
+    const normalized = loadSiteConfig();
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+    window.dispatchEvent(new CustomEvent(UPDATE_EVENT));
+    return { loaded: true, config: normalized };
+  } catch {
+    return { loaded: false };
+  }
+}
+
 export function saveSiteConfig(config: SiteConfig): { ok: boolean; error?: string } {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    const normalizedConfig: SiteConfig = {
+      ...config,
+      modulePrefixes: {
+        ...config.modulePrefixes,
+        ...buildSyncedModulePrefixes(
+          config.catalogGroups,
+          config.groupPrefixes || {},
+          config.moduleSegmentPrefixes || {},
+          config.subTopicPrefixes || {}
+        ),
+      },
+    };
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalizedConfig));
     window.dispatchEvent(new CustomEvent(UPDATE_EVENT));
     return { ok: true };
   } catch (err) {

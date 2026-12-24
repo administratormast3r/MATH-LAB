@@ -482,6 +482,14 @@ export function buildCompoundFileBinary(rootChildren: CfbNodeInput[]): Uint8Arra
   return totalOut;
 }
 
+export interface VbaUserFormSpec {
+  name: string;
+  caption?: string;
+  widthPt?: number;
+  heightPt?: number;
+  sourceCode: string;
+}
+
 export interface VbaProjectBuildOptions {
   projectName?: string;
   workbookCodeName?: string;
@@ -489,11 +497,13 @@ export interface VbaProjectBuildOptions {
   moduleName: string;
   moduleCode: string;
   workbookCode: string;
+  userForms?: VbaUserFormSpec[];
 }
 
 interface VbaModuleSpec {
   name: string;
   isDocument: boolean;
+  isUserForm?: boolean;
   sourceCode: string;
 }
 
@@ -593,6 +603,15 @@ function buildDirStreamRaw(projectName: string, modules: VbaModuleSpec[]): Uint8
     '*\\G{00020430-0000-0000-C000-000000000046}#2.0#0#C:\\Windows\\SysWOW64\\stdole2.tlb#OLE Automation'
   );
 
+  // Microsoft Forms 2.0 Object Library (required when embedding UserForms like frmGerbangAkses)
+  if (modules.some((m) => m.isUserForm)) {
+    writeReferenceRecord(
+      w,
+      'MSForms',
+      '*\\G{0D452EE1-E08F-101A-852E-02608C4D0BB4}#2.0#0#C:\\Windows\\SysWOW64\\FM20.DLL#Microsoft Forms 2.0 Object Library'
+    );
+  }
+
   // PROJECTMODULES
   w.writeU16(0x000f);
   w.writeU32(2);
@@ -689,6 +708,113 @@ function makeStandardModuleSource(moduleName: string, moduleCode: string): strin
   return `Attribute VB_Name = "${moduleName}"\r\n${cleanBody}\r\n`;
 }
 
+function makeUserFormModuleSource(formName: string, formCode: string): string {
+  const header = [
+    `Attribute VB_Name = "${formName}"`,
+    'Attribute VB_Base = "0{C62A69F0-16DC-11CE-9E98-00AA00574A4F}{00000000-0000-0000-0000-000000000000}"',
+    'Attribute VB_GlobalNameSpace = False',
+    'Attribute VB_Creatable = False',
+    'Attribute VB_PredeclaredId = True',
+    'Attribute VB_Exposed = False',
+    'Attribute VB_TemplateDerived = False',
+    'Attribute VB_Customizable = False',
+  ].join('\r\n');
+  const cleanBody = normalizeVbaCrlf(formCode).trim();
+  return `${header}\r\n${cleanBody || 'Option Explicit'}\r\n`;
+}
+
+/**
+ * Build minimal [MS-OFORMS] 2.2.10 FormControl stream (`f`) with 0 design-time controls.
+ * Controls are constructed dynamically at runtime inside UserForm_Initialize using Me.Controls.Add.
+ */
+function buildEmptyFormFStream(widthPt: number, heightPt: number): Uint8Array {
+  const w = new ByteWriter();
+  // HIMETRIC conversion: 1 pt = 2540 / 72 ~= 35.2778 himetric units
+  const cx = Math.round(widthPt * 35.2778);
+  const cy = Math.round(heightPt * 35.2778);
+
+  // [MS-OFORMS] 2.2.10.2 FormPropMask exact bit positions:
+  //   bit 1 (0x00000002): fBackColor (4 bytes)
+  //   bit 3 (0x00000008): fNextAvailableID (4 bytes)
+  //   bit 9 (0x00000200): fLogicalSize (8 bytes in ExtraDataBlock: cx, cy in HIMETRIC)
+  // Total body = 4 (PropMask) + 4 (BackColor) + 4 (NextAvailableID) + 8 (LogicalSize) = 20 bytes (4-byte aligned).
+  const propMask = 0x00000002 | 0x00000008 | 0x00000200;
+  const body = new ByteWriter();
+  body.writeU32(propMask);
+  body.writeU32(0x00f4fbf6); // BackColor (BGR for #F6FBF4)
+  body.writeU32(1); // NextAvailableID
+  body.writeU32(cx); // LogicalSize.cx (ExtraDataBlock)
+  body.writeU32(cy); // LogicalSize.cy (ExtraDataBlock)
+
+  const bodyBytes = body.toUint8Array();
+
+  // FormControl header: MinorVersion (0x00), MajorVersion (0x04), cbForm (2 bytes LE)
+  w.writeU8(0x00);
+  w.writeU8(0x04);
+  w.writeU16(bodyBytes.length);
+  w.writeBytes(bodyBytes);
+
+  // [MS-OFORMS] 2.2.10.4 FormControl footer (no design-time sites):
+  //   CountOfSites (4 bytes) = 0, TotalSizeOfSiteData (4 bytes) = 0
+  w.writeU32(0); // CountOfSites
+  w.writeU32(0); // TotalSizeOfSiteData
+
+  return w.toUint8Array();
+}
+
+function buildFormCompObjStream(): Uint8Array {
+  const w = new ByteWriter();
+  // CompObjHeader
+  w.writeU16(0x0001); // Reserved1
+  w.writeU16(0xfffe); // ByteOrder
+  w.writeU32(0x00000a03); // Version
+  w.writeU32(0xffffffff); // Reserved2
+  // CLSID of Microsoft Forms 2.0 Form: {C62A69F0-16DC-11CE-9E98-00AA00574A4F}
+  w.writeBytes([
+    0xf0, 0x69, 0x2a, 0xc6, 0xdc, 0x16, 0xce, 0x11, 0x9e, 0x98, 0x00, 0xaa, 0x00, 0x57, 0x4a, 0x4f,
+  ]);
+  const userType = 'Microsoft Forms 2.0 Form\0';
+  w.writeU32(userType.length);
+  w.writeAnsi(userType);
+  // ClipboardFormat = 0 (absent)
+  w.writeU32(0);
+  // Reserved / ProgID: EmbeddedObject.Forms.Form.1
+  const progId = 'Forms.Form.1\0';
+  w.writeU32(progId.length);
+  w.writeAnsi(progId);
+  // UnicodeMarker
+  w.writeU32(0x71b239f4);
+  w.writeU32(0); // AnsiClipboardFormat
+  w.writeU32(0); // Reserved1
+  w.writeU32(0); // Reserved2
+  return w.toUint8Array();
+}
+
+function buildFormVbFrameStream(spec: VbaUserFormSpec): Uint8Array {
+  const widthPt = spec.widthPt ?? 468;
+  const heightPt = spec.heightPt ?? 392;
+  const clientWidthTwips = Math.round(widthPt * 20);
+  const clientHeightTwips = Math.round(heightPt * 20);
+  const safeCaption = String(spec.caption || 'AHA MATH LAB - Gerbang Akses Interaktif').replace(
+    /"/g,
+    ''
+  );
+  const text = [
+    'VERSION 5.00',
+    `Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} ${spec.name} `,
+    `   Caption         =   "${safeCaption}"`,
+    `   ClientHeight    =   ${clientHeightTwips}`,
+    '   ClientLeft      =   120',
+    '   ClientTop       =   465',
+    `   ClientWidth     =   ${clientWidthTwips}`,
+    "   StartUpPosition =   1  'CenterOwner",
+    '   TypeInfoVer     =   2',
+    'End',
+    '',
+  ].join('\r\n');
+  return encodeWin1252(text);
+}
+
 /**
  * Bangun binary xl/vbaProject.bin yang valid ([MS-OVBA] + [MS-CFB]).
  */
@@ -715,6 +841,11 @@ export function buildVbaProjectBin(options: VbaProjectBuildOptions): Uint8Array 
     uniqueSheetNames.push(candidate);
   }
 
+  const userForms = (options.userForms || []).map((uf) => ({
+    ...uf,
+    name: uf.name.replace(/[^A-Za-z0-9_]/g, '_').slice(0, 31) || 'frmGerbangAkses',
+  }));
+
   const modules: VbaModuleSpec[] = [
     {
       name: workbookCodeName,
@@ -731,19 +862,38 @@ export function buildVbaProjectBin(options: VbaProjectBuildOptions): Uint8Array 
       isDocument: false,
       sourceCode: makeStandardModuleSource(cleanModName, options.moduleCode),
     },
+    ...userForms.map((uf) => ({
+      name: uf.name,
+      isDocument: true,
+      isUserForm: true,
+      sourceCode: makeUserFormModuleSource(uf.name, uf.sourceCode),
+    })),
   ];
 
   // 1. PROJECT text stream
+  const docModules = modules.filter((m) => m.isDocument && !m.isUserForm);
+  const stdModules = modules.filter((m) => !m.isDocument && !m.isUserForm);
+  const formModules = modules.filter((m) => m.isUserForm);
+
   const projectLines = [
     'ID="{A4A77A11-B202-4C11-9D40-20260A1A0001}"',
-    ...modules.filter((m) => m.isDocument).map((m) => `Document=${m.name}/&H00000000`),
-    ...modules.filter((m) => !m.isDocument).map((m) => `Module=${m.name}`),
+    ...docModules.map((m) => `Document=${m.name}/&H00000000`),
+    ...stdModules.map((m) => `Module=${m.name}`),
+    ...(formModules.length > 0
+      ? [
+          'Package={AC9F2F90-E877-11CE-9F68-00AA00574A4F}',
+          ...formModules.map((m) => `BaseClass=${m.name}`),
+        ]
+      : []),
     `Name="${projectName}"`,
     'HelpContextID="0"',
     'VersionCompatible32="393222000"',
     '',
     '[Host Extender Info]',
     '&H00000001={3832D640-CF90-11CF-8E43-00A0C911005A};VBE;&H00000000',
+    ...(formModules.length > 0
+      ? ['&H00000002={00020818-0000-0000-C000-000000000046};Excel8.0;&H00000000']
+      : []),
     '',
     '[Workspace]',
     ...modules.map((m) => `${m.name}=0, 0, 0, 0, C`),
@@ -780,8 +930,25 @@ export function buildVbaProjectBin(options: VbaProjectBuildOptions): Uint8Array 
     })),
   ];
 
+  // 6. MSForms Designer storages (one per embedded UserForm)
+  const formStorages: CfbNodeInput[] = userForms.map((uf) => ({
+    name: uf.name,
+    type: 'storage' as const,
+    children: [
+      { name: '\x01CompObj', type: 'stream' as const, data: buildFormCompObjStream() },
+      { name: '\x03VBFrame', type: 'stream' as const, data: buildFormVbFrameStream(uf) },
+      {
+        name: 'f',
+        type: 'stream' as const,
+        data: buildEmptyFormFStream(uf.widthPt ?? 468, uf.heightPt ?? 392),
+      },
+      { name: 'o', type: 'stream' as const, data: new Uint8Array(0) },
+    ],
+  }));
+
   return buildCompoundFileBinary([
     { name: 'VBA', type: 'storage', children: vbaChildren },
+    ...formStorages,
     { name: 'PROJECT', type: 'stream', data: projectStreamBytes },
     { name: 'PROJECTwm', type: 'stream', data: projectWmBytes },
   ]);
@@ -793,6 +960,7 @@ export interface ConvertXlsmOptions {
   moduleCode: string;
   workbookCode: string;
   logoPngBytes?: Uint8Array | null;
+  userForms?: VbaUserFormSpec[];
 }
 
 let cachedAhaLogoBytes: Uint8Array | null | undefined;
@@ -900,6 +1068,7 @@ export async function convertXlsxBytesToXlsmWithVba(
     moduleName: options.moduleName,
     moduleCode: options.moduleCode,
     workbookCode: options.workbookCode,
+    userForms: options.userForms,
   });
   zip.file('xl/vbaProject.bin', vbaBin);
 
