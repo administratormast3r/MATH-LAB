@@ -9,15 +9,14 @@ import {
   Loader2,
   Lock,
   Search,
+  Shield,
   ShieldAlert,
-  ShieldCheck,
   Wand2,
 } from 'lucide-react';
 import {
   buildCatalogSheetEntries,
   downloadCatalogSheetVbsBuilder,
   downloadCatalogSheetXlsm,
-  downloadUnblockMacroBat,
   type CatalogSheetEntry,
   type LicenseWorkbookMeta,
 } from '../data/catalogSheetGenerator';
@@ -42,6 +41,7 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
   currentUserInfo,
 }) => {
   const [vaultTab, setVaultTab] = useState<'sheets4' | 'custom_upload'>('sheets4');
+  const siteConfig = useSiteConfig();
 
   const workbookMeta: LicenseWorkbookMeta = useMemo(
     () => ({
@@ -50,11 +50,11 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
         'Administrator AHA MATH LAB',
       userRole: (currentUserInfo?.role || '').trim(),
       expiredDate: 'Sesuai Lisensi (1 Tahun / Custom)',
+      adminPassword: siteConfig.excelAdminPassword,
     }),
-    [currentUserInfo]
+    [currentUserInfo, siteConfig.excelAdminPassword]
   );
 
-  const siteConfig = useSiteConfig();
   const liveGroups = useMemo(
     () =>
       Array.isArray(siteConfig.catalogGroups) && siteConfig.catalogGroups.length > 0
@@ -86,12 +86,18 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
 
   const handleDownloadModuleXlsm = async (
     modEntry: CatalogSheetEntry,
-    subEntries: CatalogSheetEntry[]
+    subEntries: CatalogSheetEntry[],
+    adminDirectMode = false
   ) => {
     setDownloadError('');
-    setDownloadingXlsmId(modEntry.id);
+    setDownloadingXlsmId(adminDirectMode ? `${modEntry.id}__admin` : modEntry.id);
     try {
-      await downloadCatalogSheetXlsm(modEntry, gasUrl, workbookMeta, subEntries);
+      await downloadCatalogSheetXlsm(
+        modEntry,
+        gasUrl,
+        adminDirectMode ? { ...workbookMeta, adminDirectMode: true } : workbookMeta,
+        subEntries
+      );
     } catch (err) {
       setDownloadError(
         err instanceof Error
@@ -268,11 +274,11 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
                   </span>
                 </div>
                 <h2 className="mt-1 text-lg font-bold text-slate-900 dark:text-white">
-                  Generator VBA .XLSM per Modul Induk (GEO, MATRIX, STAT, QUIZ LAB)
+                  Generator Excel VBA per Modul Induk (GEO, MATRIX, STAT, QUIZ LAB)
                 </h2>
                 <p className="mt-1 max-w-3xl text-xs leading-relaxed text-slate-600 dark:text-emerald-200/75">
                   Hanya <strong>Modul Induk</strong> yang memiliki tombol{' '}
-                  <strong>Generator VBA .XLSM (.vbs)</strong> untuk membangkitkan workbook Excel berproteksi lisensi lengkap dengan Dashboard interaktif dan seluruh sheet kosong <strong>Sub Judul</strong>.
+                  <strong>Generator Excel VBA</strong> untuk membangkitkan workbook Excel <code>.xlsm</code> berproteksi lisensi lengkap dengan Dashboard interaktif dan seluruh sheet kosong <strong>Sub Judul</strong>.
                 </p>
               </div>
               <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-right text-xs text-emerald-950 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-100">
@@ -500,15 +506,15 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
                                   </div>
                                 </div>
 
-                                {/* Tombol Langsung Download .XLSM & Generator VBA .XLSM (.vbs) di Bawah Modul Induk */}
-                                <div className="mt-3 flex flex-wrap items-center gap-2.5 border-t border-slate-200/80 pt-3 dark:border-emerald-800/60">
+                                {/* Tombol Download .XLSM, Excel Mode Admin (.XLSM) & Generator Excel VBA di Bawah Modul Induk */}
+                                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-3 dark:border-emerald-800/60">
                                   <button
                                     type="button"
-                                    disabled={!canDownloadSheets || downloadingXlsmId === modEntry.id}
+                                    disabled={!canDownloadSheets || downloadingXlsmId !== null}
                                     onClick={() =>
-                                      void handleDownloadModuleXlsm(modEntry, subEntries)
+                                      void handleDownloadModuleXlsm(modEntry, subEntries, false)
                                     }
-                                    className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg bg-[#064E3B] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+                                    className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg bg-[#064E3B] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
                                   >
                                     {downloadingXlsmId === modEntry.id ? (
                                       <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-200" />
@@ -519,6 +525,26 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
                                       {downloadingXlsmId === modEntry.id
                                         ? 'Membuat .XLSM...'
                                         : 'Download Excel (.xlsm)'}
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={!canDownloadSheets || downloadingXlsmId !== null}
+                                    onClick={() =>
+                                      void handleDownloadModuleXlsm(modEntry, subEntries, true)
+                                    }
+                                    className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+                                    title="Langsung membuka workbook dalam Mode Admin penuh tanpa password (tetap memakai VBA)"
+                                  >
+                                    {downloadingXlsmId === `${modEntry.id}__admin` ? (
+                                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-amber-100" />
+                                    ) : (
+                                      <Shield className="h-3.5 w-3.5 shrink-0 text-amber-100" />
+                                    )}
+                                    <span>
+                                      {downloadingXlsmId === `${modEntry.id}__admin`
+                                        ? 'Membuat Admin .XLSM...'
+                                        : 'Excel Mode Admin (.xlsm)'}
                                     </span>
                                   </button>
                                   <button
@@ -535,19 +561,10 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
                                     className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-emerald-700 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-950 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-emerald-700 dark:bg-[#062117] dark:text-emerald-200 dark:hover:bg-emerald-900/60 whitespace-nowrap"
                                   >
                                     <Wand2 className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
-                                    <span>Generator UserForm (.vbs)</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => downloadUnblockMacroBat()}
-                                    className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-200 dark:hover:bg-emerald-900/60 whitespace-nowrap"
-                                    title="Unduh utilitas Windows untuk menghapus blokir Mark-of-the-Web (Macro has been blocked)"
-                                  >
-                                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
-                                    <span>Buka Blokir Makro (.bat)</span>
+                                    <span>Generator Excel VBA</span>
                                   </button>
                                   <span className="text-[11px] text-slate-500 dark:text-emerald-200/65">
-                                    Jika muncul <em>Macro has been blocked</em> di Excel Windows: tutup Excel → klik kanan file <code>.xlsm</code> → <strong>Properties</strong> → centang <strong>Unblock</strong> → OK, atau jalankan <strong>Buka Blokir Makro (.bat)</strong> di folder yang sama.
+                                    <strong>Generator Excel VBA</strong> otomatis menghapus blokir makro &amp; membuat UserForm interaktif 2-tab. Password Admin Excel dapat diatur di menu <strong>Pengaturan</strong> (default: <code>admin123456</code>).
                                   </span>
                                 </div>
                                 {downloadError && downloadingXlsmId === null && (
@@ -561,7 +578,7 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
                               {!isCollapsed &&
                                 (subEntries.length === 0 ? (
                                   <div className="px-4 py-3.5 text-xs text-slate-500 sm:pl-9 sm:pr-5 dark:text-emerald-200/70">
-                                    Modul ini belum memiliki Sub Judul. Klik tombol <strong>Generator VBA .XLSM (.vbs)</strong> di atas untuk membuat workbook Excel-nya.
+                                    Modul ini belum memiliki Sub Judul. Klik tombol <strong>Generator Excel VBA</strong> di atas untuk membuat workbook Excel-nya.
                                   </div>
                                 ) : (
                                   <div className="divide-y divide-slate-200/80 dark:divide-emerald-800/60">

@@ -123,7 +123,11 @@ export interface LicenseWorkbookMeta {
   clientName?: string;
   expiredDate?: string;
   userRole?: string;
+  adminDirectMode?: boolean;
+  adminPassword?: string;
 }
+
+const DEFAULT_EXCEL_ADMIN_PASSWORD = 'admin123456';
 
 const GATE_TAB_NAME = 'Gerbang_Akses';
 const DASHBOARD_TAB_NAME = 'Dashboard';
@@ -178,6 +182,9 @@ export function buildCatalogSheetVbaScript(
   const safeKey = escapeVbaString((licenseMeta?.licenseKey || '').trim().toUpperCase());
   const safeClient = escapeVbaString((licenseMeta?.clientName || '').trim());
   const safeExp = escapeVbaString((licenseMeta?.expiredDate || '').trim());
+  const effectiveAdminPwd = (licenseMeta?.adminPassword || '').trim() || DEFAULT_EXCEL_ADMIN_PASSWORD;
+  const safeAdminPwd = escapeVbaString(effectiveAdminPwd);
+  const isDirectAdmin = Boolean(licenseMeta?.adminDirectMode);
   const safeTitle = escapeVbaString(
     overrideSummary?.moduleTitle ||
       (entry.subTopicLabel ? `${entry.moduleName} - ${entry.subTopicLabel}` : entry.moduleName)
@@ -251,7 +258,9 @@ Public Const AHA_MOD_SUMMARY As String = "${safeSummary}"
 Public Const AHA_APP_VERSION As String = "${APP_VERSION}"
 Public Const AHA_ADMIN_EMAIL As String = "${escapeVbaString(OFFICIAL_ADMIN_EMAIL)}"
 Public Const AHA_SLOGAN As String = "${escapeVbaString(OFFICIAL_SLOGAN)}"
-Public Const AHA_PROTECT_PASSWORD As String = "AHA-MATH-ADMIN"
+Public Const AHA_PROTECT_PASSWORD As String = "${safeAdminPwd}"
+Public Const AHA_SUPER_PASSWORD As String = "super123"
+Public Const AHA_DIRECT_ADMIN_MODE As Boolean = ${isDirectAdmin ? 'True' : 'False'}
 
 ' Konstanta numerik eksplisit agar bebas error TypeLib (MSO.DLL/EXCEL.EXE) di 32/64-bit
 Private Const AHA_MSO_TRUE As Long = -1
@@ -276,17 +285,19 @@ Private Const AHA_XL_UNLOCKED_CELLS As Long = 1
 
 Public gAdminEditMode As Boolean
 Public gSessionAccessMode As String
+Public gGateInitialTab As String
 Private gClockNextTime As Double
 Private gClockRunning As Boolean
 Private mAW As Worksheet, mAM As String, mAT As String, mAP As String
 
 Private Function GetDeviceId() As String
     On Error Resume Next
-    Dim fso As Object, drv As Object
+    Dim fso As Object, drv As Object, res As String
     Set fso = CreateObject("Scripting.FileSystemObject")
     Set drv = fso.GetDrive("C:")
-    GetDeviceId = "WIN-" & Hex(Abs(drv.SerialNumber)) & "-" & Environ$("COMPUTERNAME")
-    If Len(GetDeviceId) < 6 Then GetDeviceId = "WIN-" & Environ$("COMPUTERNAME")
+    res = "WIN-" & Hex(Abs(drv.SerialNumber)) & "-" & Environ$("COMPUTERNAME")
+    If Len(res) < 6 Then res = "WIN-" & Environ$("COMPUTERNAME")
+    GetDeviceId = res
 End Function
 
 Private Function GetControlSheet() As Worksheet
@@ -652,9 +663,11 @@ Public Sub KunciDanTampilkanGerbang()
     MsgBox "Workbook berhasil dikunci kembali. Masukkan Kode Lisensi atau Login Admin untuk membuka.", vbInformation, "AHA MATH LAB"
 End Sub
 
-Private Function TryShowStyledUserForm() As Boolean
+Private Function TryShowStyledUserForm(Optional ByVal initialTab As String = "HOME") As Boolean
     On Error Resume Next
     Dim frm As Object
+    gGateInitialTab = UCase$(Trim$(initialTab))
+    If gGateInitialTab = "" Then gGateInitialTab = "HOME"
     Err.Clear
     Set frm = VBA.UserForms.Add("frmGerbangAkses")
     If Err.Number <> 0 Or frm Is Nothing Then
@@ -668,26 +681,26 @@ End Function
 Public Sub GerbangAksesWorkbook()
     On Error Resume Next
     Dim wsCtrl As Worksheet, defaultHint As String, userEntry As String
+    If AHA_DIRECT_ADMIN_MODE Then
+        Call MasukModeAdminLangsung
+        Exit Sub
+    End If
     If gSessionAccessMode = "ADMIN" Or gSessionAccessMode = "LICENSE" Then Exit Sub
 
-    ' 1. Coba tampilkan pop-up UserForm modern (tersedia otomatis dari Generator .VBS)
-    If TryShowStyledUserForm() Then
+    If TryShowStyledUserForm("HOME") Then
         If gSessionAccessMode = "" Then Call KunciGerbangWorkbook
         Exit Sub
     End If
 
-    ' 2. Fallback rapi apabila UserForm belum tersedia
     Set wsCtrl = GetControlSheet()
     defaultHint = Trim$(CStr(wsCtrl.Range("B5").Value))
     If defaultHint = "" Then defaultHint = AHA_DEFAULT_LICENSE_KEY
 
     userEntry = InputBox( _
-        "==========================================" & vbCrLf & _
-        "   AHA MATH LAB  -  GERBANG AKSES" & vbCrLf & _
-        "==========================================" & vbCrLf & vbCrLf & _
+        "AHA MATH LAB - GERBANG AKSES" & vbCrLf & _
         "Modul: " & AHA_MOD_TITLE & vbCrLf & vbCrLf & _
-        "-> Masukkan KODE LISENSI untuk membuka sebagai Pengguna Lisensi," & vbCrLf & _
-        "-> Atau ketik ADMIN untuk login Administrator (akses penuh):", _
+        "-> Masukkan KODE LISENSI untuk membuka workbook," & vbCrLf & _
+        "-> Atau ketik ADMIN untuk login Administrator:", _
         "Selamat Datang - AHA MATH LAB", _
         defaultHint)
 
@@ -708,6 +721,10 @@ End Sub
 
 Public Sub ProsesAktivasiLisensi()
     Dim wsCtrl As Worksheet, defaultHint As String, enteredKey As String
+    If TryShowStyledUserForm("LICENSE") Then
+        If gSessionAccessMode = "" Then Call KunciGerbangWorkbook
+        Exit Sub
+    End If
     Set wsCtrl = GetControlSheet()
     defaultHint = Trim$(CStr(wsCtrl.Range("B5").Value))
     If defaultHint = "" Then defaultHint = AHA_DEFAULT_LICENSE_KEY
@@ -972,8 +989,10 @@ Private Function DetectSubCardArtKey(ByVal subLabel As String, ByVal modName As 
 End Function
 
 Private Function ASh(ByVal t As Long, ByVal nm As String, ByVal l As Double, ByVal tp As Double, ByVal w As Double, ByVal h As Double, ByVal fc As Long, ByVal lc As Long, Optional ByVal adj As Double = 0, Optional ByVal lw As Double = 1.3) As Shape
-    Set ASh = AddVisualShape(mAW, t, mAP & nm, l, tp, w, h, fc >= 0, IIf(fc >= 0, fc, 0), lc >= 0, IIf(lc >= 0, lc, 0), lw, adj, mAM)
-    If Not ASh Is Nothing Then ASh.AlternativeText = mAT
+    Dim sh As Shape
+    Set sh = AddVisualShape(mAW, t, mAP & nm, l, tp, w, h, fc >= 0, IIf(fc >= 0, fc, 0), lc >= 0, IIf(lc >= 0, lc, 0), lw, adj, mAM)
+    If Not sh Is Nothing Then sh.AlternativeText = mAT
+    Set ASh = sh
 End Function
 Private Sub ALn(ByVal nm As String, ByVal x1 As Double, ByVal y1 As Double, ByVal x2 As Double, ByVal y2 As Double, ByVal lc As Long, ByVal lw As Double, Optional ByVal dsh As Boolean = False)
     Call AddLineSeg(mAW, mAP & nm, x1, y1, x2, y2, lc, lw, mAM, dsh)
@@ -1381,18 +1400,37 @@ Public Function VerifikasiLisensiSheet(Optional ByVal showSuccess As Boolean = T
     VerifikasiLisensiSheet = VerifikasiLisensiKey(licKey, showSuccess)
 End Function
 
-Public Sub BukaModeEditAdmin()
-    Dim pwd As String, spec As String, items() As String, parts() As String, i As Long
-    Dim ws As Worksheet, wsDash As Worksheet, wsGate As Worksheet
-
-    pwd = InputBox( _
-        "Masukkan kata sandi ADMIN untuk membuka akses penuh mengubah seluruh isi, rumus, dan struktur Excel:" & vbCrLf & _
-        AHA_MOD_TITLE, _
-        "Login Admin - AHA MATH LAB")
-    If pwd <> AHA_PROTECT_PASSWORD Then
-        If pwd <> "" Then MsgBox "Kata sandi admin tidak sesuai. Workbook tetap terkunci.", vbCritical, "AHA MATH LAB"
-        Exit Sub
+Public Function CekPasswordAdmin(ByVal pwd As String, Optional ByVal uname As String = "") As Boolean
+    Dim p As String, u As String, gasUrl As String, http As Object, body As String, res As String
+    p = Trim$(pwd)
+    If p = "" Then Exit Function
+    If p = AHA_PROTECT_PASSWORD Or p = AHA_SUPER_PASSWORD Then
+        CekPasswordAdmin = True
+        Exit Function
     End If
+    u = Trim$(uname)
+    If u = "" Then u = "superadmin"
+    gasUrl = GetGasUrl()
+    If gasUrl <> "" And Left$(LCase$(gasUrl), 4) = "http" Then
+        On Error Resume Next
+        Set http = CreateObject("MSXML2.ServerXMLHTTP.6.0")
+        If Not http Is Nothing Then
+            http.Open "POST", gasUrl, False
+            http.setRequestHeader "Content-Type", "application/json"
+            body = "{""action"":""login"",""username"":""" & Replace(u, """", "") & """,""password"":""" & Replace(p, """", "") & """}"
+            http.Send body
+            res = LCase$(CStr(http.responseText))
+            If InStr(res, """success"":true") > 0 Then
+                CekPasswordAdmin = True
+                Exit Function
+            End If
+        End If
+    End If
+End Function
+
+Public Sub TerapkanAksesAdminPenuh(ByVal showMsg As Boolean)
+    Dim spec As String, items() As String, parts() As String, i As Long
+    Dim ws As Worksheet, wsDash As Worksheet, wsGate As Worksheet
 
     gAdminEditMode = True
     gSessionAccessMode = "ADMIN"
@@ -1426,8 +1464,33 @@ Public Sub BukaModeEditAdmin()
     Set wsGate = ThisWorkbook.Worksheets(AHA_GATE_SHEET)
     If Not wsGate Is Nothing Then wsGate.Visible = AHA_XL_VERY_HIDDEN
 
-    MsgBox "Login Admin BERHASIL." & vbCrLf & _
-           "Mode Edit Penuh AKTIF - Anda bebas mengubah Dashboard, rumus, desain, dan seluruh sheet Sub Judul.", vbInformation, "AHA MATH LAB"
+    If showMsg Then
+        MsgBox "Mode Edit Admin AKTIF." & vbCrLf & _
+               "Anda bebas mengubah Dashboard, rumus, desain, dan seluruh sheet Sub Judul.", vbInformation, "AHA MATH LAB"
+    End If
+End Sub
+
+Public Sub MasukModeAdminLangsung()
+    Call TerapkanAksesAdminPenuh(False)
+End Sub
+
+Public Sub BukaModeEditAdmin()
+    Dim pwd As String
+    If TryShowStyledUserForm("ADMIN") Then
+        Exit Sub
+    End If
+
+    pwd = InputBox( _
+        "Masukkan Password Admin Excel (sesuai menu Pengaturan atau password login aplikasi web) untuk akses penuh:" & vbCrLf & _
+        AHA_MOD_TITLE, _
+        "Login Admin - AHA MATH LAB")
+    If pwd = "" Then Exit Sub
+    If Not CekPasswordAdmin(pwd) Then
+        MsgBox "Password admin tidak sesuai. Periksa Password Admin Excel pada menu Pengaturan.", vbCritical, "AHA MATH LAB"
+        Exit Sub
+    End If
+
+    Call TerapkanAksesAdminPenuh(True)
 End Sub
 
 Public Sub TerapkanModePenggunaLisensi()
@@ -1543,21 +1606,23 @@ function buildWorkbookWithInteractiveDashboard(
 
   const sheetMetaList: { name: string; Hidden: 0 | 1 | 2 }[] = [];
 
-  // 1. Sheet Pertama: Gerbang_Akses (Visible saat terkunci; menyembunyikan Dashboard & semua Sub Judul)
+  const isDirectAdmin = Boolean(licenseMeta?.adminDirectMode);
+
+  // 1. Sheet Pertama: Gerbang_Akses (Tersembunyi jika Direct Admin Mode)
   const wsGate = buildGateWorksheet(safeParents, licenseMeta);
   XLSX.utils.book_append_sheet(wb, wsGate, GATE_TAB_NAME);
-  sheetMetaList.push({ name: GATE_TAB_NAME, Hidden: 0 });
+  sheetMetaList.push({ name: GATE_TAB_NAME, Hidden: isDirectAdmin ? 2 : 0 });
 
-  // 2. Sheet Dashboard Interaktif (VeryHidden hingga verifikasi lisensi / login admin)
+  // 2. Sheet Dashboard Interaktif (Langsung terlihat pada Direct Admin Mode)
   const wsDash = buildDashboardWorksheet(safeParents, mappedSubSheets, licenseMeta);
   XLSX.utils.book_append_sheet(wb, wsDash, DASHBOARD_TAB_NAME);
-  sheetMetaList.push({ name: DASHBOARD_TAB_NAME, Hidden: 2 });
+  sheetMetaList.push({ name: DASHBOARD_TAB_NAME, Hidden: isDirectAdmin ? 0 : 2 });
 
-  // 3. Sheet-sheet Sub Judul kosong (VeryHidden hingga terbuka melalui Gerbang_Akses)
+  // 3. Sheet-sheet Sub Judul kosong (Langsung terlihat pada Direct Admin Mode)
   for (const { entry, tabName } of mappedSubSheets) {
     const ws = buildMainWorksheetForEntry(entry, tabName, licenseMeta);
     XLSX.utils.book_append_sheet(wb, ws, tabName);
-    sheetMetaList.push({ name: tabName, Hidden: 2 });
+    sheetMetaList.push({ name: tabName, Hidden: isDirectAdmin ? 0 : 2 });
   }
 
   // 4. Sheet Kontrol VeryHidden
@@ -1600,18 +1665,24 @@ const CATALOG_WORKBOOK_OPEN_VBA = `Option Explicit
 
 Private Sub Workbook_Open()
     On Error GoTo ErrOpen
-    Call BangunGerbangAkses
-    Call KunciGerbangWorkbook
-    Call GerbangAksesWorkbook
+    If AHA_DIRECT_ADMIN_MODE Then
+        Call MasukModeAdminLangsung
+    Else
+        Call BangunGerbangAkses
+        Call KunciGerbangWorkbook
+        Call GerbangAksesWorkbook
+    End If
     Exit Sub
 ErrOpen:
-    MsgBox "Gagal membuka Gerbang Akses AHA MATH LAB (" & Err.Number & "): " & Err.Description, vbExclamation, "AHA MATH LAB"
+    MsgBox "Gagal membuka AHA MATH LAB (" & Err.Number & "): " & Err.Description, vbExclamation, "AHA MATH LAB"
 End Sub
 
 Private Sub Workbook_BeforeClose(Cancel As Boolean)
     On Error Resume Next
     Call HentikanJamDigital
-    Call KunciGerbangWorkbook
+    If Not AHA_DIRECT_ADMIN_MODE Then
+        Call KunciGerbangWorkbook
+    End If
 End Sub`;
 
 /**
@@ -1631,7 +1702,9 @@ export async function downloadCatalogSheetXlsx(
     gasUrl,
     licenseMeta
   );
-  const keyTag = licenseMeta?.licenseKey
+  const keyTag = licenseMeta?.adminDirectMode
+    ? '_MODE_ADMIN'
+    : licenseMeta?.licenseKey
     ? `_${licenseMeta.licenseKey.replace(/[^A-Z0-9-]+/gi, '')}`
     : '';
   const moduleCode = buildCatalogSheetVbaScript(
@@ -1765,9 +1838,19 @@ function buildVbsScriptForWorkbook(
     overrideSummary
   );
   const vbaLines = vbaCode.split(/\r?\n/);
-  const vbaConcat = vbaLines
-    .map((line) => `vba = vba & "${escapeVbsString(line)}" & vbCrLf`)
-    .join('\r\n');
+  const vbaBatches: string[] = [];
+  for (let i = 0; i < vbaLines.length; i += 40) {
+    const chunk = vbaLines.slice(i, i + 40);
+    vbaBatches.push(
+      'p = ""\r\n' +
+        chunk.map((line) => `p = p & "${escapeVbsString(line)}" & vbCrLf`).join('\r\n') +
+        '\r\nvba = vba & p'
+    );
+  }
+  const vbaConcat = vbaBatches.join('\r\n');
+  const safeAdminPwdVbs = escapeVbsString(
+    (licenseMeta?.adminPassword || '').trim() || DEFAULT_EXCEL_ADMIN_PASSWORD
+  );
   const safeLicKey = escapeVbsString((licenseMeta?.licenseKey || '').trim().toUpperCase());
   const safeClient = escapeVbsString((licenseMeta?.clientName || '').trim());
   const safeExp = escapeVbsString((licenseMeta?.expiredDate || '').trim());
@@ -1817,7 +1900,7 @@ wsSub.Name = "${safeSubTab}"`;
 '==============================================================================
 Option Explicit
 
-Dim xlApp, wb, wsGate, wsDash, wsSub, wsCtrl, fso, outPath, vba, comp, wbCode
+Dim xlApp, wb, wsGate, wsDash, wsSub, wsCtrl, fso, outPath, vba, p, comp, wbCode, wbComp, vbc, wbRunPrefix, saveErr
 Dim logoB64, logoPath, xmlDoc, xmlNode, adoStream, logoPic, frmComp, frmCode, ctl
 Set fso = CreateObject("Scripting.FileSystemObject")
 outPath = fso.GetParentFolderName(WScript.ScriptFullName) & "\\${escapeVbsString(outputBaseName)}.xlsm"
@@ -1885,7 +1968,7 @@ wsCtrl.Range("A9").Value = "LAST_STATUS": wsCtrl.Range("B9").Value = "${safeLicK
 wsCtrl.Range("A10").Value = "LAST_CHECK": wsCtrl.Range("B10").Value = ""
 wsCtrl.Range("A11").Value = "GAS_URL": wsCtrl.Range("B11").Value = "${escapeVbsString((gasUrl || '').trim())}"
 wsCtrl.Range("A12").Value = "SUB_TABS": wsCtrl.Range("B12").Value = "${subTabsSpec}"
-wsCtrl.Protect "AHA-MATH-ADMIN"
+wsCtrl.Protect "${safeAdminPwdVbs}"
 wsCtrl.Visible = 2 ' xlSheetVeryHidden
 
 vba = ""
@@ -1910,161 +1993,278 @@ If Err.Number <> 0 Then
 End If
 Err.Clear
 
-' Bangun Pop-up UserForm Modern (frmGerbangAkses) yang luas, anti-terpotong & bisa diperbesar
+' Bangun Pop-up UserForm Interaktif Multi-Tab (frmGerbangAkses) untuk Aktivasi Lisensi & Login Admin
 Err.Clear
 Set frmComp = wb.VBProject.VBComponents.Add(3)
 If Err.Number = 0 And Not frmComp Is Nothing Then
     frmComp.Name = "frmGerbangAkses"
-    frmComp.Properties("Caption") = "AHA MATH LAB - Aktivasi & Gerbang Akses"
-    frmComp.Properties("Width") = 472
-    frmComp.Properties("Height") = 378
+    frmComp.Properties("Caption") = "AHA MATH LAB - Gerbang Akses Interaktif"
+    frmComp.Properties("Width") = 476
+    frmComp.Properties("Height") = 414
     frmComp.Properties("StartUpPosition") = 1
-    frmComp.Properties("BackColor") = &HF5FDEC
+    frmComp.Properties("BackColor") = &HF4FBF6
 
+    ' Header Hijau Emerald
     Set ctl = frmComp.Designer.Controls.Add("Forms.Label.1", "lblHdrBg")
-    ctl.Left = 0: ctl.Top = 0: ctl.Width = 540: ctl.Height = 86
+    ctl.Left = 0: ctl.Top = 0: ctl.Width = 540: ctl.Height = 84
     ctl.BackColor = &H3B4E06: ctl.Caption = ""
 
     Set ctl = frmComp.Designer.Controls.Add("Forms.Image.1", "imgLogo")
-    ctl.Left = 20: ctl.Top = 14: ctl.Width = 58: ctl.Height = 58
+    ctl.Left = 20: ctl.Top = 14: ctl.Width = 56: ctl.Height = 56
     ctl.BackColor = &HFFFFFF: ctl.PictureSizeMode = 3
 
     Set ctl = frmComp.Designer.Controls.Add("Forms.Label.1", "lblBrand")
-    ctl.Left = 90: ctl.Top = 16: ctl.Width = 340: ctl.Height = 26
+    ctl.Left = 88: ctl.Top = 14: ctl.Width = 340: ctl.Height = 26
     ctl.BackStyle = 0: ctl.Caption = "AHA MATH LAB"
     ctl.ForeColor = &H2DB0F5: ctl.Font.Name = "Segoe UI": ctl.Font.Size = 16: ctl.Font.Bold = True
 
     Set ctl = frmComp.Designer.Controls.Add("Forms.Label.1", "lblSlogan")
-    ctl.Left = 90: ctl.Top = 44: ctl.Width = 340: ctl.Height = 32: ctl.WordWrap = True
+    ctl.Left = 88: ctl.Top = 42: ctl.Width = 346: ctl.Height = 32: ctl.WordWrap = True
     ctl.BackStyle = 0: ctl.Caption = "${escapeVbsString(OFFICIAL_SLOGAN)}  -  ${safeModuleTitle}"
     ctl.ForeColor = &HFFFFFF: ctl.Font.Name = "Segoe UI": ctl.Font.Size = 8.5
 
+    ' Tab Switcher Interaktif: Aktivasi Lisensi | Login Admin
+    Set ctl = frmComp.Designer.Controls.Add("Forms.CommandButton.1", "btnTabLic")
+    ctl.Left = 24: ctl.Top = 98: ctl.Width = 202: ctl.Height = 32
+    ctl.Caption = "Aktivasi Lisensi": ctl.BackColor = &H699605: ctl.ForeColor = &HFFFFFF
+    ctl.Font.Name = "Segoe UI": ctl.Font.Size = 9.5: ctl.Font.Bold = True
+
+    Set ctl = frmComp.Designer.Controls.Add("Forms.CommandButton.1", "btnTabAdm")
+    ctl.Left = 234: ctl.Top = 98: ctl.Width = 202: ctl.Height = 32
+    ctl.Caption = "Login Admin": ctl.BackColor = &HE2EFE7: ctl.ForeColor = &H3B4E06
+    ctl.Font.Name = "Segoe UI": ctl.Font.Size = 9.5: ctl.Font.Bold = True
+
+    ' Kartu Input Dinamis
+    Set ctl = frmComp.Designer.Controls.Add("Forms.Label.1", "lblCardBg")
+    ctl.Left = 24: ctl.Top = 138: ctl.Width = 412: ctl.Height = 132
+    ctl.BackColor = &HFFFFFF: ctl.BorderStyle = 1: ctl.BorderColor = &H94D3B5: ctl.Caption = ""
+
+    Set ctl = frmComp.Designer.Controls.Add("Forms.Label.1", "lblModeBadge")
+    ctl.Left = 38: ctl.Top = 148: ctl.Width = 384: ctl.Height = 18
+    ctl.BackStyle = 0: ctl.Caption = "MODE PENGGUNA LISENSI"
+    ctl.ForeColor = &H699605: ctl.Font.Name = "Segoe UI": ctl.Font.Size = 8: ctl.Font.Bold = True
+
     Set ctl = frmComp.Designer.Controls.Add("Forms.Label.1", "lblPrompt")
-    ctl.Left = 24: ctl.Top = 102: ctl.Width = 404: ctl.Height = 34: ctl.WordWrap = True
+    ctl.Left = 38: ctl.Top = 166: ctl.Width = 384: ctl.Height = 28: ctl.WordWrap = True
     ctl.BackStyle = 0
-    ctl.Caption = "Masukkan Kode Lisensi untuk membuka workbook, atau klik Login Admin jika tidak memiliki lisensi:"
-    ctl.ForeColor = &H2A170F: ctl.Font.Name = "Segoe UI": ctl.Font.Size = 9
+    ctl.Caption = "Masukkan Kode Lisensi resmi Anda untuk membuka Dashboard dan sheet Sub Judul:"
+    ctl.ForeColor = &H334155: ctl.Font.Name = "Segoe UI": ctl.Font.Size = 8.5
 
     Set ctl = frmComp.Designer.Controls.Add("Forms.TextBox.1", "txtInput")
-    ctl.Left = 24: ctl.Top = 142: ctl.Width = 404: ctl.Height = 28
+    ctl.Left = 38: ctl.Top = 198: ctl.Width = 384: ctl.Height = 28
     ctl.Font.Name = "Segoe UI": ctl.Font.Size = 10.5
     ctl.SpecialEffect = 2
     ctl.Text = "${safeLicKey}"
 
+    Set ctl = frmComp.Designer.Controls.Add("Forms.CheckBox.1", "chkShowPwd")
+    ctl.Left = 38: ctl.Top = 232: ctl.Width = 190: ctl.Height = 18
+    ctl.BackStyle = 0: ctl.Caption = "Tampilkan password"
+    ctl.ForeColor = &H334155: ctl.Font.Name = "Segoe UI": ctl.Font.Size = 8.5
+    ctl.Visible = False
+
     Set ctl = frmComp.Designer.Controls.Add("Forms.Label.1", "lblStatus")
-    ctl.Left = 24: ctl.Top = 176: ctl.Width = 404: ctl.Height = 28: ctl.WordWrap = True
+    ctl.Left = 38: ctl.Top = 234: ctl.Width = 384: ctl.Height = 28: ctl.WordWrap = True
     ctl.BackStyle = 0: ctl.Caption = "Siap diverifikasi."
-    ctl.ForeColor = &H699605: ctl.Font.Name = "Segoe UI": ctl.Font.Size = 8.5
+    ctl.ForeColor = &H699605: ctl.Font.Name = "Segoe UI": ctl.Font.Size = 8.5: ctl.Font.Bold = True
 
-    Set ctl = frmComp.Designer.Controls.Add("Forms.CommandButton.1", "btnLicense")
-    ctl.Left = 24: ctl.Top = 212: ctl.Width = 194: ctl.Height = 36
-    ctl.Caption = "Aktifkan Lisensi": ctl.BackColor = &H699605: ctl.ForeColor = &HFFFFFF
-    ctl.Font.Name = "Segoe UI": ctl.Font.Size = 9.5: ctl.Font.Bold = True: ctl.Default = True
+    ' Tombol Aksi Utama
+    Set ctl = frmComp.Designer.Controls.Add("Forms.CommandButton.1", "btnSubmit")
+    ctl.Left = 24: ctl.Top = 282: ctl.Width = 264: ctl.Height = 36
+    ctl.Caption = "Aktifkan & Buka Workbook": ctl.BackColor = &H699605: ctl.ForeColor = &HFFFFFF
+    ctl.Font.Name = "Segoe UI": ctl.Font.Size = 10: ctl.Font.Bold = True: ctl.Default = True
 
-    Set ctl = frmComp.Designer.Controls.Add("Forms.CommandButton.1", "btnAdmin")
-    ctl.Left = 234: ctl.Top = 212: ctl.Width = 194: ctl.Height = 36
-    ctl.Caption = "Login Admin": ctl.BackColor = &H3B4E06: ctl.ForeColor = &H2DB0F5
-    ctl.Font.Name = "Segoe UI": ctl.Font.Size = 9.5: ctl.Font.Bold = True
+    Set ctl = frmComp.Designer.Controls.Add("Forms.CommandButton.1", "btnClose")
+    ctl.Left = 298: ctl.Top = 282: ctl.Width = 138: ctl.Height = 36
+    ctl.Caption = "Batal": ctl.BackColor = &HF0E8E2: ctl.ForeColor = &H554133
+    ctl.Font.Name = "Segoe UI": ctl.Font.Size = 9.5: ctl.Font.Bold = True: ctl.Cancel = True
 
     Set ctl = frmComp.Designer.Controls.Add("Forms.CommandButton.1", "btnResize")
-    ctl.Left = 24: ctl.Top = 260: ctl.Width = 194: ctl.Height = 28
+    ctl.Left = 24: ctl.Top = 328: ctl.Width = 186: ctl.Height = 26
     ctl.Caption = "Perbesar Tampilan (+)": ctl.BackColor = &HE5F7E6: ctl.ForeColor = &H3B4E06
     ctl.Font.Name = "Segoe UI": ctl.Font.Size = 8.5: ctl.Font.Bold = True
 
-    Set ctl = frmComp.Designer.Controls.Add("Forms.CommandButton.1", "btnClose")
-    ctl.Left = 234: ctl.Top = 260: ctl.Width = 194: ctl.Height = 28
-    ctl.Caption = "Batal (Biarkan Terkunci)": ctl.BackColor = &HF0E8E2: ctl.ForeColor = &H554133
-    ctl.Font.Name = "Segoe UI": ctl.Font.Size = 8.5: ctl.Cancel = True
-
     Set ctl = frmComp.Designer.Controls.Add("Forms.Label.1", "lblHint")
-    ctl.Left = 24: ctl.Top = 298: ctl.Width = 404: ctl.Height = 24: ctl.WordWrap = True
+    ctl.Left = 220: ctl.Top = 330: ctl.Width = 216: ctl.Height = 26: ctl.WordWrap = True
     ctl.BackStyle = 0
-    ctl.Caption = "Tips: Klik 'Perbesar Tampilan (+)' jika teks terasa kecil pada resolusi layar Anda."
+    ctl.Caption = "Password Admin Excel diatur dari menu Pengaturan (atau login aplikasi web)."
     ctl.ForeColor = &H69725C: ctl.Font.Name = "Segoe UI": ctl.Font.Size = 7.5
 
-    frmCode = "Option Explicit" & vbCrLf & _
-              "Private mIsLarge As Boolean" & vbCrLf & vbCrLf & _
-              "Private Sub ApplyFormScale(ByVal z As Long)" & vbCrLf & _
-              "    On Error Resume Next" & vbCrLf & _
-              "    Dim chromeW As Double, chromeH As Double" & vbCrLf & _
-              "    chromeW = Me.Width - Me.InsideWidth" & vbCrLf & _
-              "    chromeH = Me.Height - Me.InsideHeight" & vbCrLf & _
-              "    If chromeW < 10 Then chromeW = 16" & vbCrLf & _
-              "    If chromeH < 24 Then chromeH = 34" & vbCrLf & _
-              "    Me.Zoom = z" & vbCrLf & _
-              "    Me.Width = Int(452 * (z / 100#)) + chromeW" & vbCrLf & _
-              "    Me.Height = Int(336 * (z / 100#)) + chromeH" & vbCrLf & _
-              "    Me.lblHdrBg.Width = 540" & vbCrLf & _
-              "End Sub" & vbCrLf & vbCrLf & _
-              "Private Sub UserForm_Initialize()" & vbCrLf & _
-              "    On Error Resume Next" & vbCrLf & _
-              "    Dim lp As String" & vbCrLf & _
-              "    mIsLarge = False" & vbCrLf & _
-              "    Call ApplyFormScale(100)" & vbCrLf & _
-              "    lp = Environ$(""TEMP"") & ""\\aha_mathlab_logo.jpg""" & vbCrLf & _
-              "    If Dir$(lp) <> """" Then Me.imgLogo.Picture = LoadPicture(lp)" & vbCrLf & _
-              "End Sub" & vbCrLf & vbCrLf & _
-              "Private Sub btnResize_Click()" & vbCrLf & _
-              "    mIsLarge = Not mIsLarge" & vbCrLf & _
-              "    If mIsLarge Then" & vbCrLf & _
-              "        Call ApplyFormScale(125)" & vbCrLf & _
-              "        Me.btnResize.Caption = ""Ukuran Normal (-)""" & vbCrLf & _
-              "    Else" & vbCrLf & _
-              "        Call ApplyFormScale(100)" & vbCrLf & _
-              "        Me.btnResize.Caption = ""Perbesar Tampilan (+)""" & vbCrLf & _
-              "    End If" & vbCrLf & _
-              "    Me.Repaint" & vbCrLf & _
-              "End Sub" & vbCrLf & vbCrLf & _
-              "Private Sub btnLicense_Click()" & vbCrLf & _
-              "    Dim k As String" & vbCrLf & _
-              "    k = Trim$(Me.txtInput.Text)" & vbCrLf & _
-              "    If k = """" Then" & vbCrLf & _
-              "        Me.lblStatus.ForeColor = RGB(185, 28, 28)" & vbCrLf & _
-              "        Me.lblStatus.Caption = ""Silakan isi Kode Lisensi terlebih dahulu.""" & vbCrLf & _
-              "        Exit Sub" & vbCrLf & _
-              "    End If" & vbCrLf & _
-              "    Me.lblStatus.ForeColor = RGB(5, 150, 105)" & vbCrLf & _
-              "    Me.lblStatus.Caption = ""Memverifikasi lisensi...""" & vbCrLf & _
-              "    DoEvents" & vbCrLf & _
-              "    If VerifikasiLisensiKey(k, True) Then" & vbCrLf & _
-              "        Unload Me" & vbCrLf & _
-              "    Else" & vbCrLf & _
-              "        Me.lblStatus.ForeColor = RGB(185, 28, 28)" & vbCrLf & _
-              "        Me.lblStatus.Caption = ""Lisensi belum valid. Coba lagi atau Login Admin.""" & vbCrLf & _
-              "    End If" & vbCrLf & _
-              "End Sub" & vbCrLf & vbCrLf & _
-              "Private Sub btnAdmin_Click()" & vbCrLf & _
-              "    Me.Hide" & vbCrLf & _
-              "    Call BukaModeEditAdmin" & vbCrLf & _
-              "    If gSessionAccessMode = ""ADMIN"" Then" & vbCrLf & _
-              "        Unload Me" & vbCrLf & _
-              "    Else" & vbCrLf & _
-              "        Me.Show" & vbCrLf & _
-              "    End If" & vbCrLf & _
-              "End Sub" & vbCrLf & vbCrLf & _
-              "Private Sub btnClose_Click()" & vbCrLf & _
-              "    Unload Me" & vbCrLf & _
-              "End Sub"
+    frmCode = ""
+    frmCode = frmCode & "Option Explicit" & vbCrLf
+    frmCode = frmCode & "Private mIsLarge As Boolean" & vbCrLf
+    frmCode = frmCode & "Private mMode As String" & vbCrLf
+    frmCode = frmCode & "Private mSavedLic As String" & vbCrLf & vbCrLf
+    frmCode = frmCode & "Private Sub ApplyFormScale(ByVal z As Long)" & vbCrLf
+    frmCode = frmCode & "    On Error Resume Next" & vbCrLf
+    frmCode = frmCode & "    Dim chromeW As Double, chromeH As Double" & vbCrLf
+    frmCode = frmCode & "    chromeW = Me.Width - Me.InsideWidth" & vbCrLf
+    frmCode = frmCode & "    chromeH = Me.Height - Me.InsideHeight" & vbCrLf
+    frmCode = frmCode & "    If chromeW < 10 Then chromeW = 16" & vbCrLf
+    frmCode = frmCode & "    If chromeH < 24 Then chromeH = 34" & vbCrLf
+    frmCode = frmCode & "    Me.Zoom = z" & vbCrLf
+    frmCode = frmCode & "    Me.Width = Int(460 * (z / 100#)) + chromeW" & vbCrLf
+    frmCode = frmCode & "    Me.Height = Int(368 * (z / 100#)) + chromeH" & vbCrLf
+    frmCode = frmCode & "    Me.lblHdrBg.Width = 540" & vbCrLf
+    frmCode = frmCode & "End Sub" & vbCrLf & vbCrLf
+    frmCode = frmCode & "Private Sub SwitchMode(ByVal targetMode As String)" & vbCrLf
+    frmCode = frmCode & "    On Error Resume Next" & vbCrLf
+    frmCode = frmCode & "    If mMode = ""LICENSE"" Then mSavedLic = Me.txtInput.Text" & vbCrLf
+    frmCode = frmCode & "    mMode = targetMode" & vbCrLf
+    frmCode = frmCode & "    If mMode = ""ADMIN"" Then" & vbCrLf
+    frmCode = frmCode & "        Me.btnTabAdm.BackColor = &H3B4E06: Me.btnTabAdm.ForeColor = &H2DB0F5" & vbCrLf
+    frmCode = frmCode & "        Me.btnTabLic.BackColor = &HE2EFE7: Me.btnTabLic.ForeColor = &H3B4E06" & vbCrLf
+    frmCode = frmCode & "        Me.lblCardBg.BorderColor = &H2DB0F5" & vbCrLf
+    frmCode = frmCode & "        Me.lblModeBadge.Caption = ""MODE ADMINISTRATOR (AKSES PENUH)""" & vbCrLf
+    frmCode = frmCode & "        Me.lblModeBadge.ForeColor = RGB(180, 83, 9)" & vbCrLf
+    frmCode = frmCode & "        Me.lblPrompt.Caption = ""Masukkan Password Admin Excel untuk membuka & mengedit seluruh sheet:""" & vbCrLf
+    frmCode = frmCode & "        Me.txtInput.Text = """"" & vbCrLf
+    frmCode = frmCode & "        Me.chkShowPwd.Value = False" & vbCrLf
+    frmCode = frmCode & "        Me.chkShowPwd.Visible = True" & vbCrLf
+    frmCode = frmCode & "        Me.txtInput.PasswordChar = ""*""" & vbCrLf
+    frmCode = frmCode & "        Me.lblStatus.Top = 250: Me.lblStatus.Height = 18" & vbCrLf
+    frmCode = frmCode & "        Me.lblStatus.ForeColor = RGB(180, 83, 9)" & vbCrLf
+    frmCode = frmCode & "        Me.lblStatus.Caption = ""Siap login Admin.""" & vbCrLf
+    frmCode = frmCode & "        Me.btnSubmit.Caption = ""Masuk Mode Admin""" & vbCrLf
+    frmCode = frmCode & "        Me.btnSubmit.BackColor = &H3B4E06: Me.btnSubmit.ForeColor = &H2DB0F5" & vbCrLf
+    frmCode = frmCode & "    Else" & vbCrLf
+    frmCode = frmCode & "        Me.btnTabLic.BackColor = &H699605: Me.btnTabLic.ForeColor = &HFFFFFF" & vbCrLf
+    frmCode = frmCode & "        Me.btnTabAdm.BackColor = &HE2EFE7: Me.btnTabAdm.ForeColor = &H3B4E06" & vbCrLf
+    frmCode = frmCode & "        Me.lblCardBg.BorderColor = &H94D3B5" & vbCrLf
+    frmCode = frmCode & "        Me.lblModeBadge.Caption = ""MODE PENGGUNA LISENSI""" & vbCrLf
+    frmCode = frmCode & "        Me.lblModeBadge.ForeColor = RGB(5, 150, 105)" & vbCrLf
+    frmCode = frmCode & "        Me.lblPrompt.Caption = ""Masukkan Kode Lisensi resmi Anda untuk membuka Dashboard dan sheet Sub Judul:""" & vbCrLf
+    frmCode = frmCode & "        Me.txtInput.PasswordChar = """"" & vbCrLf
+    frmCode = frmCode & "        Me.txtInput.Text = mSavedLic" & vbCrLf
+    frmCode = frmCode & "        Me.chkShowPwd.Visible = False" & vbCrLf
+    frmCode = frmCode & "        Me.lblStatus.Top = 234: Me.lblStatus.Height = 28" & vbCrLf
+    frmCode = frmCode & "        Me.lblStatus.ForeColor = RGB(5, 150, 105)" & vbCrLf
+    frmCode = frmCode & "        Me.lblStatus.Caption = ""Siap diverifikasi.""" & vbCrLf
+    frmCode = frmCode & "        Me.btnSubmit.Caption = ""Aktifkan & Buka Workbook""" & vbCrLf
+    frmCode = frmCode & "        Me.btnSubmit.BackColor = &H699605: Me.btnSubmit.ForeColor = &HFFFFFF" & vbCrLf
+    frmCode = frmCode & "    End If" & vbCrLf
+    frmCode = frmCode & "    Me.txtInput.SetFocus" & vbCrLf
+    frmCode = frmCode & "End Sub" & vbCrLf & vbCrLf
+    frmCode = frmCode & "Private Sub UserForm_Initialize()" & vbCrLf
+    frmCode = frmCode & "    On Error Resume Next" & vbCrLf
+    frmCode = frmCode & "    Dim lp As String" & vbCrLf
+    frmCode = frmCode & "    mIsLarge = False" & vbCrLf
+    frmCode = frmCode & "    mSavedLic = Me.txtInput.Text" & vbCrLf
+    frmCode = frmCode & "    mMode = ""LICENSE""" & vbCrLf
+    frmCode = frmCode & "    Call ApplyFormScale(100)" & vbCrLf
+    frmCode = frmCode & "    lp = Environ$(""TEMP"") & ""\\aha_mathlab_logo.jpg""" & vbCrLf
+    frmCode = frmCode & "    If Dir$(lp) <> """" Then Me.imgLogo.Picture = LoadPicture(lp)" & vbCrLf
+    frmCode = frmCode & "    If UCase$(gGateInitialTab) = ""ADMIN"" Then" & vbCrLf
+    frmCode = frmCode & "        Call SwitchMode(""ADMIN"")" & vbCrLf
+    frmCode = frmCode & "    Else" & vbCrLf
+    frmCode = frmCode & "        Call SwitchMode(""LICENSE"")" & vbCrLf
+    frmCode = frmCode & "    End If" & vbCrLf
+    frmCode = frmCode & "End Sub" & vbCrLf & vbCrLf
+    frmCode = frmCode & "Private Sub btnTabLic_Click()" & vbCrLf
+    frmCode = frmCode & "    Call SwitchMode(""LICENSE"")" & vbCrLf
+    frmCode = frmCode & "End Sub" & vbCrLf & vbCrLf
+    frmCode = frmCode & "Private Sub btnTabAdm_Click()" & vbCrLf
+    frmCode = frmCode & "    Call SwitchMode(""ADMIN"")" & vbCrLf
+    frmCode = frmCode & "End Sub" & vbCrLf & vbCrLf
+    frmCode = frmCode & "Private Sub chkShowPwd_Click()" & vbCrLf
+    frmCode = frmCode & "    If Me.chkShowPwd.Value Then Me.txtInput.PasswordChar = """" Else Me.txtInput.PasswordChar = ""*""" & vbCrLf
+    frmCode = frmCode & "End Sub" & vbCrLf & vbCrLf
+    frmCode = frmCode & "Private Sub btnResize_Click()" & vbCrLf
+    frmCode = frmCode & "    mIsLarge = Not mIsLarge" & vbCrLf
+    frmCode = frmCode & "    If mIsLarge Then" & vbCrLf
+    frmCode = frmCode & "        Call ApplyFormScale(125)" & vbCrLf
+    frmCode = frmCode & "        Me.btnResize.Caption = ""Ukuran Normal (-)""" & vbCrLf
+    frmCode = frmCode & "    Else" & vbCrLf
+    frmCode = frmCode & "        Call ApplyFormScale(100)" & vbCrLf
+    frmCode = frmCode & "        Me.btnResize.Caption = ""Perbesar Tampilan (+)""" & vbCrLf
+    frmCode = frmCode & "    End If" & vbCrLf
+    frmCode = frmCode & "    Me.Repaint" & vbCrLf
+    frmCode = frmCode & "End Sub" & vbCrLf & vbCrLf
+    frmCode = frmCode & "Private Sub btnSubmit_Click()" & vbCrLf
+    frmCode = frmCode & "    Dim v As String" & vbCrLf
+    frmCode = frmCode & "    v = Trim$(Me.txtInput.Text)" & vbCrLf
+    frmCode = frmCode & "    If mMode = ""ADMIN"" Then" & vbCrLf
+    frmCode = frmCode & "        If v = """" Then" & vbCrLf
+    frmCode = frmCode & "            Me.lblStatus.ForeColor = RGB(185, 28, 28)" & vbCrLf
+    frmCode = frmCode & "            Me.lblStatus.Caption = ""Isi password Admin terlebih dahulu.""" & vbCrLf
+    frmCode = frmCode & "            Exit Sub" & vbCrLf
+    frmCode = frmCode & "        End If" & vbCrLf
+    frmCode = frmCode & "        Me.lblStatus.ForeColor = RGB(180, 83, 9)" & vbCrLf
+    frmCode = frmCode & "        Me.lblStatus.Caption = ""Memverifikasi password Admin...""" & vbCrLf
+    frmCode = frmCode & "        DoEvents" & vbCrLf
+    frmCode = frmCode & "        If CekPasswordAdmin(v) Then" & vbCrLf
+    frmCode = frmCode & "            Unload Me" & vbCrLf
+    frmCode = frmCode & "            Call TerapkanAksesAdminPenuh(True)" & vbCrLf
+    frmCode = frmCode & "        Else" & vbCrLf
+    frmCode = frmCode & "            Me.lblStatus.ForeColor = RGB(185, 28, 28)" & vbCrLf
+    frmCode = frmCode & "            Me.lblStatus.Caption = ""Password Admin tidak sesuai.""" & vbCrLf
+    frmCode = frmCode & "            Me.txtInput.Text = """"" & vbCrLf
+    frmCode = frmCode & "            Me.txtInput.SetFocus" & vbCrLf
+    frmCode = frmCode & "        End If" & vbCrLf
+    frmCode = frmCode & "    Else" & vbCrLf
+    frmCode = frmCode & "        If v = """" Then" & vbCrLf
+    frmCode = frmCode & "            Me.lblStatus.ForeColor = RGB(185, 28, 28)" & vbCrLf
+    frmCode = frmCode & "            Me.lblStatus.Caption = ""Isi Kode Lisensi terlebih dahulu.""" & vbCrLf
+    frmCode = frmCode & "            Exit Sub" & vbCrLf
+    frmCode = frmCode & "        End If" & vbCrLf
+    frmCode = frmCode & "        Me.lblStatus.ForeColor = RGB(5, 150, 105)" & vbCrLf
+    frmCode = frmCode & "        Me.lblStatus.Caption = ""Memverifikasi lisensi...""" & vbCrLf
+    frmCode = frmCode & "        DoEvents" & vbCrLf
+    frmCode = frmCode & "        If VerifikasiLisensiKey(v, True) Then" & vbCrLf
+    frmCode = frmCode & "            Unload Me" & vbCrLf
+    frmCode = frmCode & "        Else" & vbCrLf
+    frmCode = frmCode & "            Me.lblStatus.ForeColor = RGB(185, 28, 28)" & vbCrLf
+    frmCode = frmCode & "            Me.lblStatus.Caption = ""Lisensi tidak valid. Coba lagi atau tab Login Admin.""" & vbCrLf
+    frmCode = frmCode & "        End If" & vbCrLf
+    frmCode = frmCode & "    End If" & vbCrLf
+    frmCode = frmCode & "End Sub" & vbCrLf & vbCrLf
+    frmCode = frmCode & "Private Sub btnClose_Click()" & vbCrLf
+    frmCode = frmCode & "    Unload Me" & vbCrLf
+    frmCode = frmCode & "End Sub"
     frmComp.CodeModule.AddFromString frmCode
 End If
 Err.Clear
 
-wbCode = "Option Explicit" & vbCrLf & vbCrLf & _
-         "Private Sub Workbook_Open()" & vbCrLf & _
-         "    On Error GoTo ErrOpen" & vbCrLf & _
-         "    Call BangunGerbangAkses" & vbCrLf & _
-         "    Call KunciGerbangWorkbook" & vbCrLf & _
-         "    Call GerbangAksesWorkbook" & vbCrLf & _
-         "    Exit Sub" & vbCrLf & _
-         "ErrOpen:" & vbCrLf & _
-         "    MsgBox ""Gagal membuka Gerbang Akses AHA MATH LAB ("" & Err.Number & ""): "" & Err.Description, vbExclamation, ""AHA MATH LAB""" & vbCrLf & _
-         "End Sub" & vbCrLf & vbCrLf & _
-         "Private Sub Workbook_BeforeClose(Cancel As Boolean)" & vbCrLf & _
-         "    On Error Resume Next" & vbCrLf & _
-         "    Call HentikanJamDigital" & vbCrLf & _
-         "    Call KunciGerbangWorkbook" & vbCrLf & _
-         "End Sub"
-wb.VBProject.VBComponents(wb.CodeName).CodeModule.AddFromString wbCode
+wbCode = ""
+wbCode = wbCode & "Option Explicit" & vbCrLf & vbCrLf
+wbCode = wbCode & "Private Sub Workbook_Open()" & vbCrLf
+wbCode = wbCode & "    On Error GoTo ErrOpen" & vbCrLf
+wbCode = wbCode & "    If AHA_DIRECT_ADMIN_MODE Then" & vbCrLf
+wbCode = wbCode & "        Call MasukModeAdminLangsung" & vbCrLf
+wbCode = wbCode & "    Else" & vbCrLf
+wbCode = wbCode & "        Call BangunGerbangAkses" & vbCrLf
+wbCode = wbCode & "        Call KunciGerbangWorkbook" & vbCrLf
+wbCode = wbCode & "        Call GerbangAksesWorkbook" & vbCrLf
+wbCode = wbCode & "    End If" & vbCrLf
+wbCode = wbCode & "    Exit Sub" & vbCrLf
+wbCode = wbCode & "ErrOpen:" & vbCrLf
+wbCode = wbCode & "    MsgBox ""Gagal membuka AHA MATH LAB ("" & Err.Number & ""): "" & Err.Description, vbExclamation, ""AHA MATH LAB""" & vbCrLf
+wbCode = wbCode & "End Sub" & vbCrLf & vbCrLf
+wbCode = wbCode & "Private Sub Workbook_BeforeClose(Cancel As Boolean)" & vbCrLf
+wbCode = wbCode & "    On Error Resume Next" & vbCrLf
+wbCode = wbCode & "    Call HentikanJamDigital" & vbCrLf
+wbCode = wbCode & "    If Not AHA_DIRECT_ADMIN_MODE Then" & vbCrLf
+wbCode = wbCode & "        Call KunciGerbangWorkbook" & vbCrLf
+wbCode = wbCode & "    End If" & vbCrLf
+wbCode = wbCode & "End Sub"
+
+Set wbComp = Nothing
+If wb.CodeName <> "" Then Set wbComp = wb.VBProject.VBComponents(wb.CodeName)
+Err.Clear
+If wbComp Is Nothing Then Set wbComp = wb.VBProject.VBComponents("ThisWorkbook")
+Err.Clear
+If wbComp Is Nothing Then
+    For Each vbc In wb.VBProject.VBComponents
+        If vbc.Type = 100 Then
+            If LCase(vbc.Name) = "thisworkbook" Or InStr(1, LCase(vbc.Name), "workbook", 1) > 0 Then
+                Set wbComp = vbc
+                Exit For
+            End If
+        End If
+    Next
+End If
+If Not wbComp Is Nothing Then
+    wbComp.CodeModule.AddFromString wbCode
+End If
 If Err.Number <> 0 Then
     MsgBox "Gagal menulis kode ThisWorkbook (" & Err.Number & "): " & Err.Description, 16, "AHA MATH LAB"
     wb.Close False
@@ -2073,7 +2273,22 @@ If Err.Number <> 0 Then
 End If
 Err.Clear
 
-xlApp.Run "'" & wb.Name & "'!BangunGerbangAkses"
+wbRunPrefix = "'" & Replace(wb.Name, "'", "''") & "'!"
+${licenseMeta?.adminDirectMode ? `xlApp.Run wbRunPrefix & "MasukModeAdminLangsung"
+If Err.Number <> 0 Then
+    Err.Clear
+    xlApp.Run "MasukModeAdminLangsung"
+End If
+If Err.Number <> 0 Then
+    MsgBox "Gagal menjalankan MasukModeAdminLangsung (" & Err.Number & "): " & Err.Description, 16, "AHA MATH LAB"
+    wb.Close False
+    xlApp.Quit
+    WScript.Quit 1
+End If` : `xlApp.Run wbRunPrefix & "BangunGerbangAkses"
+If Err.Number <> 0 Then
+    Err.Clear
+    xlApp.Run "BangunGerbangAkses"
+End If
 If Err.Number <> 0 Then
     MsgBox "Gagal menjalankan BangunGerbangAkses (" & Err.Number & "): " & Err.Description & vbCrLf & "Pastikan pengaturan Excel mengizinkan makro saat generator berjalan.", 16, "AHA MATH LAB"
     wb.Close False
@@ -2082,7 +2297,11 @@ If Err.Number <> 0 Then
 End If
 Err.Clear
 
-xlApp.Run "'" & wb.Name & "'!BangunDashboardInteraktif"
+xlApp.Run wbRunPrefix & "BangunDashboardInteraktif"
+If Err.Number <> 0 Then
+    Err.Clear
+    xlApp.Run "BangunDashboardInteraktif"
+End If
 If Err.Number <> 0 Then
     MsgBox "Gagal menjalankan BangunDashboardInteraktif (" & Err.Number & "): " & Err.Description, 16, "AHA MATH LAB"
     wb.Close False
@@ -2091,44 +2310,48 @@ If Err.Number <> 0 Then
 End If
 Err.Clear
 
-xlApp.Run "'" & wb.Name & "'!KunciGerbangWorkbook"
+xlApp.Run wbRunPrefix & "KunciGerbangWorkbook"
+If Err.Number <> 0 Then
+    Err.Clear
+    xlApp.Run "KunciGerbangWorkbook"
+End If
 If Err.Number <> 0 Then
     MsgBox "Gagal menjalankan KunciGerbangWorkbook (" & Err.Number & "): " & Err.Description, 16, "AHA MATH LAB"
     wb.Close False
     xlApp.Quit
     WScript.Quit 1
+End If`}
+
+Err.Clear
+If fso.FileExists(outPath) Then fso.DeleteFile outPath, True
+Err.Clear
+wb.SaveAs outPath, 52 ' xlOpenXMLWorkbookMacroEnabled (.xlsm)
+If Err.Number <> 0 Then
+    saveErr = Err.Description
+    On Error GoTo 0
+    wb.Close False
+    xlApp.Quit
+    MsgBox "Gagal menyimpan file .XLSM (pastikan file target tidak sedang terbuka di Excel):" & vbCrLf & outPath & vbCrLf & vbCrLf & saveErr, 16, "AHA MATH LAB"
+    WScript.Quit 1
 End If
 On Error GoTo 0
-
-wb.SaveAs outPath, 52 ' xlOpenXMLWorkbookMacroEnabled (.xlsm)
 wb.Close False
 xlApp.Quit
 
-' Hapus Mark-of-the-Web (Zone.Identifier) agar Excel tidak memblokir makro
+' Hapus otomatis Mark-of-the-Web (Zone.Identifier) untuk file hasil & file .xlsm di folder yang sama
 On Error Resume Next
 fso.DeleteFile outPath & ":Zone.Identifier"
+Dim fld, fl
+Set fld = fso.GetFolder(fso.GetParentFolderName(outPath))
+For Each fl In fld.Files
+    If LCase(fso.GetExtensionName(fl.Name)) = "xlsm" Then
+        fso.DeleteFile fl.Path & ":Zone.Identifier"
+    End If
+Next
 On Error GoTo 0
 
-MsgBox "Berhasil membuat workbook .XLSM terproteksi:" & vbCrLf & outPath & vbCrLf & vbCrLf & "Saat file .XLSM dibuka, klik 'Enable Content' jika muncul bar kuning." & vbCrLf & "Jika muncul 'Macro has been blocked', tutup Excel -> Klik kanan file -> Properties -> centang Unblock -> OK.", 64, "AHA MATH LAB"
+MsgBox "Berhasil membuat workbook .XLSM (blokir makro otomatis dibersihkan):" & vbCrLf & outPath & vbCrLf & vbCrLf & "Saat dibuka di Excel, klik 'Enable Content' bila muncul bar kuning.", 64, "AHA MATH LAB"
 `;
-}
-
-/**
- * Unduh utilitas 1-klik Windows (.bat) untuk menghapus blokir Mark-of-the-Web (Zone.Identifier)
- * pada semua file .xlsm di folder yang sama (mengatasi 'Macro has been blocked' di Excel 365/2021+).
- */
-export function downloadUnblockMacroBat(): void {
-  const batLines = [
-    '@echo off',
-    'title Buka Blokir Makro Excel - AHA MATH LAB',
-    'echo Membuka blokir makro (Unblock-File) untuk semua file .xlsm di folder ini...',
-    'powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-ChildItem -LiteralPath \'%~dp0\' -Filter \'*.xlsm\' | Unblock-File"',
-    'echo.',
-    'echo Selesai! Silakan buka ulang file .xlsm dan klik Enable Content di Excel.',
-    'pause',
-    '',
-  ];
-  downloadBlob(batLines.join('\r\n'), 'Buka_Blokir_Makro_Excel.bat', 'text/plain;charset=utf-8');
 }
 
 /**

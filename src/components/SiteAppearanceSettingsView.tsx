@@ -2,11 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   CreditCard,
+  Eye,
+  EyeOff,
   FileText,
   Image as ImageIcon,
   KeyRound,
   Layers,
   LayoutDashboard,
+  Lock,
   Package,
   Palette,
   Plus,
@@ -23,6 +26,7 @@ import { CatalogHierarchyEditor } from './CatalogHierarchyEditor';
 import type { PaymentMethodType } from '../types/license';
 import {
   ACCENT_PALETTES,
+  DEFAULT_EXCEL_ADMIN_PASSWORD,
   DEFAULT_INFO_PAGES,
   DEFAULT_SHOWCASE_IMAGE_URL,
   SHOWCASE_HERO_PRESETS,
@@ -55,7 +59,7 @@ const TAB_ITEMS: { id: SettingsTabId; label: string; icon: React.ComponentType<{
   { id: 'modul', label: 'Modul & Sub-Sub', icon: Layers },
   { id: 'pesan', label: 'Cara Pesan & Bayar', icon: CreditCard },
   { id: 'info', label: 'Halaman Info', icon: FileText },
-  { id: 'prefix', label: 'Prefix Lisensi (Admin)', icon: KeyRound },
+  { id: 'prefix', label: 'Prefix & Password Excel (Admin)', icon: KeyRound },
   { id: 'dashboard', label: 'Dashboard Admin', icon: LayoutDashboard },
 ];
 
@@ -84,6 +88,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
   const [newMethodName, setNewMethodName] = useState('');
   const [newMethodType, setNewMethodType] = useState<PaymentMethodType>('Bank');
   const [uploadingField, setUploadingField] = useState<string | null>(null);
+  const [showExcelAdminPwd, setShowExcelAdminPwd] = useState(false);
   const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
@@ -154,6 +159,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
       ...draft,
       yearOptions: cleanedYears,
       modulePrefixes: cleanedPrefixes,
+      excelAdminPassword: draft.excelAdminPassword.trim() || DEFAULT_EXCEL_ADMIN_PASSWORD,
       footerCopyrightText:
         draft.footerCopyrightText.trim() || '© 2026 AHA MATH LAB · Where Math Comes Alive ·',
       showcaseImageUrl: draft.showcaseImageUrl.trim() || DEFAULT_SHOWCASE_IMAGE_URL,
@@ -323,6 +329,51 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                 />
                 <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/60">
                   Ditampilkan persis di bagian paling bawah beranda konsumen.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-800/80 dark:bg-[#031A12]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
+                    <Lock className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                    <span>Password Admin di Excel VBA (Default: {DEFAULT_EXCEL_ADMIN_PASSWORD})</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateField('excelAdminPassword', DEFAULT_EXCEL_ADMIN_PASSWORD);
+                      onToast(
+                        'success',
+                        `Password Admin Excel dikembalikan ke default (${DEFAULT_EXCEL_ADMIN_PASSWORD}). Klik Simpan untuk menerapkan.`
+                      );
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-50 dark:border-emerald-700 dark:bg-[#062117] dark:text-emerald-200"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    <span>Reset Default</span>
+                  </button>
+                </div>
+                <div className="mt-2 flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <input
+                      type={showExcelAdminPwd ? 'text' : 'password'}
+                      value={draft.excelAdminPassword}
+                      onChange={(e) => updateField('excelAdminPassword', e.target.value)}
+                      placeholder={DEFAULT_EXCEL_ADMIN_PASSWORD}
+                      className="min-h-[40px] w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-3 pr-10 font-mono text-xs font-bold text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#062117] dark:text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowExcelAdminPwd((v) => !v)}
+                      aria-label={showExcelAdminPwd ? 'Sembunyikan password admin Excel' : 'Lihat password admin Excel'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-500 hover:text-slate-800 dark:text-emerald-300 dark:hover:text-white"
+                    >
+                      {showExcelAdminPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+                <p className="mt-1.5 text-[11px] text-slate-600 dark:text-emerald-200/75">
+                  Dipakai untuk membuka proteksi worksheet &amp; masuk ke <strong>Mode Admin</strong> di semua file Excel VBA (<code>.xlsm</code> dan <strong>Generator Excel VBA</strong>). Kosongkan tidak disarankan; klik <strong>Simpan Pengaturan</strong> setelah mengubah.
                 </p>
               </div>
             </div>
@@ -1385,20 +1436,63 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
             </button>
           </div>
 
-          <div className="mt-5">
-            <label className={labelClass}>
-              Link Base Folder Download File Modul Default (Opsional, mis. Google Drive)
-            </label>
-            <input
-              type="url"
-              value={draft.defaultModuleFileBaseUrl}
-              onChange={(e) => updateField('defaultModuleFileBaseUrl', e.target.value)}
-              placeholder="https://drive.google.com/drive/folders/..."
-              className={inputClass}
-            />
-            <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/60">
-              Terisi otomatis sebagai link default saat admin mengonfirmasi pesanan pembeli agar file modul ikut terkirim ke email.
-            </p>
+          <div className="mt-5 grid gap-4 md:grid-cols-2">
+            <div>
+              <label className={labelClass}>
+                Link Base Folder Download File Modul Default (Opsional, mis. Google Drive)
+              </label>
+              <input
+                type="url"
+                value={draft.defaultModuleFileBaseUrl}
+                onChange={(e) => updateField('defaultModuleFileBaseUrl', e.target.value)}
+                placeholder="https://drive.google.com/drive/folders/..."
+                className={inputClass}
+              />
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/60">
+                Terisi otomatis sebagai link default saat admin mengonfirmasi pesanan pembeli agar file modul ikut terkirim ke email.
+              </p>
+            </div>
+
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className={labelClass}>
+                  Password Admin di Excel VBA (Default: {DEFAULT_EXCEL_ADMIN_PASSWORD})
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateField('excelAdminPassword', DEFAULT_EXCEL_ADMIN_PASSWORD);
+                    onToast(
+                      'success',
+                      `Password Admin Excel dikembalikan ke default (${DEFAULT_EXCEL_ADMIN_PASSWORD}). Klik Simpan.`
+                    );
+                  }}
+                  className="text-[11px] font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
+                >
+                  Reset ({DEFAULT_EXCEL_ADMIN_PASSWORD})
+                </button>
+              </div>
+              <div className="relative mt-1.5">
+                <input
+                  type={showExcelAdminPwd ? 'text' : 'password'}
+                  value={draft.excelAdminPassword}
+                  onChange={(e) => updateField('excelAdminPassword', e.target.value)}
+                  placeholder={DEFAULT_EXCEL_ADMIN_PASSWORD}
+                  className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white py-2 pl-3.5 pr-10 font-mono text-sm font-bold text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowExcelAdminPwd((v) => !v)}
+                  aria-label={showExcelAdminPwd ? 'Sembunyikan password admin Excel' : 'Lihat password admin Excel'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-500 hover:text-slate-800 dark:text-emerald-300 dark:hover:text-white"
+                >
+                  {showExcelAdminPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/60">
+                Password ini diterapkan pada proteksi sheet &amp; Mode Edit Admin di semua workbook <code>.xlsm</code> dan <strong>Generator Excel VBA</strong>.
+              </p>
+            </div>
           </div>
 
           <div className="mt-5 overflow-x-auto rounded-xl border border-slate-200 dark:border-emerald-800">

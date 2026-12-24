@@ -165,7 +165,7 @@ function serverConfigPlugin(): Plugin {
     if (rawPath === '/api/server-config') {
       sendJson(res, 200, {
         appName: 'AHA MATH LAB',
-        version: '2.6.0',
+        version: '2.7.0',
         port: Number(process.env.AHA_LOCAL_PORT) || 9510,
         preconnected: Boolean(DEFAULT_GAS_URL),
         gasUrl: DEFAULT_GAS_URL,

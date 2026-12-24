@@ -744,8 +744,8 @@ export function exportRoleGuideAndDocsPdf(
     },
     {
       v: 'lab',
-      title: 'Gambar 6: Modul LAB — Download .XLSM & UserForm .vbs',
-      cap: 'Download langsung file .xlsm siap pakai (Dashboard hijau, 8 warna & logo) atau .vbs dengan UserForm anti-terpotong.',
+      title: 'Gambar 6: Modul LAB — .XLSM, Mode Admin & UserForm 2-Tab',
+      cap: 'Download .xlsm, Excel Mode Admin (.xlsm) tanpa password, & .vbs dengan auto-unblock + UserForm interaktif 2-tab.',
     },
   ];
 
@@ -772,11 +772,11 @@ export function exportRoleGuideAndDocsPdf(
   y2 += 5;
 
   const steps = [
-    '• Download Langsung .XLSM & UserForm .vbs: Tersedia di Modul LAB, Tambah Lisensi, Modal Excel VBA, dan Manajemen Pesanan. File .xlsm siap pakai offline (VBA, logo & Dashboard hijau tertanam); .vbs menambah pop-up grafis UserForm 472x378 pt dengan tombol Perbesar (+) 125%.',
-    '• Berlaku untuk Seluruh Modul Induk: Dashboard emerald, 8 variasi warna tab/sheet Sub Judul, gambar kartu sesuai topik, mode PENGGUNA LISENSI, dan bar info live diterapkan otomatis pada seluruh modul induk (AHA111, AHA116, & modul baru).',
-    '• Konfirmasi Pembayaran -> Kirim Instan .XLSM: Saat klik Konfirmasi Pesanan, centang aktif default langsung menerbitkan kode lisensi dan mengirim file .xlsm ke email pembeli dalam 1 langkah (tetap bisa dipisah bila diinginkan).',
+    '• Download .XLSM, Excel Mode Admin & Generator Excel VBA: Tiap modul induk menyediakan Download Excel (.xlsm) terproteksi, Excel Mode Admin (.xlsm) langsung edit tanpa password (tetap memakai VBA), dan Generator Excel VBA dengan auto-unblock makro & UserForm interaktif 2-tab (Aktivasi Lisensi / Login Admin, tampilkan password, Zoom 100%–125%).',
+    '• Password Admin Excel (Pengaturan): Password default Admin di Excel VBA adalah admin123456 dan dapat diatur ulang kapan saja melalui menu Pengaturan (serta tetap mendukung verifikasi online ke Google Apps Script saat terhubung internet).',
+    '• Siklus Lisensi Tahunan: Pilihan di bawah 1 tahun (30/90/180 hari) dihapus — seluruh siklus lisensi resmi berbasis tahunan (1, 2, 3 Tahun, hingga Selamanya).',
     '• Alur Pesanan ORD.AHA- & Dual Admin Email: Bukti pemesanan dikirim ke pembeli dan notifikasi + lampiran bukti bayar dikirim ke admin@aha-mathlab.com dan poncow@aha-mathlab.com.',
-    `• Update Google Apps Script (Code.gs ${APP_VERSION}) & Spreadsheet v2.6: Salin Code.gs ${APP_VERSION} dari menu Pengaturan -> Database, jalankan setupDatabase, lalu Deploy > New Version agar 8 tab & kunci pengaturan v2.6 aktif.`,
+    `• Update Google Apps Script (Code.gs ${APP_VERSION}) & Spreadsheet v2.7: Salin Code.gs ${APP_VERSION} dari menu Pengaturan -> Database, jalankan setupDatabase, lalu Deploy > New Version agar 8 tab & kunci pengaturan v2.7 aktif.`,
   ];
 
   doc.setFont('helvetica', 'normal');

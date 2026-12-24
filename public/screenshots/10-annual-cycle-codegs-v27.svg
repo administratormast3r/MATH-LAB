@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" font-family="Segoe UI, system-ui, -apple-system, sans-serif">
+  <rect width="960" height="540" fill="#F2F7F4"/>
+  <!-- Top Header -->
+  <rect width="960" height="62" fill="#064E3B"/>
+  <text x="32" y="39" fill="#F5B02D" font-size="20" font-weight="800">AHA MATH LAB</text>
+  <text x="195" y="39" fill="#D1FAE5" font-size="14" font-weight="600">v2.7.0 — Siklus Tahunan, Pengunjung Web &amp; Code.gs v2.7.0</text>
+  <rect x="815" y="18" width="115" height="26" rx="13" fill="#059669"/>
+  <text x="872" y="35" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="700">SCHEMA v2.7</text>
+
+  <!-- Card 1: Annual Only Duration -->
+  <rect x="32" y="92" width="284" height="410" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="2"/>
+  <rect x="32" y="92" width="284" height="48" rx="14" fill="#059669"/>
+  <rect x="32" y="120" width="284" height="20" fill="#059669"/>
+  <text x="52" y="122" fill="#FFFFFF" font-size="13.5" font-weight="800">1. Siklus Lisensi Tahunan</text>
+  <text x="52" y="168" fill="#475569" font-size="11">Pilihan di bawah 1 tahun (30/90/180</text>
+  <text x="52" y="184" fill="#475569" font-size="11">hari) dihapus di seluruh formulir.</text>
+
+  <rect x="52" y="206" width="244" height="42" rx="8" fill="#ECFDF5" stroke="#059669" stroke-width="2"/>
+  <text x="70" y="232" fill="#064E3B" font-size="12.5" font-weight="800">1 Tahun (365 Hari) — Default</text>
+  <rect x="52" y="260" width="244" height="40" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="70" y="285" fill="#334155" font-size="12.5" font-weight="700">2 Tahun (730 Hari)</text>
+  <rect x="52" y="312" width="244" height="40" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="70" y="337" fill="#334155" font-size="12.5" font-weight="700">3 Tahun (1095 Hari)</text>
+  <rect x="52" y="364" width="244" height="40" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="70" y="389" fill="#334155" font-size="12.5" font-weight="700">Selamanya (Tanpa Batas)</text>
+
+  <rect x="52" y="422" width="244" height="58" rx="8" fill="#FEF2F2" stroke="#FCA5A5"/>
+  <text x="66" y="444" fill="#991B1B" font-size="10.5" font-weight="800">DIHAPUS (di bawah 1 tahun):</text>
+  <text x="66" y="463" fill="#B91C1C" font-size="10.5">30 Hari · 90 Hari · 180 Hari</text>
+
+  <!-- Card 2: Synced Password & Visitor Counter -->
+  <rect x="338" y="92" width="284" height="410" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="2"/>
+  <rect x="338" y="92" width="284" height="48" rx="14" fill="#064E3B"/>
+  <rect x="338" y="120" width="284" height="20" fill="#064E3B"/>
+  <text x="358" y="122" fill="#F5B02D" font-size="13.5" font-weight="800">2. Password &amp; Pengunjung Web</text>
+
+  <rect x="358" y="160" width="244" height="128" rx="10" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="374" y="184" fill="#064E3B" font-size="12" font-weight="800">Password Admin Excel VBA</text>
+  <text x="374" y="206" fill="#334155" font-size="11">• Default bawaan (menu Pengaturan):</text>
+  <text x="384" y="224" fill="#0F172A" font-size="11" font-family="Consolas, monospace" font-weight="700">admin123456 (+ ubah kustom)</text>
+  <text x="374" y="246" fill="#334155" font-size="11">• Verifikasi live ke Google Sheets</text>
+  <text x="374" y="264" fill="#334155" font-size="11">  (action: login) saat online.</text>
+
+  <rect x="358" y="304" width="244" height="104" rx="10" fill="#ECFDF5" stroke="#6EE7B7"/>
+  <text x="374" y="328" fill="#064E3B" font-size="12" font-weight="800">Penghitung Pengunjung Real</text>
+  <text x="374" y="350" fill="#065F46" font-size="11">Endpoint: GET / POST /api/visitors</text>
+  <text x="374" y="370" fill="#334155" font-size="11">Total · Hari Ini · Pengunjung Unik</text>
+  <text x="374" y="388" fill="#475569" font-size="10">Tersimpan di .aha-data/visitors.json</text>
+
+  <rect x="358" y="424" width="244" height="56" rx="8" fill="#FFFBEB" stroke="#FCD34D"/>
+  <text x="374" y="446" fill="#92400E" font-size="10.5" font-weight="800">AUTO-UNBLOCK &amp; OOXML FIX</text>
+  <text x="374" y="464" fill="#78350F" font-size="10">sheetPr codeName + hapus :Zone.Identifier</text>
+
+  <!-- Card 3: Spreadsheet 8 Tab & Code.gs v2.7.0 -->
+  <rect x="644" y="92" width="284" height="410" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="2"/>
+  <rect x="644" y="92" width="284" height="48" rx="14" fill="#065F46"/>
+  <rect x="644" y="120" width="284" height="20" fill="#065F46"/>
+  <text x="664" y="122" fill="#FFFFFF" font-size="13.5" font-weight="800">3. Code.gs &amp; Sheets v2.7.0</text>
+
+  <text x="664" y="166" fill="#064E3B" font-size="11.5" font-weight="800">Kunci Baru Tab Pengaturan:</text>
+  <rect x="664" y="178" width="244" height="196" rx="8" fill="#031A12"/>
+  <text x="676" y="202" fill="#6EE7B7" font-size="10.5" font-family="Consolas, monospace">app_version = v2.7.0</text>
+  <text x="676" y="224" fill="#6EE7B7" font-size="10.5" font-family="Consolas, monospace">script_version = 2.7.0</text>
+  <text x="676" y="246" fill="#6EE7B7" font-size="10.5" font-family="Consolas, monospace">vba_module_version = 2.7.0</text>
+  <text x="676" y="268" fill="#FDE68A" font-size="10.5" font-family="Consolas, monospace">admin_password_sync = true</text>
+  <text x="676" y="290" fill="#FDE68A" font-size="10.5" font-family="Consolas, monospace">license_cycle = annual</text>
+  <text x="676" y="312" fill="#FDE68A" font-size="10.5" font-family="Consolas, monospace">direct_admin_xlsm = true</text>
+  <text x="676" y="334" fill="#FDE68A" font-size="10.5" font-family="Consolas, monospace">interactive_userform = true</text>
+  <text x="676" y="356" fill="#93C5FD" font-size="10.5" font-family="Consolas, monospace">default_validity_days = 365</text>
+
+  <rect x="664" y="392" width="244" height="88" rx="8" fill="#F2F7F4" stroke="#A7F3D0"/>
+  <text x="678" y="414" fill="#064E3B" font-size="11" font-weight="800">8 Tab Database Google Sheets</text>
+  <text x="678" y="434" fill="#334155" font-size="10">Lisensi · Log_Aktivitas · Admin</text>
+  <text x="678" y="450" fill="#334155" font-size="10">Pengaturan · Pembelian · Referensi_Modul</text>
+  <text x="678" y="466" fill="#334155" font-size="10">Konten_Situs · Prefix_Lisensi</text>
+</svg>

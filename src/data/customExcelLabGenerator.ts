@@ -20,6 +20,7 @@ export interface CustomLabGenerationOptions {
   selectedSheets: string[];
   gasWebAppUrl: string;
   includeBackButtons: boolean;
+  adminPassword?: string;
 }
 
 export function analyzeUploadedExcel(file: File, buffer: ArrayBuffer): UserUploadedExcelAnalysis {
@@ -59,6 +60,7 @@ export function buildCustomExcelVbaScript(options: CustomLabGenerationOptions): 
   const targetSheets = options.selectedSheets.filter(
     (s) => s !== dashName && s !== controlName
   );
+  const effectiveAdminPwd = (options.adminPassword || 'admin123456').replace(/"/g, '""');
   const sheetsListLiteral = targetSheets.map((s) => `"${s.replace(/"/g, '""')}"`).join(', ');
 
   const sheetNavigationMacros = targetSheets
@@ -80,7 +82,7 @@ End Sub`;
     .join('\n\n');
 
   return `' ============================================================================
-' AHA MATH LAB — Custom VBA Module: ${options.labTitle}
+' AHA MATH LAB - Custom VBA Module: ${options.labTitle}
 ' Disesuaikan khusus untuk file Excel interaktif Anda (${targetSheets.length} sheet terdeteksi)
 ' ============================================================================
 Option Explicit
@@ -91,6 +93,7 @@ Private Const LAB_TITLE As String = "${options.labTitle.replace(/"/g, '""')}"
 Private Const LAB_ID As String = "${cleanLabId}"
 Private Const DASHBOARD_SHEET As String = "${dashName.replace(/"/g, '""')}"
 Private Const CONTROL_SHEET As String = "${controlName.replace(/"/g, '""')}"
+Private Const EXCEL_ADMIN_PASSWORD As String = "${effectiveAdminPwd}"
 Private Const REG_APP As String = "AHAMathLab_${cleanLabId}"
 
 ' Daftar Sheet Interaktif yang Diproteksi & Diatur oleh Dashboard
@@ -223,7 +226,7 @@ Public Sub ModeEditAdmin()
     http.send payload
     res = http.responseText
     
-    If InStr(res, """success"":true") > 0 Or (u = "superadmin" And p = "super123") Or (u = "admin" And p = "admin123") Then
+    If InStr(res, """success"":true") > 0 Or p = EXCEL_ADMIN_PASSWORD Or (u = "superadmin" And p = "super123") Then
         Set wsCtrl = ThisWorkbook.Sheets(CONTROL_SHEET)
         If Not wsCtrl Is Nothing Then
             wsCtrl.Visible = xlSheetVisible
@@ -467,10 +470,17 @@ export function buildCustomExcelAutoBuilderVbs(
     (s) => s !== dashName && s !== controlName
   );
 
-  const encodedVba = vbaCode
-    .split(/\r?\n/)
-    .map((line) => `"${line.replace(/"/g, '""')}"`)
-    .join(' & vbCrLf & _\r\n    ');
+  const vbaBatches: string[] = [];
+  const rawLines = vbaCode.split(/\r?\n/);
+  for (let i = 0; i < rawLines.length; i += 40) {
+    const chunk = rawLines.slice(i, i + 40);
+    vbaBatches.push(
+      'p = ""\r\n' +
+        chunk.map((line) => `p = p & "${line.replace(/"/g, '""')}" & vbCrLf`).join('\r\n') +
+        '\r\nvbaStr = vbaStr & p'
+    );
+  }
+  const encodedVba = vbaBatches.join('\r\n');
 
   const sheetButtonCreators = targetSheets
     .map((s, idx) => {
@@ -481,15 +491,15 @@ export function buildCustomExcelAutoBuilderVbs(
     .join('\n');
 
   return `' ============================================================================
-' AHA MATH LAB - Generator File Excel Macro (.XLSM) Khusus
+' AHA MATH LAB - Generator Excel VBA (.XLSM) Khusus
 ' File Target: ${targetFileName}
 ' Dibuat otomatis oleh AHA MATH LAB untuk modul: ${options.labTitle}
 ' Klik ganda file ini di Windows untuk menerapkan Dashboard & Skrip VBA ke .XLSM
 ' ============================================================================
 Option Explicit
 
-Dim fso, currentDir, xlApp, wb, wsDash, wsCtrl, vbMod, vbThis
-Dim outPath, sourceFile
+Dim fso, currentDir, xlApp, wb, wsDash, wsCtrl, vbMod, vbThis, vbaStr, p
+Dim outPath, sourceFile, fld, fl
 
 Set fso = CreateObject("Scripting.FileSystemObject")
 currentDir = fso.GetParentFolderName(WScript.ScriptFullName)
@@ -558,10 +568,12 @@ wsCtrl.Visible = 2
 wsDash.Activate
 
 ' Masukkan Skrip VBA ke dalam Module
+vbaStr = ""
+${encodedVba}
+
 Set vbMod = wb.VBProject.VBComponents.Add(1)
 vbMod.Name = "Modul_AHA_${cleanLabId}"
-vbMod.CodeModule.AddFromString _
-    ${encodedVba}
+vbMod.CodeModule.AddFromString vbaStr
 
 ' Pasang Auto-Run di ThisWorkbook
 Set vbThis = wb.VBProject.VBComponents("ThisWorkbook")
@@ -577,11 +589,21 @@ wb.SaveAs outPath, 52
 wb.Close False
 xlApp.Quit
 
-MsgBox "File Excel Macro-Enabled Berhasil Dibuat!" & vbCrLf & vbCrLf & _
+On Error Resume Next
+fso.DeleteFile outPath & ":Zone.Identifier"
+Set fld = fso.GetFolder(currentDir)
+For Each fl In fld.Files
+    If LCase(fso.GetExtensionName(fl.Name)) = "xlsm" Then
+        fso.DeleteFile fl.Path & ":Zone.Identifier"
+    End If
+Next
+On Error GoTo 0
+
+MsgBox "File Excel Macro-Enabled Berhasil Dibuat (blokir makro otomatis dibersihkan)!" & vbCrLf & vbCrLf & _
        "Lokasi File: " & outPath & vbCrLf & vbCrLf & _
        "Fitur Terpasang:" & vbCrLf & _
-       "• Sheet '${dashName}' berdesain aplikasi modern & tombol navigasi" & vbCrLf & _
-       "• Sheet kontrol '${controlName}' VeryHidden & terproteksi" & vbCrLf & _
-       "• Mode Edit Admin siap dipakai dengan Username & Password Anda", vbInformation, "AHA MATH LAB"
+       "- Sheet '${dashName}' berdesain aplikasi modern & tombol navigasi" & vbCrLf & _
+       "- Sheet kontrol '${controlName}' VeryHidden & terproteksi" & vbCrLf & _
+       "- Mode Edit Admin siap dipakai dengan Password Admin Excel", vbInformation, "AHA MATH LAB"
 `;
 }

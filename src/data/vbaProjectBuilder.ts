@@ -987,10 +987,17 @@ export async function convertXlsxBytesToXlsmWithVba(
       );
     }
     sheet1Xml = sheet1Xml.replace(/<drawing[^>]*\/>/gi, '');
-    sheet1Xml = sheet1Xml.replace(
-      /<\/worksheet>/,
-      `<drawing r:id="${drawingRid}"/></worksheet>`
-    );
+    if (/<extLst\b/i.test(sheet1Xml)) {
+      sheet1Xml = sheet1Xml.replace(
+        /<extLst\b/i,
+        `<drawing r:id="${drawingRid}"/><extLst`
+      );
+    } else {
+      sheet1Xml = sheet1Xml.replace(
+        /<\/worksheet>/,
+        `<drawing r:id="${drawingRid}"/></worksheet>`
+      );
+    }
     zip.file('xl/worksheets/sheet1.xml', sheet1Xml);
 
     const ctXmlFile = zip.file('[Content_Types].xml');

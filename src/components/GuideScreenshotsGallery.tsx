@@ -62,16 +62,16 @@ const SCREENSHOTS: ScreenshotItem[] = [
     number: 'Gambar 6',
     title: `Database 8 Tab & Google Apps Script (Code.gs ${APP_VERSION})`,
     caption:
-      'Skema 8 tab v2.6 beserta Code.gs v2.6.0 dengan kunci pengaturan vba_module_version, direct_xlsm_enabled, userform_resizable, pengembalian attachments_names, uji email MailApp/GmailApp, dan lampiran .xlsm otomatis pada confirm_order.',
+      'Skema 8 tab v2.7 beserta Code.gs v2.7.0 dengan kunci pengaturan admin_password_sync, license_cycle (annual), direct_admin_xlsm_enabled, interactive_userform_v2, auto_unblock_vbs, dan lampiran .xlsm otomatis pada confirm_order.',
     src: '/screenshots/06-database-codegs-v26.svg',
-    alt: 'Tangkapan layar struktur 8 tab spreadsheet dan Code.gs v2.6.0',
+    alt: 'Tangkapan layar struktur 8 tab spreadsheet dan Code.gs v2.7.0',
   },
   {
     id: 'excel-dashboard-gerbang-v26',
     number: 'Gambar 7',
     title: 'Dashboard Excel Hijau Emerald, 8 Warna Sheet & UserForm Anti-Terpotong',
     caption:
-      'Berlaku untuk seluruh modul induk: Dashboard hijau selaras website, logo AHA MathLab offline, 8 variasi warna tab/tema Sub Judul, gambar sesuai topik, mode PENGGUNA LISENSI, serta UserForm frmGerbangAkses 472×378 pt dengan tombol Perbesar (+) 125%.',
+      'Berlaku untuk seluruh modul induk: Dashboard hijau selaras website, logo AHA MathLab offline, 8 variasi warna tab/tema Sub Judul, gambar sesuai topik, mode PENGGUNA LISENSI, serta UserForm frmGerbangAkses dengan tombol Perbesar (+) 125%.',
     src: '/screenshots/07-excel-dashboard-gerbang-v26.svg',
     alt: 'Tangkapan layar Dashboard Excel hijau emerald dan UserForm frmGerbangAkses',
   },
@@ -83,6 +83,24 @@ const SCREENSHOTS: ScreenshotItem[] = [
       'Tersedia tombol Download Excel (.xlsm) langsung di Modul LAB, Tambah Lisensi, Unduh Excel Lisensi, dan Manajemen Pesanan. Saat Konfirmasi Pesanan, opsi aktif default langsung menerbitkan lisensi & mengirim file .xlsm ke email pembeli.',
     src: '/screenshots/08-download-xlsm-kirim-instan-v26.svg',
     alt: 'Tangkapan layar tombol download langsung .xlsm dan pengiriman instan saat konfirmasi pembayaran',
+  },
+  {
+    id: 'interactive-userform-admin-mode-v27',
+    number: 'Gambar 9',
+    title: 'UserForm Interaktif 2-Tab & Tombol Excel Mode Admin (.xlsm)',
+    caption:
+      'frmGerbangAkses kini sama & interaktif baik di tampilan awal maupun saat klik tombol sheet (tab Aktivasi Lisensi & Login Admin, tampilkan password, status inline, dan Zoom 100% <-> 125%). Tiap modul induk juga memiliki tombol "Excel Mode Admin (.xlsm)" tanpa password dengan VBA tetap aktif.',
+    src: '/screenshots/09-interactive-userform-admin-mode-v27.svg',
+    alt: 'Tangkapan layar UserForm interaktif 2-tab dan tombol Excel Mode Admin (.xlsm)',
+  },
+  {
+    id: 'annual-cycle-codegs-v27',
+    number: 'Gambar 10',
+    title: 'Siklus Lisensi Tahunan, Password Admin Excel & Code.gs v2.7.0',
+    caption:
+      'Opsi masa berlaku di bawah 1 tahun (30/90/180 hari) dihapus — hanya tahunan (1–3 Tahun & Selamanya). Default Password Admin Excel adalah admin123456 dan dapat diubah di menu Pengaturan, disertai auto-unblock makro di Generator Excel VBA serta penghitung pengunjung web real.',
+    src: '/screenshots/10-annual-cycle-codegs-v27.svg',
+    alt: 'Tangkapan layar siklus lisensi tahunan, password admin Excel, dan Code.gs v2.7.0',
   },
 ];
 
@@ -99,7 +117,7 @@ export const GuideScreenshotsGallery: React.FC = () => {
               Tangkapan Layar Antarmuka Aplikasi (AHA MATH LAB {APP_VERSION})
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Panduan visual terbaru {APP_VERSION}: Format ORD.AHA-, Tambah Lisensi &amp; unduh langsung .xlsm, Konfirmasi Pesanan 1-klik kirim .xlsm ke pembeli, Dashboard Excel hijau emerald + 8 warna sheet, UserForm frmGerbangAkses anti-terpotong + Perbesar (+), serta Database 8 tab &amp; Code.gs {APP_VERSION}.
+              Panduan visual terbaru {APP_VERSION}: UserForm interaktif 2-tab, Excel Mode Admin (.xlsm) tanpa password, pengaturan Password Admin Excel (default admin123456), Generator Excel VBA, siklus lisensi tahunan, penghitung pengunjung web, serta Database 8 tab &amp; Code.gs {APP_VERSION}.
             </p>
           </div>
         </div>

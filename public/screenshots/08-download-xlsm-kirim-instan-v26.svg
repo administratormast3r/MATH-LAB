@@ -16,7 +16,7 @@
   <rect x="64" y="213" width="150" height="20" rx="5" fill="#064E3B"/>
   <text x="139" y="227" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">↓ Download Excel (.xlsm)</text>
   <rect x="224" y="213" width="136" height="20" rx="5" fill="#FFFFFF" stroke="#047857"/>
-  <text x="292" y="227" text-anchor="middle" font-size="9" font-weight="700" fill="#064E3B">Generator UserForm (.vbs)</text>
+  <text x="292" y="227" text-anchor="middle" font-size="9" font-weight="700" fill="#064E3B">Generator Excel VBA</text>
 
   <rect x="48" y="250" width="400" height="56" rx="10" fill="#ECFDF5" stroke="#6EE7B7"/>
   <text x="64" y="273" font-size="11" font-weight="800" fill="#064E3B">Modal Tambah Lisensi &amp; Modal Excel VBA</text>
@@ -33,7 +33,7 @@
   <text x="64" y="388" font-size="9.5" fill="#334155">• Langsung jadi di browser tanpa Excel COM/Windows</text>
   <text x="64" y="403" font-size="9.5" fill="#334155">• Berisi vbaProject.bin, Dashboard hijau, 8 warna &amp; logo</text>
   <text x="64" y="418" font-size="9.5" fill="#334155">• Gerbang Akses pakai sheet kunci + InputBox aktivasi</text>
-  <text x="64" y="442" font-size="10" fill="#92400E" font-weight="700">★ Generator UserForm (.vbs):</text>
+  <text x="64" y="442" font-size="10" fill="#92400E" font-weight="700">★ Generator Excel VBA:</text>
   <text x="64" y="458" font-size="9.5" fill="#334155">• Tambahan pop-up grafis frmGerbangAkses (Windows)</text>
   <text x="64" y="473" font-size="9.5" fill="#334155">• Ukuran 472×378 pt + tombol Perbesar (+125%)</text>
 

@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" font-family="Segoe UI, system-ui, -apple-system, sans-serif">
+  <rect width="960" height="540" fill="#F2F7F4"/>
+  <!-- Top Header -->
+  <rect width="960" height="62" fill="#064E3B"/>
+  <text x="32" y="39" fill="#F5B02D" font-size="20" font-weight="800">AHA MATH LAB</text>
+  <text x="195" y="39" fill="#D1FAE5" font-size="14" font-weight="600">v2.7.0 — UserForm Interaktif 2-Tab &amp; Excel Mode Admin (.xlsm)</text>
+  <rect x="815" y="18" width="115" height="26" rx="13" fill="#059669"/>
+  <text x="872" y="35" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="700">RELEASE v2.7</text>
+
+  <!-- Left Panel: Interactive UserForm Mockup -->
+  <rect x="36" y="92" width="440" height="410" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="2"/>
+  <rect x="36" y="92" width="440" height="80" rx="14" fill="#064E3B"/>
+  <rect x="36" y="148" width="440" height="24" fill="#064E3B"/>
+  <!-- Logo Box -->
+  <rect x="56" y="106" width="52" height="52" rx="10" fill="#FFFFFF"/>
+  <circle cx="82" cy="132" r="16" fill="none" stroke="#16A34A" stroke-width="4"/>
+  <text x="82" y="137" text-anchor="middle" fill="#16A34A" font-size="14" font-weight="800">+×</text>
+  <text x="122" y="128" fill="#F5B02D" font-size="19" font-weight="800">AHA MATH LAB</text>
+  <text x="122" y="148" fill="#ECFDF5" font-size="11">Where Math Comes Alive — Transformasi Fungsi</text>
+
+  <!-- Tab Switcher -->
+  <rect x="60" y="186" width="190" height="34" rx="8" fill="#E2EFE7" stroke="#A7F3D0"/>
+  <text x="155" y="207" text-anchor="middle" fill="#064E3B" font-size="12" font-weight="700">Aktivasi Lisensi</text>
+  <rect x="260" y="186" width="190" height="34" rx="8" fill="#064E3B"/>
+  <text x="355" y="207" text-anchor="middle" fill="#F5B02D" font-size="12" font-weight="700">Login Admin</text>
+
+  <!-- Dynamic Input Card -->
+  <rect x="60" y="232" width="390" height="142" rx="10" fill="#FFFFFF" stroke="#F5B02D" stroke-width="2"/>
+  <text x="78" y="254" fill="#B45309" font-size="10.5" font-weight="800">MODE ADMINISTRATOR (AKSES PENUH)</text>
+  <text x="78" y="274" fill="#334155" font-size="11">Masukkan password login aplikasi web AHA MATH LAB:</text>
+  <rect x="78" y="286" width="354" height="34" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="92" y="308" fill="#0F172A" font-size="15" font-weight="700">••••••••</text>
+  <!-- Checkbox -->
+  <rect x="78" y="330" width="14" height="14" rx="3" fill="#FFFFFF" stroke="#64748B"/>
+  <text x="98" y="341" fill="#334155" font-size="11">Tampilkan password</text>
+  <text x="78" y="362" fill="#B45309" font-size="10.5" font-weight="700">Status: Siap login Admin (sinkron web &amp; Google Sheets).</text>
+
+  <!-- Action Buttons -->
+  <rect x="60" y="388" width="250" height="38" rx="8" fill="#064E3B"/>
+  <text x="185" y="411" text-anchor="middle" fill="#F5B02D" font-size="12" font-weight="800">Masuk Mode Admin</text>
+  <rect x="320" y="388" width="130" height="38" rx="8" fill="#F1F5F9" stroke="#CBD5E1"/>
+  <text x="385" y="411" text-anchor="middle" fill="#475569" font-size="12" font-weight="700">Batal</text>
+
+  <rect x="60" y="438" width="178" height="30" rx="6" fill="#ECFDF5" stroke="#6EE7B7"/>
+  <text x="149" y="457" text-anchor="middle" fill="#064E3B" font-size="11" font-weight="700">Perbesar Tampilan (+)</text>
+  <text x="250" y="451" fill="#64748B" font-size="10">Default Password Admin Excel:</text>
+  <text x="250" y="465" fill="#64748B" font-size="10">admin123456 (ubah di Pengaturan)</text>
+
+  <!-- Caption under left panel -->
+  <text x="256" y="489" text-anchor="middle" fill="#064E3B" font-size="11" font-weight="700">frmGerbangAkses — Sama di Tampilan Awal &amp; Klik Tombol Sheet</text>
+
+  <!-- Right Panel: Parent Module Card with 3 Buttons -->
+  <rect x="504" y="92" width="420" height="410" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="2"/>
+  <text x="530" y="128" fill="#064E3B" font-size="15" font-weight="800">Menu Modul LAB — Tiap Modul Induk</text>
+  <text x="530" y="148" fill="#64748B" font-size="11.5">Tanpa tombol .bat terpisah — blokir makro ditangani di generator.</text>
+
+  <!-- Module Card -->
+  <rect x="530" y="170" width="368" height="190" rx="12" fill="#F2F7F4" stroke="#6EE7B7" stroke-width="1.5"/>
+  <text x="550" y="198" fill="#0F172A" font-size="14" font-weight="800">Transformasi Fungsi</text>
+  <text x="550" y="216" fill="#065F46" font-size="11">GEO LAB / Function Lab · 4 Sub Judul Sheet</text>
+  <line x1="550" y1="229" x2="878" y2="229" stroke="#D1FAE5" stroke-width="1.5"/>
+
+  <!-- Button 1 -->
+  <rect x="550" y="244" width="160" height="36" rx="8" fill="#064E3B"/>
+  <text x="630" y="266" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="700">Download Excel (.xlsm)</text>
+  <!-- Button 2 -->
+  <rect x="718" y="244" width="160" height="36" rx="8" fill="#D97706"/>
+  <text x="798" y="266" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="700">Excel Mode Admin (.xlsm)</text>
+  <!-- Button 3 -->
+  <rect x="550" y="290" width="328" height="34" rx="8" fill="#ECFDF5" stroke="#059669" stroke-width="1.5"/>
+  <text x="714" y="311" text-anchor="middle" fill="#064E3B" font-size="11.5" font-weight="700">Generator Excel VBA — Auto Unblock</text>
+  <text x="550" y="344" fill="#475569" font-size="10">File _MODE_ADMIN.xlsm langsung terbuka penuh tanpa password, VBA tetap aktif.</text>
+
+  <!-- Feature Checklist -->
+  <rect x="530" y="378" width="368" height="104" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+  <text x="548" y="401" fill="#92400E" font-size="12" font-weight="800">Pembaruan Keamanan &amp; Kemudahan v2.7.0</text>
+  <text x="548" y="422" fill="#78350F" font-size="11">✓ Password Admin Excel default admin123456 (Pengaturan)</text>
+  <text x="548" y="441" fill="#78350F" font-size="11">✓ Hapus tombol terpisah Buka Blokir Makro (.bat)</text>
+  <text x="548" y="460" fill="#78350F" font-size="11">✓ UserForm interaktif seragam di semua tombol gerbang</text>
+</svg>

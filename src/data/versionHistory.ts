@@ -5,9 +5,23 @@ export interface VersionEntry {
   changes: string[];
 }
 
-export const APP_VERSION = 'v2.6.0';
+export const APP_VERSION = 'v2.7.0';
 
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: 'v2.7.0',
+    date: '2026-12-23',
+    title:
+      'Excel Mode Admin Langsung (.xlsm), UserForm Interaktif 2-Tab, Sinkronisasi Password Admin Web-Excel, Siklus Tahunan & Auto-Unblock Makro',
+    changes: [
+      'Menghapus tombol terpisah Buka Blokir Makro (.bat): pembersihan blokir Mark-of-the-Web (Zone.Identifier) kini otomatis dijalankan langsung di dalam Generator Excel VBA, disertai perbaikan syntax VBScript/VBA (ASh, GetDeviceId, LCase, pembatasan baris sambungan _), struktur OOXML (workbookPr & sheetPr codeName), dan penghapusan proteksi VBA korup serta path MSO.DLL kaku.',
+      'Menetapkan password Admin bawaan di Excel VBA menjadi admin123456 dan menambahkan pengaturan Password Admin Excel di menu Pengaturan (Umum & Brand, Prefix & Password Excel, serta Database) agar Admin dapat mengubah atau me-reset-nya kapan saja, sekaligus tetap mendukung verifikasi online ke Google Apps Script (action: login).',
+      'Menghapus pilihan masa berlaku lisensi di bawah 1 tahun (30, 90, 180 hari) pada modal Tambah Massal dan Pengaturan Database — seluruh siklus lisensi resmi AHA MATH LAB kini berbasis tahunan (1, 2, 3 Tahun, hingga Selamanya).',
+      'Menambahkan tombol "Excel Mode Admin (.xlsm)" pada setiap modul induk di menu Modul LAB untuk membuat file Excel yang langsung terbuka dalam Mode Edit Admin penuh tanpa memasukkan password, dengan seluruh kode VBA tetap aktif.',
+      'Menyeragamkan nama tombol menjadi "Generator Excel VBA" di seluruh aplikasi serta meningkatkan UserForm frmGerbangAkses menjadi dialog interaktif 2-tab (Aktivasi Lisensi & Login Admin dengan fitur Tampilkan password, status inline, dan Zoom 100% <-> 125%).',
+      'Memperbarui Google Apps Script (Code.gs v2.7.0), Template & Backup Database Google Spreadsheet 8 tab (v2.7), penghitung pengunjung website real (/api/visitors), Buku Panduan + tangkapan layar SVG baru, ekspor PDF, serta README.md v2.7.0.',
+    ],
+  },
   {
     version: 'v2.6.0',
     date: '2026-12-23',

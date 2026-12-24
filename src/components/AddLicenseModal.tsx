@@ -205,6 +205,7 @@ export const AddLicenseModal: React.FC<AddLicenseModalProps> = ({
         licenseKey: createdPayload.license_key,
         clientName: createdPayload.nama_klien,
         expiredDate: createdPayload.expired_date || 'Selamanya',
+        adminPassword: siteConfig.excelAdminPassword,
       }
     : undefined;
 
@@ -274,7 +275,7 @@ export const AddLicenseModal: React.FC<AddLicenseModalProps> = ({
                     Download Excel VBA (.xlsm) per Modul Aktif ({createdEntries.filter((e) => e.level === 'module').length || createdEntries.length})
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-emerald-200/70">
-                    Unduh langsung file <strong>.xlsm</strong> siap pakai (VBA &amp; logo tertanam), atau gunakan <strong>.vbs</strong> untuk popup grafis UserForm.
+                    Unduh langsung file <strong>.xlsm</strong> siap pakai (VBA &amp; logo tertanam), atau gunakan <strong>Generator Excel VBA</strong> untuk popup grafis UserForm.
                   </p>
                 </div>
                 {createdEntries.length > 0 && (
@@ -319,7 +320,7 @@ export const AddLicenseModal: React.FC<AddLicenseModalProps> = ({
                       className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-700 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-[#062117] dark:text-emerald-200 whitespace-nowrap"
                     >
                       <Layers className="h-3.5 w-3.5" />
-                      <span>.vbs</span>
+                      <span>Generator Excel VBA (Gabungan)</span>
                     </button>
                   </div>
                 )}
@@ -390,7 +391,7 @@ export const AddLicenseModal: React.FC<AddLicenseModalProps> = ({
                               className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-emerald-700 bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-[#062117] dark:text-emerald-200 whitespace-nowrap"
                             >
                               <Wand2 className="h-3 w-3 text-amber-600 dark:text-amber-300" />
-                              <span>.vbs</span>
+                              <span>Generator Excel VBA</span>
                             </button>
                           </div>
                         </div>

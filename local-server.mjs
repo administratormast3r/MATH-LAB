@@ -107,7 +107,7 @@ async function startLocalServer() {
   app.get('/api/server-config', (_req, res) => {
     res.json({
       appName: 'AHA MATH LAB',
-      version: '2.6.0',
+      version: '2.7.0',
       adminEmail: 'admin@aha-mathlab.com',
       port: PORT,
       preconnected: Boolean(DEFAULT_GAS_URL),

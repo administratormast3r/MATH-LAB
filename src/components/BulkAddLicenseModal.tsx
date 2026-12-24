@@ -63,10 +63,9 @@ interface DraftLicenseRow extends BulkCreateLicenseInput {
 const MAX_BULK_ITEMS = 50;
 
 const DURATION_SHORTCUTS = [
-  { label: '30 Hari', days: '30' },
-  { label: '90 Hari', days: '90' },
-  { label: '180 Hari', days: '180' },
   { label: '1 Tahun', days: '365' },
+  { label: '2 Tahun', days: '730' },
+  { label: '3 Tahun', days: '1095' },
   { label: 'Selamanya', days: '' },
 ];
 

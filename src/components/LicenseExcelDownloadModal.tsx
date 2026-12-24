@@ -1,11 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Download, FileSpreadsheet, KeyRound, Layers, Loader2, ShieldCheck, Wand2, X } from 'lucide-react';
+import { Download, FileSpreadsheet, KeyRound, Layers, Loader2, Wand2, X } from 'lucide-react';
 import {
   downloadCatalogSheetVbsBuilder,
   downloadCatalogSheetXlsm,
   downloadCombinedLicenseWorkbookVbsBuilder,
   downloadCombinedLicenseWorkbookXlsm,
-  downloadUnblockMacroBat,
   getActiveEntriesForLicense,
   type CatalogSheetEntry,
   type LicenseWorkbookMeta,
@@ -48,6 +47,7 @@ export const LicenseExcelDownloadModal: React.FC<LicenseExcelDownloadModalProps>
     licenseKey: item.license_key,
     clientName: item.nama_klien,
     expiredDate: item.expired_date || 'Selamanya',
+    adminPassword: siteConfig.excelAdminPassword,
   };
 
   const handleDownloadCombinedXlsm = async () => {
@@ -92,7 +92,7 @@ export const LicenseExcelDownloadModal: React.FC<LicenseExcelDownloadModalProps>
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-xs font-bold text-emerald-800 dark:text-emerald-300">
               <FileSpreadsheet className="h-4 w-4" />
-              <span>Download Excel VBA (.xlsm) &amp; Generator (.vbs)</span>
+              <span>Download Excel VBA (.xlsm) &amp; Generator Excel VBA</span>
             </div>
             <h2 className="mt-0.5 truncate text-base font-bold text-slate-900 dark:text-white">
               {item.nama_klien}
@@ -123,7 +123,7 @@ export const LicenseExcelDownloadModal: React.FC<LicenseExcelDownloadModalProps>
                 Workbook .XLSM Siap Pakai &amp; Terproteksi Gerbang Lisensi / Admin
               </p>
               <p className="mt-0.5 text-[11px] text-emerald-800/90 dark:text-emerald-200/75">
-                <strong>Download .xlsm</strong> langsung menyematkan kode VBA, logo resmi, Dashboard hijau, dan seluruh sheet Sub Judul. Gunakan <strong>.vbs</strong> di Windows jika ingin membuat popup grafis <em>UserForm</em>.
+                <strong>Download .xlsm</strong> langsung menyematkan kode VBA, logo resmi, Dashboard hijau, dan seluruh sheet Sub Judul. Gunakan <strong>Generator Excel VBA</strong> di Windows jika ingin membuat popup grafis <em>UserForm</em>.
               </p>
             </div>
             {activeData.allEntries.length > 0 && (
@@ -155,7 +155,7 @@ export const LicenseExcelDownloadModal: React.FC<LicenseExcelDownloadModalProps>
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-700 bg-white px-3 py-2 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-50 dark:border-emerald-700 dark:bg-[#062117] dark:text-emerald-200 whitespace-nowrap"
                 >
                   <Layers className="h-3.5 w-3.5" />
-                  <span>Gabungan (.vbs)</span>
+                  <span>Generator Excel VBA (Gabungan)</span>
                 </button>
               </div>
             )}
@@ -222,7 +222,7 @@ export const LicenseExcelDownloadModal: React.FC<LicenseExcelDownloadModalProps>
                         className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-700 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-[#092C1F] dark:text-emerald-200 whitespace-nowrap"
                       >
                         <Wand2 className="h-3.5 w-3.5 text-amber-600 dark:text-amber-300" />
-                        <span>.vbs</span>
+                        <span>Generator Excel VBA</span>
                       </button>
                     </div>
                   </div>
@@ -233,19 +233,9 @@ export const LicenseExcelDownloadModal: React.FC<LicenseExcelDownloadModalProps>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-6 py-3.5 dark:border-emerald-800">
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600 dark:text-emerald-200/80">
-            <button
-              type="button"
-              onClick={() => downloadUnblockMacroBat()}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-emerald-700/40 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-[#092C1F] dark:text-emerald-200 whitespace-nowrap"
-            >
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
-              <span>Buka Blokir Makro (.bat)</span>
-            </button>
-            <span>
-              Atasi <em>Macro has been blocked</em>: klik kanan <code>.xlsm</code> → Properties → centang <strong>Unblock</strong>.
-            </span>
-          </div>
+          <p className="text-[11px] text-slate-500 dark:text-emerald-200/75">
+            <strong>Generator Excel VBA</strong> otomatis membersihkan blokir makro &amp; membangun UserForm interaktif 2-tab. Untuk <code>.xlsm</code> langsung dari browser, klik kanan → Properties → centang <strong>Unblock</strong> bila diminta Excel.
+          </p>
           <button
             type="button"
             onClick={onClose}

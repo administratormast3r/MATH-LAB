@@ -1124,7 +1124,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     },
     {
       id: 'prefix',
-      label: 'Prefix Lisensi (Admin)',
+      label: 'Prefix & Password Excel',
       icon: <KeyRound className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
       visible: canSeePrefixSettings,
     },
@@ -1139,7 +1139,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const appearanceMetaMap: Record<SettingsTabId, { title: string; subtitle: string }> = {
     umum: {
       title: 'Pengaturan · Umum & Brand',
-      subtitle: 'Atur nama brand, slogan, email resmi, dan teks footer toko',
+      subtitle: 'Atur nama brand, slogan, email resmi, password admin Excel, dan teks footer toko',
     },
     media: {
       title: 'Pengaturan · Logo & Gambar',
@@ -1162,8 +1162,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       subtitle: 'Edit isi Tentang, Profil, Kontak, Privasi, dan Ketentuan di footer',
     },
     prefix: {
-      title: 'Pengaturan · Prefix Lisensi (Admin)',
-      subtitle: 'Atur kode awalan rahasia pembuatan lisensi per modul',
+      title: 'Pengaturan · Prefix & Password Excel (Admin)',
+      subtitle: 'Atur prefix lisensi rahasia per modul dan password Admin di file Excel VBA',
     },
     dashboard: {
       title: 'Pengaturan · Dashboard Admin',

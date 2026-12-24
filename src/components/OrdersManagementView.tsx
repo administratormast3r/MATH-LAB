@@ -194,6 +194,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
       licenseKey: overrideKey || ord.license_key || '',
       clientName: ord.instansi ? `${ord.nama_pembeli} (${ord.instansi})` : ord.nama_pembeli,
       expiredDate: overrideExp || addYearsToToday(Math.max(1, Math.round(Number(ord.durasi_hari) / 365) || 1)),
+      adminPassword: siteConfig.excelAdminPassword,
     };
     downloadCombinedLicenseWorkbookVbsBuilder(entries, gasUrl, meta);
   };
@@ -211,6 +212,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
         licenseKey: overrideKey || ord.license_key || '',
         clientName: ord.instansi ? `${ord.nama_pembeli} (${ord.instansi})` : ord.nama_pembeli,
         expiredDate: overrideExp || addYearsToToday(Math.max(1, Math.round(Number(ord.durasi_hari) / 365) || 1)),
+        adminPassword: siteConfig.excelAdminPassword,
       };
       await downloadCombinedLicenseWorkbookXlsm(entries, gasUrl, meta);
     } finally {
@@ -628,7 +630,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200"
                       >
                         <Wand2 className="h-4 w-4" />
-                        <span>.vbs</span>
+                        <span>Generator Excel VBA</span>
                       </button>
                     </>
                   )}
@@ -978,7 +980,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                         className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-[#062117] dark:text-emerald-200"
                       >
                         <Wand2 className="h-3.5 w-3.5" />
-                        <span>Generator UserForm (.vbs)</span>
+                        <span>Generator Excel VBA</span>
                       </button>
                     </div>
                   </div>

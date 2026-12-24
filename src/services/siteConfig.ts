@@ -180,6 +180,7 @@ export interface SiteConfig {
   // Pengaturan khusus Admin (TIDAK ditampilkan ke konsumen/publik)
   modulePrefixes: Record<string, string>;
   defaultModuleFileBaseUrl: string;
+  excelAdminPassword: string;
 
   // Tema & Dashboard Admin
   accentTheme: AccentThemeId;
@@ -190,6 +191,8 @@ export interface SiteConfig {
   dashboardShowActivationTrend: boolean;
   dashboardShowHeaderSearch: boolean;
 }
+
+export const DEFAULT_EXCEL_ADMIN_PASSWORD = 'admin123456';
 
 const STORAGE_KEY = 'aha_math_lab_site_config_v2';
 const SIDEBAR_HIDDEN_KEY = 'aha_math_lab_sidebar_hidden';
@@ -327,6 +330,7 @@ export function getDefaultSiteConfig(): SiteConfig {
     },
     modulePrefixes: getDefaultModulePrefixMap(),
     defaultModuleFileBaseUrl: '',
+    excelAdminPassword: DEFAULT_EXCEL_ADMIN_PASSWORD,
     accentTheme: 'emerald',
     dashboardShowChart: true,
     dashboardShowPackageStats: true,
@@ -459,10 +463,16 @@ export function loadSiteConfig(): SiteConfig {
       yearOptions: validYears.length > 0 ? validYears : defaults.yearOptions,
       infoPages: mergedInfo,
       modulePrefixes: mergedPrefixes,
+      excelAdminPassword:
+        String(parsed.excelAdminPassword || '').trim() || DEFAULT_EXCEL_ADMIN_PASSWORD,
     };
   } catch {
     return defaults;
   }
+}
+
+export function getConfiguredExcelAdminPassword(): string {
+  return loadSiteConfig().excelAdminPassword || DEFAULT_EXCEL_ADMIN_PASSWORD;
 }
 
 export function saveSiteConfig(config: SiteConfig): { ok: boolean; error?: string } {

@@ -43,6 +43,11 @@ import {
   resolveShortlinkUrl,
   testGasEmailDelivery,
 } from '../services/licenseApi';
+import {
+  DEFAULT_EXCEL_ADMIN_PASSWORD,
+  loadSiteConfig,
+  saveSiteConfig,
+} from '../services/siteConfig';
 import type {
   ActivityLog,
   AppUser,
@@ -68,10 +73,9 @@ interface DatabaseSettingsViewProps {
 }
 
 const VALIDITY_PRESETS = [
-  { label: '30 Hari (1 Bulan)', value: '30' },
-  { label: '90 Hari (3 Bulan)', value: '90' },
-  { label: '180 Hari (6 Bulan)', value: '180' },
-  { label: '365 Hari (1 Tahun)', value: '365' },
+  { label: '1 Tahun (365 Hari)', value: '365' },
+  { label: '2 Tahun (730 Hari)', value: '730' },
+  { label: '3 Tahun (1095 Hari)', value: '1095' },
   { label: 'Selamanya (Tanpa Batas)', value: '' },
 ];
 
@@ -176,7 +180,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
     message: string;
   } | null>(null);
 
-  // Uji Pengiriman Email (MailApp / GmailApp di Code.gs v2.6.0)
+  // Uji Pengiriman Email (MailApp / GmailApp di Code.gs v2.7.0)
   const [testEmailTarget, setTestEmailTarget] = useState('admin@aha-mathlab.com');
   const [testingEmail, setTestingEmail] = useState(false);
   const [emailTestResult, setEmailTestResult] = useState<{
@@ -187,6 +191,11 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
   } | null>(null);
   const [copiedManifest, setCopiedManifest] = useState(false);
   const [showMailAuthGuide, setShowMailAuthGuide] = useState(false);
+  const [excelAdminPassword, setExcelAdminPassword] = useState(
+    () => loadSiteConfig().excelAdminPassword || DEFAULT_EXCEL_ADMIN_PASSWORD
+  );
+  const [showExcelAdminPassword, setShowExcelAdminPassword] = useState(false);
+  const [excelPwdFeedback, setExcelPwdFeedback] = useState('');
 
   useEffect(() => {
     localStorage.setItem(STORAGE_DB_CODEGS_PREFS, JSON.stringify(codeGsPrefs));
@@ -648,7 +657,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
           </h2>
         </div>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Tentukan durasi bawaan (default) saat membuat kode lisensi baru di AHA MATH LAB.
+          Siklus masa berlaku lisensi AHA MATH LAB adalah tahunan (minimal 365 hari / 1 Tahun, atau Selamanya).
         </p>
 
         <form onSubmit={handleSaveValidity} className="mt-5 space-y-4">
@@ -674,16 +683,17 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
               htmlFor="custom-validity-days"
               className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
             >
-              Atau Masukkan Jumlah Hari Kustom (Kosong = Selamanya)
+              Atau Masukkan Jumlah Hari Kustom (Minimal 365 Hari / Kosong = Selamanya)
             </label>
             <input
               id="custom-validity-days"
               type="number"
-              min={1}
+              min={365}
+              step={365}
               max={3650}
               value={validityInput}
               onChange={(e) => setValidityInput(e.target.value)}
-              placeholder="Contoh: 365"
+              placeholder="Contoh: 365 (1 Tahun) atau 730 (2 Tahun)"
               className="mt-1.5 min-h-[44px] w-full rounded-lg border border-emerald-200 bg-white px-3.5 py-2 font-mono text-sm text-slate-900 transition-colors duration-200 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-slate-100 dark:placeholder:text-slate-500"
             />
           </div>
@@ -696,6 +706,81 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
             {savingValidity ? 'Menyimpan...' : 'Simpan Pengaturan Masa Berlaku'}
           </button>
         </form>
+
+        <div className="mt-6 border-t border-emerald-200/80 pt-5 dark:border-emerald-800/70">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Lock className="h-4 w-4 text-emerald-800 dark:text-emerald-400" />
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Password Admin di Excel VBA (Default: {DEFAULT_EXCEL_ADMIN_PASSWORD})
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setExcelAdminPassword(DEFAULT_EXCEL_ADMIN_PASSWORD);
+                const cur = loadSiteConfig();
+                saveSiteConfig({ ...cur, excelAdminPassword: DEFAULT_EXCEL_ADMIN_PASSWORD });
+                setExcelPwdFeedback(
+                  `Password Admin Excel direset ke default (${DEFAULT_EXCEL_ADMIN_PASSWORD}).`
+                );
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-200"
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>Reset Default</span>
+            </button>
+          </div>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Digunakan untuk membuka proteksi worksheet dan masuk ke Mode Edit Admin pada file Excel (<code>.xlsm</code> dan <strong>Generator Excel VBA</strong>).
+          </p>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <div className="relative flex-1">
+              <input
+                type={showExcelAdminPassword ? 'text' : 'password'}
+                value={excelAdminPassword}
+                onChange={(e) => {
+                  setExcelAdminPassword(e.target.value);
+                  setExcelPwdFeedback('');
+                }}
+                placeholder={DEFAULT_EXCEL_ADMIN_PASSWORD}
+                className="min-h-[42px] w-full rounded-lg border border-emerald-200 bg-white py-2 pl-3.5 pr-10 font-mono text-xs font-bold text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
+              />
+              <button
+                type="button"
+                onClick={() => setShowExcelAdminPassword((v) => !v)}
+                aria-label={
+                  showExcelAdminPassword ? 'Sembunyikan password admin Excel' : 'Lihat password admin Excel'
+                }
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-500 hover:text-slate-800 dark:text-emerald-300 dark:hover:text-white"
+              >
+                {showExcelAdminPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const clean = excelAdminPassword.trim() || DEFAULT_EXCEL_ADMIN_PASSWORD;
+                const cur = loadSiteConfig();
+                const res = saveSiteConfig({ ...cur, excelAdminPassword: clean });
+                if (res.ok) {
+                  setExcelAdminPassword(clean);
+                  setExcelPwdFeedback(`Password Admin Excel tersimpan (${clean}).`);
+                } else {
+                  setExcelPwdFeedback(res.error || 'Gagal menyimpan password Admin Excel.');
+                }
+              }}
+              className="min-h-[42px] rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] whitespace-nowrap"
+            >
+              Simpan Password Excel
+            </button>
+          </div>
+          {excelPwdFeedback && (
+            <p className="mt-2 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+              {excelPwdFeedback}
+            </p>
+          )}
+        </div>
       </section>
 
       {/* Pengujian & Panduan Akses Server Lokal Port 9510 */}

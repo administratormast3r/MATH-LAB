@@ -15,12 +15,14 @@ import {
   type UserUploadedExcelAnalysis,
 } from '../data/customExcelLabGenerator';
 import { DEFAULT_GAS_URL } from '../services/licenseApi';
+import { useSiteConfig } from '../services/siteConfig';
 
 interface CustomExcelLabUploaderProps {
   gasUrl: string;
 }
 
 export const CustomExcelLabUploader: React.FC<CustomExcelLabUploaderProps> = ({ gasUrl }) => {
+  const siteConfig = useSiteConfig();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [analysis, setAnalysis] = useState<UserUploadedExcelAnalysis | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
@@ -93,8 +95,18 @@ export const CustomExcelLabUploader: React.FC<CustomExcelLabUploaderProps> = ({ 
       selectedSheets,
       gasWebAppUrl: effectiveGas,
       includeBackButtons,
+      adminPassword: siteConfig.excelAdminPassword,
     }),
-    [labTitle, labId, dashboardName, controlName, selectedSheets, effectiveGas, includeBackButtons]
+    [
+      labTitle,
+      labId,
+      dashboardName,
+      controlName,
+      selectedSheets,
+      effectiveGas,
+      includeBackButtons,
+      siteConfig.excelAdminPassword,
+    ]
   );
 
   const generatedVba = useMemo(() => {
@@ -382,14 +394,14 @@ export const CustomExcelLabUploader: React.FC<CustomExcelLabUploaderProps> = ({ 
               className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#064E3B] px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-[#065F46] whitespace-nowrap"
             >
               <Wand2 className="h-4 w-4" />
-              <span>Generator VBA .XLSM (.vbs)</span>
+              <span>Generator Excel VBA</span>
             </button>
           </div>
 
           {/* Panduan Pemakaian */}
           <div className="mt-4 rounded-xl border border-emerald-200 bg-white/90 p-4 text-xs leading-relaxed text-slate-700 dark:border-emerald-900/60 dark:bg-slate-900/80 dark:text-slate-300">
             <p className="font-bold text-slate-900 dark:text-white">
-              Cara Menerapkan Generator VBA .XLSM (.vbs):
+              Cara Menerapkan Generator Excel VBA:
             </p>
             <ol className="mt-2 space-y-1.5 list-decimal pl-5">
               <li>

@@ -2234,10 +2234,15 @@ export function downloadEmptyExcelDatabaseTemplate(): void {
       ['admin', 'admin123', 'Admin'],
     ],
     settingsRows: [
-      ['app_version', 'v2.6.0'],
-      ['script_version', '2.6.0'],
-      ['vba_module_version', '2.6.0'],
+      ['app_version', 'v2.7.0'],
+      ['script_version', '2.7.0'],
+      ['vba_module_version', '2.7.0'],
       ['direct_xlsm_enabled', 'true'],
+      ['direct_admin_xlsm_enabled', 'true'],
+      ['interactive_userform_v2', 'true'],
+      ['admin_password_sync', 'true'],
+      ['license_cycle', 'annual'],
+      ['auto_unblock_vbs', 'true'],
       ['userform_resizable', 'true'],
       ['sellable_module_codes', SELLABLE_MODULES.map((m) => m.code).join(',')],
       ['sellable_lab_ids', Array.from(new Set(SELLABLE_MODULES.flatMap((m) => m.labMapping))).join(',')],
@@ -2253,7 +2258,7 @@ export function downloadEmptyExcelDatabaseTemplate(): void {
       ['role_permissions', JSON.stringify(DEFAULT_ROLE_PERMISSIONS)],
     ],
   });
-  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v2.6.xlsx');
+  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v2.7.xlsx');
 }
 
 export function exportFullDatabaseToExcel(payload: {
@@ -2326,10 +2331,15 @@ export function exportFullDatabaseToExcel(payload: {
       u.role,
     ]),
     settingsRows: [
-      ['app_version', 'v2.6.0'],
-      ['script_version', '2.6.0'],
-      ['vba_module_version', '2.6.0'],
+      ['app_version', 'v2.7.0'],
+      ['script_version', '2.7.0'],
+      ['vba_module_version', '2.7.0'],
       ['direct_xlsm_enabled', 'true'],
+      ['direct_admin_xlsm_enabled', 'true'],
+      ['interactive_userform_v2', 'true'],
+      ['admin_password_sync', 'true'],
+      ['license_cycle', 'annual'],
+      ['auto_unblock_vbs', 'true'],
       ['userform_resizable', 'true'],
       ['sellable_module_codes', SELLABLE_MODULES.map((m) => m.code).join(',')],
       ['sellable_lab_ids', Array.from(new Set(SELLABLE_MODULES.flatMap((m) => m.labMapping))).join(',')],
@@ -2345,7 +2355,7 @@ export function exportFullDatabaseToExcel(payload: {
       ['role_permissions', JSON.stringify(payload.rolePermissions || DEFAULT_ROLE_PERMISSIONS)],
     ],
   });
-  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v2.6_${formatTodayDate()}.xlsx`);
+  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v2.7_${formatTodayDate()}.xlsx`);
 }
 
 export function downloadEmptyCsvTemplate(): void {
@@ -2712,7 +2722,7 @@ export async function createPurchaseOrder(
       adminNotifyError = String(gasRes.data.admin_notify_error || '').trim();
       if (!emailSent && !emailError) {
         emailError =
-          'Email tidak terkirim oleh server Apps Script. Pastikan Code.gs v2.6.0 sudah di-deploy dan izin MailApp disetujui (jalankan setupDatabase).';
+          'Email tidak terkirim oleh server Apps Script. Pastikan Code.gs v2.7.0 sudah di-deploy dan izin MailApp disetujui (jalankan setupDatabase).';
       }
     } else {
       emailError = gasRes.error;
@@ -2840,7 +2850,7 @@ export async function submitOrderPayment(
       adminNotifyError = String(gasRes.data.admin_notify_error || '').trim();
       if (!emailSent && !emailError) {
         emailError =
-          'Email konfirmasi tidak terkirim oleh server Apps Script. Pastikan Code.gs v2.6.0 sudah di-deploy dan izin MailApp disetujui.';
+          'Email konfirmasi tidak terkirim oleh server Apps Script. Pastikan Code.gs v2.7.0 sudah di-deploy dan izin MailApp disetujui.';
       }
     } else {
       emailError = gasRes.error;
@@ -2949,7 +2959,7 @@ export async function confirmOrderPaymentOnlyByAdmin(
       emailSent = Boolean(gasRes.data.email_sent);
       emailError = String(gasRes.data.email_error || '').trim();
       if (!emailSent && !emailError) {
-        emailError = 'Email validasi tidak terkirim. Pastikan Code.gs v2.6.0 di-deploy & MailApp diizinkan.';
+        emailError = 'Email validasi tidak terkirim. Pastikan Code.gs v2.7.0 di-deploy & MailApp diizinkan.';
       }
     } else {
       emailError = gasRes.error;
@@ -3031,6 +3041,7 @@ export async function confirmOrderByAdmin(
             licenseKey: newKey,
             clientName: clientLabel,
             expiredDate,
+            adminPassword: siteCfg.excelAdminPassword,
           }
         )
       : [];
@@ -3107,7 +3118,7 @@ export async function confirmOrderByAdmin(
       emailSent = Boolean(gasRes.data.email_sent);
       emailError = String(gasRes.data.email_error || '').trim();
       if (!emailSent && !emailError) {
-        emailError = 'Email lisensi tidak terkirim. Pastikan Code.gs v2.6.0 sudah di-deploy & MailApp diizinkan.';
+        emailError = 'Email lisensi tidak terkirim. Pastikan Code.gs v2.7.0 sudah di-deploy & MailApp diizinkan.';
       }
     } else {
       emailError = gasRes.error;
@@ -3175,7 +3186,7 @@ export async function testGasEmailDelivery(
         res?.message ||
         (ok
           ? `Email uji berhasil dikirim ke ${recipient}.`
-          : `Gagal mengirim email uji: ${res?.error || 'Pastikan Code.gs v2.6.0 sudah di-deploy dan izin MailApp disetujui.'}`),
+          : `Gagal mengirim email uji: ${res?.error || 'Pastikan Code.gs v2.7.0 sudah di-deploy dan izin MailApp disetujui.'}`),
     };
   } catch (err) {
     return {
@@ -3231,6 +3242,7 @@ export async function resendOrderEmail(
         licenseKey: order.license_key,
         clientName: clientLabel,
         expiredDate,
+        adminPassword: siteCfg.excelAdminPassword,
       }
     );
   }
@@ -3269,7 +3281,7 @@ export async function resendOrderEmail(
     emailError: emailError || undefined,
     message: emailSent
       ? `Email untuk ${order.order_id} berhasil dikirim ulang ke ${order.email_pembeli}.`
-      : `Gagal mengirim ulang email: ${emailError || 'Periksa izin MailApp dan deploy ulang Code.gs v2.6.0.'}`,
+      : `Gagal mengirim ulang email: ${emailError || 'Periksa izin MailApp dan deploy ulang Code.gs v2.7.0.'}`,
   };
 }
 

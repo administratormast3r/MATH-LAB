@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * Brankas Script Tersembunyi — AHA MATH LAB (v2.6.0)
+ * Brankas Script Tersembunyi — AHA MATH LAB (v2.7.0)
  * Hanya dapat diakses oleh Super Admin setelah login.
  * ============================================================================
  */
@@ -44,9 +44,13 @@ export function buildCodeGsScript(spreadsheetUrl?: string): string {
   return `/**
  * ============================================================================
  * AHA MATH LAB - Google Apps Script Backend (Code.gs)
- * @version 2.6.0
+ * @version 2.7.0
  *
  * Riwayat Versi Code.gs:
+ * - v2.7.0 : Siklus Lisensi Tahunan, Password Admin Sinkron, Mode Admin .XLSM & UserForm Interaktif 2-Tab:
+ *            - Menambahkan kunci pengaturan admin_password_sync ('true'), license_cycle ('annual'),
+ *              direct_admin_xlsm_enabled ('true'), interactive_userform_v2 ('true'), dan auto_unblock_vbs ('true').
+ *            - Menegakkan default_validity_days minimal 365 hari (tahunan) jika nilai lama < 365.
  * - v2.6.0 : Sinkronisasi Workbook .XLSM Langsung, UserForm Anti-Terpotong & Pengiriman Instan:
  *            - Menambahkan kunci pengaturan vba_module_version ('2.6.0'),
  *              direct_xlsm_enabled ('true'), dan userform_resizable ('true')
@@ -134,7 +138,7 @@ export function buildCodeGsScript(spreadsheetUrl?: string): string {
  * ============================================================================
  */
 
-var SCRIPT_VERSION = '2.6.0';
+var SCRIPT_VERSION = '2.7.0';
 var ADMIN_EMAIL = 'admin@aha-mathlab.com';
 var ADMIN_NOTIFY_EMAILS = ['admin@aha-mathlab.com', 'poncow@aha-mathlab.com'];
 var BRAND_NAME = 'AHA MATH LAB';
@@ -430,6 +434,11 @@ function ensureDefaultSettings_(settingsSheet, targetUrl) {
   }
   if (!Object.prototype.hasOwnProperty.call(existingKeys, 'default_validity_days')) {
     settingsSheet.appendRow(['default_validity_days', '365']);
+  } else {
+    var existingDays = Number(existingKeys['default_validity_days']);
+    if (existingKeys['default_validity_days'] !== '' && (!isNaN(existingDays) && existingDays > 0 && existingDays < 365)) {
+      upsertSetting_(settingsSheet, 'default_validity_days', '365');
+    }
   }
   if (!existingKeys['spreadsheet_url']) {
     settingsSheet.appendRow(['spreadsheet_url', targetUrl || DEFAULT_SPREADSHEET_URL]);
@@ -547,6 +556,11 @@ function setupDatabase(params) {
   upsertSetting_(settingsSheet, 'script_version', SCRIPT_VERSION);
   upsertSetting_(settingsSheet, 'vba_module_version', SCRIPT_VERSION);
   upsertSetting_(settingsSheet, 'direct_xlsm_enabled', 'true');
+  upsertSetting_(settingsSheet, 'direct_admin_xlsm_enabled', 'true');
+  upsertSetting_(settingsSheet, 'interactive_userform_v2', 'true');
+  upsertSetting_(settingsSheet, 'admin_password_sync', 'true');
+  upsertSetting_(settingsSheet, 'license_cycle', 'annual');
+  upsertSetting_(settingsSheet, 'auto_unblock_vbs', 'true');
   upsertSetting_(settingsSheet, 'userform_resizable', 'true');
   upsertSetting_(settingsSheet, 'sellable_module_codes', SELLABLE_MODULE_CODES_.join(','));
   upsertSetting_(settingsSheet, 'sellable_lab_ids', SELLABLE_LAB_IDS_.join(','));
