@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   CreditCard,
   Eye,
   EyeOff,
@@ -89,6 +91,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
   const [newMethodType, setNewMethodType] = useState<PaymentMethodType>('Bank');
   const [uploadingField, setUploadingField] = useState<string | null>(null);
   const [showExcelAdminPwd, setShowExcelAdminPwd] = useState(false);
+  const [isPrefixTableMinimized, setIsPrefixTableMinimized] = useState(false);
   const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
@@ -1436,7 +1439,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
             </button>
           </div>
 
-          <div className="mt-5 grid gap-4 md:grid-cols-2">
+          <div className="mt-5">
             <div>
               <label className={labelClass}>
                 Link Base Folder Download File Modul Default (Opsional, mis. Google Drive)
@@ -1452,107 +1455,102 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                 Terisi otomatis sebagai link default saat admin mengonfirmasi pesanan pembeli agar file modul ikut terkirim ke email.
               </p>
             </div>
-
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className={labelClass}>
-                  Password Admin di Excel VBA (Default: {DEFAULT_EXCEL_ADMIN_PASSWORD})
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    updateField('excelAdminPassword', DEFAULT_EXCEL_ADMIN_PASSWORD);
-                    onToast(
-                      'success',
-                      `Password Admin Excel dikembalikan ke default (${DEFAULT_EXCEL_ADMIN_PASSWORD}). Klik Simpan.`
-                    );
-                  }}
-                  className="text-[11px] font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
-                >
-                  Reset ({DEFAULT_EXCEL_ADMIN_PASSWORD})
-                </button>
-              </div>
-              <div className="relative mt-1.5">
-                <input
-                  type={showExcelAdminPwd ? 'text' : 'password'}
-                  value={draft.excelAdminPassword}
-                  onChange={(e) => updateField('excelAdminPassword', e.target.value)}
-                  placeholder={DEFAULT_EXCEL_ADMIN_PASSWORD}
-                  className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white py-2 pl-3.5 pr-10 font-mono text-sm font-bold text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowExcelAdminPwd((v) => !v)}
-                  aria-label={showExcelAdminPwd ? 'Sembunyikan password admin Excel' : 'Lihat password admin Excel'}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-500 hover:text-slate-800 dark:text-emerald-300 dark:hover:text-white"
-                >
-                  {showExcelAdminPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-              <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/60">
-                Password ini diterapkan pada proteksi sheet &amp; Mode Edit Admin di semua workbook <code>.xlsm</code> dan <strong>Generator Excel VBA</strong>.
-              </p>
-            </div>
           </div>
 
-          <div className="mt-5 overflow-x-auto rounded-xl border border-slate-200 dark:border-emerald-800">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-700 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-100">
-                <tr>
-                  <th className="px-4 py-2.5">Laboratorium &amp; Modul</th>
-                  <th className="px-4 py-2.5">Status</th>
-                  <th className="px-4 py-2.5">Prefix Kustom Admin</th>
-                  <th className="px-4 py-2.5">Contoh Format</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-emerald-800/70">
-                {getLiveAllModules(draft.catalogGroups).map((mod) => {
-                  const currentPrefix = (draft.modulePrefixes?.[mod.code] || mod.code).toUpperCase();
-                  return (
-                    <tr key={mod.code} className="hover:bg-slate-50/70 dark:hover:bg-emerald-900/20">
-                      <td className="px-4 py-2.5">
-                        <p className="font-semibold text-slate-900 dark:text-white">{mod.name}</p>
-                        <p className="text-[11px] text-slate-500 dark:text-emerald-200/60">
-                          {mod.groupName} → {mod.categoryName}
-                        </p>
-                      </td>
-                      <td className="px-4 py-2.5">
-                        {mod.status === 'available' ? (
-                          <span className="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-200">
-                            Tersedia
-                          </span>
-                        ) : (
-                          <span className="inline-flex rounded-full border border-amber-400 bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900 dark:border-amber-600 dark:bg-amber-900/50 dark:text-amber-200">
-                            Dalam Proses Pengembangan
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <input
-                          type="text"
-                          maxLength={12}
-                          value={draft.modulePrefixes?.[mod.code] ?? mod.code}
-                          onChange={(e) => {
-                            const cleaned = e.target.value
-                              .toUpperCase()
-                              .replace(/[^A-Z0-9]/g, '')
-                              .slice(0, 12);
-                            updateField('modulePrefixes', {
-                              ...draft.modulePrefixes,
-                              [mod.code]: cleaned,
-                            });
-                          }}
-                          className="min-h-[36px] w-36 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs font-bold uppercase text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-700 dark:bg-[#031A12] dark:text-emerald-200"
-                        />
-                      </td>
-                      <td className="px-4 py-2.5 font-mono text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
-                        {currentPrefix || mod.code}-XXXX-XXXX
-                      </td>
+          <div className="mt-6 rounded-xl border border-slate-200 dark:border-emerald-800">
+            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3 dark:border-emerald-800 dark:bg-[#031A12]">
+              <div className="flex items-center gap-2">
+                <Layers className="h-4 w-4 text-emerald-800 dark:text-emerald-400" />
+                <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                  Hierarki Nomor Prefix Modul (Group → Modul Induk → Sub Modul)
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPrefixTableMinimized((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-200"
+              >
+                {isPrefixTableMinimized ? (
+                  <>
+                    <ChevronDown className="h-3 w-3" />
+                    <span>Perbesar Tabel</span>
+                  </>
+                ) : (
+                  <>
+                    <ChevronUp className="h-3 w-3" />
+                    <span>Minimize Tabel</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {!isPrefixTableMinimized && (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-100/70 font-semibold text-slate-700 dark:border-emerald-800 dark:bg-[#042419] dark:text-emerald-100">
+                    <tr>
+                      <th className="px-4 py-2.5">Hierarki (Group / Laboratorium & Modul)</th>
+                      <th className="px-4 py-2.5">Status</th>
+                      <th className="px-4 py-2.5">Prefix Kustom Admin</th>
+                      <th className="px-4 py-2.5">Contoh Format Kode Lisensi</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-emerald-800/70">
+                    {getLiveAllModules(draft.catalogGroups).map((mod) => {
+                      const currentPrefix = (draft.modulePrefixes?.[mod.code] || mod.code).toUpperCase();
+                      return (
+                        <tr key={mod.code} className="hover:bg-slate-50/70 dark:hover:bg-emerald-900/20">
+                          <td className="px-4 py-2.5">
+                            <div className="flex items-center gap-2">
+                              <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-200">
+                                {mod.groupName}
+                              </span>
+                              <span className="text-slate-400">/</span>
+                              <span className="font-semibold text-slate-900 dark:text-white">{mod.name}</span>
+                            </div>
+                            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-emerald-200/60">
+                              Kategori: {mod.categoryName} • Kode Dasar: {mod.code}
+                            </p>
+                          </td>
+                          <td className="px-4 py-2.5">
+                            {mod.status === 'available' ? (
+                              <span className="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-200">
+                                Tersedia
+                              </span>
+                            ) : (
+                              <span className="inline-flex rounded-full border border-amber-400 bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900 dark:border-amber-600 dark:bg-amber-900/50 dark:text-amber-200">
+                                Pengembangan
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <input
+                              type="text"
+                              maxLength={12}
+                              value={draft.modulePrefixes?.[mod.code] ?? mod.code}
+                              onChange={(e) => {
+                                const cleaned = e.target.value
+                                  .toUpperCase()
+                                  .replace(/[^A-Z0-9]/g, '')
+                                  .slice(0, 12);
+                                updateField('modulePrefixes', {
+                                  ...draft.modulePrefixes,
+                                  [mod.code]: cleaned,
+                                });
+                              }}
+                              className="min-h-[36px] w-36 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs font-bold uppercase text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-700 dark:bg-[#031A12] dark:text-emerald-200"
+                            />
+                          </td>
+                          <td className="px-4 py-2.5 font-mono text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+                            {currentPrefix || mod.code}-XXXX-XXXX
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </section>
       )}

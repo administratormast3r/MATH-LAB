@@ -245,11 +245,12 @@ export const DEFAULT_INFO_PAGES: InfoPagesConfig = {
     ].join('\n\n'),
   },
   kontak: {
-    title: 'Kontak & Dukungan',
-    subtitle: 'Layanan Resmi AHA MATH LAB',
+    title: 'Kontak & Dukungan Resmi',
+    subtitle: 'Layanan Pelanggan & Bantuan Aktivasi AHA MATH LAB',
     body: [
-      'Untuk pertanyaan seputar pemesanan lisensi (Rp 100.000/modul/tahun), konfirmasi pembayaran, pengiriman file modul, maupun bantuan aktivasi perangkat, silakan hubungi saluran resmi berikut:',
-      '• Email Resmi Admin: admin@aha-mathlab.com\n• Pembayaran Resmi (Tunggal): BANK BCA 7640 7979 11 a/n Dominiscus Ponco Wibowo\n• Cek Status Pesanan & Upload Bukti Bayar: Tersedia langsung di halaman utama aplikasi',
+      'Untuk pertanyaan seputar pemesanan lisensi modul, konfirmasi pembayaran, pengiriman file modul .xlsm, maupun bantuan aktivasi perangkat, silakan hubungi saluran resmi kami:',
+      '• Telepon / WhatsApp Resmi: +62 812-3456-7890 (Chat WA: https://wa.me/6281234567890)\n• Email Resmi Admin: admin@aha-mathlab.com\n• Jam Operasional Layanan: Senin s.d. Sabtu, Pukul 08.00 - 17.00 WIB\n• Alamat Kantor: Jl. Pendidikan Matematika No. 45, Komplek Lab Sains, Jakarta Pusat',
+      '• Rekening Pembayaran Resmi (Tunggal):\n  BANK BCA 7640 7979 11\n  a/n Dominiscus Ponco Wibowo',
       'Tim Pengelola:\n• Dominicus Ponco Wibowo, S.Pd\n• Antonius Seno Pratomo, S.Kom',
     ].join('\n\n'),
   },
