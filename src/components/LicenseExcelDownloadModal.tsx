@@ -36,10 +36,30 @@ export const LicenseExcelDownloadModal: React.FC<LicenseExcelDownloadModalProps>
     [siteConfig.catalogGroups]
   );
 
+  const prefixConfig = useMemo(
+    () => ({
+      groupPrefixes: siteConfig.groupPrefixes || {},
+      moduleSegmentPrefixes: siteConfig.moduleSegmentPrefixes || {},
+      subTopicPrefixes: siteConfig.subTopicPrefixes || {},
+      modulePrefixes: siteConfig.modulePrefixes || {},
+    }),
+    [
+      siteConfig.groupPrefixes,
+      siteConfig.moduleSegmentPrefixes,
+      siteConfig.subTopicPrefixes,
+      siteConfig.modulePrefixes,
+    ]
+  );
+
   const activeData = useMemo(() => {
     if (!item) return { moduleEntries: [], allEntries: [] };
-    return getActiveEntriesForLicense(item.kode_modul, item.allowed_labs, liveGroups);
-  }, [item, liveGroups]);
+    return getActiveEntriesForLicense(
+      item.kode_modul,
+      item.allowed_labs,
+      liveGroups,
+      prefixConfig
+    );
+  }, [item, liveGroups, prefixConfig]);
 
   if (!item) return null;
 
@@ -191,8 +211,25 @@ export const LicenseExcelDownloadModal: React.FC<LicenseExcelDownloadModalProps>
                         {entry.groupName} · {entry.categoryName} · {subEntries.length} Sub Judul
                       </p>
                       <p className="mt-0.5 truncate font-mono text-[10px] text-emerald-800 dark:text-emerald-300">
-                        {entry.canonicalName}
+                        Prefix: {entry.prefixCode || entry.moduleCode} · {entry.canonicalName}
                       </p>
+                      {subEntries.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          {subEntries.slice(0, 6).map((sub) => (
+                            <span
+                              key={sub.id}
+                              className="inline-flex rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-900 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-200"
+                            >
+                              {sub.excelTabName}
+                            </span>
+                          ))}
+                          {subEntries.length > 6 && (
+                            <span className="inline-flex rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] text-slate-600 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-200/80">
+                              +{subEntries.length - 6} sheet lagi
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">

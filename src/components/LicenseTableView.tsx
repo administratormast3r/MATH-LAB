@@ -4,14 +4,6 @@ import {
   Check,
   CheckCircle2,
   Copy,
-  FileSpreadsheet,
-  History,
-  Mail,
-  MessageCircle,
-  Pencil,
-  Printer,
-  RotateCcw,
-  Trash2,
 } from 'lucide-react';
 import { type LabId, type LicenseItem, type RoleActionPermissions } from '../types/license';
 import { SELLABLE_MODULES } from '../data/productCatalog';
@@ -24,6 +16,7 @@ import {
 } from '../services/licenseApi';
 import { useSiteConfig } from '../services/siteConfig';
 import { parseSellableModuleCodes } from './LabAccessMatrix';
+import { LicenseActionMenu } from './LicenseActionMenu';
 
 interface LicenseTableViewProps {
   items: LicenseItem[];
@@ -42,6 +35,7 @@ interface LicenseTableViewProps {
   onPrintPdf: (item: LicenseItem) => void;
   onDownloadExcelVba?: (item: LicenseItem) => void;
   onViewDevices?: (item: LicenseItem) => void;
+  onViewLogs?: (item: LicenseItem) => void;
   onSendReminderEmail?: (item: LicenseItem) => Promise<void>;
 }
 
@@ -62,6 +56,7 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
   onPrintPdf,
   onDownloadExcelVba,
   onViewDevices,
+  onViewLogs,
   onSendReminderEmail,
 }) => {
   const canEdit = permissions?.can_edit_license !== false;
@@ -75,8 +70,6 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
   const siteConfig = useSiteConfig();
   const reminderDaysWindow = Math.max(1, Number(siteConfig.expiryReminder?.daysBefore || 14) || 14);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
-  const [sendingEmailKey, setSendingEmailKey] = useState<string | null>(null);
 
   const pageKeys = items.map((i) => i.license_key);
   const allSelectedOnPage = pageKeys.length > 0 && pageKeys.every((k) => selectedKeys.has(k));
@@ -306,155 +299,28 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
                 </td>
 
                 <td className="whitespace-nowrap px-4 py-3.5 text-right">
-                  <div className="inline-flex items-center gap-1.5">
-                    {onViewDevices && (
-                      <button
-                        type="button"
-                        onClick={() => onViewDevices(item)}
-                        title="Riwayat & Slot Perangkat"
-                        aria-label={`Riwayat perangkat ${item.license_key}`}
-                        className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md border border-slate-200 text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-800 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
-                      >
-                        <History className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-
-                    {waUrl && (
-                      <a
-                        href={waUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="Ingatkan Perpanjangan via WhatsApp"
-                        aria-label={`WhatsApp ${item.license_key}`}
-                        className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md border border-emerald-200 text-emerald-700 transition-colors hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
-                      >
-                        <MessageCircle className="h-3.5 w-3.5" />
-                      </a>
-                    )}
-
-                    {onSendReminderEmail && (
-                      <button
-                        type="button"
-                        disabled={sendingEmailKey === item.license_key || isBusy}
-                        onClick={async () => {
-                          setSendingEmailKey(item.license_key);
-                          try {
-                            await onSendReminderEmail(item);
-                          } finally {
-                            setSendingEmailKey(null);
-                          }
-                        }}
-                        title={
-                          item.email_klien
-                            ? `Kirim pengingat email ke ${item.email_klien}`
-                            : 'Isi email klien di Edit Lisensi terlebih dahulu'
-                        }
-                        aria-label={`Kirim email pengingat ${item.license_key}`}
-                        className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md border border-slate-200 text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-800 disabled:opacity-50 dark:border-emerald-800 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
-                      >
-                        <Mail className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-
-                    {onDownloadExcelVba && (
-                      <button
-                        type="button"
-                        onClick={() => onDownloadExcelVba(item)}
-                        title="Unduh Excel VBA per Lab Aktif"
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200 whitespace-nowrap"
-                      >
-                        <FileSpreadsheet className="h-3.5 w-3.5" />
-                        <span>Excel VBA</span>
-                      </button>
-                    )}
-
-                    {canPrintPdf && (
-                      <button
-                        type="button"
-                        onClick={() => onPrintPdf(item)}
-                        title="Print PDF Lisensi"
-                        aria-label={`Print PDF ${item.license_key}`}
-                        className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md border border-slate-200 text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-800 dark:text-emerald-100 dark:hover:bg-emerald-900/60"
-                      >
-                        <Printer className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-
-                    {canEdit && (
-                      <button
-                        type="button"
-                        onClick={() => onEditLicense(item)}
-                        title="Edit Lisensi"
-                        aria-label={`Edit ${item.license_key}`}
-                        className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md border border-slate-200 text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-
-                    {usedSlots > 0 && canResetSlot && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => onResetSlot(item.license_key, 'all')}
-                        title="Reset Semua Slot"
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                      >
-                        <RotateCcw className="h-3 w-3" />
-                        <span>Reset</span>
-                      </button>
-                    )}
-
-                    {canToggleStatus && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => onToggleStatus(item.license_key)}
-                        className={`min-h-[36px] rounded-md border px-2.5 py-1 text-xs font-semibold ${
-                          isActive
-                            ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200'
-                            : 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
-                        }`}
-                      >
-                        {isActive ? 'Blokir' : 'Aktifkan'}
-                      </button>
-                    )}
-
-                    {canDelete && (
-                      confirmDeleteKey !== item.license_key ? (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => setConfirmDeleteKey(item.license_key)}
-                          aria-label={`Hapus ${item.license_key}`}
-                          className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md border border-red-200 text-red-700 hover:bg-red-50 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/40"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      ) : (
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={async () => {
-                              await onDelete(item.license_key);
-                              setConfirmDeleteKey(null);
-                            }}
-                            className="min-h-[36px] rounded-md bg-red-600 px-2.5 py-1 text-xs font-semibold text-white"
-                          >
-                            Hapus
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteKey(null)}
-                            className="min-h-[36px] rounded-md border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300"
-                          >
-                            Batal
-                          </button>
-                        </div>
-                      )
-                    )}
-                  </div>
+                  <LicenseActionMenu
+                    item={item}
+                    isBusy={isBusy}
+                    isActive={isActive}
+                    usedSlots={usedSlots}
+                    waReminderUrl={waUrl}
+                    canEdit={canEdit}
+                    canDelete={canDelete}
+                    canResetSlot={canResetSlot}
+                    canToggleStatus={canToggleStatus}
+                    canPrintPdf={canPrintPdf}
+                    onViewDevices={onViewDevices}
+                    onViewLogs={onViewLogs}
+                    onDownloadExcelVba={onDownloadExcelVba}
+                    onPrintPdf={onPrintPdf}
+                    onSendReminderEmail={onSendReminderEmail}
+                    onEditLicense={onEditLicense}
+                    onResetSlot={onResetSlot}
+                    onToggleStatus={onToggleStatus}
+                    onDelete={onDelete}
+                    compact
+                  />
                 </td>
               </tr>
             );

@@ -115,7 +115,25 @@ export const CustomExcelLabUploader: React.FC<CustomExcelLabUploaderProps> = ({
     [siteConfig.catalogGroups]
   );
 
-  const allEntries = useMemo(() => buildCatalogSheetEntries(liveGroups), [liveGroups]);
+  const prefixConfig = useMemo(
+    () => ({
+      groupPrefixes: siteConfig.groupPrefixes || {},
+      moduleSegmentPrefixes: siteConfig.moduleSegmentPrefixes || {},
+      subTopicPrefixes: siteConfig.subTopicPrefixes || {},
+      modulePrefixes: siteConfig.modulePrefixes || {},
+    }),
+    [
+      siteConfig.groupPrefixes,
+      siteConfig.moduleSegmentPrefixes,
+      siteConfig.subTopicPrefixes,
+      siteConfig.modulePrefixes,
+    ]
+  );
+
+  const allEntries = useMemo(
+    () => buildCatalogSheetEntries(liveGroups, prefixConfig),
+    [liveGroups, prefixConfig]
+  );
   const moduleEntries = useMemo(
     () => allEntries.filter((e) => e.level === 'module'),
     [allEntries]

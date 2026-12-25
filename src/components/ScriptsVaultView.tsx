@@ -71,7 +71,25 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
     [siteConfig.catalogGroups]
   );
 
-  const allEntries = useMemo(() => buildCatalogSheetEntries(liveGroups), [liveGroups]);
+  const prefixConfig = useMemo(
+    () => ({
+      groupPrefixes: siteConfig.groupPrefixes || {},
+      moduleSegmentPrefixes: siteConfig.moduleSegmentPrefixes || {},
+      subTopicPrefixes: siteConfig.subTopicPrefixes || {},
+      modulePrefixes: siteConfig.modulePrefixes || {},
+    }),
+    [
+      siteConfig.groupPrefixes,
+      siteConfig.moduleSegmentPrefixes,
+      siteConfig.subTopicPrefixes,
+      siteConfig.modulePrefixes,
+    ]
+  );
+
+  const allEntries = useMemo(
+    () => buildCatalogSheetEntries(liveGroups, prefixConfig),
+    [liveGroups, prefixConfig]
+  );
 
   // Hanya item level 'module' (Modul Induk) yang dapat diunduh / dikonversi menjadi Excel VBA
   const moduleEntries = useMemo(

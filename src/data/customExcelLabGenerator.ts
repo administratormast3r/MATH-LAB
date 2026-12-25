@@ -95,7 +95,7 @@ Private Const DASHBOARD_SHEET As String = "${dashName.replace(/"/g, '""')}"
 Private Const CONTROL_SHEET As String = "${controlName.replace(/"/g, '""')}"
 Private Const EXCEL_ADMIN_PASSWORD As String = "${effectiveAdminPwd}"
 Private Const REG_APP As String = "AHAMathLab_${cleanLabId}"
-Private Const OFFLINE_GRACE_DAYS As Long = 7
+Private Const OFFLINE_GRACE_DAYS As Long = 1
 Private gAdminUnlocked As Boolean
 
 ' Daftar Sheet Interaktif yang Diproteksi & Diatur oleh Dashboard
@@ -132,7 +132,7 @@ End Sub
 ${sheetNavigationMacros}
 
 ' ----------------------------------------------------------------------------
-' Verifikasi Lisensi & Hardware ID (Toleransi Offline 7 Hari)
+' Verifikasi Lisensi & Hardware ID (Berlaku 1 Hari Kalender)
 ' ----------------------------------------------------------------------------
 Public Sub CekLisensiAHAMathLab()
     On Error GoTo ErrHandler
@@ -196,7 +196,7 @@ Public Sub CekLisensiAHAMathLab()
         End If
         LockAllUserSheets False
         MsgBox "Lisensi VALID untuk " & LAB_TITLE & "." & vbCrLf & _
-               "Proteksi rumus, anti-salin sheet & toleransi offline 7 hari aktif.", vbInformation, APP_NAME
+               "Proteksi rumus, anti-salin sheet & akses harian aktif (1 hari kalender).", vbInformation, APP_NAME
         KembaliKeDashboard
     Else
         If Not wsCtrl Is Nothing Then
@@ -224,7 +224,7 @@ OfflineFallback:
         expDate = Trim(CStr(wsCtrl.Range("A4").Value))
         If savedSig <> "" And savedSig = ComputeLocalTokenSig(key, devId, expDate) And IsDate(savedChk) Then
             lastChk = CDate(savedChk)
-            If Now >= (lastChk - 0.5) And DateDiff("d", lastChk, Now) <= OFFLINE_GRACE_DAYS Then
+            If Now >= (lastChk - 0.5) And Format(lastChk, "yyyy-mm-dd") = Format(Date, "yyyy-mm-dd") Then
                 LockAllUserSheets False
                 KembaliKeDashboard
                 Exit Sub
@@ -232,7 +232,7 @@ OfflineFallback:
         End If
     End If
     LockAllUserSheets True
-    MsgBox "Tidak dapat terhubung ke server lisensi dan masa tenggang offline 7 hari telah habis / belum terverifikasi.", vbExclamation, APP_NAME
+    MsgBox "Tidak dapat terhubung ke server lisensi. Sesi harian (1 hari kalender) belum terverifikasi atau sudah berganti hari.", vbExclamation, APP_NAME
     Exit Sub
     
 ErrHandler:

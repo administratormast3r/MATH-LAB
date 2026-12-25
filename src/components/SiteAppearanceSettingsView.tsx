@@ -29,6 +29,7 @@ import {
   ShieldAlert,
   Sparkles,
   Store,
+  Tag,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -46,10 +47,12 @@ import {
   DEFAULT_BUNDLE_TIERS,
   DEFAULT_EXTRA_SLOT_PRICE,
   DEFAULT_PROMO_CODES,
+  calculateOrderPricingBreakdown,
   type PaymentMethodType,
 } from '../types/license';
 import {
   ACCENT_PALETTES,
+  DEFAULT_CHAT_SETTINGS,
   DEFAULT_CONTACT_INFO,
   DEFAULT_EXCEL_ADMIN_PASSWORD,
   DEFAULT_EXPIRY_REMINDER,
@@ -70,6 +73,7 @@ import {
   saveSiteConfig,
   syncSiteConfigToSpreadsheet,
   type AccentThemeId,
+  type ChatSettingsConfig,
   type ContactInfoConfig,
   type ExpiryReminderConfig,
   type InfoPagesConfig,
@@ -82,8 +86,10 @@ export type SettingsTabId =
   | 'media'
   | 'katalog'
   | 'modul'
+  | 'promo'
   | 'pesan'
   | 'info'
+  | 'chat'
   | 'prefix'
   | 'pengingat'
   | 'dashboard';
@@ -97,15 +103,22 @@ interface SiteAppearanceSettingsViewProps {
   canManageCatalog?: boolean;
   canManagePayments?: boolean;
   canManageInfoPages?: boolean;
+  canManageBrandingMedia?: boolean;
+  canManageThemeDashboard?: boolean;
+  canManagePromoBundle?: boolean;
+  canManageReminders?: boolean;
+  canManageChatSettings?: boolean;
 }
 
 const TAB_ITEMS: { id: SettingsTabId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'umum', label: 'Umum & Brand', icon: Store },
   { id: 'media', label: 'Logo & Gambar', icon: ImageIcon },
-  { id: 'katalog', label: 'Tampilan & Harga', icon: Package },
+  { id: 'katalog', label: 'Tampilan & Tema', icon: Package },
   { id: 'modul', label: 'Modul & Sub-Sub', icon: Layers },
-  { id: 'pesan', label: 'Cara Pesan & Bayar', icon: CreditCard },
+  { id: 'promo', label: 'Harga, Promo & Bundling', icon: Tag },
+  { id: 'pesan', label: 'Metode Pembayaran & Pesan', icon: CreditCard },
   { id: 'info', label: 'Halaman Info', icon: FileText },
+  { id: 'chat', label: 'Pengaturan Chat', icon: MessageCircle },
   { id: 'prefix', label: 'Prefix Lisensi (Admin)', icon: KeyRound },
   { id: 'pengingat', label: 'Pengingat Otomatis', icon: Bell },
   { id: 'dashboard', label: 'Dashboard Admin', icon: LayoutDashboard },
@@ -130,12 +143,20 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
   canManageCatalog = true,
   canManagePayments = true,
   canManageInfoPages = true,
+  canManageBrandingMedia = true,
+  canManageThemeDashboard = true,
+  canManagePromoBundle = true,
+  canManageReminders = true,
+  canManageChatSettings = true,
 }) => {
   const [draft, setDraft] = useState<SiteConfig>(() => loadSiteConfig());
   const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab);
   const [yearInput, setYearInput] = useState(() => loadSiteConfig().yearOptions.join(', '));
   const [newMethodName, setNewMethodName] = useState('');
   const [newMethodType, setNewMethodType] = useState<PaymentMethodType>('Bank');
+  const [promoTestCode, setPromoTestCode] = useState('AHASEKOLAH15');
+  const [promoTestModules, setPromoTestModules] = useState(2);
+  const [promoTestYears, setPromoTestYears] = useState(1);
   const [uploadingField, setUploadingField] = useState<string | null>(null);
   const [showExcelAdminPwd, setShowExcelAdminPwd] = useState(false);
   const [showWaToken, setShowWaToken] = useState(false);
@@ -148,9 +169,46 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
   const [collapsedPrefixGroups, setCollapsedPrefixGroups] = useState<Record<string, boolean>>({});
   const [dirty, setDirty] = useState(false);
 
+  const isTabAllowed = (tabId: SettingsTabId): boolean => {
+    if (tabId === 'umum') return canManageBrandingMedia || canManageThemeDashboard;
+    if (tabId === 'media') return canManageBrandingMedia;
+    if (tabId === 'katalog' || tabId === 'modul') return canManageCatalog;
+    if (tabId === 'promo') return canManagePromoBundle;
+    if (tabId === 'pesan') return canManagePayments;
+    if (tabId === 'info') return canManageInfoPages;
+    if (tabId === 'chat') return canManageChatSettings;
+    if (tabId === 'prefix') return canManagePrefixes;
+    if (tabId === 'pengingat') return canManageReminders;
+    if (tabId === 'dashboard') return canManageThemeDashboard;
+    return true;
+  };
+
   useEffect(() => {
-    setActiveTab(initialTab);
-  }, [initialTab]);
+    const allowedVisible = (visibleTabs || TAB_ITEMS.map((t) => t.id)).filter(isTabAllowed);
+    if (allowedVisible.includes(initialTab)) {
+      setActiveTab(initialTab);
+    } else if (allowedVisible.length > 0) {
+      setActiveTab(allowedVisible[0]);
+    } else {
+      setActiveTab(initialTab);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialTab, visibleTabs?.join(',')]);
+
+  const updateChatField = <K extends keyof ChatSettingsConfig>(
+    key: K,
+    value: ChatSettingsConfig[K]
+  ) => {
+    setDraft((prev) => ({
+      ...prev,
+      chatSettings: {
+        ...DEFAULT_CHAT_SETTINGS,
+        ...(prev.chatSettings || {}),
+        [key]: value,
+      },
+    }));
+    setDirty(true);
+  };
 
   const logoInputRef = useRef<HTMLInputElement>(null);
   const showcaseInputRef = useRef<HTMLInputElement>(null);
@@ -346,16 +404,21 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
     if (cloud.synced) {
       onToast('success', 'Seluruh pengaturan & prefix AHA berhasil disimpan ke Google Spreadsheet.');
     } else {
-      onToast('success', `Pengaturan tersimpan di browser (${cloud.message}).`);
+      onToast('error', `Tersimpan di browser, tetapi gagal masuk Google Sheets: ${cloud.message}`);
     }
   };
 
-  const handleResetAll = () => {
+  const handleResetAll = async () => {
     const fresh = resetSiteConfig();
     setDraft(fresh);
     setYearInput(fresh.yearOptions.join(', '));
     setDirty(false);
-    onToast('success', 'Pengaturan tampilan dikembalikan ke bawaan AHA MATH LAB v2.5.0.');
+    const cloud = await syncSiteConfigToSpreadsheet(fresh);
+    if (cloud.synced) {
+      onToast('success', 'Pengaturan tampilan dikembalikan ke bawaan dan disinkronkan ke Google Spreadsheet.');
+    } else {
+      onToast('error', `Reset tersimpan lokal, tetapi gagal sinkron Google Sheets: ${cloud.message}`);
+    }
   };
 
   const updateInfoPage = (
@@ -423,9 +486,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
       {showTabBar && (
         <div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white/95 p-2 backdrop-blur-md dark:border-emerald-800/80 dark:bg-[#062117]/95">
           {TAB_ITEMS.filter((tab) => !visibleTabs || visibleTabs.includes(tab.id)).map((tab) => {
-            if (tab.id === 'prefix' && !canManagePrefixes) return null;
-            if (tab.id === 'modul' && !canManageCatalog) return null;
-            if (tab.id === 'info' && !canManageInfoPages) return null;
+            if (!isTabAllowed(tab.id)) return null;
             const Icon = tab.icon;
             const active = activeTab === tab.id;
             return (
@@ -451,10 +512,17 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
       {activeTab === 'umum' && (
         <div className="grid gap-6 lg:grid-cols-2">
           <section className={cardClass}>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              Identitas Brand, Email &amp; Footer
-            </h3>
-            <div className="mt-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Identitas Brand, Email &amp; Footer
+              </h3>
+              {!canManageBrandingMedia && (
+                <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                  Mode baca saja
+                </span>
+              )}
+            </div>
+            <fieldset disabled={!canManageBrandingMedia} className="mt-4 space-y-4 disabled:opacity-75">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className={labelClass}>Nama Brand</label>
@@ -572,10 +640,17 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                   Dipakai untuk membuka proteksi worksheet &amp; masuk ke <strong>Mode Admin</strong> di semua file Excel VBA (<code>.xlsm</code> dan <strong>Generator Excel VBA</strong>). Tersimpan langsung saat klik <strong>Simpan Password</strong>.
                 </p>
               </div>
-            </div>
+            </fieldset>
 
             <div className="mt-6 border-t border-slate-200 pt-5 dark:border-emerald-800/80">
-              <h4 className="text-xs font-bold text-slate-900 dark:text-white">Tema Warna Utama</h4>
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-bold text-slate-900 dark:text-white">Tema Warna Utama</h4>
+                {!canManageThemeDashboard && (
+                  <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                    Izin ubah tema dimatikan
+                  </span>
+                )}
+              </div>
               <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                 {(Object.keys(ACCENT_PALETTES) as AccentThemeId[]).map((id) => {
                   const p = ACCENT_PALETTES[id];
@@ -584,8 +659,9 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                     <button
                       key={id}
                       type="button"
+                      disabled={!canManageThemeDashboard}
                       onClick={() => updateField('accentTheme', id)}
-                      className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-xs font-semibold transition-colors ${
+                      className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-xs font-semibold transition-colors disabled:opacity-50 ${
                         selected
                           ? 'border-emerald-700 bg-emerald-50 text-emerald-950 dark:border-emerald-400 dark:bg-emerald-900/50 dark:text-white'
                           : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-100'
@@ -595,7 +671,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                         className="h-4 w-4 shrink-0 rounded-full border border-white/50 shadow-xs"
                         style={{ backgroundColor: p.primary }}
                       />
-                      <span className="truncate">{p.label}</span>
+                      <span className="leading-snug">{p.label}</span>
                       {selected && <Check className="ml-auto h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-300" />}
                     </button>
                   );
@@ -605,10 +681,17 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
           </section>
 
           <section className={cardClass}>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              Teks Hero Utama &amp; Statistik Beranda
-            </h3>
-            <div className="mt-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Teks Hero Utama &amp; Statistik Beranda
+              </h3>
+              {!canManageBrandingMedia && (
+                <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                  Mode baca saja
+                </span>
+              )}
+            </div>
+            <fieldset disabled={!canManageBrandingMedia} className="mt-4 space-y-4 disabled:opacity-75">
               <div>
                 <label className={labelClass}>Label Atas (Eyebrow)</label>
                 <input
@@ -727,13 +810,13 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                   )}
                 </div>
               </div>
-            </div>
+            </fieldset>
           </section>
         </div>
       )}
 
       {/* TAB 2: LOGO & GAMBAR */}
-      {activeTab === 'media' && (
+      {activeTab === 'media' && canManageBrandingMedia && (
         <div className="grid gap-6 md:grid-cols-2">
           {/* Logo */}
           <section className={cardClass}>
@@ -971,9 +1054,9 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
         </div>
       )}
 
-      {/* TAB 3: KATALOG & HARGA */}
+      {/* TAB 3: TAMPILAN & TEMA KATALOG (Harga telah dipindahkan ke menu Harga, Promo & Bundling) */}
       {activeTab === 'katalog' && (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="space-y-6">
           <section className={cardClass}>
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -1043,222 +1126,9 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
             </div>
           </section>
 
-          <section className={cardClass}>
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Pengaturan Harga &amp; Opsi Tahun
-              </h3>
-              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                <input
-                  type="checkbox"
-                  checked={draft.showPricingSection}
-                  onChange={(e) => updateField('showPricingSection', e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-emerald-700"
-                />
-                <span>Tampilkan</span>
-              </label>
-            </div>
-            <div className="mt-4 space-y-4">
-              <div>
-                <label className={labelClass}>Judul Bagian Harga</label>
-                <input
-                  type="text"
-                  value={draft.pricingTitle}
-                  onChange={(e) => updateField('pricingTitle', e.target.value)}
-                  className={inputClass}
-                />
-              </div>
-              <div>
-                <label className={labelClass}>Subjudul Bagian Harga</label>
-                <textarea
-                  rows={2}
-                  value={draft.pricingSubtitle}
-                  onChange={(e) => updateField('pricingSubtitle', e.target.value)}
-                  className={inputClass}
-                />
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className={labelClass}>Label Kartu Harga</label>
-                  <input
-                    type="text"
-                    value={draft.pricingCardLabel}
-                    onChange={(e) => updateField('pricingCardLabel', e.target.value)}
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label className={labelClass}>Pilihan Durasi Tahun (Pisah Koma)</label>
-                  <input
-                    type="text"
-                    value={yearInput}
-                    onChange={(e) => {
-                      setYearInput(e.target.value);
-                      setDirty(true);
-                    }}
-                    placeholder="1, 2, 3, 4, 5"
-                    className={inputClass}
-                  />
-                </div>
-              </div>
-              <div>
-                <label className={labelClass}>Catatan Bawah Kartu Harga</label>
-                <textarea
-                  rows={2}
-                  value={draft.pricingNote}
-                  onChange={(e) => updateField('pricingNote', e.target.value)}
-                  className={inputClass}
-                />
-              </div>
-            </div>
-          </section>
-
-          {/* Harga Per Modul Induk yang Dijual */}
-          <section className={`${cardClass} lg:col-span-2`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Harga Per Modul Induk yang Dijual
-                </h3>
-                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-emerald-200/65">
-                  Atur harga lisensi tahunan masing-masing modul induk berstatus <strong>Tersedia</strong>. Perubahan otomatis tampil di bagian Harga beranda toko &amp; simulasi biaya.
-                </p>
-              </div>
-              <span className="rounded-lg bg-emerald-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-900 dark:bg-emerald-950/70 dark:text-emerald-200">
-                {getLiveAllModules(draft.catalogGroups).filter((m) => m.status === 'available').length} Modul Dijual
-              </span>
-            </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {draft.catalogGroups.flatMap((group, gi) =>
-                group.categories.flatMap((cat, ci) =>
-                  cat.modules
-                    .map((mod, mi) => ({ group, cat, mod, gi, ci, mi }))
-                    .filter((item) => item.mod.status === 'available')
-                )
-              ).map(({ group, cat, mod, gi, ci, mi }) => (
-                <div
-                  key={`${group.id}-${cat.id}-${mod.id}`}
-                  className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3.5 dark:border-emerald-800/70 dark:bg-[#031A12]"
-                >
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
-                    {group.shortTitle} · {cat.name}
-                  </p>
-                  <p className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">
-                    {mod.name}
-                  </p>
-                  <div className="mt-2.5">
-                    <label className={labelClass}>Harga / Tahun (Rp)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      step={5000}
-                      value={mod.pricePerYear}
-                      onChange={(e) => {
-                        const val = Math.max(0, Number(e.target.value) || 0);
-                        const nextGroups = draft.catalogGroups.map((g, gIdx) =>
-                          gIdx !== gi
-                            ? g
-                            : {
-                                ...g,
-                                categories: g.categories.map((c, cIdx) =>
-                                  cIdx !== ci
-                                    ? c
-                                    : {
-                                        ...c,
-                                        modules: c.modules.map((m, mIdx) =>
-                                          mIdx !== mi ? m : { ...m, pricePerYear: val }
-                                        ),
-                                      }
-                                ),
-                              }
-                        );
-                        updateField('catalogGroups', nextGroups);
-                      }}
-                      className={`${inputClass} font-mono font-bold`}
-                    />
-                    <p className="mt-1 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                      Tampil: {new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(mod.pricePerYear)} / tahun
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* Paket Lisensi */}
-          <section className={`${cardClass} lg:col-span-2`}>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              Detail Skema Paket Lisensi
-            </h3>
-            <div className="mt-4 grid gap-4 md:grid-cols-2">
-              {draft.packages.map((pkg, idx) => (
-                <div
-                  key={pkg.id}
-                  className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-emerald-800/70 dark:bg-[#031A12]"
-                >
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className={labelClass}>Nama Paket</label>
-                      <input
-                        type="text"
-                        value={pkg.nama}
-                        onChange={(e) => {
-                          const next = draft.packages.map((p, i) =>
-                            i === idx ? { ...p, nama: e.target.value } : p
-                          );
-                          updateField('packages', next);
-                        }}
-                        className={inputClass}
-                      />
-                    </div>
-                    <div>
-                      <label className={labelClass}>Harga Tahunan (Rp)</label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={pkg.hargaTahunan}
-                        onChange={(e) => {
-                          const next = draft.packages.map((p, i) =>
-                            i === idx ? { ...p, hargaTahunan: Number(e.target.value) || 0 } : p
-                          );
-                          updateField('packages', next);
-                        }}
-                        className={inputClass}
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className={labelClass}>Target Pengguna / Label</label>
-                    <input
-                      type="text"
-                      value={pkg.audience}
-                      onChange={(e) => {
-                        const next = draft.packages.map((p, i) =>
-                          i === idx ? { ...p, audience: e.target.value } : p
-                        );
-                        updateField('packages', next);
-                      }}
-                      className={inputClass}
-                    />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Fitur Utama (Jangan tampilkan prefix kode rahasia)</label>
-                    <textarea
-                      rows={2}
-                      value={pkg.fiturUtama}
-                      onChange={(e) => {
-                        const next = draft.packages.map((p, i) =>
-                          i === idx ? { ...p, fiturUtama: e.target.value } : p
-                        );
-                        updateField('packages', next);
-                      }}
-                      className={inputClass}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
+          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-4 py-3 text-xs text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-100">
+            Pengaturan <strong>Harga, Opsi Tahun, Harga Per Modul Induk, Paket Lisensi, Kode Promo, Paket Bundel, dan Tambah Slot (+Slot)</strong> kini dikelola secara terpusat di menu <strong>Pengaturan → Harga, Promo &amp; Bundling</strong>.
+          </div>
         </div>
       )}
 
@@ -1288,8 +1158,8 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
         />
       )}
 
-      {/* TAB 4: CARA PESAN & PEMBAYARAN */}
-      {activeTab === 'pesan' && (
+      {/* TAB 4: METODE PEMBAYARAN & CARA PESAN */}
+      {activeTab === 'pesan' && canManagePayments && (
         <div className="space-y-6">
           <section className={cardClass}>
             <div className="flex items-center justify-between gap-2">
@@ -1628,6 +1498,237 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
               })}
             </div>
           </section>
+        </div>
+      )}
+
+      {/* TAB 4B: HARGA, PROMO & BUNDLING (MENU TERPISAH TERMASUK PENGATURAN HARGA) */}
+      {activeTab === 'promo' && canManagePromoBundle && (
+        <div className="space-y-6">
+          {/* Pengaturan Harga & Opsi Tahun (Dipindahkan dari Tampilan & Toko) */}
+          <section className={cardClass}>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Pengaturan Harga &amp; Opsi Tahun
+                </h3>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-emerald-200/65">
+                  Atur tampilan bagian Harga di beranda toko, pilihan durasi tahunan, dan catatan kartu harga.
+                </p>
+              </div>
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-emerald-100">
+                <input
+                  type="checkbox"
+                  checked={draft.showPricingSection}
+                  onChange={(e) => updateField('showPricingSection', e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-emerald-700"
+                />
+                <span>Tampilkan di Toko</span>
+              </label>
+            </div>
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <div>
+                <label className={labelClass}>Judul Bagian Harga</label>
+                <input
+                  type="text"
+                  value={draft.pricingTitle}
+                  onChange={(e) => updateField('pricingTitle', e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Label Kartu Harga</label>
+                <input
+                  type="text"
+                  value={draft.pricingCardLabel}
+                  onChange={(e) => updateField('pricingCardLabel', e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Subjudul Bagian Harga</label>
+                <textarea
+                  rows={2}
+                  value={draft.pricingSubtitle}
+                  onChange={(e) => updateField('pricingSubtitle', e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Pilihan Durasi Tahun (Pisah Koma)</label>
+                <input
+                  type="text"
+                  value={yearInput}
+                  onChange={(e) => {
+                    setYearInput(e.target.value);
+                    setDirty(true);
+                  }}
+                  placeholder="1, 2, 3, 4, 5"
+                  className={inputClass}
+                />
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/60">
+                  Contoh: 1, 2, 3, 4, 5 (menentukan opsi durasi pada halaman Harga &amp; formulir pesan).
+                </p>
+              </div>
+              <div className="md:col-span-2">
+                <label className={labelClass}>Catatan Bawah Kartu Harga</label>
+                <textarea
+                  rows={2}
+                  value={draft.pricingNote}
+                  onChange={(e) => updateField('pricingNote', e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* Harga Per Modul Induk yang Dijual */}
+          <section className={cardClass}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Harga Per Modul Induk yang Dijual
+                </h3>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-emerald-200/65">
+                  Atur harga lisensi tahunan masing-masing modul induk berstatus <strong>Tersedia</strong>. Perubahan otomatis tampil di bagian Harga beranda toko &amp; simulasi biaya.
+                </p>
+              </div>
+              <span className="rounded-lg bg-emerald-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-900 dark:bg-emerald-950/70 dark:text-emerald-200">
+                {getLiveAllModules(draft.catalogGroups).filter((m) => m.status === 'available').length} Modul Dijual
+              </span>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {draft.catalogGroups
+                .flatMap((group, gi) =>
+                  group.categories.flatMap((cat, ci) =>
+                    cat.modules
+                      .map((mod, mi) => ({ group, cat, mod, gi, ci, mi }))
+                      .filter((item) => item.mod.status === 'available')
+                  )
+                )
+                .map(({ group, cat, mod, gi, ci, mi }) => (
+                  <div
+                    key={`${group.id}-${cat.id}-${mod.id}`}
+                    className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3.5 dark:border-emerald-800/70 dark:bg-[#031A12]"
+                  >
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                      {group.shortTitle} · {cat.name}
+                    </p>
+                    <p className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">
+                      {mod.name}
+                    </p>
+                    <div className="mt-2.5">
+                      <label className={labelClass}>Harga / Tahun (Rp)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        step={5000}
+                        value={mod.pricePerYear}
+                        onChange={(e) => {
+                          const val = Math.max(0, Number(e.target.value) || 0);
+                          const nextGroups = draft.catalogGroups.map((g, gIdx) =>
+                            gIdx !== gi
+                              ? g
+                              : {
+                                  ...g,
+                                  categories: g.categories.map((c, cIdx) =>
+                                    cIdx !== ci
+                                      ? c
+                                      : {
+                                          ...c,
+                                          modules: c.modules.map((m, mIdx) =>
+                                            mIdx !== mi ? m : { ...m, pricePerYear: val }
+                                          ),
+                                        }
+                                  ),
+                                }
+                          );
+                          updateField('catalogGroups', nextGroups);
+                        }}
+                        className={`${inputClass} font-mono font-bold`}
+                      />
+                      <p className="mt-1 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                        Tampil: {new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(mod.pricePerYear)} / tahun
+                      </p>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </section>
+
+          {/* Detail Skema Paket Lisensi */}
+          <section className={cardClass}>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              Detail Skema Paket Lisensi
+            </h3>
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              {draft.packages.map((pkg, idx) => (
+                <div
+                  key={pkg.id}
+                  className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-emerald-800/70 dark:bg-[#031A12]"
+                >
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className={labelClass}>Nama Paket</label>
+                      <input
+                        type="text"
+                        value={pkg.nama}
+                        onChange={(e) => {
+                          const next = draft.packages.map((p, i) =>
+                            i === idx ? { ...p, nama: e.target.value } : p
+                          );
+                          updateField('packages', next);
+                        }}
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Harga Tahunan (Rp)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={pkg.hargaTahunan}
+                        onChange={(e) => {
+                          const next = draft.packages.map((p, i) =>
+                            i === idx ? { ...p, hargaTahunan: Number(e.target.value) || 0 } : p
+                          );
+                          updateField('packages', next);
+                        }}
+                        className={inputClass}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className={labelClass}>Target Pengguna / Label</label>
+                    <input
+                      type="text"
+                      value={pkg.audience}
+                      onChange={(e) => {
+                        const next = draft.packages.map((p, i) =>
+                          i === idx ? { ...p, audience: e.target.value } : p
+                        );
+                        updateField('packages', next);
+                      }}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Fitur Utama (Jangan tampilkan prefix kode rahasia)</label>
+                    <textarea
+                      rows={2}
+                      value={pkg.fiturUtama}
+                      onChange={(e) => {
+                        const next = draft.packages.map((p, i) =>
+                          i === idx ? { ...p, fiturUtama: e.target.value } : p
+                        );
+                        updateField('packages', next);
+                      }}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
 
           {/* Harga Tambah Slot Perangkat, Diskon Bundel & Kode Promo */}
           <section className={cardClass}>
@@ -1637,43 +1738,82 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                   Promo Diskon, Paket Bundel &amp; Tambah Slot Perangkat
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-emerald-200/60">
-                  Diskon bundel diterapkan otomatis saat pembeli memilih minimal 2 modul; kode promo dapat dimasukkan pada checkout pembelian maupun perpanjangan mandiri.
+                  Diskon bundel diterapkan otomatis saat pembeli memilih jumlah modul minimal sesuai paket; kode promo divalidasi real-time saat checkout pembelian maupun perpanjangan mandiri dan tersimpan ke Google Sheets saat klik <strong>Simpan Pengaturan</strong>.
                 </p>
               </div>
-              <button
-                type="button"
-                disabled={!canManagePayments}
-                onClick={() => {
-                  updateField('extraSlotPrice', DEFAULT_EXTRA_SLOT_PRICE);
-                  updateField('bundleTiers', DEFAULT_BUNDLE_TIERS.map((b) => ({ ...b })));
-                  updateField('promoCodes', DEFAULT_PROMO_CODES.map((p) => ({ ...p })));
-                  onToast('success', 'Pengaturan promo & bundel dikembalikan ke default.');
-                }}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-emerald-800 dark:text-emerald-200"
-              >
-                <RotateCcw className="h-3 w-3" />
-                <span>Default Promo</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {!canManagePromoBundle && (
+                  <span className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+                    Hanya Lihat (izin kelola promo &amp; bundel dimatikan)
+                  </span>
+                )}
+                <button
+                  type="button"
+                  disabled={!canManagePromoBundle}
+                  onClick={() => {
+                    updateField('extraSlotPrice', DEFAULT_EXTRA_SLOT_PRICE);
+                    updateField('bundleTiers', DEFAULT_BUNDLE_TIERS.map((b) => ({ ...b })));
+                    updateField('promoCodes', DEFAULT_PROMO_CODES.map((p) => ({ ...p })));
+                    onToast('success', 'Pengaturan promo & bundel dikembalikan ke default.');
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-emerald-800 dark:text-emerald-200"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span>Default Promo</span>
+                </button>
+              </div>
             </div>
 
-            <div className="mt-4 grid gap-4 md:grid-cols-2">
-              <div>
+            <div className="mt-4 grid gap-4 md:grid-cols-12">
+              <div className="md:col-span-4">
                 <label className={labelClass}>Harga Tambah Slot Perangkat Ekstra (Rp / Slot)</label>
                 <input
                   type="number"
                   min={0}
                   step={5000}
-                  disabled={!canManagePayments}
+                  disabled={!canManagePromoBundle}
                   value={draft.extraSlotPrice ?? DEFAULT_EXTRA_SLOT_PRICE}
                   onChange={(e) =>
                     updateField('extraSlotPrice', Math.max(0, Number(e.target.value) || 0))
                   }
                   className={inputClass}
                 />
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/60">
+                  Berlaku saat pelanggan membeli kuota tambahan perangkat (Slot 3..25) pada menu Perpanjang / +Perangkat.
+                </p>
               </div>
-              <div>
-                <label className={labelClass}>Paket Diskon Bundel Otomatis</label>
-                <div className="mt-1 space-y-2">
+              <div className="md:col-span-8">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className={labelClass}>
+                    Pengaturan Paket Bundel Otomatis ({(draft.bundleTiers || DEFAULT_BUNDLE_TIERS).length} Tier)
+                  </label>
+                  <button
+                    type="button"
+                    disabled={!canManagePromoBundle}
+                    onClick={() => {
+                      const current = draft.bundleTiers || DEFAULT_BUNDLE_TIERS;
+                      const nextMin =
+                        current.length > 0
+                          ? Math.min(20, Math.max(...current.map((t) => t.minModules)) + 1)
+                          : 2;
+                      updateField('bundleTiers', [
+                        ...current,
+                        {
+                          id: `bundle_${Date.now()}`,
+                          label: `Paket Bundel ${nextMin}+ Modul`,
+                          minModules: nextMin,
+                          discountPercent: 15,
+                          enabled: true,
+                        },
+                      ]);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#064E3B] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#065F46] disabled:opacity-50"
+                  >
+                    <Plus className="h-3 w-3" />
+                    <span>Tambah Paket Bundel</span>
+                  </button>
+                </div>
+                <div className="mt-1.5 space-y-2">
                   {(draft.bundleTiers || DEFAULT_BUNDLE_TIERS).map((tier, tidx) => (
                     <div
                       key={tier.id}
@@ -1681,7 +1821,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                     >
                       <input
                         type="checkbox"
-                        disabled={!canManagePayments}
+                        disabled={!canManagePromoBundle}
                         checked={tier.enabled}
                         onChange={(e) => {
                           const next = (draft.bundleTiers || DEFAULT_BUNDLE_TIERS).map((t, i) =>
@@ -1689,11 +1829,12 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                           );
                           updateField('bundleTiers', next);
                         }}
+                        aria-label={`Aktifkan ${tier.label}`}
                         className="h-4 w-4 rounded border-emerald-400 text-emerald-700"
                       />
                       <input
                         type="text"
-                        disabled={!canManagePayments}
+                        disabled={!canManagePromoBundle}
                         value={tier.label}
                         onChange={(e) => {
                           const next = (draft.bundleTiers || DEFAULT_BUNDLE_TIERS).map((t, i) =>
@@ -1701,15 +1842,16 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                           );
                           updateField('bundleTiers', next);
                         }}
-                        className="min-w-[140px] flex-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
+                        placeholder="Nama paket bundel"
+                        className="min-w-[150px] flex-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
                       />
-                      <div className="flex items-center gap-1">
-                        <span className="text-[11px] text-slate-500">Min</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] text-slate-500 dark:text-emerald-200/70">Min Modul</span>
                         <input
                           type="number"
                           min={2}
                           max={20}
-                          disabled={!canManagePayments}
+                          disabled={!canManagePromoBundle}
                           value={tier.minModules}
                           onChange={(e) => {
                             const next = (draft.bundleTiers || DEFAULT_BUNDLE_TIERS).map((t, i) =>
@@ -1719,14 +1861,14 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                             );
                             updateField('bundleTiers', next);
                           }}
-                          className="w-12 rounded border border-slate-300 bg-white px-1.5 py-1 text-center font-mono text-xs dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
+                          className="w-12 rounded border border-slate-300 bg-white px-1.5 py-1 text-center font-mono text-xs text-slate-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
                         />
-                        <span className="text-[11px] text-slate-500">Diskon%</span>
+                        <span className="text-[11px] text-slate-500 dark:text-emerald-200/70">Diskon%</span>
                         <input
                           type="number"
                           min={0}
                           max={80}
-                          disabled={!canManagePayments}
+                          disabled={!canManagePromoBundle}
                           value={tier.discountPercent}
                           onChange={(e) => {
                             const next = (draft.bundleTiers || DEFAULT_BUNDLE_TIERS).map((t, i) =>
@@ -1739,8 +1881,23 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                             );
                             updateField('bundleTiers', next);
                           }}
-                          className="w-14 rounded border border-slate-300 bg-white px-1.5 py-1 text-center font-mono text-xs dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
+                          className="w-14 rounded border border-slate-300 bg-white px-1.5 py-1 text-center font-mono text-xs text-slate-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
                         />
+                        <button
+                          type="button"
+                          disabled={!canManagePromoBundle}
+                          onClick={() => {
+                            const current = draft.bundleTiers || DEFAULT_BUNDLE_TIERS;
+                            updateField(
+                              'bundleTiers',
+                              current.filter((_, i) => i !== tidx)
+                            );
+                          }}
+                          title="Hapus tier bundel"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-40 dark:border-rose-900/50 dark:text-rose-300"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -1750,12 +1907,17 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
 
             <div className="mt-5 border-t border-slate-200 pt-4 dark:border-emerald-900/60">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-xs font-bold text-slate-800 dark:text-emerald-100">
-                  Daftar Kode Promo Pembeli ({(draft.promoCodes || DEFAULT_PROMO_CODES).length} Kode)
-                </h4>
+                <div>
+                  <h4 className="text-xs font-bold text-slate-800 dark:text-emerald-100">
+                    Daftar Kode Promo Pembeli ({(draft.promoCodes || DEFAULT_PROMO_CODES).length} Kode)
+                  </h4>
+                  <p className="text-[11px] text-slate-500 dark:text-emerald-200/60">
+                    Isi kode huruf besar tanpa spasi (mis. <code>MERDEKA20</code>), min. modul, dan tanggal kedaluwarsa opsional.
+                  </p>
+                </div>
                 <button
                   type="button"
-                  disabled={!canManagePayments}
+                  disabled={!canManagePromoBundle}
                   onClick={() => {
                     const current = draft.promoCodes || DEFAULT_PROMO_CODES;
                     const suffix = String(current.length + 1).padStart(2, '0');
@@ -1781,29 +1943,30 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
               <div className="mt-3 space-y-2.5">
                 {(draft.promoCodes || DEFAULT_PROMO_CODES).map((promo, pidx) => (
                   <div
-                    key={`${promo.code}-${pidx}`}
+                    key={`${pidx}-${promo.code}`}
                     className="grid gap-2.5 rounded-xl border border-slate-200 bg-slate-50/75 p-3 text-xs md:grid-cols-12 md:items-end dark:border-emerald-900/60 dark:bg-[#041C14]"
                   >
                     <div className="md:col-span-2">
                       <label className={labelClass}>Kode Promo</label>
                       <input
                         type="text"
-                        disabled={!canManagePayments}
+                        disabled={!canManagePromoBundle}
                         value={promo.code}
                         onChange={(e) => {
+                          const cleaned = e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
                           const next = (draft.promoCodes || DEFAULT_PROMO_CODES).map((p, i) =>
-                            i === pidx ? { ...p, code: e.target.value.toUpperCase() } : p
+                            i === pidx ? { ...p, code: cleaned } : p
                           );
                           updateField('promoCodes', next);
                         }}
                         className={`${inputClass} font-mono font-bold uppercase`}
                       />
                     </div>
-                    <div className="md:col-span-3">
+                    <div className="md:col-span-2">
                       <label className={labelClass}>Keterangan</label>
                       <input
                         type="text"
-                        disabled={!canManagePayments}
+                        disabled={!canManagePromoBundle}
                         value={promo.label}
                         onChange={(e) => {
                           const next = (draft.promoCodes || DEFAULT_PROMO_CODES).map((p, i) =>
@@ -1817,7 +1980,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                     <div className="md:col-span-2">
                       <label className={labelClass}>Tipe Diskon</label>
                       <select
-                        disabled={!canManagePayments}
+                        disabled={!canManagePromoBundle}
                         value={promo.discountType}
                         onChange={(e) => {
                           const nextType: 'fixed' | 'percent' =
@@ -1838,12 +2001,12 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                         <option value="fixed">Nominal (Rp)</option>
                       </select>
                     </div>
-                    <div className="md:col-span-2">
+                    <div className="md:col-span-1">
                       <label className={labelClass}>Nilai</label>
                       <input
                         type="number"
                         min={0}
-                        disabled={!canManagePayments}
+                        disabled={!canManagePromoBundle}
                         value={promo.discountValue}
                         onChange={(e) => {
                           const next = (draft.promoCodes || DEFAULT_PROMO_CODES).map((p, i) =>
@@ -1856,11 +2019,47 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                         className={`${inputClass} font-mono`}
                       />
                     </div>
-                    <div className="flex items-center justify-between gap-2 md:col-span-3">
+                    <div className="md:col-span-1">
+                      <label className={labelClass}>Min Modul</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={20}
+                        disabled={!canManagePromoBundle}
+                        value={promo.minModules ?? 1}
+                        onChange={(e) => {
+                          const next = (draft.promoCodes || DEFAULT_PROMO_CODES).map((p, i) =>
+                            i === pidx
+                              ? { ...p, minModules: Math.max(1, Number(e.target.value) || 1) }
+                              : p
+                          );
+                          updateField('promoCodes', next);
+                        }}
+                        className={`${inputClass} font-mono`}
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className={labelClass}>Kedaluwarsa (Opsional)</label>
+                      <input
+                        type="date"
+                        disabled={!canManagePromoBundle}
+                        value={promo.expiresAt || ''}
+                        onChange={(e) => {
+                          const next = (draft.promoCodes || DEFAULT_PROMO_CODES).map((p, i) =>
+                            i === pidx
+                              ? { ...p, expiresAt: e.target.value || undefined }
+                              : p
+                          );
+                          updateField('promoCodes', next);
+                        }}
+                        className={inputClass}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2 md:col-span-2">
                       <label className="inline-flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700 dark:text-emerald-200">
                         <input
                           type="checkbox"
-                          disabled={!canManagePayments}
+                          disabled={!canManagePromoBundle}
                           checked={promo.enabled}
                           onChange={(e) => {
                             const next = (draft.promoCodes || DEFAULT_PROMO_CODES).map((p, i) =>
@@ -1874,7 +2073,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                       </label>
                       <button
                         type="button"
-                        disabled={!canManagePayments}
+                        disabled={!canManagePromoBundle}
                         onClick={() => {
                           const current = draft.promoCodes || DEFAULT_PROMO_CODES;
                           updateField(
@@ -1891,6 +2090,97 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                   </div>
                 ))}
               </div>
+
+              {/* Simulator & Validator Kode Promo & Bundel */}
+              {(() => {
+                const testBreakdown = calculateOrderPricingBreakdown({
+                  baseSubtotal: promoTestModules * promoTestYears * 100000,
+                  moduleCount: promoTestModules,
+                  enteredPromoCode: promoTestCode,
+                  promoCodes: draft.promoCodes || DEFAULT_PROMO_CODES,
+                  bundleTiers: draft.bundleTiers || DEFAULT_BUNDLE_TIERS,
+                });
+                const isPromoValid = Boolean(promoTestCode.trim()) && Boolean(testBreakdown.appliedPromoCode) && !testBreakdown.promoError;
+                return (
+                  <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-800/80 dark:bg-[#031A12]">
+                    <p className="text-xs font-bold text-emerald-950 dark:text-emerald-200">
+                      Uji Validasi Kode Promo &amp; Simulasi Bundel (Real-Time)
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-600 dark:text-emerald-200/70">
+                      Uji apakah kode promo aktif, memenuhi minimal jumlah modul, dan belum kedaluwarsa sebelum menyimpan pengaturan.
+                    </p>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-4">
+                      <div>
+                        <label className={labelClass}>Uji Kode Promo</label>
+                        <input
+                          type="text"
+                          value={promoTestCode}
+                          onChange={(e) => setPromoTestCode(e.target.value.toUpperCase())}
+                          placeholder="AHASEKOLAH15"
+                          className={`${inputClass} font-mono font-bold uppercase`}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Simulasi Jumlah Modul</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={20}
+                          value={promoTestModules}
+                          onChange={(e) => setPromoTestModules(Math.max(1, Number(e.target.value) || 1))}
+                          className={`${inputClass} font-mono`}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Durasi (Tahun)</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={10}
+                          value={promoTestYears}
+                          onChange={(e) => setPromoTestYears(Math.max(1, Number(e.target.value) || 1))}
+                          className={`${inputClass} font-mono`}
+                        />
+                      </div>
+                      <div className="flex flex-col justify-end text-xs">
+                        <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-emerald-800 dark:bg-[#062117]">
+                          <p className="text-[10px] text-slate-500 dark:text-emerald-200/70">Total Simulasi</p>
+                          <p className="font-mono text-sm font-bold text-emerald-900 dark:text-emerald-300">
+                            Rp {testBreakdown.finalTotal.toLocaleString('id-ID')}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[11px]">
+                      {testBreakdown.bundleDiscount > 0 && (
+                        <span className="font-semibold text-emerald-800 dark:text-emerald-300">
+                          Bundel Aktif: {testBreakdown.appliedBundleLabel} (-Rp {testBreakdown.bundleDiscount.toLocaleString('id-ID')})
+                        </span>
+                      )}
+                      {promoTestCode.trim() ? (
+                        isPromoValid ? (
+                          <span className="inline-flex items-center gap-1 font-bold text-emerald-800 dark:text-emerald-300">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>
+                              VALID: {testBreakdown.appliedPromoCode} ({testBreakdown.appliedPromoLabel}) · Hemat Rp{' '}
+                              {testBreakdown.promoDiscount.toLocaleString('id-ID')}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 font-semibold text-rose-700 dark:text-rose-300">
+                            <ShieldAlert className="h-3.5 w-3.5" />
+                            <span>TIDAK VALID: {testBreakdown.promoError || 'Kode tidak memenuhi syarat.'}</span>
+                          </span>
+                        )
+                      ) : (
+                        <span className="text-slate-500 dark:text-emerald-200/60">
+                          Ketik salah satu kode promo untuk memeriksa validitasnya.
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </section>
         </div>
@@ -2447,7 +2737,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
       )}
 
       {/* TAB 7: DASHBOARD ADMIN */}
-      {activeTab === 'dashboard' && (
+      {activeTab === 'dashboard' && canManageThemeDashboard && (
         <section className={cardClass}>
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
@@ -2541,7 +2831,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
       )}
 
       {/* TAB 8: PENGINGAT MASA AKTIF OTOMATIS (WHATSAPP & EMAIL) */}
-      {activeTab === 'pengingat' && (() => {
+      {activeTab === 'pengingat' && canManageReminders && (() => {
         const rem = { ...DEFAULT_EXPIRY_REMINDER, ...(draft.expiryReminder || {}) };
         const previewSampleLicense = {
           license_key: 'AHA111-K92M-X4LP',
@@ -2960,6 +3250,177 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                 </div>
               </section>
             </div>
+          </div>
+        );
+      })()}
+      {/* TAB 9: PENGATURAN CHAT PENGUNJUNG & KALIMAT PEMBUKA OTOMATIS */}
+      {activeTab === 'chat' && canManageChatSettings && (() => {
+        const chatCfg = { ...DEFAULT_CHAT_SETTINGS, ...(draft.chatSettings || {}) };
+        const previewGreeting = (chatCfg.autoGreetingMessage || DEFAULT_CHAT_SETTINGS.autoGreetingMessage).replace(
+          /\{nama\}/gi,
+          'Budi Santoso'
+        );
+        return (
+          <div className="grid gap-6 lg:grid-cols-2">
+            <section className={cardClass}>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-emerald-900/60">
+                <div className="flex items-center gap-2">
+                  <MessageCircle className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Pengaturan Chat Pengunjung &amp; Pembuka Otomatis
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateField('chatSettings', { ...DEFAULT_CHAT_SETTINGS });
+                    onToast('success', 'Pengaturan chat dikembalikan ke default.');
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-emerald-800 dark:text-emerald-200"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span>Reset Default</span>
+                </button>
+              </div>
+
+              <div className="mt-4 space-y-4">
+                <div>
+                  <label className={labelClass}>Nama Tampilan Admin di Chat</label>
+                  <input
+                    type="text"
+                    value={chatCfg.adminDisplayName}
+                    onChange={(e) => updateChatField('adminDisplayName', e.target.value)}
+                    placeholder="Mas AHA (admin)"
+                    className={inputClass}
+                  />
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/60">
+                    Muncul pada header widget chat pengunjung dan nama pengirim balasan admin (default: <strong>Mas AHA (admin)</strong>).
+                  </p>
+                </div>
+
+                <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/75 px-3.5 py-2.5 text-xs font-semibold text-slate-800 dark:border-emerald-800/70 dark:bg-[#031A12] dark:text-emerald-100">
+                  <input
+                    type="checkbox"
+                    checked={chatCfg.autoGreetingEnabled}
+                    onChange={(e) => updateChatField('autoGreetingEnabled', e.target.checked)}
+                    className="h-4 w-4 rounded border-emerald-400 text-emerald-700"
+                  />
+                  <span>Tampilkan Kalimat Pembuka Otomatis saat Pengunjung Memulai Chat</span>
+                </label>
+
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className={labelClass}>Isi Kalimat Pembuka Otomatis</label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const cur = String(chatCfg.autoGreetingMessage || '');
+                        const spacer = cur && !cur.endsWith(' ') ? ' ' : '';
+                        updateChatField('autoGreetingMessage', `${cur}${spacer}{nama}`);
+                      }}
+                      className="rounded border border-emerald-300 bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-[#031A12] dark:text-emerald-200"
+                    >
+                      + Sisip {'{nama}'}
+                    </button>
+                  </div>
+                  <textarea
+                    rows={4}
+                    value={chatCfg.autoGreetingMessage}
+                    onChange={(e) => updateChatField('autoGreetingMessage', e.target.value)}
+                    placeholder="Halo {nama}! Saya Mas AHA (admin) siap membantu..."
+                    className={inputClass}
+                  />
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/60">
+                    Variabel <code>{'{nama}'}</code> otomatis diganti dengan nama pengunjung saat obrolan dibuka.
+                  </p>
+                </div>
+
+                <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/75 px-3.5 py-2.5 text-xs font-semibold text-slate-800 dark:border-emerald-800/70 dark:bg-[#031A12] dark:text-emerald-100">
+                  <input
+                    type="checkbox"
+                    checked={chatCfg.enableEndChatButton}
+                    onChange={(e) => updateChatField('enableEndChatButton', e.target.checked)}
+                    className="h-4 w-4 rounded border-emerald-400 text-emerald-700"
+                  />
+                  <span>Tampilkan Tombol &ldquo;Sudahi Chat&rdquo; pada Jendela Chat Pengunjung &amp; Admin</span>
+                </label>
+
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className={labelClass}>
+                      Kalimat Ucapan Terima Kasih Saat Admin Menekan &ldquo;Sudahi Chat&rdquo;
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateChatField(
+                          'thankYouClosingMessage',
+                          DEFAULT_CHAT_SETTINGS.thankYouClosingMessage
+                        )
+                      }
+                      className="rounded border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-[#031A12] dark:text-emerald-200"
+                    >
+                      Reset Ucapan
+                    </button>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={chatCfg.thankYouClosingMessage || DEFAULT_CHAT_SETTINGS.thankYouClosingMessage}
+                    onChange={(e) => updateChatField('thankYouClosingMessage', e.target.value)}
+                    placeholder="Terima kasih telah menghubungi AHA MATH LAB..."
+                    className={inputClass}
+                  />
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/60">
+                    Pesan ini otomatis dikirim oleh Admin saat menekan tombol <strong>Sudahi Chat</strong> di inbox, lalu status percakapan ditandai selesai.
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            <section className={cardClass}>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Pratinjau Jendela Chat Pengunjung
+              </h3>
+              <p className="mt-0.5 text-[11px] text-slate-500 dark:text-emerald-200/60">
+                Simulasi tampilan pesan pembuka dan kontras teks pada widget chat konsumen.
+              </p>
+
+              <div className="mt-4 overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-md dark:border-emerald-800 dark:bg-[#031A12]">
+                <div className="flex items-center justify-between bg-[#064E3B] px-4 py-3 text-white">
+                  <div>
+                    <p className="text-sm font-bold">{chatCfg.adminDisplayName || 'Mas AHA (admin)'}</p>
+                    <p className="text-[11px] text-emerald-100/90">
+                      Tanya lisensi, modul, promo, atau aktivasi
+                    </p>
+                  </div>
+                  {chatCfg.enableEndChatButton && (
+                    <span className="rounded-lg bg-white/15 px-2 py-1 text-[10px] font-semibold text-white">
+                      Sudahi Chat
+                    </span>
+                  )}
+                </div>
+
+                <div className="space-y-2.5 bg-[#F4F9F6] p-4 dark:bg-[#031A12]">
+                  {chatCfg.autoGreetingEnabled ? (
+                    <div className="max-w-[90%] rounded-2xl rounded-bl-sm border border-emerald-200 bg-white px-3.5 py-2.5 text-xs leading-relaxed text-slate-900 shadow-xs dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-50">
+                      <p className="mb-0.5 text-[10px] font-bold text-emerald-800 dark:text-emerald-300">
+                        {chatCfg.adminDisplayName || 'Mas AHA (admin)'}
+                      </p>
+                      <p className="whitespace-pre-wrap">{previewGreeting}</p>
+                    </div>
+                  ) : (
+                    <p className="text-center text-xs text-slate-500 dark:text-emerald-200/60">
+                      (Kalimat pembuka otomatis sedang dinonaktifkan)
+                    </p>
+                  )}
+                  <div className="flex justify-end">
+                    <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-[#064E3B] px-3.5 py-2 text-xs text-white shadow-xs">
+                      Halo Mas AHA, apakah kode promo AHASEKOLAH15 masih berlaku?
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
           </div>
         );
       })()}

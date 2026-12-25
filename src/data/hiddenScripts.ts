@@ -1,10 +1,13 @@
+import { APP_VERSION } from './versionHistory';
+
 /**
  * ============================================================================
- * Brankas Script Tersembunyi — AHA MATH LAB (v2.11.0)
+ * Brankas Script Tersembunyi — AHA MATH LAB (${APP_VERSION})
  * Hanya dapat diakses oleh Super Admin setelah login.
  * ============================================================================
  */
 
+export const CODE_GS_VERSION = '1.2.0';
 const FALLBACK_SPREADSHEET_URL = 'https://s.id/db-mathlab';
 const FALLBACK_SPREADSHEET_ID = '1Zed4Fee_XTN7DS8Z0yVetfq-nKbLUixY6595IxwBIsk';
 
@@ -44,140 +47,32 @@ export function buildCodeGsScript(spreadsheetUrl?: string): string {
   return `/**
  * ============================================================================
  * AHA MATH LAB - Google Apps Script Backend (Code.gs)
- * @version 2.11.0
+ * @version ${CODE_GS_VERSION} (App ${APP_VERSION})
  *
  * Riwayat Versi Code.gs:
- * - v2.11.0: Proteksi Excel VBA Lanjutan (Offline Grace 7 Hari, Sembunyikan Rumus & Anti-Salin Sheet),
- *            Portal Perpanjangan & Tambah Perangkat Mandiri, Promo & Bundel, Pengingat Kadaluarsa:
- *            - Memperluas sheet Lisensi menjadi 16 kolom (+Max_Slots, Extra_Slots_JSON, Email_Klien,
- *              No_WhatsApp, Last_Reminder_At) untuk mendukung tambah kuota perangkat > 2 slot,
- *              pencatatan kontak klien, serta pengiriman pengingat perpanjangan otomatis/manual.
- *            - Memperluas sheet Pembelian menjadi 30 kolom (+Order_Type, Target_License_Key,
- *              Extra_Slots, Promo_Code, Discount_Amount) untuk perpanjangan lisensi lama,
- *              penambahan slot perangkat, diskon bundel, serta validasi kode promo.
- *            - Endpoint baru: lookup_license, send_license_reminder, send_expiry_reminders, serta
- *              fungsi pemicu harian installExpiryReminderTrigger() untuk pengingat H-14 otomatis.
- * - v2.10.0: Template Excel Kustom Lossless OOXML, Popup Gerbang Akses HTML5 Modern + Logo Resmi,
- *            Bebas ActiveX TypeInfo Error, Modul VBA Terpecah <64KB & Penghapusan Menu Test API:
- *            - Memperbarui kunci pengaturan aplikasi untuk menandai fitur Upload Excel Kustom
- *              (custom_template_upload_enabled, lossless_ooxml_vba_injection), popup gerbang
- *              akses HTML5 modern (modern_hta_gate_enabled), penghapusan MSForms UserForm
- *              biner dari .xlsm (xlsm_activex_userform_removed), pemisahan modul VBA
- *              Mod_AHA_Sheet + Mod_AHA_Gate < 64 KB (vba_split_modules_64kb), serta
- *              penghapusan menu Test API dari dashboard (test_api_tab_removed).
- *            - Menjaga sinkronisasi penuh site_config_json, Metode_Pembayaran, Prefix_Lisensi,
- *              Referensi_Kode_Modul, Chat_Pesan, dan statistik pengunjung di Spreadsheet 9 tab.
- * - v2.9.0 : Menu Pengaturan Ringkas (3 Item), Ikon Status Sheets di Header, Hapus Alamat Kantor,
- *            Sinkron Penuh Pengaturan & Pengunjung ke Google Sheets, serta Prefix Alfanumerik AHA:
- *            - Memastikan penyimpanan site_config_json (chunked), Metode_Pembayaran, Prefix_Lisensi
- *              (AHA + 3 segmen alfanumerik A-Z/0-9), serta statistik pengunjung (get_visitor_stats,
- *              record_visit) tersinkron penuh saat setupDatabase() dijalankan.
- *            - Menambah kunci pengaturan compact_settings_menu ('true'), topbar_sheets_icon ('true'),
- *              contact_has_address ('false'), visitor_stats_in_sheets ('true'), dan
- *              prefix_format ('AHA<ModulUtama><ModulInduk><SubModul>-XXXX-XXXX').
- * - v2.8.1 : Endpoint get_site_config, save_site_config (chunked + auto-sync Metode_Pembayaran,
- *            Prefix_Lisensi, Referensi_Kode_Modul), get_visitor_stats, dan record_visit.
- * - v2.8.0 : UserForm Interaktif di .XLSM, Panduan Anti-Blokir Makro, Prefix Hierarki,
- *            Harga Per Modul Induk, Kontak Terstruktur, & Chat Pengunjung ke Admin (9 Tab):
- *            - Tambah tab ke-9 Chat_Pesan (Message_ID, Thread_ID, Sender_Role, Sender_Name,
- *              Visitor_Name, Visitor_Email, Visitor_WhatsApp, Text, Created_At,
- *              Read_By_Admin, Read_By_Visitor, Thread_Status).
- *            - Tambah endpoint get_chat_threads, get_chat_messages, send_chat_message,
- *              mark_chat_read, dan delete_chat_thread (validasi admin untuk aksi admin).
- *            - Tambah kunci pengaturan xlsm_userform_embedded, macro_unblock_guide,
- *              per_module_pricing, hierarchical_prefixes, dan visitor_chat_enabled.
- * - v2.7.0 : Siklus Lisensi Tahunan, Password Admin Sinkron, Mode Admin .XLSM & UserForm Interaktif 2-Tab:
- *            - Menambahkan kunci pengaturan admin_password_sync ('true'), license_cycle ('annual'),
- *              direct_admin_xlsm_enabled ('true'), interactive_userform_v2 ('true'), dan auto_unblock_vbs ('true').
- *            - Menegakkan default_validity_days minimal 365 hari (tahunan) jika nilai lama < 365.
- * - v2.6.0 : Sinkronisasi Workbook .XLSM Langsung, UserForm Anti-Terpotong & Pengiriman Instan:
- *            - Menambahkan kunci pengaturan vba_module_version ('2.6.0'),
- *              direct_xlsm_enabled ('true'), dan userform_resizable ('true')
- *              saat setupDatabase() dijalankan.
- *            - Endpoint confirm_order kini mengembalikan attachments_names
- *              (daftar nama file .xlsm yang dilampirkan & dikirim ke pembeli)
- *              serta mendukung konfirmasi pembayaran + kirim .xlsm 1-klik.
- *            - Menyelaraskan teks email konfirmasi agar memandu pembeli membuka
- *              lampiran .xlsm (Enable Content -> kode lisensi / Admin).
- * - v2.5.0 : Perbaikan Menyeluruh Pengiriman Email & Lampiran .XLSM VBA:
- *            - Pengecekan izin MailApp (checkMailAuth_) otomatis berjalan di
- *              setupDatabase() & testEmailSetup() agar dialog otorisasi email
- *              Google muncul saat pertama kali menjalankan setupDatabase.
- *            - sendEmailSafe_ kini mengembalikan detail { ok, error, to, method }
- *              dengan fallback otomatis ke GmailApp serta retry tanpa lampiran
- *              jika lampiran bermasalah/melebihi batas ukuran Gmail.
- *            - Auto-upsert baris order bila belum ada di sheet saat submit_payment,
- *              confirm_order_payment, atau confirm_order agar pengiriman email
- *              tidak gagal dengan pesan "Order tidak ditemukan".
- *            - Endpoint baru test_email & resend_order_email untuk uji kirim dan
- *              kirim ulang email pesanan/pembayaran/lisensi+.xlsm dari Admin.
- *            - Default MIME & ekstensi lampiran Excel VBA diperbarui ke .xlsm.
- * - v2.4.0 : Format Order ORD.AHA-, Notifikasi Dual Admin + Lampiran Bukti Bayar,
- *            Konfirmasi Pembayaran Valid & Penerbitan Lisensi + File Excel VBA:
- *            - Format ID pesanan resmi: ORD.AHA-<YYYYMMDD><8_HURUF_ACAK>.
- *            - Email bukti hasil pemesanan resmi dikirim otomatis ke pembeli saat
- *              create_order beserta notifikasi pesanan baru ke admin@aha-mathlab.com
- *              dan poncow@aha-mathlab.com.
- *            - Endpoint submit_payment melampirkan file asli bukti bayar ke email
- *              admin@aha-mathlab.com dan poncow@aha-mathlab.com serta menyimpan sel
- *              aman (< 48.000 kar) di sheet Pembelian kolom Bukti_Bayar.
- *            - Endpoint baru confirm_order_payment untuk memvalidasi pemesanan &
- *              pembayaran (status: 'Pembayaran Valid') serta mengirim email validasi
- *              ke pembeli sebelum/terpisah dari penerbitan lisensi.
- *            - Endpoint confirm_order mendukung expired_date kustom & lampiran
- *              file Excel VBA (excel_attachments base64 + fallback XML .xls).
- * - v2.3.0 : Editor Modul & Sub-Sub, Multi Metode Pembayaran (Toggle Tampil),
- *            Halaman Info Tentang/Profil/Kontak/Privasi/Ketentuan, & Hak Akses Baru:
- *            - Tambah tab ke-8 Metode_Pembayaran (ID_Metode, Tipe, Nomor_Tujuan,
- *              Atas_Nama, Tampil, Instruksi) dengan Bank BCA aktif default &
- *              opsi alternatif (Mandiri, BRI, BNI, QRIS, DANA, GoPay, OVO).
- *            - Tambah izin role can_manage_catalog, can_manage_payments, dan
- *              can_manage_info_pages pada DEFAULT_ROLE_PERMISSIONS_JSON_.
- *            - Simpan active_payment_methods & info_pages_keys di tab Pengaturan.
- *            - Selaras dengan template spreadsheet 8 tab (v2.3).
- * - v2.2.0 : Penyelarasan Modul LAB Aktif khusus sub-menu yang dijual:
- *            - Tambah konstanta SELLABLE_MODULE_CODES_ (['AHA111','AHA116']) &
- *              SELLABLE_LAB_IDS_ (['FUNCTION_LAB']) agar sesuai dengan katalog aktif.
- *            - Perbaiki handleBulkAddLicenses_ agar menyimpan penuh 11 kolom
- *              termasuk kolom K (Kode_Modul, mendukung multi-kode dipisah koma).
- *            - Perbaiki handleUpdateLicense_ agar menyimpan pembaruan Kode_Modul
- *              (kolom K) saat Admin mengedit/toggle sub-modul lisensi.
- *            - Perbarui tab Referensi_Kode_Modul (9 kol: +Lab_ID_Terkait &
- *              +Pilih_Modul_LAB) untuk membedakan modul dijual vs pengembangan.
- *            - Simpan script_version & app_version terbaru pada tab Pengaturan.
- * - v2.1.0 : Pembaruan keamanan prefix, file modul & 7 tab database:
- *            - Tambah tab ke-7 Prefix_Lisensi (Kode_Modul, Prefix_Kustom,
- *              Nama_Sheet, Status, Link_File_Modul) khusus Admin.
- *            - Tambah kolom ke-25 File_Modul_Url (kolom Y) pada sheet Pembelian
- *              agar link download file modul tersimpan & terkirim saat konfirmasi.
- *            - Hapus bocoran prefix kode lisensi dari email pesanan konsumen.
- *            - Email konfirmasi pembayaran mencantumkan kuota maks. 2 perangkat
- *              beserta tombol/link download file modul yang dipesan.
- *            - Dukung prefix kustom bebas admin & izin appearance,
- *              can_manage_prefixes, serta can_download_sheets.
- *            - Tambah endpoint get_prefixes & save_prefixes khusus Super Admin.
- * - v2.0.0 : Pembaruan besar toko & lisensi AHA MATH LAB (Kode_Modul, Bukti_Bayar,
- *            MailApp admin@aha-mathlab.com, Bank BCA tunggal).
- * - v1.9.1 : Dukungan tautan pemendek link (s.id, bit.ly, dll.) pada parameter
- *            spreadsheet_url via UrlFetchApp followRedirects, kompatibilitas
- *            penuh dengan server lokal port 9510 dual-stack & builder Excel kustom.
- * - v1.9.0 : Tambah kolom Allowed_Labs (kolom ke-10) pada sheet Lisensi untuk
- *            mengaktifkan/menonaktifkan lisensi per-Lab, tambah endpoint
- *            toggle_license_lab & change_own_password, backfill otomatis
- *            Allowed_Labs pada setupDatabase/sync_push.
- * - v1.8.0 : Rebranding penuh menjadi AHA MATH LAB.
- * - v1.7.0 : Penambahan endpoint bulk_add_licenses (hingga 50 kode).
- * - v1.6.0 : Penambahan endpoint sync_push (Auto-Sync 1 Menit) & role_permissions.
- * - v1.5.0 : Penambahan endpoint ping & perlindungan null Spreadsheet.
- * - v1.4.0 : Link database Spreadsheet tertanam otomatis (${targetId}).
- * - v1.3.0 : Fix onOpen() & tambah fallback openById().
- * - v1.2.0 : Tambah endpoint update_license dan bulk_licenses.
- * - v1.1.0 : Tambah RBAC Super Admin & Admin, manajemen user, hapus log.
- * - v1.0.0 : Rilis awal verify, login, get_dashboard, add/toggle/reset/delete.
+ * - v1.2.0 (Sync App ${APP_VERSION}):
+ *   - Sinkronisasi rilis AHA MATH LAB v1.2.0: penanda konfigurasi menu Aksi portal
+ *     anti-terpotong pada Grid & Tabel lisensi, halaman gabungan Log Lisensi &
+ *     Aktivitas, serta konsolidasi Harga ke dalam menu Harga, Promo & Bundling.
+ *   - Seluruh mutasi dan setupDatabase() tetap memanggil SpreadsheetApp.flush()
+ *     untuk menjamin konsistensi database Google Sheets 10 tab.
+ * - v1.1.0:
+ *   - Rilis bersih backend Google Apps Script AHA MATH LAB (10 tab Google Sheets:
+ *     Lisensi 16 kol, Pembelian 30 kol, Log_Aktivitas, Pengaturan, Users,
+ *     Referensi_Kode_Modul, Prefix_Lisensi, Metode_Pembayaran, Chat_Pesan 12 kol,
+ *     dan Histori_Penggunaan 9 kol).
+ *   - Endpoint get_license_logs untuk popup "Lihat Log" agar selaras dengan
+ *     halaman Log Lisensi beserta delete_usage_history, clear_usage_history,
+ *     dan delete_log untuk tombol hapus pada setiap baris.
+ *   - Validasi ketat kecocokan prefix/kode modul antara file Excel (.xlsm) dan
+ *     kode lisensi (module_code & prefix), aturan validasi 1 hari kalender,
+ *     pengingat WA/Email H-14, chat "Mas AHA (admin)", serta SpreadsheetApp.flush()
+ *     pada setupDatabase() dan setiap mutasi database.
  * ============================================================================
  */
 
-var SCRIPT_VERSION = '2.11.0';
+var SCRIPT_VERSION = '${CODE_GS_VERSION}';
+var APP_VERSION_STR = '${APP_VERSION}';
 var ADMIN_EMAIL = 'admin@aha-mathlab.com';
 var ADMIN_NOTIFY_EMAILS = ['admin@aha-mathlab.com', 'poncow@aha-mathlab.com'];
 var BRAND_NAME = 'AHA MATH LAB';
@@ -206,7 +101,7 @@ var ALL_LAB_IDS_ = [
 
 var DEFAULT_ROLE_PERMISSIONS_JSON_ = JSON.stringify({
   'Super Admin': {
-    tabs: { licenses: true, orders: true, logs: true, users: true, appearance: true, scripts: true, database: true, guide: true },
+    tabs: { licenses: true, orders: true, logs: true, license_usage: true, chat: true, users: true, appearance: true, scripts: true, database: true, guide: true },
     actions: {
       can_add_license: true,
       can_edit_license: true,
@@ -222,11 +117,20 @@ var DEFAULT_ROLE_PERMISSIONS_JSON_ = JSON.stringify({
       can_download_sheets: true,
       can_manage_catalog: true,
       can_manage_payments: true,
-      can_manage_info_pages: true
+      can_manage_info_pages: true,
+      can_manage_branding_media: true,
+      can_manage_theme_dashboard: true,
+      can_manage_promo_bundle: true,
+      can_manage_reminders: true,
+      can_manage_chat_settings: true,
+      can_reply_chat: true,
+      can_delete_chat: true,
+      can_manage_database: true,
+      can_manage_users: true
     }
   },
   'Admin': {
-    tabs: { licenses: true, orders: true, logs: true, users: false, appearance: false, scripts: false, database: false, guide: true },
+    tabs: { licenses: true, orders: true, logs: true, license_usage: true, chat: true, users: false, appearance: false, scripts: false, database: false, guide: true },
     actions: {
       can_add_license: true,
       can_edit_license: true,
@@ -242,7 +146,16 @@ var DEFAULT_ROLE_PERMISSIONS_JSON_ = JSON.stringify({
       can_download_sheets: false,
       can_manage_catalog: false,
       can_manage_payments: false,
-      can_manage_info_pages: false
+      can_manage_info_pages: false,
+      can_manage_branding_media: false,
+      can_manage_theme_dashboard: false,
+      can_manage_promo_bundle: false,
+      can_manage_reminders: false,
+      can_manage_chat_settings: false,
+      can_reply_chat: true,
+      can_delete_chat: false,
+      can_manage_database: false,
+      can_manage_users: false
     }
   }
 });
@@ -250,6 +163,7 @@ var DEFAULT_ROLE_PERMISSIONS_JSON_ = JSON.stringify({
 var SHEET_NAMES = {
   LISENSI: 'Lisensi',
   LOG: 'Log_Aktivitas',
+  HISTORI: 'Histori_Penggunaan',
   ADMIN: 'Admin',
   PENGATURAN: 'Pengaturan',
   PEMBELIAN: 'Pembelian',
@@ -279,6 +193,7 @@ var HEADERS = {
     'Last_Reminder_At'
   ],
   LOG: ['Waktu', 'License_Key', 'Device_ID', 'Device_Name', 'Hasil'],
+  HISTORI: ['Waktu', 'License_Key', 'Nama_Klien', 'Kode_Modul', 'Status_Penggunaan', 'Device_ID', 'Device_Name', 'Slot_Digunakan', 'Keterangan'],
   ADMIN: ['Username', 'Password', 'Role'],
   PENGATURAN: ['Key', 'Value'],
   PEMBELIAN: [
@@ -611,15 +526,19 @@ function setupDatabase(params) {
   logSheet.getRange('A:C').setNumberFormat('@');
   applyColumnWidths_(logSheet, [165, 165, 150, 210, 145]);
 
+  var histSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.HISTORI, HEADERS.HISTORI);
+  histSheet.getRange('A:I').setNumberFormat('@');
+  applyColumnWidths_(histSheet, [165, 165, 195, 115, 175, 150, 195, 110, 290]);
+
   var adminSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.ADMIN, HEADERS.ADMIN);
   ensureDefaultAdmin_(adminSheet);
   applyColumnWidths_(adminSheet, [145, 145, 125]);
 
   var settingsSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PENGATURAN, HEADERS.PENGATURAN);
   ensureDefaultSettings_(settingsSheet, customUrl || DEFAULT_SPREADSHEET_URL);
-  upsertSetting_(settingsSheet, 'app_version', 'v' + SCRIPT_VERSION);
+  upsertSetting_(settingsSheet, 'app_version', APP_VERSION_STR);
   upsertSetting_(settingsSheet, 'script_version', SCRIPT_VERSION);
-  upsertSetting_(settingsSheet, 'vba_module_version', SCRIPT_VERSION);
+  upsertSetting_(settingsSheet, 'vba_module_version', APP_VERSION_STR.replace(/^v/i, ''));
   upsertSetting_(settingsSheet, 'direct_xlsm_enabled', 'true');
   upsertSetting_(settingsSheet, 'direct_admin_xlsm_enabled', 'true');
   upsertSetting_(settingsSheet, 'interactive_userform_v2', 'true');
@@ -634,7 +553,16 @@ function setupDatabase(params) {
   upsertSetting_(settingsSheet, 'lossless_ooxml_vba_injection', 'true');
   upsertSetting_(settingsSheet, 'vba_split_modules_64kb', 'true');
   upsertSetting_(settingsSheet, 'test_api_tab_removed', 'true');
-  upsertSetting_(settingsSheet, 'vba_offline_grace_days', '7');
+  upsertSetting_(settingsSheet, 'vba_offline_grace_days', '1');
+  upsertSetting_(settingsSheet, 'same_day_license_validation', 'true');
+  upsertSetting_(settingsSheet, 'prefix_excel_validation', 'true');
+  upsertSetting_(settingsSheet, 'license_usage_history_tab', 'true');
+  upsertSetting_(settingsSheet, 'menu_titles_no_truncate', 'true');
+  upsertSetting_(settingsSheet, 'license_log_popup_enabled', 'true');
+  upsertSetting_(settingsSheet, 'merged_ordering_guide_page', 'true');
+  upsertSetting_(settingsSheet, 'license_action_menu_portal', 'true');
+  upsertSetting_(settingsSheet, 'unified_logs_page', 'true');
+  upsertSetting_(settingsSheet, 'pricing_promo_bundle_menu', 'true');
   upsertSetting_(settingsSheet, 'vba_formula_hidden', 'true');
   upsertSetting_(settingsSheet, 'vba_anti_copy_move', 'true');
   upsertSetting_(settingsSheet, 'self_service_renewal_enabled', 'true');
@@ -645,6 +573,11 @@ function setupDatabase(params) {
   upsertSetting_(settingsSheet, 'per_module_pricing', 'true');
   upsertSetting_(settingsSheet, 'hierarchical_prefixes', 'true');
   upsertSetting_(settingsSheet, 'visitor_chat_enabled', 'true');
+  upsertSetting_(settingsSheet, 'chat_auto_greeting_enabled', 'true');
+  upsertSetting_(settingsSheet, 'chat_admin_display_name', 'Mas AHA (admin)');
+  upsertSetting_(settingsSheet, 'chat_end_button_enabled', 'true');
+  upsertSetting_(settingsSheet, 'pwa_install_button_removed', 'true');
+  upsertSetting_(settingsSheet, 'rbac_full_settings_coverage', 'true');
   upsertSetting_(settingsSheet, 'compact_settings_menu', 'true');
   upsertSetting_(settingsSheet, 'topbar_sheets_icon', 'true');
   upsertSetting_(settingsSheet, 'contact_has_address', 'false');
@@ -700,6 +633,7 @@ function setupDatabase(params) {
   applyColumnWidths_(chatSheet, [155, 155, 95, 165, 165, 185, 130, 360, 165, 95, 95, 105]);
 
   // Panggil MailApp agar Google Apps Script langsung meminta izin kirim email saat setupDatabase dijalankan
+  SpreadsheetApp.flush();
   var mailAuth = checkMailAuth_();
 
   return {
@@ -712,7 +646,7 @@ function setupDatabase(params) {
     mail_authorized: mailAuth.authorized,
     mail_quota: mailAuth.remainingQuota,
     mail_error: mailAuth.error,
-    message: 'Struktur database 9 tab AHA MATH LAB v' + SCRIPT_VERSION + ' siap digunakan. Status email: ' + (mailAuth.authorized ? 'Aktif (kuota ' + mailAuth.remainingQuota + ')' : mailAuth.error)
+    message: 'Struktur database 10 tab AHA MATH LAB ' + APP_VERSION_STR + ' (Code.gs v' + SCRIPT_VERSION + ') siap digunakan. Status email: ' + (mailAuth.authorized ? 'Aktif (kuota ' + mailAuth.remainingQuota + ')' : mailAuth.error)
   };
 }
 
@@ -838,6 +772,15 @@ function handleRequest_(params) {
         break;
       case 'delete_log':
         result = handleDeleteLog_(params);
+        break;
+      case 'clear_usage_history':
+        result = handleClearUsageHistory_();
+        break;
+      case 'delete_usage_history':
+        result = handleDeleteUsageHistory_(params);
+        break;
+      case 'get_license_logs':
+        result = handleGetLicenseLogs_(params);
         break;
       case 'get_users':
         result = handleGetUsers_(params);
@@ -991,6 +934,47 @@ function isSuperAdmin_(username) {
   return false;
 }
 
+function hasRolePermission_(username, tabKey, actionKey, defaultAllowIfMissing) {
+  var uTarget = String(username || '').trim();
+  if (!uTarget) return false;
+  if (isSuperAdmin_(uTarget)) return true;
+  var ss = getTargetSpreadsheet_();
+  var adminSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.ADMIN, HEADERS.ADMIN);
+  var found = false;
+  var role = 'Admin';
+  if (adminSheet.getLastRow() >= 2) {
+    var rows = adminSheet.getRange(2, 1, adminSheet.getLastRow() - 1, 3).getValues();
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i][0] || '').trim() === uTarget) {
+        found = true;
+        role = String(rows[i][2] || 'Admin').trim() === 'Super Admin' ? 'Super Admin' : 'Admin';
+        break;
+      }
+    }
+  }
+  if (!found) return false;
+  if (role === 'Super Admin') return true;
+  var settingsSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PENGATURAN, HEADERS.PENGATURAN);
+  var cfgMap = getSettingMap_(settingsSheet);
+  var rpRaw = cfgMap.role_permissions || DEFAULT_ROLE_PERMISSIONS_JSON_;
+  try {
+    var rp = JSON.parse(rpRaw);
+    var rc = rp && rp[role];
+    if (!rc) return false;
+    if (tabKey) {
+      var tabVal = rc.tabs ? rc.tabs[tabKey] : undefined;
+      if (tabVal === undefined ? !defaultAllowIfMissing : tabVal !== true) return false;
+    }
+    if (actionKey) {
+      var actVal = rc.actions ? rc.actions[actionKey] : undefined;
+      if (actVal === undefined ? !defaultAllowIfMissing : actVal !== true) return false;
+    }
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 function parseAllowedLabsList_(rawVal) {
   if (rawVal === undefined || rawVal === null) return ALL_LAB_IDS_.slice();
   if (Array.isArray(rawVal)) {
@@ -1031,6 +1015,8 @@ function handleVerify_(params) {
   var devId = String(params.dev_id || '').trim();
   var devName = String(params.dev_name || 'Perangkat Tidak Dikenal').trim();
   var targetLab = String(params.lab || '').trim().toUpperCase();
+  var reqModuleCode = String(params.module_code || '').trim().toUpperCase();
+  var reqPrefix = String(params.prefix || '').trim().toUpperCase();
 
   if (!key || !devId) {
     return { status: 'INVALID', message: 'Parameter key dan dev_id wajib diisi' };
@@ -1043,6 +1029,7 @@ function handleVerify_(params) {
     var ss = getTargetSpreadsheet_();
     var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
     var logSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LOG, HEADERS.LOG);
+    var histSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.HISTORI, HEADERS.HISTORI);
 
     var nowStr = formatTimestamp_(ss, new Date());
     var todayStr = formatDateOnly_(ss, new Date());
@@ -1067,29 +1054,60 @@ function handleVerify_(params) {
 
     if (targetRowIndex === -1) {
       appendLog_(logSheet, nowStr, key, devId, devName, 'INVALID');
+      appendUsageHistory_(histSheet, nowStr, key, '-', reqModuleCode || '-', 'TIDAK VALID', devId, devName, '-', 'Kode lisensi tidak ditemukan');
       return { status: 'INVALID', message: 'Kode lisensi tidak terdaftar' };
     }
 
+    var clientNameVal = String(rowData[1] || '').trim();
     var statusVal = String(rowData[2] || '').trim();
     var expiredStr = normalizeDateString_(ss, rowData[3]);
     var slot1Id = String(rowData[4] || '').trim();
     var slot2Id = String(rowData[6] || '').trim();
     var allowedLabs = parseAllowedLabsList_(rowData[9]);
+    var licModulesRaw = String(rowData[10] || '').trim().toUpperCase();
     var maxSlots = Math.max(2, Number(rowData[11] || 2) || 2);
     var extraSlots = parseExtraSlotsJson_(rowData[12]);
 
+    // Validasi ketat kecocokan prefix & kode modul file Excel yang diunduh
+    var keyPrefixPart = key.indexOf('-') !== -1 ? key.split('-')[0].trim() : '';
+    if (reqPrefix && keyPrefixPart && reqPrefix !== keyPrefixPart) {
+      appendLog_(logSheet, nowStr, key, devId, devName, 'INVALID_MODULE_PREFIX');
+      appendUsageHistory_(histSheet, nowStr, key, clientNameVal, licModulesRaw || reqModuleCode || '-', 'DITOLAK (PREFIX TIDAK COCOK)', devId, devName, '-', 'Prefix dikirim (' + reqPrefix + ') tidak cocok dengan kode lisensi');
+      return {
+        status: 'BLOCKED',
+        message: 'Prefix kode lisensi (' + reqPrefix + ') tidak valid untuk kode ini.'
+      };
+    }
+
+    if (reqModuleCode) {
+      var modTokens = licModulesRaw
+        ? licModulesRaw.split(/[,;|/\\s]+/).filter(function (x) { return Boolean(x); })
+        : [];
+      if (modTokens.length > 0 && modTokens.indexOf(reqModuleCode) === -1) {
+        appendLog_(logSheet, nowStr, key, devId, devName, 'INVALID_MODULE_PREFIX');
+        appendUsageHistory_(histSheet, nowStr, key, clientNameVal, licModulesRaw, 'DITOLAK (PREFIX TIDAK COCOK)', devId, devName, '-', 'Lisensi untuk modul ' + licModulesRaw + ', dicoba pada file Excel ' + reqModuleCode);
+        return {
+          status: 'BLOCKED',
+          message: 'Prefix/kode modul tidak cocok: lisensi ' + key + ' hanya berlaku untuk modul ' + licModulesRaw + ', bukan file Excel ' + reqModuleCode + '.'
+        };
+      }
+    }
+
     if (statusVal.toLowerCase() !== 'aktif') {
       appendLog_(logSheet, nowStr, key, devId, devName, 'BLOCKED');
+      appendUsageHistory_(histSheet, nowStr, key, clientNameVal, licModulesRaw || reqModuleCode || '-', 'DIBLOKIR', devId, devName, '-', 'Status lisensi nonaktif');
       return { status: 'BLOCKED', message: 'Lisensi dinonaktifkan oleh admin' };
     }
 
     if (expiredStr && expiredStr < todayStr) {
       appendLog_(logSheet, nowStr, key, devId, devName, 'EXPIRED');
+      appendUsageHistory_(histSheet, nowStr, key, clientNameVal, licModulesRaw || reqModuleCode || '-', 'KADALUARSA', devId, devName, '-', 'Masa aktif berakhir pada ' + expiredStr);
       return { status: 'EXPIRED', message: 'Masa aktif lisensi habis' };
     }
 
     if (targetLab && ALL_LAB_IDS_.indexOf(targetLab) !== -1 && allowedLabs.indexOf(targetLab) === -1) {
       appendLog_(logSheet, nowStr, key, devId, devName, 'BLOCKED_' + targetLab);
+      appendUsageHistory_(histSheet, nowStr, key, clientNameVal, licModulesRaw || reqModuleCode || '-', 'DIBLOKIR', devId, devName, '-', 'Lab ' + targetLab + ' tidak termasuk lisensi');
       return {
         status: 'BLOCKED',
         lab: targetLab,
@@ -1098,13 +1116,15 @@ function handleVerify_(params) {
     }
 
     if (devId === slot1Id || devId === slot2Id) {
+      var existingSlotNo = devId === slot1Id ? 1 : 2;
       sheet.getRange(targetRowIndex, 9).setValue(nowStr);
       appendLog_(logSheet, nowStr, key, devId, devName, targetLab ? 'VALID_' + targetLab : 'VALID');
+      appendUsageHistory_(histSheet, nowStr, key, clientNameVal, licModulesRaw || reqModuleCode || '-', 'SUDAH DIGUNAKAN', devId, devName, 'Slot ' + existingSlotNo, 'Validasi harian berhasil (berlaku hari ini)');
       return {
         status: 'VALID',
-        message: 'Perangkat terverifikasi',
-        slot: devId === slot1Id ? 1 : 2,
-        nama_klien: String(rowData[1] || ''),
+        message: 'Perangkat terverifikasi (berlaku 1 hari kalender)',
+        slot: existingSlotNo,
+        nama_klien: clientNameVal,
         expired_date: expiredStr || null,
         lab: targetLab || undefined
       };
@@ -1112,15 +1132,17 @@ function handleVerify_(params) {
 
     for (var ei = 0; ei < extraSlots.length; ei++) {
       if (String(extraSlots[ei].id || '').trim() === devId) {
+        var extraSlotNo = 3 + ei;
         extraSlots[ei].last_seen = nowStr;
         sheet.getRange(targetRowIndex, 9).setValue(nowStr);
         sheet.getRange(targetRowIndex, 13).setNumberFormat('@').setValue(JSON.stringify(extraSlots));
         appendLog_(logSheet, nowStr, key, devId, devName, targetLab ? 'VALID_' + targetLab : 'VALID');
+        appendUsageHistory_(histSheet, nowStr, key, clientNameVal, licModulesRaw || reqModuleCode || '-', 'SUDAH DIGUNAKAN', devId, devName, 'Slot ' + extraSlotNo, 'Validasi harian berhasil (Slot ' + extraSlotNo + ')');
         return {
           status: 'VALID',
-          message: 'Perangkat terverifikasi (Slot ' + (3 + ei) + ')',
-          slot: 3 + ei,
-          nama_klien: String(rowData[1] || ''),
+          message: 'Perangkat terverifikasi (Slot ' + extraSlotNo + ')',
+          slot: extraSlotNo,
+          nama_klien: clientNameVal,
           expired_date: expiredStr || null,
           lab: targetLab || undefined
         };
@@ -1132,11 +1154,12 @@ function handleVerify_(params) {
       sheet.getRange(targetRowIndex, 6).setValue(devName + ' (' + nowStr + ')');
       sheet.getRange(targetRowIndex, 9).setValue(nowStr);
       appendLog_(logSheet, nowStr, key, devId, devName, targetLab ? 'VALID_' + targetLab : 'VALID');
+      appendUsageHistory_(histSheet, nowStr, key, clientNameVal, licModulesRaw || reqModuleCode || '-', 'SUDAH DIGUNAKAN', devId, devName, 'Slot 1', 'Aktivasi perdana Slot 1');
       return {
         status: 'VALID',
         message: 'Terdaftar di Slot 1',
         slot: 1,
-        nama_klien: String(rowData[1] || ''),
+        nama_klien: clientNameVal,
         expired_date: expiredStr || null,
         lab: targetLab || undefined
       };
@@ -1147,11 +1170,12 @@ function handleVerify_(params) {
       sheet.getRange(targetRowIndex, 8).setValue(devName + ' (' + nowStr + ')');
       sheet.getRange(targetRowIndex, 9).setValue(nowStr);
       appendLog_(logSheet, nowStr, key, devId, devName, targetLab ? 'VALID_' + targetLab : 'VALID');
+      appendUsageHistory_(histSheet, nowStr, key, clientNameVal, licModulesRaw || reqModuleCode || '-', 'SUDAH DIGUNAKAN', devId, devName, 'Slot 2', 'Aktivasi perdana Slot 2');
       return {
         status: 'VALID',
         message: 'Terdaftar di Slot 2',
         slot: 2,
-        nama_klien: String(rowData[1] || ''),
+        nama_klien: clientNameVal,
         expired_date: expiredStr || null,
         lab: targetLab || undefined
       };
@@ -1163,17 +1187,19 @@ function handleVerify_(params) {
       sheet.getRange(targetRowIndex, 9).setValue(nowStr);
       sheet.getRange(targetRowIndex, 13).setNumberFormat('@').setValue(JSON.stringify(extraSlots));
       appendLog_(logSheet, nowStr, key, devId, devName, targetLab ? 'VALID_' + targetLab : 'VALID');
+      appendUsageHistory_(histSheet, nowStr, key, clientNameVal, licModulesRaw || reqModuleCode || '-', 'SUDAH DIGUNAKAN', devId, devName, 'Slot ' + newSlotNo, 'Aktivasi perdana Slot ' + newSlotNo);
       return {
         status: 'VALID',
         message: 'Terdaftar di Slot ' + newSlotNo,
         slot: newSlotNo,
-        nama_klien: String(rowData[1] || ''),
+        nama_klien: clientNameVal,
         expired_date: expiredStr || null,
         lab: targetLab || undefined
       };
     }
 
     appendLog_(logSheet, nowStr, key, devId, devName, 'LIMIT_REACHED');
+    appendUsageHistory_(histSheet, nowStr, key, clientNameVal, licModulesRaw || reqModuleCode || '-', 'KUOTA PENUH', devId, devName, '-', 'Batas ' + maxSlots + ' perangkat tercapai');
     return { status: 'LIMIT_REACHED', message: 'Batas maksimal ' + maxSlots + ' perangkat telah tercapai' };
   } finally {
     lock.releaseLock();
@@ -1232,6 +1258,7 @@ function handleGetDashboard_(params) {
   var ss = getTargetSpreadsheet_();
   var lisensiSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
   var logSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LOG, HEADERS.LOG);
+  var histSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.HISTORI, HEADERS.HISTORI);
   var settingsSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PENGATURAN, HEADERS.PENGATURAN);
   var pembelianSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PEMBELIAN, HEADERS.PEMBELIAN);
 
@@ -1338,11 +1365,35 @@ function handleGetDashboard_(params) {
     }
   }
 
+  var usageHistory = [];
+  var histLast = histSheet.getLastRow();
+  if (histLast >= 2) {
+    var totalHistRows = histLast - 1;
+    var hCount = Math.min(300, totalHistRows);
+    var hStart = histLast - hCount + 1;
+    var histRows = histSheet.getRange(hStart, 1, hCount, 9).getValues();
+    for (var hi = histRows.length - 1; hi >= 0; hi--) {
+      var hr = histRows[hi];
+      usageHistory.push({
+        waktu: normalizeDateTimeString_(ss, hr[0]),
+        license_key: String(hr[1] || '').trim(),
+        nama_klien: String(hr[2] || '').trim(),
+        kode_modul: String(hr[3] || '').trim(),
+        status_penggunaan: String(hr[4] || '').trim(),
+        device_id: String(hr[5] || '').trim(),
+        device_name: String(hr[6] || '').trim(),
+        slot_digunakan: String(hr[7] || '').trim(),
+        keterangan: String(hr[8] || '').trim()
+      });
+    }
+  }
+
   return {
     success: true,
     version: SCRIPT_VERSION,
     licenses: licenses,
     logs: logs,
+    usage_history: usageHistory,
     users: users,
     site_config: parsedSiteCfg,
     visitor_stats: readVisitorStatsFromSheet_(settingsSheet),
@@ -1414,6 +1465,7 @@ function handleAddLicense_(params) {
     sheet.getRange(newRow, 4).setNumberFormat('@');
     sheet.getRange(newRow, 10).setNumberFormat('@');
     sheet.getRange(newRow, 11, 1, 6).setNumberFormat('@');
+    SpreadsheetApp.flush();
 
     return { success: true, message: 'Lisensi berhasil ditambahkan.' };
   } finally {
@@ -1489,6 +1541,7 @@ function handleBulkAddLicenses_(params) {
     var msgParts = [toAppend.length + ' lisensi berhasil ditambahkan'];
     if (duplicates.length > 0) msgParts.push(duplicates.length + ' duplikat dilewati');
     if (invalidCount > 0) msgParts.push(invalidCount + ' baris tidak lengkap dilewati');
+    SpreadsheetApp.flush();
 
     return {
       success: true,
@@ -1538,6 +1591,7 @@ function handleUpdateLicense_(params) {
     if (params.no_whatsapp !== undefined) {
       sheet.getRange(rowIdx, 15).setNumberFormat('@').setValue(String(params.no_whatsapp || '').trim());
     }
+    SpreadsheetApp.flush();
     return { success: true, message: 'Data lisensi berhasil diperbarui.' };
   } finally {
     lock.releaseLock();
@@ -1592,6 +1646,7 @@ function handleBulkLicenses_(params) {
       }
     }
 
+    SpreadsheetApp.flush();
     return {
       success: true,
       message: affected + ' lisensi berhasil diproses (' + operation + ').'
@@ -1615,6 +1670,7 @@ function handleUpdateExpiry_(params) {
     var rowIdx = findLicenseRow_(sheet, key);
     if (rowIdx === -1) return { success: false, message: 'Lisensi tidak ditemukan.' };
     sheet.getRange(rowIdx, 4).setNumberFormat('@').setValue(expired);
+    SpreadsheetApp.flush();
     return { success: true, message: 'Masa berlaku lisensi berhasil diperbarui.' };
   } finally {
     lock.releaseLock();
@@ -1637,6 +1693,7 @@ function handleToggleStatus_(params) {
     var current = String(sheet.getRange(rowIdx, 3).getValue() || '').trim();
     var nextStatus = current.toLowerCase() === 'aktif' ? 'Nonaktif' : 'Aktif';
     sheet.getRange(rowIdx, 3).setValue(nextStatus);
+    SpreadsheetApp.flush();
 
     return { success: true, status: nextStatus, message: 'Status diubah menjadi ' + nextStatus };
   } finally {
@@ -1675,6 +1732,7 @@ function handleToggleLicenseLab_(params) {
 
     var serialized = currentLabs.length === 0 ? 'NONE' : currentLabs.join(',');
     sheet.getRange(rowIdx, 10).setNumberFormat('@').setValue(serialized);
+    SpreadsheetApp.flush();
 
     return {
       success: true,
@@ -1717,6 +1775,7 @@ function handleResetSlot_(params) {
       }
     }
 
+    SpreadsheetApp.flush();
     return { success: true, message: 'Slot perangkat berhasil direset.' };
   } finally {
     lock.releaseLock();
@@ -1733,11 +1792,24 @@ function handleDeleteLicense_(params) {
   try {
     var ss = getTargetSpreadsheet_();
     var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
-    var rowIdx = findLicenseRow_(sheet, key);
-    if (rowIdx === -1) return { success: false, message: 'Lisensi tidak ditemukan.' };
+    var lastRow = sheet.getLastRow();
+    if (lastRow < 2) return { success: false, message: 'Lisensi tidak ditemukan.' };
 
-    sheet.deleteRow(rowIdx);
-    return { success: true, message: 'Lisensi berhasil dihapus.' };
+    var allKeys = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+    var deletedCount = 0;
+    for (var i = allKeys.length - 1; i >= 0; i--) {
+      if (String(allKeys[i][0] || '').trim().toUpperCase() === key) {
+        sheet.deleteRow(i + 2);
+        deletedCount++;
+      }
+    }
+
+    if (deletedCount === 0) {
+      return { success: false, message: 'Lisensi tidak ditemukan.' };
+    }
+
+    SpreadsheetApp.flush();
+    return { success: true, deleted_count: deletedCount, message: 'Lisensi berhasil dihapus dari database.' };
   } finally {
     lock.releaseLock();
   }
@@ -1753,6 +1825,7 @@ function handleClearLogs_() {
     if (lastRow >= 2) {
       logSheet.deleteRows(2, lastRow - 1);
     }
+    SpreadsheetApp.flush();
     return { success: true, message: 'Seluruh log aktivitas berhasil dihapus.' };
   } finally {
     lock.releaseLock();
@@ -1779,6 +1852,7 @@ function handleDeleteLog_(params) {
       var rDev = String(rows[i][2] || '').trim();
       if (rWaktu === waktu && rKey === key && rDev === devId) {
         logSheet.deleteRow(i + 2);
+        SpreadsheetApp.flush();
         return { success: true, message: 'Log aktivitas dihapus.' };
       }
     }
@@ -1786,6 +1860,127 @@ function handleDeleteLog_(params) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function handleClearUsageHistory_() {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var ss = getTargetSpreadsheet_();
+    var histSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.HISTORI, HEADERS.HISTORI);
+    var lastRow = histSheet.getLastRow();
+    if (lastRow >= 2) {
+      histSheet.deleteRows(2, lastRow - 1);
+    }
+    SpreadsheetApp.flush();
+    return { success: true, message: 'Seluruh histori Log Lisensi berhasil dihapus.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleDeleteUsageHistory_(params) {
+  var key = String(params.license_key || '').trim().toUpperCase();
+  var waktu = String(params.waktu || '').trim();
+  var devId = String(params.device_id || '').trim();
+  var deleteAllForKey = params.delete_all_for_key === true || String(params.delete_all_for_key || '') === 'true' || (!waktu && Boolean(key));
+
+  if (!key) {
+    return { success: false, message: 'Parameter license_key wajib diisi.' };
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var ss = getTargetSpreadsheet_();
+    var histSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.HISTORI, HEADERS.HISTORI);
+    var lastRow = histSheet.getLastRow();
+    if (lastRow < 2) return { success: false, message: 'Histori penggunaan lisensi tidak ditemukan.' };
+
+    var rows = histSheet.getRange(2, 1, lastRow - 1, 9).getValues();
+    var deleted = 0;
+    for (var i = rows.length - 1; i >= 0; i--) {
+      var rWaktu = normalizeDateTimeString_(ss, rows[i][0]);
+      var rKey = String(rows[i][1] || '').trim().toUpperCase();
+      var rDev = String(rows[i][5] || '').trim();
+      if (rKey !== key) continue;
+      if (deleteAllForKey) {
+        histSheet.deleteRow(i + 2);
+        deleted++;
+      } else if (rWaktu === waktu && rDev === devId) {
+        histSheet.deleteRow(i + 2);
+        deleted++;
+        break;
+      }
+    }
+
+    if (deleted === 0) {
+      return { success: false, message: 'Data histori penggunaan tidak ditemukan di Google Sheets.' };
+    }
+    SpreadsheetApp.flush();
+    return {
+      success: true,
+      deleted_count: deleted,
+      message: deleteAllForKey
+        ? deleted + ' histori Log Lisensi untuk ' + key + ' dihapus.'
+        : 'Baris histori Log Lisensi berhasil dihapus.'
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleGetLicenseLogs_(params) {
+  var key = String((params && params.license_key) || '').trim().toUpperCase();
+  if (!key) {
+    return { success: false, message: 'Parameter license_key wajib diisi.' };
+  }
+  var ss = getTargetSpreadsheet_();
+  var logSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LOG, HEADERS.LOG);
+  var histSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.HISTORI, HEADERS.HISTORI);
+
+  var logs = [];
+  if (logSheet.getLastRow() >= 2) {
+    var logRows = logSheet.getRange(2, 1, logSheet.getLastRow() - 1, 5).getValues();
+    for (var i = logRows.length - 1; i >= 0; i--) {
+      var rKey = String(logRows[i][1] || '').trim().toUpperCase();
+      if (rKey !== key) continue;
+      logs.push({
+        waktu: normalizeDateTimeString_(ss, logRows[i][0]),
+        license_key: String(logRows[i][1] || '').trim(),
+        device_id: String(logRows[i][2] || '').trim(),
+        device_name: String(logRows[i][3] || '').trim(),
+        hasil: String(logRows[i][4] || '').trim()
+      });
+    }
+  }
+
+  var usageHistory = [];
+  if (histSheet.getLastRow() >= 2) {
+    var hRows = histSheet.getRange(2, 1, histSheet.getLastRow() - 1, 9).getValues();
+    for (var j = hRows.length - 1; j >= 0; j--) {
+      var hKey = String(hRows[j][1] || '').trim().toUpperCase();
+      if (hKey !== key) continue;
+      usageHistory.push({
+        waktu: normalizeDateTimeString_(ss, hRows[j][0]),
+        license_key: String(hRows[j][1] || '').trim(),
+        nama_klien: String(hRows[j][2] || '').trim(),
+        kode_modul: String(hRows[j][3] || '').trim(),
+        status_penggunaan: String(hRows[j][4] || '').trim(),
+        device_id: String(hRows[j][5] || '').trim(),
+        device_name: String(hRows[j][6] || '').trim(),
+        slot_digunakan: String(hRows[j][7] || '').trim(),
+        keterangan: String(hRows[j][8] || '').trim()
+      });
+    }
+  }
+
+  return {
+    success: true,
+    license_key: key,
+    logs: logs,
+    usage_history: usageHistory
+  };
 }
 
 function readUsersList_(ss) {
@@ -1806,16 +2001,16 @@ function readUsersList_(ss) {
 }
 
 function handleGetUsers_(params) {
-  if (!isSuperAdmin_(params.actor_username)) {
-    return { success: false, message: 'Akses ditolak. Hanya Super Admin yang dapat melihat daftar pengguna.' };
+  if (!hasRolePermission_(params.actor_username, 'users')) {
+    return { success: false, message: 'Akses ditolak. Akun Anda tidak memiliki izin melihat daftar pengguna.' };
   }
   var ss = getTargetSpreadsheet_();
   return { success: true, users: readUsersList_(ss) };
 }
 
 function handleAddUser_(params) {
-  if (!isSuperAdmin_(params.actor_username)) {
-    return { success: false, message: 'Akses ditolak. Hanya Super Admin yang dapat menambahkan pengguna.' };
+  if (!hasRolePermission_(params.actor_username, 'users', 'can_manage_users')) {
+    return { success: false, message: 'Akses ditolak. Akun Anda tidak memiliki izin menambahkan pengguna.' };
   }
   var username = String(params.username || '').trim();
   var password = String(params.password || '').trim();
@@ -1840,6 +2035,7 @@ function handleAddUser_(params) {
     }
     var newRow = adminSheet.getLastRow() + 1;
     adminSheet.getRange(newRow, 1, 1, 3).setNumberFormat('@').setValues([[username, password, role]]);
+    SpreadsheetApp.flush();
     return { success: true, message: 'Pengguna ' + username + ' (' + role + ') ditambahkan.' };
   } finally {
     lock.releaseLock();
@@ -1847,7 +2043,7 @@ function handleAddUser_(params) {
 }
 
 function handleUpdateUserRole_(params) {
-  if (!isSuperAdmin_(params.actor_username)) {
+  if (!hasRolePermission_(params.actor_username, 'users', 'can_manage_users')) {
     return { success: false, message: 'Akses ditolak.' };
   }
   var username = String(params.username || '').trim();
@@ -1864,6 +2060,7 @@ function handleUpdateUserRole_(params) {
     for (var i = 0; i < rows.length; i++) {
       if (String(rows[i][0] || '').trim() === username) {
         adminSheet.getRange(i + 2, 3).setValue(role);
+        SpreadsheetApp.flush();
         return { success: true, message: 'Role pengguna diperbarui.' };
       }
     }
@@ -1874,8 +2071,8 @@ function handleUpdateUserRole_(params) {
 }
 
 function handleUpdateUser_(params) {
-  if (!isSuperAdmin_(params.actor_username)) {
-    return { success: false, message: 'Akses ditolak. Hanya Super Admin yang dapat mengubah data pengguna.' };
+  if (!hasRolePermission_(params.actor_username, 'users', 'can_manage_users')) {
+    return { success: false, message: 'Akses ditolak. Akun Anda tidak memiliki izin mengubah data pengguna.' };
   }
   var origUsername = String(params.original_username || params.username || '').trim();
   var nextUsername = String(params.username || '').trim();
@@ -1919,6 +2116,7 @@ function handleUpdateUser_(params) {
       adminSheet.getRange(targetRowIdx, 2).setNumberFormat('@').setValue(nextPassword);
     }
     adminSheet.getRange(targetRowIdx, 3).setValue(nextRole);
+    SpreadsheetApp.flush();
 
     return { success: true, message: 'Data pengguna ' + nextUsername + ' berhasil diperbarui.' };
   } finally {
@@ -1954,6 +2152,7 @@ function handleChangeOwnPassword_(params) {
           return { success: false, message: 'Password lama tidak sesuai.' };
         }
         adminSheet.getRange(i + 2, 2).setNumberFormat('@').setValue(newPass);
+        SpreadsheetApp.flush();
         return { success: true, message: 'Password akun ' + username + ' berhasil diperbarui.' };
       }
     }
@@ -1964,8 +2163,8 @@ function handleChangeOwnPassword_(params) {
 }
 
 function handleDeleteUser_(params) {
-  if (!isSuperAdmin_(params.actor_username)) {
-    return { success: false, message: 'Akses ditolak.' };
+  if (!hasRolePermission_(params.actor_username, 'users', 'can_manage_users')) {
+    return { success: false, message: 'Akses ditolak. Role Anda tidak memiliki izin menghapus pengguna.' };
   }
   var username = String(params.username || '').trim();
   if (username === String(params.actor_username || '').trim()) {
@@ -1982,6 +2181,7 @@ function handleDeleteUser_(params) {
     for (var i = 0; i < rows.length; i++) {
       if (String(rows[i][0] || '').trim() === username) {
         adminSheet.deleteRow(i + 2);
+        SpreadsheetApp.flush();
         return { success: true, message: 'Pengguna ' + username + ' dihapus.' };
       }
     }
@@ -1992,8 +2192,13 @@ function handleDeleteUser_(params) {
 }
 
 function handleSaveSettings_(params) {
-  if (!isSuperAdmin_(params.actor_username)) {
-    return { success: false, message: 'Hanya Super Admin yang dapat mengubah pengaturan database/lisensi.' };
+  var isRoleChange = params.role_permissions !== undefined && params.default_validity_days === undefined && !params.spreadsheet_url;
+  var allowedSettings = isRoleChange
+    ? hasRolePermission_(params.actor_username, 'users', 'can_manage_users')
+    : (hasRolePermission_(params.actor_username, 'database', 'can_manage_database') ||
+       hasRolePermission_(params.actor_username, 'users', 'can_manage_users'));
+  if (!allowedSettings) {
+    return { success: false, message: 'Akses ditolak. Role Anda tidak memiliki izin mengubah pengaturan database/hak akses.' };
   }
 
   var lock = LockService.getScriptLock();
@@ -2024,6 +2229,7 @@ function handleSaveSettings_(params) {
         : JSON.stringify(params.role_permissions);
       upsertSetting_(settingsSheet, 'role_permissions', rpVal);
     }
+    SpreadsheetApp.flush();
 
     return { success: true, message: 'Pengaturan database, hak akses role & masa berlaku disimpan.' };
   } finally {
@@ -2208,10 +2414,42 @@ function handleSyncPush_(params) {
       }
     }
     ensureDefaultSettings_(settingsSheet, reqSheetUrl || DEFAULT_SPREADSHEET_URL);
+    var histSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.HISTORI, HEADERS.HISTORI);
+    histSheet.getRange('A:I').setNumberFormat('@');
+
+    if (Array.isArray(params.usage_history)) {
+      if (params.replace_usage_history === true) {
+        var hLast = histSheet.getLastRow();
+        if (hLast >= 2) {
+          histSheet.deleteRows(2, hLast - 1);
+        }
+        var hRows = [];
+        for (var hi = params.usage_history.length - 1; hi >= 0; hi--) {
+          var uh = params.usage_history[hi];
+          if (!uh || !uh.license_key) continue;
+          hRows.push([
+            normalizeDateTimeString_(ss, uh.waktu || ''),
+            String(uh.license_key || '').trim().toUpperCase(),
+            String(uh.nama_klien || '').trim(),
+            String(uh.kode_modul || '').trim(),
+            String(uh.status_penggunaan || '').trim(),
+            String(uh.device_id || '').trim(),
+            String(uh.device_name || '').trim(),
+            String(uh.slot_digunakan || '-').trim(),
+            String(uh.keterangan || '').trim()
+          ]);
+        }
+        if (hRows.length > 0) {
+          histSheet.getRange(2, 1, hRows.length, 9).setNumberFormat('@').setValues(hRows);
+        }
+      }
+    }
+
+    SpreadsheetApp.flush();
 
     return {
       success: true,
-      version: '1.9.0',
+      version: SCRIPT_VERSION,
       spreadsheet_id: ss.getId(),
       spreadsheet_name: ss.getName(),
       upserted_licenses: upsertedCount,
@@ -2449,8 +2687,8 @@ function sendEmailToAdmins_(params, subject, htmlBody, plainBody, attachments) {
 }
 
 function handleGetPrefixes_(params) {
-  if (!isSuperAdmin_(params.actor_username)) {
-    return { success: false, message: 'Akses ditolak. Hanya Super Admin yang dapat melihat prefix rahasia.' };
+  if (!hasRolePermission_(params.actor_username, 'appearance', 'can_manage_prefixes')) {
+    return { success: false, message: 'Akses ditolak. Akun Anda tidak memiliki izin melihat prefix rahasia.' };
   }
   var ss = getTargetSpreadsheet_();
   var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PREFIX, HEADERS.PREFIX);
@@ -2473,8 +2711,8 @@ function handleGetPrefixes_(params) {
 }
 
 function handleSavePrefixes_(params) {
-  if (!isSuperAdmin_(params.actor_username)) {
-    return { success: false, message: 'Akses ditolak. Hanya Super Admin yang dapat mengubah prefix rahasia.' };
+  if (!hasRolePermission_(params.actor_username, 'appearance', 'can_manage_prefixes')) {
+    return { success: false, message: 'Akses ditolak. Akun Anda tidak memiliki izin mengubah prefix rahasia.' };
   }
   var ss = getTargetSpreadsheet_();
   var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PREFIX, HEADERS.PREFIX);
@@ -2495,6 +2733,7 @@ function handleSavePrefixes_(params) {
     sheet.getRange(2, 1, sheet.getLastRow() - 1, 5).clearContent();
   }
   sheet.getRange(2, 1, rows.length, 5).setNumberFormat('@').setValues(rows);
+  SpreadsheetApp.flush();
   return { success: true, message: 'Prefix kustom & link file modul tersimpan di tab Prefix_Lisensi.' };
 }
 
@@ -2646,8 +2885,8 @@ function handleSendChatMessage_(params) {
     return { success: false, message: 'thread_id dan text wajib diisi.' };
   }
   var role = String(params && params.sender_role || 'visitor').toLowerCase() === 'admin' ? 'admin' : 'visitor';
-  if (role === 'admin' && !isAuthorizedAdminUser_(params && params.admin_username)) {
-    return { success: false, status: 'UNAUTHORIZED', message: 'Balasan admin memerlukan akun admin yang valid.' };
+  if (role === 'admin' && !hasRolePermission_(params && params.admin_username, 'chat', 'can_reply_chat', true)) {
+    return { success: false, status: 'UNAUTHORIZED', message: 'Balasan admin memerlukan akun admin dengan izin chat.' };
   }
   var ss = getTargetSpreadsheet_();
   var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.CHAT, HEADERS.CHAT);
@@ -2657,7 +2896,7 @@ function handleSendChatMessage_(params) {
     msgId,
     tid,
     role,
-    String(params && params.sender_name || (role === 'admin' ? 'Admin AHA-MathLab' : 'Pengunjung')),
+    String(params && params.sender_name || (role === 'admin' ? 'Mas AHA (admin)' : 'Pengunjung')),
     String(params && params.visitor_name || ''),
     String(params && params.visitor_email || ''),
     String(params && params.visitor_whatsapp || ''),
@@ -2667,6 +2906,7 @@ function handleSendChatMessage_(params) {
     role === 'visitor' ? 'true' : 'false',
     'open'
   ]);
+  SpreadsheetApp.flush();
   return { success: true, message_id: msgId, thread_id: tid };
 }
 
@@ -2687,13 +2927,14 @@ function handleMarkChatRead_(params) {
       if (newStatus === 'open' || newStatus === 'resolved') rows[i][11] = newStatus;
     }
     sheet.getRange(2, 1, lastRow - 1, HEADERS.CHAT.length).setValues(rows);
+    SpreadsheetApp.flush();
   }
   return { success: true };
 }
 
 function handleDeleteChatThread_(params) {
-  if (!isAuthorizedAdminUser_(params && params.admin_username)) {
-    return { success: false, status: 'UNAUTHORIZED', message: 'Hapus chat khusus Admin.' };
+  if (!hasRolePermission_(params && params.admin_username, 'chat', 'can_delete_chat', false)) {
+    return { success: false, status: 'UNAUTHORIZED', message: 'Akses ditolak. Role Anda tidak memiliki izin menghapus riwayat chat.' };
   }
   var tid = String(params && params.thread_id || '').trim();
   if (!tid) return { success: false, message: 'thread_id wajib diisi.' };
@@ -2705,6 +2946,7 @@ function handleDeleteChatThread_(params) {
       sheet.deleteRow(r);
     }
   }
+  SpreadsheetApp.flush();
   return { success: true };
 }
 
@@ -2801,8 +3043,8 @@ function handleGetSiteConfig_(params) {
 }
 
 function handleSaveSiteConfig_(params) {
-  if (!isSuperAdmin_(params && params.actor_username)) {
-    return { success: false, message: 'Hanya Super Admin yang dapat menyimpan seluruh pengaturan ke Spreadsheet.' };
+  if (!hasRolePermission_(params && params.actor_username, 'appearance')) {
+    return { success: false, message: 'Akses ditolak. Akun Anda tidak memiliki izin menyimpan pengaturan tampilan/toko.' };
   }
   var raw = params && params.site_config;
   var cfg = null;
@@ -2826,9 +3068,13 @@ function handleSaveSiteConfig_(params) {
     var settingsSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PENGATURAN, HEADERS.PENGATURAN);
 
     writeChunkedSetting_(settingsSheet, 'site_config_json', JSON.stringify(cfg));
-    upsertSetting_(settingsSheet, 'app_version', 'v' + SCRIPT_VERSION);
+    upsertSetting_(settingsSheet, 'app_version', APP_VERSION_STR);
     upsertSetting_(settingsSheet, 'script_version', SCRIPT_VERSION);
-    upsertSetting_(settingsSheet, 'vba_module_version', SCRIPT_VERSION);
+    upsertSetting_(settingsSheet, 'vba_module_version', APP_VERSION_STR.replace(/^v/i, ''));
+    upsertSetting_(settingsSheet, 'vba_offline_grace_days', '1');
+    upsertSetting_(settingsSheet, 'same_day_license_validation', 'true');
+    upsertSetting_(settingsSheet, 'prefix_excel_validation', 'true');
+    upsertSetting_(settingsSheet, 'license_usage_history_tab', 'true');
     upsertSetting_(settingsSheet, 'prefix_format', 'AHA<ModulUtama><ModulInduk><SubModul>-XXXX-XXXX');
 
     if (cfg.brandName) upsertSetting_(settingsSheet, 'brand_name', String(cfg.brandName));
@@ -2954,6 +3200,7 @@ function handleSaveSiteConfig_(params) {
       }
     }
 
+    SpreadsheetApp.flush();
     return {
       success: true,
       version: SCRIPT_VERSION,
@@ -3108,6 +3355,7 @@ function handleCreateOrder_(params) {
   sheet.appendRow(rowVals);
   var lastRow = sheet.getLastRow();
   sheet.getRange(lastRow, 1, 1, 30).setNumberFormat('@');
+  SpreadsheetApp.flush();
 
   var emailHtml =
     '<div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;border:1px solid #d1fae5;border-radius:12px;overflow:hidden;">' +
@@ -3251,6 +3499,7 @@ function handleSubmitPayment_(params) {
   if (buktiBayarCell) {
     sheet.getRange(rowIdx, 24).setValue(buktiBayarCell);
   }
+  SpreadsheetApp.flush();
 
   var rowData = sheet.getRange(rowIdx, 1, 1, 24).getValues()[0];
   var buyerName = String(params.nama_pembeli || rowData[1] || '');
@@ -3343,6 +3592,7 @@ function handleConfirmOrderPayment_(params) {
   sheet.getRange(rowIdx, 18).setValue(nowStr);
   sheet.getRange(rowIdx, 19).setValue(adminActor);
   sheet.getRange(rowIdx, 20).setValue(adminNote);
+  SpreadsheetApp.flush();
 
   var rowData = sheet.getRange(rowIdx, 1, 1, 25).getValues()[0];
   var buyerName = String(params.nama_pembeli || rowData[1] || '');
@@ -3464,6 +3714,7 @@ function handleConfirmOrder_(params) {
   if (safeFileUrl) {
     sheet.getRange(rowIdx, 25).setValue(safeFileUrl);
   }
+  SpreadsheetApp.flush();
 
   var finalFileUrl = safeFileUrl || String(rowData[24] || '').trim();
   var hasFileLink = /^https?:\\/\\//i.test(finalFileUrl);
@@ -4002,6 +4253,7 @@ function handleRejectOrder_(params) {
   sheet.getRange(rowIdx, 18).setValue(nowStr);
   sheet.getRange(rowIdx, 19).setValue(String(params.dikonfirmasi_oleh || 'Admin'));
   sheet.getRange(rowIdx, 20).setValue(String(params.catatan_admin || ''));
+  SpreadsheetApp.flush();
   return { success: true, message: 'Order ditolak oleh admin.' };
 }
 
@@ -4012,6 +4264,7 @@ function handleDeleteOrder_(params) {
   var rowIdx = findOrderRow_(sheet, oid);
   if (rowIdx === -1) return { success: false, message: 'Order tidak ditemukan.' };
   sheet.deleteRow(rowIdx);
+  SpreadsheetApp.flush();
   return { success: true, message: 'Order dihapus.' };
 }
 
@@ -4043,6 +4296,22 @@ function findLicenseRow_(sheet, keyUpper) {
 
 function appendLog_(logSheet, waktu, key, devId, devName, hasil) {
   logSheet.appendRow([waktu, key, devId, devName, hasil]);
+}
+
+function appendUsageHistory_(histSheet, waktu, key, namaKlien, kodeModul, statusPenggunaan, devId, devName, slotDigunakan, keterangan) {
+  if (!histSheet) return;
+  var rowIdx = histSheet.getLastRow() + 1;
+  histSheet.getRange(rowIdx, 1, 1, 9).setNumberFormat('@').setValues([[
+    String(waktu || ''),
+    String(key || ''),
+    String(namaKlien || ''),
+    String(kodeModul || ''),
+    String(statusPenggunaan || ''),
+    String(devId || ''),
+    String(devName || ''),
+    String(slotDigunakan || '-'),
+    String(keterangan || '')
+  ]]);
 }
 
 function getTz_(ss) {

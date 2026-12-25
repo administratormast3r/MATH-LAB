@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" font-family="Inter, system-ui, -apple-system, sans-serif">
+  <defs>
+    <linearGradient id="bgGrad17" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F2F7F4" />
+      <stop offset="100%" stop-color="#E6F0EA" />
+    </linearGradient>
+    <linearGradient id="hdrGrad17" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#064E3B" />
+      <stop offset="100%" stop-color="#065F46" />
+    </linearGradient>
+  </defs>
+
+  <rect width="960" height="540" fill="url(#bgGrad17)" />
+
+  <!-- Top Header -->
+  <rect x="0" y="0" width="960" height="54" fill="url(#hdrGrad17)" />
+  <circle cx="28" cy="27" r="10" fill="#10B981" opacity="0.25" />
+  <circle cx="28" cy="27" r="5" fill="#34D399" />
+  <text x="48" y="25" fill="#FFFFFF" font-size="13.5" font-weight="800">AHA MATH LAB v2.13.0 — Panduan Pengunjung, Validasi Prefix + 1 Hari &amp; Log Lisensi (10 Tab)</text>
+  <text x="48" y="42" fill="#A7F3D0" font-size="9.5">Menu Promo &amp; Metode Bayar Terpisah · Chat Kontras Aman + Hapus &amp; Sudahi · Log Lisensi Per Kode + Hapus · Database 10 Tab</text>
+  <rect x="822" y="15" width="118" height="24" rx="6" fill="#059669" />
+  <text x="881" y="31" text-anchor="middle" fill="#FFFFFF" font-size="10" font-weight="700">Code.gs v1.1.0</text>
+
+  <!-- Panel 1: Panduan Pengunjung, Menu Terpisah & Chat -->
+  <rect x="20" y="70" width="302" height="448" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.5" />
+  <rect x="20" y="70" width="302" height="40" rx="14" fill="#ECFDF5" />
+  <rect x="20" y="96" width="302" height="14" fill="#ECFDF5" />
+  <text x="36" y="95" fill="#064E3B" font-size="11.2" font-weight="800">1. Panduan Publik, Menu Terpisah &amp; Chat</text>
+
+  <!-- Public Nav Bar Preview -->
+  <rect x="34" y="122" width="274" height="70" rx="9" fill="#031A12" />
+  <text x="46" y="140" fill="#34D399" font-size="9" font-weight="800">Navigasi Beranda Publik (+ Tab Panduan):</text>
+  <rect x="46" y="150" width="46" height="18" rx="4" fill="#064E3B" />
+  <text x="69" y="162" text-anchor="middle" fill="#FFFFFF" font-size="7.4" font-weight="700">Beranda</text>
+  <rect x="96" y="150" width="48" height="18" rx="4" fill="#064E3B" />
+  <text x="120" y="162" text-anchor="middle" fill="#D1FAE5" font-size="7.4">Katalog</text>
+  <rect x="148" y="150" width="52" height="18" rx="4" fill="#064E3B" />
+  <text x="174" y="162" text-anchor="middle" fill="#D1FAE5" font-size="7.4">Cara Pesan</text>
+  <rect x="204" y="150" width="46" height="18" rx="4" fill="#10B981" />
+  <text x="227" y="162" text-anchor="middle" fill="#031A12" font-size="7.4" font-weight="800">Panduan</text>
+  <rect x="254" y="150" width="44" height="18" rx="4" fill="#064E3B" />
+  <text x="276" y="162" text-anchor="middle" fill="#D1FAE5" font-size="7.4">Perpanjang</text>
+  <text x="46" y="182" fill="#A7F3D0" font-size="7.6">Berisi langkah order, buka blokir makro &amp; galeri aman publik</text>
+
+  <!-- Separated Sidebar Submenus -->
+  <rect x="34" y="202" width="274" height="114" rx="9" fill="#F8FAFC" stroke="#CBD5E1" />
+  <text x="46" y="220" fill="#0F172A" font-size="9.2" font-weight="800">Menu Pengaturan Terpisah &amp; Rapi:</text>
+  <rect x="46" y="228" width="250" height="22" rx="5" fill="#FFFFFF" stroke="#CBD5E1" />
+  <text x="56" y="242" fill="#0F172A" font-size="8.2">• Tampilan &amp; Toko (Brand, Hero, Tema, Info)</text>
+  <rect x="46" y="254" width="250" height="22" rx="5" fill="#ECFDF5" stroke="#10B981" />
+  <text x="56" y="268" fill="#065F46" font-size="8.2" font-weight="800">• Promo, Bundel &amp; +Slot (Menu Khusus ✓)</text>
+  <rect x="46" y="280" width="250" height="22" rx="5" fill="#ECFDF5" stroke="#10B981" />
+  <text x="56" y="294" fill="#065F46" font-size="8.2" font-weight="800">• Metode Pembayaran &amp; Pesan (Terpisah ✓)</text>
+
+  <!-- Chat Fixes -->
+  <rect x="34" y="326" width="274" height="178" rx="9" fill="#ECFDF5" stroke="#6EE7B7" />
+  <text x="46" y="345" fill="#064E3B" font-size="9.3" font-weight="800">Pembaruan Chat Pengunjung &amp; Admin:</text>
+  <text x="46" y="363" fill="#0F172A" font-size="8.2">✓ Input diklik tetap kontras (tidak putih transparan)</text>
+  <text x="46" y="378" fill="#0F172A" font-size="8.2">✓ Inbox Admin tidak memaksa scroll turun otomatis</text>
+  <rect x="46" y="388" width="120" height="22" rx="5" fill="#FFFFFF" stroke="#F43F5E" />
+  <text x="106" y="402" text-anchor="middle" fill="#BE123C" font-size="8" font-weight="700">Hapus Chat (Admin)</text>
+  <rect x="174" y="388" width="122" height="22" rx="5" fill="#064E3B" />
+  <text x="235" y="402" text-anchor="middle" fill="#FFFFFF" font-size="8" font-weight="700">Sudahi Chat + Salam</text>
+  <rect x="46" y="418" width="250" height="74" rx="6" fill="#FFFFFF" stroke="#A7F3D0" />
+  <text x="56" y="434" fill="#065F46" font-size="7.9" font-weight="800">Pesan Penutup Otomatis Mas AHA (admin):</text>
+  <text x="56" y="449" fill="#334155" font-size="7.8">"Terima kasih sudah menghubungi AHA MATH LAB.</text>
+  <text x="56" y="463" fill="#334155" font-size="7.8">Semoga harinya menyenangkan! Sesi ini kami</text>
+  <text x="56" y="477" fill="#334155" font-size="7.8">akhiri, silakan mulai chat baru kapan saja."</text>
+
+  <!-- Panel 2: Validasi Prefix & Aturan Internet 1 Hari -->
+  <rect x="334" y="70" width="302" height="448" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.5" />
+  <rect x="334" y="70" width="302" height="40" rx="14" fill="#ECFDF5" />
+  <rect x="334" y="96" width="302" height="14" fill="#ECFDF5" />
+  <text x="350" y="95" fill="#064E3B" font-size="11.2" font-weight="800">2. Validasi Prefix Modul &amp; Kunci 1 Hari</text>
+
+  <!-- Prefix Validation Check -->
+  <rect x="348" y="122" width="274" height="176" rx="9" fill="#F8FAFC" stroke="#CBD5E1" />
+  <text x="360" y="141" fill="#0F172A" font-size="9.3" font-weight="800">Cek Kecocokan Prefix File Excel (.xlsm)</text>
+  <text x="360" y="156" fill="#475569" font-size="7.9">Workbook: AHA_GEO-LAB_FUNC_TRANSFORMASI.xlsm</text>
+  <rect x="360" y="166" width="250" height="52" rx="6" fill="#ECFDF5" stroke="#10B981" />
+  <text x="370" y="183" fill="#065F46" font-family="ui-monospace, monospace" font-size="8.4" font-weight="800">✓ AHA111-XXXX-XXXX -&gt; COCOK (VALID)</text>
+  <text x="370" y="198" fill="#047857" font-size="7.7">Prefix sesuai konstanta AHA_EXPECTED_PREFIXES</text>
+  <text x="370" y="210" fill="#047857" font-size="7.7">&amp; tervalidasi ulang di endpoint server verify</text>
+
+  <rect x="360" y="226" width="250" height="58" rx="6" fill="#FFF1F2" stroke="#FDA4AF" />
+  <text x="370" y="243" fill="#BE123C" font-family="ui-monospace, monospace" font-size="8.4" font-weight="800">✕ AHA116-XXXX-XXXX -&gt; DITOLAK</text>
+  <text x="370" y="258" fill="#881337" font-size="7.7">"Prefix lisensi tidak cocok dengan modul Excel ini."</text>
+  <text x="370" y="272" fill="#9F1239" font-size="7.6">Tercatat INVALID_MODULE_PREFIX di Sheets</text>
+
+  <!-- 1-Day Calendar Lock Rule -->
+  <rect x="348" y="308" width="274" height="196" rx="9" fill="#031A12" />
+  <text x="362" y="328" fill="#34D399" font-size="9.5" font-weight="800">Aturan Koneksi Internet (Berlaku 1 Hari):</text>
+  <rect x="362" y="338" width="246" height="44" rx="6" fill="#062E22" />
+  <text x="372" y="355" fill="#FFFFFF" font-size="8.3" font-weight="700">Hari ke-1 (Tanggal Sama / yyyy-mm-dd)</text>
+  <text x="372" y="370" fill="#A7F3D0" font-size="7.8">✓ Validasi online 1x -&gt; Tetap bisa dipakai offline</text>
+
+  <rect x="362" y="390" width="246" height="48" rx="6" fill="#451A03" stroke="#F59E0B" />
+  <text x="372" y="407" fill="#FDE68A" font-size="8.3" font-weight="700">Hari Berikutnya (Ganti Hari Kalender)</text>
+  <text x="372" y="422" fill="#FEF3C7" font-size="7.8">✕ Workbook terkunci otomatis! Wajib terhubung</text>
+  <text x="372" y="433" fill="#FEF3C7" font-size="7.8">internet untuk validasi ulang kode lisensi.</text>
+
+  <text x="362" y="460" fill="#34D399" font-size="8" font-weight="700">Konstanta Keamanan VBA &amp; Server:</text>
+  <text x="362" y="476" fill="#ECFDF5" font-family="ui-monospace, monospace" font-size="7.8">AHA_OFFLINE_GRACE_DAYS = 1 · ValidateLicensePrefixMatch</text>
+  <text x="362" y="491" fill="#A7F3D0" font-size="7.7">Anti-tamper hash B14 &amp; deteksi jam mundur aktif</text>
+
+  <!-- Panel 3: Log Lisensi & DB 10 Tab -->
+  <rect x="648" y="70" width="292" height="448" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.5" />
+  <rect x="648" y="70" width="292" height="40" rx="14" fill="#ECFDF5" />
+  <rect x="648" y="96" width="292" height="14" fill="#ECFDF5" />
+  <text x="664" y="95" fill="#064E3B" font-size="11.2" font-weight="800">3. Log Lisensi &amp; Database 10 Tab</text>
+
+  <!-- Log Lisensi KPI & Rows -->
+  <rect x="662" y="122" width="264" height="222" rx="9" fill="#F8FAFC" stroke="#CBD5E1" />
+  <text x="674" y="140" fill="#0F172A" font-size="9.2" font-weight="800">Halaman Log Lisensi (Per Kode Lisensi)</text>
+  <text x="674" y="153" fill="#64748B" font-size="7.5">(Terpisah dari Log Aktivitas + Tombol Hapus)</text>
+
+  <rect x="674" y="162" width="116" height="36" rx="6" fill="#ECFDF5" stroke="#6EE7B7" />
+  <text x="684" y="177" fill="#065F46" font-size="7.6" font-weight="700">SUDAH DIGUNAKAN</text>
+  <text x="684" y="191" fill="#064E3B" font-size="11" font-weight="800">2 Lisensi</text>
+
+  <rect x="798" y="162" width="116" height="36" rx="6" fill="#FEF3C7" stroke="#FCD34D" />
+  <text x="808" y="177" fill="#92400E" font-size="7.6" font-weight="700">BELUM DIGUNAKAN</text>
+  <text x="808" y="191" fill="#78350F" font-size="11" font-weight="800">1 Lisensi</text>
+
+  <rect x="674" y="206" width="240" height="36" rx="5" fill="#FFFFFF" stroke="#CBD5E1" />
+  <text x="684" y="220" fill="#0F172A" font-family="ui-monospace, monospace" font-size="8" font-weight="800">AHA111-K92M-X4LP</text>
+  <rect x="814" y="210" width="90" height="14" rx="4" fill="#D1FAE5" />
+  <text x="859" y="220" text-anchor="middle" fill="#065F46" font-size="7" font-weight="800">Sudah Digunakan</text>
+  <text x="684" y="234" fill="#475569" font-size="7.5">Slot 2/3 · Terakhir: LAPTOP-GURU-02 [Hapus]</text>
+
+  <rect x="674" y="248" width="240" height="36" rx="5" fill="#FFFFFF" stroke="#CBD5E1" />
+  <text x="684" y="262" fill="#0F172A" font-family="ui-monospace, monospace" font-size="8" font-weight="800">AHA111-T31W-M6YK</text>
+  <rect x="814" y="252" width="90" height="14" rx="4" fill="#FEF3C7" />
+  <text x="859" y="262" text-anchor="middle" fill="#92400E" font-size="7" font-weight="800">Belum Digunakan</text>
+  <text x="684" y="276" fill="#475569" font-size="7.5">Slot 0/2 · Belum pernah diaktivasi di Excel</text>
+
+  <rect x="674" y="290" width="240" height="44" rx="5" fill="#ECFDF5" stroke="#A7F3D0" />
+  <text x="684" y="306" fill="#065F46" font-size="7.8" font-weight="700">✓ Per Kode Lisensi, Hapus Baris/Kode &amp; PDF</text>
+  <text x="684" y="321" fill="#047857" font-size="7.6">✓ Sinkron SpreadsheetApp.flush() 10 Tab</text>
+
+  <!-- Google Sheets 10 Tab & Code.gs v1.1.0 -->
+  <rect x="662" y="354" width="264" height="150" rx="9" fill="#FEF3C7" stroke="#FCD34D" />
+  <text x="676" y="373" fill="#92400E" font-size="9.2" font-weight="800">Google Spreadsheet 10 Tab · Code.gs v1.1.0</text>
+  <text x="676" y="390" fill="#78350F" font-size="7.9">1-9. Lisensi, Pembelian, Log, Admin, Pengaturan,</text>
+  <text x="676" y="404" fill="#78350F" font-size="7.9">     Referensi, Prefix, Metode_Bayar, Chat_Pesan</text>
+  <rect x="676" y="412" width="236" height="24" rx="5" fill="#FFFFFF" stroke="#F59E0B" />
+  <text x="686" y="427" fill="#92400E" font-size="8" font-weight="800">10. Histori_Penggunaan (9 Kolom Baru ✓)</text>
+  <text x="676" y="453" fill="#78350F" font-size="7.8">• app_version: v2.13.0 | script_version: 1.1.0</text>
+  <text x="676" y="467" fill="#78350F" font-size="7.8">• vba_offline_grace_days: 1 (wajib online besok)</text>
+  <text x="676" y="481" fill="#78350F" font-size="7.8">• prefix_excel_validation: true</text>
+  <text x="676" y="495" fill="#92400E" font-size="7.7" font-weight="700">Template_Kosong_Database_AHA_MATH_LAB_v2.13.xlsx</text>
+</svg>

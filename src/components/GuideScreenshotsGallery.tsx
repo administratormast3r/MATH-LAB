@@ -60,11 +60,11 @@ const SCREENSHOTS: ScreenshotItem[] = [
   {
     id: 'database-codegs-v210',
     number: 'Gambar 6',
-    title: `Database 9 Tab & Google Apps Script (Code.gs ${APP_VERSION})`,
+    title: `Database 10 Tab & Google Apps Script (Code.gs v1.2.0 · App ${APP_VERSION})`,
     caption:
-      `Skema 9 tab ${APP_VERSION} (Lisensi 16 kol termasuk Max_Slots/Extra_Slots/Kontak, Pembelian 30 kol termasuk Order_Type/Promo_Code/Discount_Amount, trigger otomatis H-14 installExpiryReminderTrigger, Chat_Pesan 12 kol, & statistik pengunjung) beserta Code.gs ${APP_VERSION}.`,
+      `Skema 10 tab ${APP_VERSION} (+ tab ke-10 Histori_Penggunaan 9 kol, Lisensi 16 kol, Pembelian 30 kol, penanda menu Aksi portal, Log Lisensi & Aktivitas gabungan, Harga/Promo/Bundling, & SpreadsheetApp.flush()) beserta Code.gs v1.2.0.`,
     src: '/screenshots/06-database-codegs-v210.svg',
-    alt: `Tangkapan layar struktur 9 tab spreadsheet dan Code.gs ${APP_VERSION}`,
+    alt: `Tangkapan layar struktur 10 tab spreadsheet dan Code.gs v1.2.0`,
   },
   {
     id: 'excel-dashboard-gerbang-v26',
@@ -96,11 +96,11 @@ const SCREENSHOTS: ScreenshotItem[] = [
   {
     id: 'annual-cycle-codegs-v27',
     number: 'Gambar 10',
-    title: 'Siklus Lisensi Tahunan, Password Admin Excel & Code.gs v2.7.0',
+    title: 'Siklus Lisensi Tahunan, Password Admin Excel & Code.gs v1.2.0',
     caption:
       'Opsi masa berlaku di bawah 1 tahun (30/90/180 hari) dihapus — hanya tahunan (1–3 Tahun & Selamanya). Default Password Admin Excel adalah admin123456 dan dapat diubah di menu Pengaturan Umum, disertai auto-unblock makro di Generator Excel VBA serta penghitung pengunjung web real.',
     src: '/screenshots/10-annual-cycle-codegs-v27.svg',
-    alt: 'Tangkapan layar siklus lisensi tahunan, password admin Excel, dan Code.gs v2.7.0',
+    alt: 'Tangkapan layar siklus lisensi tahunan, password admin Excel, dan Code.gs v1.2.0',
   },
   {
     id: 'xlsm-userform-unblock-guide-v28',
@@ -143,9 +143,45 @@ const SCREENSHOTS: ScreenshotItem[] = [
     number: 'Gambar 15',
     title: 'Keamanan VBA Offline 7 Hari, Perpanjang/+Slot, Promo/Bundel, Riwayat Perangkat & Pengingat H-14',
     caption:
-      'Pembaruan v2.11.0: toleransi offline VBA 7 hari + signature anti-tamper & relock rumus saat Save, portal mandiri Perpanjang / +Perangkat, kode promo & paket bundel otomatis, modal Riwayat Perangkat Multi-Slot, pengingat WA/Email H-14, dan menu Pengaturan Lanjutan.',
+      'Fitur keamanan & perpanjangan: toleransi offline harian + signature anti-tamper & relock rumus saat Save, portal mandiri Perpanjang / +Perangkat, kode promo & paket bundel otomatis, modal Riwayat Perangkat Multi-Slot, pengingat WA/Email H-14, dan menu Pengaturan Lanjutan.',
     src: '/screenshots/15-keamanan-perpanjangan-v211.svg',
-    alt: 'Tangkapan layar Keamanan VBA Offline 7 Hari, Perpanjangan Mandiri, Promo Bundel, Riwayat Perangkat, dan Pengingat H-14',
+    alt: 'Tangkapan layar Keamanan VBA, Perpanjangan Mandiri, Promo Bundel, Riwayat Perangkat, dan Pengingat H-14',
+  },
+  {
+    id: 'chat-promo-rbac-v212',
+    number: 'Gambar 16',
+    title: 'Chat Mas AHA (admin), Pembuka Otomatis, Validator Promo/Bundel & Hak Akses Menyeluruh',
+    caption:
+      'Fitur Chat & Promo: Perbaikan sorotan sub-menu Tampilan & Toko vs Pengingat WA & Email, penghapusan tombol Install Aplikasi, perbaikan kontras teks & scroll widget Chat ("Mas AHA (admin)", kalimat pembuka otomatis, tombol "Sudahi Chat"), panel Uji Validasi Kode Promo & CRUD Paket Bundel, perluasan matriks hak akses, dan sinkronisasi Code.gs.',
+    src: '/screenshots/16-chat-promo-rbac-v212.svg',
+    alt: 'Tangkapan layar Chat Mas AHA (admin), Validator Promo & Bundel, Fix Sidebar, dan Hak Akses Menyeluruh',
+  },
+  {
+    id: 'panduan-prefix-1hari-histori-v213',
+    number: 'Gambar 17',
+    title: 'Panduan Publik, Menu Terpisah, Validasi Prefix + 1 Hari & Log Lisensi (10 Tab)',
+    caption:
+      'Fitur Panduan & Log Lisensi: Menu terpisah Promo/Bundel/+Slot & Metode Pembayaran, fix kontras input Chat + Hapus & Sudahi Chat dengan ucapan terima kasih, halaman Panduan pengunjung, validasi prefix kode lisensi modul Excel + aturan 1 hari kalender, halaman Log Lisensi (histori per kode lisensi + hapus tiap baris), dan sinkronisasi spreadsheet langsung.',
+    src: '/screenshots/17-panduan-prefix-1hari-histori-v213.svg',
+    alt: 'Tangkapan layar Panduan Pengunjung, Validasi Prefix Excel + 1 Hari, dan Log Lisensi per kode',
+  },
+  {
+    id: 'menu-utuh-lihat-log-panduan-v214',
+    number: 'Gambar 18',
+    title: 'Menu Utuh, Lihat Log Selaras Log Lisensi, Hapus Tiap Baris & Sheet Modul/Prefix (v1.1.0)',
+    caption:
+      'Rilis v1.1.0: Judul menu sidebar/drawer/header tampil utuh (w-72), popup "Lihat Log" sama persis dengan halaman Log Lisensi, tombol "Hapus" tersedia di setiap baris log, sheet Excel hasil unduhan otomatis mengikuti Modul Induk, Sub-Sub Modul & Prefix, serta halaman Cara Pesan & Panduan terpadu.',
+    src: '/screenshots/18-menu-utuh-lihat-log-panduan-v214.svg',
+    alt: 'Tangkapan layar Menu Utuh, Lihat Log selaras Log Lisensi, Hapus per baris, Sheet Modul & Prefix, dan Code.gs v1.1.0',
+  },
+  {
+    id: 'aksi-log-gabung-harga-promo-v120',
+    number: 'Gambar 19',
+    title: `Tombol Aksi Portal Anti-Terpotong, Log Gabungan & Harga, Promo & Bundling (${APP_VERSION})`,
+    caption:
+      `Rilis ${APP_VERSION} (Code.gs v1.2.0): Seluruh tombol lisensi (Grid & Tabel) masuk ke 1 tombol dropdown "Aksi ▾" berbasis portal anti-terpotong, menu Log Lisensi dan Log Aktivitas digabung menjadi 1 halaman "Log Lisensi & Aktivitas", serta pengaturan Harga dipindahkan ke menu "Harga, Promo & Bundling".`,
+    src: '/screenshots/19-aksi-log-gabung-harga-promo-v120.svg',
+    alt: `Tangkapan layar tombol Aksi portal anti-terpotong, halaman gabungan Log Lisensi & Aktivitas, dan menu Harga, Promo & Bundling (${APP_VERSION})`,
   },
 ];
 
@@ -162,7 +198,7 @@ export const GuideScreenshotsGallery: React.FC = () => {
               Tangkapan Layar Antarmuka Aplikasi (AHA MATH LAB {APP_VERSION})
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Panduan visual terbaru {APP_VERSION}: Keamanan Excel VBA Offline 7 Hari + Anti-Salin Sheet &amp; Relock saat Save, Portal Perpanjang / +Perangkat, Kode Promo &amp; Bundel Otomatis, Riwayat Perangkat Multi-Slot, Pengingat WA/Email H-14, Menu Pengaturan Lanjutan, serta Database 9 tab &amp; Code.gs {APP_VERSION}.
+              Panduan visual {APP_VERSION}: Tombol Aksi portal anti-terpotong (Grid &amp; Tabel), halaman gabungan Log Lisensi &amp; Aktivitas, menu Harga, Promo &amp; Bundling, serta Database 10 tab &amp; Code.gs v1.2.0.
             </p>
           </div>
         </div>

@@ -94,6 +94,8 @@ export interface RoleTabPermissions {
   licenses: boolean;
   orders: boolean;
   logs: boolean;
+  license_usage: boolean;
+  chat: boolean;
   users: boolean;
   scripts: boolean;
   appearance: boolean;
@@ -117,6 +119,15 @@ export interface RoleActionPermissions {
   can_manage_catalog: boolean;
   can_manage_payments: boolean;
   can_manage_info_pages: boolean;
+  can_manage_branding_media: boolean;
+  can_manage_theme_dashboard: boolean;
+  can_manage_promo_bundle: boolean;
+  can_manage_reminders: boolean;
+  can_manage_chat_settings: boolean;
+  can_reply_chat: boolean;
+  can_delete_chat: boolean;
+  can_manage_database: boolean;
+  can_manage_users: boolean;
 }
 
 export interface RoleAccessConfig {
@@ -141,9 +152,22 @@ export interface VerifyResponse {
   lab?: string;
 }
 
+export interface LicenseUsageHistoryEntry {
+  waktu: string;
+  license_key: string;
+  nama_klien: string;
+  kode_modul: string;
+  status_penggunaan: string;
+  device_id: string;
+  device_name: string;
+  slot_digunakan: string;
+  keterangan: string;
+}
+
 export interface DashboardData {
   licenses: LicenseItem[];
   logs: ActivityLog[];
+  usageHistory?: LicenseUsageHistoryEntry[];
   users: AppUser[];
   settings: AppSettings;
 }
@@ -163,6 +187,7 @@ export type ActiveTab =
   | 'licenses'
   | 'orders'
   | 'logs'
+  | 'license_usage'
   | 'users'
   | 'scripts'
   | 'database'

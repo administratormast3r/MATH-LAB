@@ -62,7 +62,7 @@ export interface CatalogGroupNode {
 }
 
 /**
- * Hierarki resmi Katalog Modul AHA MATH LAB (v2.0.0)
+ * Hierarki resmi Katalog Modul AHA MATH LAB (v1.1.0)
  * Hanya 4 judul utama: GEO LAB, MATRIX LAB, STAT LAB, dan QUIZ LAB.
  * Format kode lisensi: AHA<L1><L2><L3>-<RANDOM>
  * Contoh: AHA111-XXXX-XXXX = GEO LAB (1) -> Function Lab (1) -> Transformasi Fungsi (1)

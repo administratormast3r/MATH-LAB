@@ -188,7 +188,12 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
   };
 
   const handleDownloadOrderVbs = (ord: PurchaseOrder, overrideKey?: string, overrideExp?: string) => {
-    const entries = getActiveEntriesForLicense(ord.kode_modul, ord.allowed_labs, liveGroups).allEntries;
+    const entries = getActiveEntriesForLicense(ord.kode_modul, ord.allowed_labs, liveGroups, {
+      groupPrefixes: siteConfig.groupPrefixes || {},
+      moduleSegmentPrefixes: siteConfig.moduleSegmentPrefixes || {},
+      subTopicPrefixes: siteConfig.subTopicPrefixes || {},
+      modulePrefixes: siteConfig.modulePrefixes || {},
+    }).allEntries;
     if (entries.length === 0) return;
     const meta: LicenseWorkbookMeta = {
       licenseKey: overrideKey || ord.license_key || '',
@@ -204,7 +209,12 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
     overrideKey?: string,
     overrideExp?: string
   ) => {
-    const entries = getActiveEntriesForLicense(ord.kode_modul, ord.allowed_labs, liveGroups).allEntries;
+    const entries = getActiveEntriesForLicense(ord.kode_modul, ord.allowed_labs, liveGroups, {
+      groupPrefixes: siteConfig.groupPrefixes || {},
+      moduleSegmentPrefixes: siteConfig.moduleSegmentPrefixes || {},
+      subTopicPrefixes: siteConfig.subTopicPrefixes || {},
+      modulePrefixes: siteConfig.modulePrefixes || {},
+    }).allEntries;
     if (entries.length === 0) return;
     setDownloadingXlsmOrderId(ord.order_id);
     try {

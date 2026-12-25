@@ -29,10 +29,12 @@ export const RoleGuideAndAboutView: React.FC<RoleGuideAndAboutViewProps> = ({
     const labels: { key: keyof RolePermissionsMap['Admin']['tabs']; label: string }[] = [
       { key: 'licenses', label: 'Lisensi' },
       { key: 'orders', label: 'Pembelian' },
+      { key: 'license_usage', label: 'Tab Log Lisensi' },
+      { key: 'chat', label: 'Chat Pengunjung' },
       { key: 'users', label: 'Pengguna' },
-      { key: 'appearance', label: 'Tampilan & Toko' },
+      { key: 'appearance', label: 'Pengaturan (Toko & Harga/Promo)' },
       { key: 'scripts', label: 'Modul Lab' },
-      { key: 'logs', label: 'Log' },
+      { key: 'logs', label: 'Tab Log Aktivitas' },
       { key: 'database', label: 'Database' },
       { key: 'guide', label: 'Panduan' },
     ];
@@ -174,19 +176,19 @@ export const RoleGuideAndAboutView: React.FC<RoleGuideAndAboutViewProps> = ({
 
           <ol className="mt-4 space-y-3 text-sm text-slate-700 dark:text-slate-300">
             <li>
-              <strong>1. Keamanan Excel VBA v2.11.0 (Offline 7 Hari &amp; Anti-Salin Sheet):</strong> File <span className="font-semibold">Download Excel (.xlsm)</span> dan <span className="font-semibold">Generator Excel VBA</span> kini menerapkan toleransi sesi offline maksimal <strong>7 hari</strong> (<span className="font-mono">AHA_OFFLINE_GRACE_DAYS = 7</span>) sebelum wajib verifikasi online Google Sheets, tanda tangan integritas (<span className="font-mono">B14</span>) &amp; deteksi jam mundur, <span className="font-mono">FormulaHidden = True</span> + auto-relock saat <span className="font-mono">Save</span> (<span className="font-mono">Workbook_BeforeSave</span>), serta proteksi <span className="font-mono">Structure:=True</span> &amp; blokir salin/pindah sheet. Popup HTML5 modern berlogo resmi AHA MathLab juga tetap bebas error <em>ActiveX TypeInfo</em> dengan modul VBA terpecah &lt; 64 KB.
+              <strong>1. Judul Menu Utuh &amp; Halaman Publik Cara Pesan &amp; Panduan:</strong> Seluruh judul menu sidebar (<span className="font-mono text-xs">w-72</span>), sub-menu, drawer seluler, dan judul header tampil utuh tanpa terpotong. Di beranda publik, halaman <em>Cara Pesan</em> dan <em>Panduan</em> digabung menjadi satu halaman <span className="font-semibold">Cara Pesan &amp; Panduan</span> yang ringkas dan mudah dipahami pengunjung.
             </li>
             <li>
-              <strong>2. Perpanjang Mandiri, +Slot Perangkat, Kode Promo &amp; Bundel:</strong> Di halaman beranda publik tersedia tab <span className="font-semibold">Perpanjang / +Perangkat</span> bagi klien untuk menambah masa berlaku maupun kuota perangkat (<span className="font-mono">+1 s.d. +5</span>). Super Admin dapat mengatur daftar <strong>Kode Promo Diskon</strong>, <strong>Paket Bundel Otomatis</strong>, dan <strong>Harga Tambah Slot</strong> di <span className="font-semibold">Pengaturan &rarr; Tampilan &amp; Toko &rarr; Cara Pesan &amp; Bayar</span>.
+              <strong>2. Chat Pengunjung &ldquo;Mas AHA (admin)&rdquo;, Kontras Aman, Hapus &amp; Sudahi Chat:</strong> Kotak ketik chat pengunjung/admin tetap terlihat jelas saat diklik (fokus), daftar pesan Admin tidak otomatis menggulir ke bawah saat auto-sync, tersedia tombol <span className="font-semibold">Hapus Chat</span> berlabel, serta <span className="font-semibold">Sudahi Chat</span> yang langsung mengirim ucapan terima kasih (dapat diatur di tab <span className="font-semibold">Pengaturan Chat</span>).
             </li>
             <li>
-              <strong>3. Dasbor Ringkas &amp; Menu Pengaturan Lanjutan:</strong> Sidebar utama kini menonjolkan menu harian (<span className="font-semibold">Ringkasan</span>, <span className="font-semibold">Pesanan</span>, <span className="font-semibold">Produk &amp; Lisensi</span>, <span className="font-semibold">Log Aktivitas</span>, <span className="font-semibold">Chat Pengunjung</span>, dan <span className="font-semibold">Pengaturan</span>), sedangkan tab jarang pakai (<span className="font-semibold">Pengguna &amp; Peran</span>, <span className="font-semibold">Brankas Modul LAB</span>, <span className="font-semibold">Database &amp; Code.gs</span>, dan <span className="font-semibold">Panduan</span>) dikelompokkan rapi di dalam menu lipat <span className="font-semibold">Pengaturan Lanjutan</span>. Template Excel kustom juga tetap tersimpan lokal privat di browser Anda (IndexedDB).
+              <strong>3. Validasi Prefix Modul Excel &amp; Aturan Akses 1 Hari Kalender:</strong> Setiap file Excel (<span className="font-mono">.xlsm</span>) memverifikasi kecocokan prefix kode lisensi dengan modul yang diunduh (<span className="font-mono">ValidateLicensePrefixMatch</span> + validasi server). Koneksi internet wajib saat aktivasi harian pertama (berlaku <strong>1 hari kalender</strong> yang sama); membuka file di hari berikutnya membutuhkan koneksi internet untuk validasi ulang kode lisensi.
             </li>
             <li>
-              <strong>4. Riwayat Perangkat Multi-Slot &amp; Pengingat WA/Email H-14:</strong> Klik tombol <span className="font-semibold">Perangkat</span> di kartu/tabel lisensi untuk memeriksa <span className="font-mono">Slot 1</span>, <span className="font-mono">Slot 2</span>, dan <span className="font-mono">Extra Slot 3..N</span> beserta linimasa log aktivasi. Di bagian atas <span className="font-semibold">Produk &amp; Lisensi</span> tersedia strip peringatan <span className="font-mono">H-14</span> dengan tombol <span className="font-semibold">Kirim Pengingat Email Otomatis</span> serta tombol <span className="font-semibold">WA</span> &amp; <span className="font-semibold">Email</span> di tiap lisensi.
+              <strong>4. Tombol &ldquo;Aksi&rdquo; Anti-Terpotong &amp; Halaman Gabungan Log Lisensi &amp; Aktivitas:</strong> Seluruh tombol pada kartu (Grid) dan baris (Tabel) di halaman <span className="font-semibold">Produk &amp; Lisensi</span> kini dirangkum ke dalam <strong>1 tombol &ldquo;Aksi&rdquo;</strong> berbasis portal agar tampil rapi dan tidak terpotong di layar mana pun. Menu <em>Log Lisensi</em> dan <em>Log Aktivitas</em> juga digabung menjadi 1 halaman <span className="font-semibold">Log Lisensi &amp; Aktivitas</span> lengkap dengan tombol <span className="font-semibold">Hapus</span> tiap baris.
             </li>
             <li>
-              <strong>5. Database 9 Tab ({APP_VERSION}) &amp; Google Apps Script (Code.gs {APP_VERSION}):</strong> Salin <span className="font-mono text-xs">Code.gs {APP_VERSION}</span> di <span className="font-semibold">Pengaturan Lanjutan &rarr; Database &amp; Code.gs</span> lalu jalankan <span className="font-mono text-xs">setupDatabase</span> (membentuk <span className="font-mono">Lisensi</span> <strong>16 kolom</strong> + multi-slot &amp; kontak klien, <span className="font-mono">Pembelian</span> <strong>30 kolom</strong> + <span className="font-mono">Order_Type</span>/<span className="font-mono">Promo_Code</span>/<span className="font-mono">Extra_Slots</span>, serta <span className="font-mono">installExpiryReminderTrigger()</span> untuk email otomatis harian H-14), lalu <em>Deploy &gt; New Version</em>.
+              <strong>5. Menu &ldquo;Harga, Promo &amp; Bundling&rdquo; serta Code.gs v1.2.0 ({APP_VERSION}):</strong> Pengaturan <span className="font-semibold">Harga, Opsi Durasi Tahun, Harga Per Modul Induk, dan Paket Lisensi</span> telah dipindahkan dari <em>Tampilan &amp; Toko</em> ke menu <span className="font-semibold">Harga, Promo &amp; Bundling</span>. Salin <span className="font-mono text-xs">Code.gs v1.2.0</span> di <span className="font-semibold">Pengaturan Lanjutan &rarr; Database &amp; Code.gs</span>, jalankan <span className="font-mono text-xs">setupDatabase</span>, lalu pilih <em>Deploy &gt; New Version</em>.
             </li>
           </ol>
         </article>
@@ -210,13 +212,13 @@ export const RoleGuideAndAboutView: React.FC<RoleGuideAndAboutViewProps> = ({
               <strong>1. Verifikasi Pembayaran, Perpanjangan, +Slot &amp; Kirim Instan .XLSM:</strong> Buka menu <span className="font-semibold">Pesanan</span>, periksa bukti transfer serta lencana <span className="font-mono">[Perpanjang]</span> / <span className="font-mono">[+Slot]</span> dan kode promo bila ada. Klik <span className="font-semibold">Konfirmasi Pesanan</span> agar masa berlaku otomatis bertambah, kuota perangkat (<span className="font-mono">Max_Slots</span>) diperluas, atau file <span className="font-mono">.xlsm</span> baru terkirim ke email pembeli.
             </li>
             <li>
-              <strong>2. Kelola Lisensi, Kontak Klien, Kuota Perangkat &amp; Unduh .XLSM:</strong> Gunakan <span className="font-semibold">+ Tambah Lisensi</span> atau <span className="font-semibold">Edit</span> untuk mengisi Nama Klien, Instansi, Email Klien, No. WhatsApp, serta Kuota Perangkat (<span className="font-mono">2..25</span>), lalu unduh <span className="font-mono">.xlsm</span> dengan proteksi offline 7 hari &amp; anti-salin sheet terbaru.
+              <strong>2. Kelola Lisensi via Tombol &ldquo;Aksi&rdquo; &amp; Log Gabungan:</strong> Gunakan 1 tombol <span className="font-semibold">Aksi</span> pada tiap kartu/baris lisensi untuk mengakses <em>Riwayat Perangkat</em>, <em>Lihat Log Lisensi</em>, <em>Unduh Excel VBA</em>, <em>Print PDF</em>, pengingat <em>WA/Email</em>, <em>Edit</em>, <em>Reset Slot</em>, <em>Blokir/Aktifkan</em>, dan <em>Hapus</em>. Rekap lengkap tersedia di menu gabungan <span className="font-semibold">Log Lisensi &amp; Aktivitas</span>.
             </li>
             <li>
-              <strong>3. Detail Perangkat Multi-Slot &amp; Pengingat WA/Email H-14:</strong> Klik <span className="font-semibold">Perangkat</span> pada kartu atau tabel lisensi untuk memantau Slot 1, Slot 2, Slot 3..N dan riwayat verifikasinya atau melakukan reset 1-klik. Gunakan tombol <span className="font-semibold">WA</span>, <span className="font-semibold">Email</span>, atau strip <span className="font-semibold">Filter H-14</span> di atas daftar lisensi untuk menindaklanjuti klien sebelum masa aktif berakhir.
+              <strong>3. Detail Perangkat Multi-Slot &amp; Pengingat WA/Email H-14:</strong> Klik <span className="font-semibold">Perangkat</span> pada kartu atau tabel lisensi untuk memantau Slot 1, Slot 2, Slot 3..N dan riwayat verifikasinya. Bila diberi izin Pengingat oleh Super Admin, gunakan tombol <span className="font-semibold">WA</span>, <span className="font-semibold">Email</span>, atau strip <span className="font-semibold">Filter H-14</span> untuk menindaklanjuti klien sebelum masa aktif berakhir.
             </li>
             <li>
-              <strong>4. Balas Chat Pengunjung &amp; Navigasi Ringkas:</strong> Gunakan menu utama untuk operasional harian dan buka <span className="font-semibold">Pengaturan Lanjutan &rarr; Panduan &amp; Dokumentasi</span> kapan saja untuk mengunduh panduan PDF. Korespondensi resmi terhubung ke <strong>admin@aha-mathlab.com</strong> dan <strong>poncow@aha-mathlab.com</strong>.
+              <strong>4. Balas, Hapus &amp; Sudahi Chat sebagai &ldquo;Mas AHA (admin)&rdquo;:</strong> Gunakan menu <span className="font-semibold">Chat Pengunjung</span> untuk membalas pertanyaan tamu dengan tampilan kontras aman, menutup sesi via <span className="font-semibold">Sudahi Chat</span> (mengirim ucapan terima kasih otomatis), atau menghapus riwayat bila diberi izin oleh Super Admin.
             </li>
           </ol>
 
@@ -239,7 +241,7 @@ export const RoleGuideAndAboutView: React.FC<RoleGuideAndAboutViewProps> = ({
                 Riwayat Versi &amp; Catatan Perubahan Aplikasi
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Dokumentasi rilis resmi dashboard, Google Apps Script (Code.gs {APP_VERSION}), skema 9 tab Spreadsheet (+ Chat_Pesan), dan generator Excel VBA AHA MATH LAB.
+                Dokumentasi versi aplikasi ({APP_VERSION}), Google Apps Script (Code.gs v1.2.0), skema 10 tab Spreadsheet, dan generator Excel VBA AHA MATH LAB.
               </p>
             </div>
           </div>

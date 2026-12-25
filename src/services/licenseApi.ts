@@ -9,6 +9,7 @@ import {
   type LabId,
   type LicenseExtraSlot,
   type LicenseItem,
+  type LicenseUsageHistoryEntry,
   type OrderExcelAttachment,
   type OrderStatus,
   type PaymentMethod,
@@ -19,6 +20,7 @@ import {
   type UserSession,
   type VerifyResponse,
 } from '../types/license';
+import { CODE_GS_VERSION } from '../data/hiddenScripts';
 import {
   ALL_CATALOG_MODULES,
   SELLABLE_MODULES,
@@ -100,6 +102,7 @@ const STORAGE_KEYS = {
   SESSION: 'aha_admin_session',
   DEMO_LICENSES: 'aha_demo_licenses',
   DEMO_LOGS: 'aha_demo_logs',
+  DEMO_USAGE_HISTORY: 'aha_demo_usage_history',
   DEMO_USERS: 'aha_demo_users',
   DEMO_SETTINGS: 'aha_demo_settings',
   ROLE_PERMISSIONS: 'aha_role_permissions',
@@ -116,6 +119,8 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
       licenses: true,
       orders: true,
       logs: true,
+      license_usage: true,
+      chat: true,
       users: true,
       scripts: true,
       appearance: true,
@@ -138,6 +143,15 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
       can_manage_catalog: true,
       can_manage_payments: true,
       can_manage_info_pages: true,
+      can_manage_branding_media: true,
+      can_manage_theme_dashboard: true,
+      can_manage_promo_bundle: true,
+      can_manage_reminders: true,
+      can_manage_chat_settings: true,
+      can_reply_chat: true,
+      can_delete_chat: true,
+      can_manage_database: true,
+      can_manage_users: true,
     },
   },
   Admin: {
@@ -145,6 +159,8 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
       licenses: true,
       orders: true,
       logs: true,
+      license_usage: true,
+      chat: true,
       users: false,
       scripts: false,
       appearance: false,
@@ -167,6 +183,15 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
       can_manage_catalog: false,
       can_manage_payments: false,
       can_manage_info_pages: false,
+      can_manage_branding_media: false,
+      can_manage_theme_dashboard: false,
+      can_manage_promo_bundle: false,
+      can_manage_reminders: false,
+      can_manage_chat_settings: false,
+      can_reply_chat: true,
+      can_delete_chat: false,
+      can_manage_database: false,
+      can_manage_users: false,
     },
   },
 };
@@ -179,6 +204,8 @@ export function sanitizeRolePermissions(input?: Partial<RolePermissionsMap> | nu
       licenses: incoming?.tabs?.licenses ?? def.tabs.licenses,
       orders: incoming?.tabs?.orders ?? def.tabs.orders,
       logs: incoming?.tabs?.logs ?? def.tabs.logs,
+      license_usage: incoming?.tabs?.license_usage ?? def.tabs.license_usage,
+      chat: incoming?.tabs?.chat ?? def.tabs.chat,
       users: incoming?.tabs?.users ?? def.tabs.users,
       scripts: incoming?.tabs?.scripts ?? def.tabs.scripts,
       appearance: incoming?.tabs?.appearance ?? def.tabs.appearance,
@@ -189,6 +216,7 @@ export function sanitizeRolePermissions(input?: Partial<RolePermissionsMap> | nu
       tabs.users = true;
       tabs.database = true;
       tabs.appearance = true;
+      tabs.license_usage = true;
     }
     const actions = {
       can_add_license: incoming?.actions?.can_add_license ?? def.actions.can_add_license,
@@ -206,12 +234,34 @@ export function sanitizeRolePermissions(input?: Partial<RolePermissionsMap> | nu
       can_manage_catalog: incoming?.actions?.can_manage_catalog ?? def.actions.can_manage_catalog,
       can_manage_payments: incoming?.actions?.can_manage_payments ?? def.actions.can_manage_payments,
       can_manage_info_pages: incoming?.actions?.can_manage_info_pages ?? def.actions.can_manage_info_pages,
+      can_manage_branding_media:
+        incoming?.actions?.can_manage_branding_media ?? def.actions.can_manage_branding_media,
+      can_manage_theme_dashboard:
+        incoming?.actions?.can_manage_theme_dashboard ?? def.actions.can_manage_theme_dashboard,
+      can_manage_promo_bundle:
+        incoming?.actions?.can_manage_promo_bundle ?? def.actions.can_manage_promo_bundle,
+      can_manage_reminders:
+        incoming?.actions?.can_manage_reminders ?? def.actions.can_manage_reminders,
+      can_manage_chat_settings:
+        incoming?.actions?.can_manage_chat_settings ?? def.actions.can_manage_chat_settings,
+      can_reply_chat: incoming?.actions?.can_reply_chat ?? def.actions.can_reply_chat,
+      can_delete_chat: incoming?.actions?.can_delete_chat ?? def.actions.can_delete_chat,
+      can_manage_database:
+        incoming?.actions?.can_manage_database ?? def.actions.can_manage_database,
+      can_manage_users: incoming?.actions?.can_manage_users ?? def.actions.can_manage_users,
     };
     if (role === 'Super Admin') {
       actions.can_manage_prefixes = true;
       actions.can_manage_catalog = true;
       actions.can_manage_payments = true;
       actions.can_manage_info_pages = true;
+      actions.can_manage_branding_media = true;
+      actions.can_manage_theme_dashboard = true;
+      actions.can_manage_promo_bundle = true;
+      actions.can_manage_reminders = true;
+      actions.can_manage_chat_settings = true;
+      actions.can_manage_database = true;
+      actions.can_manage_users = true;
     }
     return { tabs, actions };
   };
@@ -517,6 +567,7 @@ export function generateOrderId(dateStr?: string): string {
 function seedDemoData(): {
   licenses: LicenseItem[];
   logs: ActivityLog[];
+  usageHistory: LicenseUsageHistoryEntry[];
   users: DemoUserRecord[];
   settings: AppSettings;
 } {
@@ -652,6 +703,53 @@ function seedDemoData(): {
     },
   ];
 
+  const usageHistory: LicenseUsageHistoryEntry[] = [
+    {
+      waktu: `${today} 09:05:11`,
+      license_key: 'AHA111-K92M-X4LP',
+      nama_klien: 'SMA Negeri 1 Nusantara',
+      kode_modul: 'AHA111',
+      status_penggunaan: 'SUDAH DIGUNAKAN',
+      device_id: 'WIN-4B7C192399AA',
+      device_name: 'LAPTOP-GURU-02',
+      slot_digunakan: 'Slot 2',
+      keterangan: 'Validasi harian berhasil (berlaku hari ini)',
+    },
+    {
+      waktu: `${today} 08:14:22`,
+      license_key: 'AHA111-K92M-X4LP',
+      nama_klien: 'SMA Negeri 1 Nusantara',
+      kode_modul: 'AHA111',
+      status_penggunaan: 'SUDAH DIGUNAKAN',
+      device_id: 'WIN-9A2F88104B12',
+      device_name: 'LAB-MATEMATIKA-01',
+      slot_digunakan: 'Slot 1',
+      keterangan: 'Validasi harian berhasil (berlaku hari ini)',
+    },
+    {
+      waktu: `${today} 07:45:03`,
+      license_key: 'AHA116-Q77N-R2VX',
+      nama_klien: 'Bimbel Cerdas Mandiri',
+      kode_modul: 'AHA116',
+      status_penggunaan: 'SUDAH DIGUNAKAN',
+      device_id: 'WIN-110D442A8E31',
+      device_name: 'PC-TUTOR-01',
+      slot_digunakan: 'Slot 1',
+      keterangan: 'Aktivasi perdana Slot 1',
+    },
+    {
+      waktu: `${today} 07:12:40`,
+      license_key: 'AHA116-Z84P-L5CJ',
+      nama_klien: 'Privat Matematika Budi',
+      kode_modul: 'AHA116',
+      status_penggunaan: 'DIBLOKIR',
+      device_id: 'WIN-778E001F4D20',
+      device_name: 'PC-RUMAH',
+      slot_digunakan: 'Slot 1',
+      keterangan: 'Status lisensi nonaktif',
+    },
+  ];
+
   const users: DemoUserRecord[] = [
     { username: 'superadmin', password: 'super123', role: 'Super Admin' },
     { username: 'admin', password: 'admin123', role: 'Admin' },
@@ -665,9 +763,10 @@ function seedDemoData(): {
 
   localStorage.setItem(STORAGE_KEYS.DEMO_LICENSES, JSON.stringify(licenses));
   localStorage.setItem(STORAGE_KEYS.DEMO_LOGS, JSON.stringify(logs));
+  localStorage.setItem(STORAGE_KEYS.DEMO_USAGE_HISTORY, JSON.stringify(usageHistory));
   localStorage.setItem(STORAGE_KEYS.DEMO_USERS, JSON.stringify(users));
   localStorage.setItem(STORAGE_KEYS.DEMO_SETTINGS, JSON.stringify(settings));
-  return { licenses, logs, users, settings };
+  return { licenses, logs, usageHistory, users, settings };
 }
 
 export function resetDemoDatabase() {
@@ -678,13 +777,16 @@ function getDemoStore() {
   try {
     const rawL = localStorage.getItem(STORAGE_KEYS.DEMO_LICENSES);
     const rawLogs = localStorage.getItem(STORAGE_KEYS.DEMO_LOGS);
+    const rawHist = localStorage.getItem(STORAGE_KEYS.DEMO_USAGE_HISTORY);
     const rawUsers = localStorage.getItem(STORAGE_KEYS.DEMO_USERS);
     const rawSettings = localStorage.getItem(STORAGE_KEYS.DEMO_SETTINGS);
     if (!rawL || !rawLogs || !rawUsers || !rawSettings) return seedDemoData();
     const parsedLicenses = (JSON.parse(rawL) as Partial<LicenseItem>[]).map(normalizeLicenseItemRecord);
+    const parsedUsageHistory = rawHist ? (JSON.parse(rawHist) as LicenseUsageHistoryEntry[]) : [];
     return {
       licenses: parsedLicenses,
       logs: JSON.parse(rawLogs) as ActivityLog[],
+      usageHistory: parsedUsageHistory,
       users: JSON.parse(rawUsers) as DemoUserRecord[],
       settings: JSON.parse(rawSettings) as AppSettings,
     };
@@ -696,11 +798,15 @@ function getDemoStore() {
 function saveDemoStore(data: {
   licenses: LicenseItem[];
   logs: ActivityLog[];
+  usageHistory?: LicenseUsageHistoryEntry[];
   users: DemoUserRecord[];
   settings: AppSettings;
 }): void {
   localStorage.setItem(STORAGE_KEYS.DEMO_LICENSES, JSON.stringify(data.licenses));
   localStorage.setItem(STORAGE_KEYS.DEMO_LOGS, JSON.stringify(data.logs.slice(0, 200)));
+  if (data.usageHistory) {
+    localStorage.setItem(STORAGE_KEYS.DEMO_USAGE_HISTORY, JSON.stringify(data.usageHistory.slice(0, 300)));
+  }
   localStorage.setItem(STORAGE_KEYS.DEMO_USERS, JSON.stringify(data.users));
   localStorage.setItem(STORAGE_KEYS.DEMO_SETTINGS, JSON.stringify(data.settings));
 }
@@ -813,14 +919,22 @@ async function postToGas<T>(gasUrl: string, payload: Record<string, unknown>): P
     }
   }
 
+  // Pastikan setiap permintaan GAS selalu menyertakan spreadsheet_url yang aktif
+  const effectivePayload: Record<string, unknown> = {
+    ...(payload || {}),
+  };
+  if (!effectivePayload.spreadsheet_url || !String(effectivePayload.spreadsheet_url).trim()) {
+    effectivePayload.spreadsheet_url = getSavedSpreadsheetUrl();
+  }
+
   // Jika payload memiliki spreadsheet_url yang merupakan shortlink, urai ke link asli Google Sheets
-  if (payload && typeof payload === 'object' && payload.spreadsheet_url) {
-    const rawSheet = String(payload.spreadsheet_url).trim();
+  if (effectivePayload.spreadsheet_url) {
+    const rawSheet = String(effectivePayload.spreadsheet_url).trim();
     if (isShortlinkUrl(rawSheet)) {
       try {
         const resolvedSheet = await resolveShortlinkUrl(rawSheet);
         if (resolvedSheet.resolvedUrl) {
-          payload.spreadsheet_url = resolvedSheet.resolvedUrl;
+          effectivePayload.spreadsheet_url = resolvedSheet.resolvedUrl;
         }
       } catch {
         // Lanjutkan
@@ -835,7 +949,7 @@ async function postToGas<T>(gasUrl: string, payload: Record<string, unknown>): P
     headers: {
       'Content-Type': 'text/plain;charset=utf-8',
     },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(effectivePayload),
   });
 
   if (!response.ok) {
@@ -1062,6 +1176,7 @@ export async function fetchDashboardData(
     return {
       licenses: store.licenses,
       logs: store.logs,
+      usageHistory: store.usageHistory || [],
       users: actorRole === 'Super Admin' ? store.users.map(({ username, role }) => ({ username, role })) : [],
       settings: {
         ...store.settings,
@@ -1075,6 +1190,7 @@ export async function fetchDashboardData(
     success: boolean;
     licenses?: LicenseItem[];
     logs?: ActivityLog[];
+    usage_history?: LicenseUsageHistoryEntry[];
     users?: AppUser[];
     settings?: AppSettings & { role_permissions?: string | RolePermissionsMap };
     message?: string;
@@ -1111,6 +1227,7 @@ export async function fetchDashboardData(
   saveDemoStore({
     licenses: normalizedLicenses,
     logs: res.logs || [],
+    usageHistory: res.usage_history || currentDemo.usageHistory || [],
     users: currentDemo.users,
     settings: {
       default_validity_days: res.settings?.default_validity_days ?? '365',
@@ -1124,6 +1241,7 @@ export async function fetchDashboardData(
   return {
     licenses: normalizedLicenses,
     logs: res.logs || [],
+    usageHistory: res.usage_history || [],
     users: actorRole === 'Super Admin' ? res.users || [] : [],
     settings: {
       default_validity_days: res.settings?.default_validity_days ?? '365',
@@ -1152,6 +1270,7 @@ export async function pullDataFromDatabase(
     success: boolean;
     licenses?: LicenseItem[];
     logs?: ActivityLog[];
+    usage_history?: LicenseUsageHistoryEntry[];
     users?: AppUser[];
     settings?: AppSettings & { role_permissions?: string | RolePermissionsMap };
     message?: string;
@@ -1189,6 +1308,7 @@ export async function pullDataFromDatabase(
   saveDemoStore({
     licenses: normalizedLicenses,
     logs: res.logs || [],
+    usageHistory: res.usage_history || store.usageHistory || [],
     users: store.users,
     settings: nextSettings,
   });
@@ -1202,6 +1322,7 @@ export async function pullDataFromDatabase(
     data: {
       licenses: normalizedLicenses,
       logs: res.logs || [],
+      usageHistory: res.usage_history || [],
       users: actorRole === 'Super Admin' ? res.users || [] : [],
       settings: nextSettings,
     },
@@ -1214,10 +1335,12 @@ export async function pushDataToDatabase(
   snapshot?: {
     licenses?: LicenseItem[];
     logs?: ActivityLog[];
+    usageHistory?: LicenseUsageHistoryEntry[];
     users?: AppUser[];
     settings?: AppSettings;
     actorUsername?: string;
     replaceLicenses?: boolean;
+    replaceUsageHistory?: boolean;
   }
 ): Promise<{ success: boolean; message: string; syncedAt: string }> {
   const targetGas = gasUrl.trim() || DEFAULT_GAS_URL;
@@ -1253,6 +1376,19 @@ export async function pushDataToDatabase(
     hasil: String(lg.hasil || '').trim(),
   }));
 
+  const usageHistoryToPush = snapshot?.usageHistory ?? store.usageHistory ?? [];
+  const serializedUsageHistory = usageHistoryToPush.slice(0, 300).map((uh) => ({
+    waktu: String(uh.waktu || '').trim(),
+    license_key: String(uh.license_key || '').trim().toUpperCase(),
+    nama_klien: String(uh.nama_klien || '').trim(),
+    kode_modul: String(uh.kode_modul || '').trim().toUpperCase(),
+    status_penggunaan: String(uh.status_penggunaan || '').trim(),
+    device_id: String(uh.device_id || '').trim(),
+    device_name: String(uh.device_name || '').trim(),
+    slot_digunakan: String(uh.slot_digunakan || '-').trim(),
+    keterangan: String(uh.keterangan || '').trim(),
+  }));
+
   const demoPassMap = new Map(
     store.users.map((u) => [u.username.trim().toLowerCase(), u.password])
   );
@@ -1278,8 +1414,10 @@ export async function pushDataToDatabase(
     actor_username: snapshot?.actorUsername || '',
     spreadsheet_url: targetSheet,
     replace_licenses: Boolean(snapshot?.replaceLicenses),
+    replace_usage_history: Boolean(snapshot?.replaceUsageHistory),
     licenses: serializedLicenses,
     logs: serializedLogs,
+    usage_history: serializedUsageHistory,
     users: serializedUsers,
     settings: {
       default_validity_days: settingsToPush.default_validity_days ?? '365',
@@ -1300,7 +1438,7 @@ export async function pushDataToDatabase(
         success: true,
         syncedAt,
         message:
-          'Struktur database diselaraskan. Perbarui & Deploy Code.gs v2.0.0 agar fitur sync_push penuh aktif.',
+          'Struktur database diselaraskan. Perbarui & Deploy Code.gs v1.2.0 agar fitur sync_push penuh aktif.',
       };
     }
     throw new Error(res.message || 'Gagal mengirim data ke database Google Sheets.');
@@ -1670,11 +1808,35 @@ export async function bulkLicensesAction(
     };
   }
 
-  return postToGas(gasUrl, {
+  const res = await postToGas<{ success: boolean; message: string }>(gasUrl, {
     action: 'bulk_licenses',
     license_keys: licenseKeys,
     operation,
   });
+
+  if (res.success) {
+    const store = getDemoStore();
+    const keySet = new Set(licenseKeys.map((k) => k.toUpperCase()));
+    if (operation === 'delete') {
+      store.licenses = store.licenses.filter((l) => !keySet.has(l.license_key.toUpperCase()));
+    } else {
+      store.licenses.forEach((l) => {
+        if (!keySet.has(l.license_key.toUpperCase())) return;
+        if (operation === 'activate') l.status = 'Aktif';
+        if (operation === 'block') l.status = 'Nonaktif';
+        if (operation === 'reset_slots') {
+          l.slot_1_id = '';
+          l.slot_1_info = '';
+          l.slot_2_id = '';
+          l.slot_2_info = '';
+          l.extra_slots = [];
+        }
+      });
+    }
+    saveDemoStore(store);
+  }
+
+  return res;
 }
 
 export async function updateLicenseExpiry(
@@ -1764,17 +1926,26 @@ export async function deleteLicense(
   gasUrl: string,
   licenseKey: string
 ): Promise<{ success: boolean; message: string }> {
+  const keyUpper = licenseKey.trim().toUpperCase();
   if (mode === 'demo') {
     const store = getDemoStore();
-    store.licenses = store.licenses.filter((l) => l.license_key !== licenseKey);
+    store.licenses = store.licenses.filter((l) => l.license_key.toUpperCase() !== keyUpper);
     saveDemoStore(store);
     return { success: true, message: 'Lisensi berhasil dihapus.' };
   }
 
-  return postToGas(gasUrl, {
+  const res = await postToGas<{ success: boolean; message: string }>(gasUrl, {
     action: 'delete_license',
-    license_key: licenseKey,
+    license_key: keyUpper,
   });
+
+  if (res.success) {
+    const store = getDemoStore();
+    store.licenses = store.licenses.filter((l) => l.license_key.toUpperCase() !== keyUpper);
+    saveDemoStore(store);
+  }
+
+  return res;
 }
 
 export async function clearActivityLogs(
@@ -1788,7 +1959,13 @@ export async function clearActivityLogs(
     return { success: true, message: 'Seluruh log aktivitas berhasil dihapus.' };
   }
 
-  return postToGas(gasUrl, { action: 'clear_logs' });
+  const res = await postToGas<{ success: boolean; message: string }>(gasUrl, { action: 'clear_logs' });
+  if (res.success) {
+    const store = getDemoStore();
+    store.logs = [];
+    saveDemoStore(store);
+  }
+  return res;
 }
 
 export async function deleteActivityLogItem(
@@ -1811,12 +1988,117 @@ export async function deleteActivityLogItem(
     return { success: true, message: 'Log aktivitas dihapus.' };
   }
 
-  return postToGas(gasUrl, {
+  const res = await postToGas<{ success: boolean; message: string }>(gasUrl, {
     action: 'delete_log',
     waktu: log.waktu,
     license_key: log.license_key,
     device_id: log.device_id,
   });
+  if (res.success) {
+    const store = getDemoStore();
+    const idx = store.logs.findIndex(
+      (l) =>
+        l.waktu === log.waktu &&
+        l.license_key === log.license_key &&
+        l.device_id === log.device_id
+    );
+    if (idx >= 0) {
+      store.logs.splice(idx, 1);
+      saveDemoStore(store);
+    }
+  }
+  return res;
+}
+
+export async function clearUsageHistory(
+  mode: 'gas' | 'demo',
+  gasUrl: string
+): Promise<{ success: boolean; message: string }> {
+  const store = getDemoStore();
+  if (mode === 'demo') {
+    store.usageHistory = [];
+    saveDemoStore(store);
+    return { success: true, message: 'Seluruh histori Log Lisensi berhasil dihapus.' };
+  }
+
+  const res = await postToGas<{ success: boolean; message: string }>(gasUrl, {
+    action: 'clear_usage_history',
+  });
+  if (res.success) {
+    store.usageHistory = [];
+    saveDemoStore(store);
+  }
+  return res;
+}
+
+export async function deleteUsageHistoryItem(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  entry: LicenseUsageHistoryEntry
+): Promise<{ success: boolean; message: string }> {
+  const keyUpper = String(entry.license_key || '').trim().toUpperCase();
+  const removeLocal = () => {
+    const store = getDemoStore();
+    const hist = store.usageHistory || [];
+    const idx = hist.findIndex(
+      (h) =>
+        String(h.license_key || '').trim().toUpperCase() === keyUpper &&
+        String(h.waktu || '').trim() === String(entry.waktu || '').trim() &&
+        String(h.device_id || '').trim() === String(entry.device_id || '').trim()
+    );
+    if (idx >= 0) {
+      hist.splice(idx, 1);
+      store.usageHistory = hist;
+      saveDemoStore(store);
+    }
+  };
+
+  if (mode === 'demo') {
+    removeLocal();
+    return { success: true, message: 'Baris histori Log Lisensi berhasil dihapus.' };
+  }
+
+  const res = await postToGas<{ success: boolean; message: string }>(gasUrl, {
+    action: 'delete_usage_history',
+    license_key: keyUpper,
+    waktu: entry.waktu,
+    device_id: entry.device_id,
+    delete_all_for_key: false,
+  });
+  if (res.success) {
+    removeLocal();
+  }
+  return res;
+}
+
+export async function deleteUsageHistoryByLicenseKey(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  licenseKey: string
+): Promise<{ success: boolean; message: string }> {
+  const keyUpper = licenseKey.trim().toUpperCase();
+  const removeLocalKey = () => {
+    const store = getDemoStore();
+    store.usageHistory = (store.usageHistory || []).filter(
+      (h) => String(h.license_key || '').trim().toUpperCase() !== keyUpper
+    );
+    saveDemoStore(store);
+  };
+
+  if (mode === 'demo') {
+    removeLocalKey();
+    return { success: true, message: `Histori Log Lisensi untuk ${keyUpper} berhasil dihapus.` };
+  }
+
+  const res = await postToGas<{ success: boolean; message: string }>(gasUrl, {
+    action: 'delete_usage_history',
+    license_key: keyUpper,
+    delete_all_for_key: true,
+  });
+  if (res.success) {
+    removeLocalKey();
+  }
+  return res;
 }
 
 export async function addAppUser(
@@ -2074,12 +2356,14 @@ export async function syncDatabaseStructure(
 export async function simulateVerifyApi(
   mode: 'gas' | 'demo',
   gasUrl: string,
-  params: { key: string; dev_id: string; dev_name: string; lab?: LabId | '' }
+  params: { key: string; dev_id: string; dev_name: string; lab?: LabId | ''; module_code?: string; prefix?: string }
 ): Promise<VerifyResponse> {
   const key = params.key.trim().toUpperCase();
   const devId = params.dev_id.trim();
   const devName = params.dev_name.trim() || 'Perangkat Tidak Dikenal';
   const targetLab = (params.lab || '').trim().toUpperCase() as LabId | '';
+  const reqModuleCode = (params.module_code || '').trim().toUpperCase();
+  const reqPrefix = (params.prefix || '').trim().toUpperCase();
 
   if (mode === 'demo') {
     const store = getDemoStore();
@@ -2087,7 +2371,7 @@ export async function simulateVerifyApi(
     const todayStr = formatTodayDate();
     const lic = store.licenses.find((l) => l.license_key.toUpperCase() === key);
 
-    const recordLog = (hasil: string) => {
+    const recordLog = (hasil: string, statusHist?: string, slotLabel = '-', ket = '') => {
       store.logs.unshift({
         waktu: nowStr,
         license_key: key,
@@ -2095,6 +2379,22 @@ export async function simulateVerifyApi(
         device_name: devName,
         hasil,
       });
+      if (statusHist) {
+        store.usageHistory = [
+          {
+            waktu: nowStr,
+            license_key: key,
+            nama_klien: lic?.nama_klien || '-',
+            kode_modul: lic?.kode_modul || reqModuleCode || '-',
+            status_penggunaan: statusHist,
+            device_id: devId,
+            device_name: devName,
+            slot_digunakan: slotLabel,
+            keterangan: ket,
+          },
+          ...(store.usageHistory || []),
+        ].slice(0, 300);
+      }
       saveDemoStore(store);
     };
 
@@ -2103,22 +2403,45 @@ export async function simulateVerifyApi(
     }
 
     if (!lic) {
-      recordLog('INVALID');
+      recordLog('INVALID', 'TIDAK VALID', '-', 'Kode lisensi tidak ditemukan');
       return { status: 'INVALID', message: 'Kode lisensi tidak terdaftar' };
     }
 
+    const keyPrefixPart = key.includes('-') ? key.split('-')[0].trim() : '';
+    if (reqPrefix && keyPrefixPart && reqPrefix !== keyPrefixPart) {
+      recordLog('INVALID_MODULE_PREFIX', 'DITOLAK (PREFIX TIDAK COCOK)', '-', `Prefix ${reqPrefix} tidak sesuai kode`);
+      return { status: 'BLOCKED', message: `Prefix kode lisensi (${reqPrefix}) tidak valid.` };
+    }
+
+    const licMods = String(lic.kode_modul || '')
+      .toUpperCase()
+      .split(/[,;|/\s]+/)
+      .filter(Boolean);
+    if (reqModuleCode && licMods.length > 0 && !licMods.includes(reqModuleCode)) {
+      recordLog(
+        'INVALID_MODULE_PREFIX',
+        'DITOLAK (PREFIX TIDAK COCOK)',
+        '-',
+        `Lisensi ${lic.kode_modul} dicoba pada file Excel ${reqModuleCode}`
+      );
+      return {
+        status: 'BLOCKED',
+        message: `Prefix/kode modul tidak cocok: lisensi ${key} hanya untuk modul ${lic.kode_modul}, bukan ${reqModuleCode}.`,
+      };
+    }
+
     if (lic.status !== 'Aktif') {
-      recordLog('BLOCKED');
+      recordLog('BLOCKED', 'DIBLOKIR', '-', 'Status lisensi nonaktif');
       return { status: 'BLOCKED', message: 'Lisensi dinonaktifkan oleh admin' };
     }
 
     if (lic.expired_date && lic.expired_date < todayStr) {
-      recordLog('EXPIRED');
+      recordLog('EXPIRED', 'KADALUARSA', '-', `Berakhir pada ${lic.expired_date}`);
       return { status: 'EXPIRED', message: 'Masa aktif lisensi habis' };
     }
 
     if (targetLab && !isLabEnabledForLicense(lic, targetLab)) {
-      recordLog(`BLOCKED_${targetLab}`);
+      recordLog(`BLOCKED_${targetLab}`, 'DIBLOKIR', '-', `Lab ${targetLab} nonaktif`);
       return {
         status: 'BLOCKED',
         lab: targetLab,
@@ -2130,12 +2453,13 @@ export async function simulateVerifyApi(
     const maxSlots = getLicenseMaxSlots(lic);
 
     if (devId === lic.slot_1_id || devId === lic.slot_2_id) {
+      const slotNo = devId === lic.slot_1_id ? 1 : 2;
       lic.last_seen = nowStr;
-      recordLog(targetLab ? `VALID_${targetLab}` : 'VALID');
+      recordLog(targetLab ? `VALID_${targetLab}` : 'VALID', 'SUDAH DIGUNAKAN', `Slot ${slotNo}`, 'Validasi harian berhasil (berlaku 1 hari)');
       return {
         status: 'VALID',
-        message: 'Perangkat terverifikasi',
-        slot: devId === lic.slot_1_id ? 1 : 2,
+        message: 'Perangkat terverifikasi (berlaku 1 hari kalender)',
+        slot: slotNo,
         nama_klien: lic.nama_klien,
         expired_date: lic.expired_date || null,
         lab: targetLab || undefined,
@@ -2144,6 +2468,7 @@ export async function simulateVerifyApi(
 
     const extraIdx = extraSlots.findIndex((s) => s.id === devId);
     if (extraIdx >= 0) {
+      const slotNo = 3 + extraIdx;
       extraSlots[extraIdx] = {
         id: devId,
         info: `${devName} (${nowStr})`,
@@ -2151,11 +2476,11 @@ export async function simulateVerifyApi(
       };
       lic.extra_slots = extraSlots;
       lic.last_seen = nowStr;
-      recordLog(targetLab ? `VALID_${targetLab}` : 'VALID');
+      recordLog(targetLab ? `VALID_${targetLab}` : 'VALID', 'SUDAH DIGUNAKAN', `Slot ${slotNo}`, 'Validasi harian berhasil (Slot tambahan)');
       return {
         status: 'VALID',
         message: 'Perangkat terverifikasi',
-        slot: 3 + extraIdx,
+        slot: slotNo,
         nama_klien: lic.nama_klien,
         expired_date: lic.expired_date || null,
         lab: targetLab || undefined,
@@ -2166,7 +2491,7 @@ export async function simulateVerifyApi(
       lic.slot_1_id = devId;
       lic.slot_1_info = `${devName} (${nowStr})`;
       lic.last_seen = nowStr;
-      recordLog(targetLab ? `VALID_${targetLab}` : 'VALID');
+      recordLog(targetLab ? `VALID_${targetLab}` : 'VALID', 'SUDAH DIGUNAKAN', 'Slot 1', 'Aktivasi perdana Slot 1');
       return {
         status: 'VALID',
         message: 'Terdaftar di Slot 1',
@@ -2181,7 +2506,7 @@ export async function simulateVerifyApi(
       lic.slot_2_id = devId;
       lic.slot_2_info = `${devName} (${nowStr})`;
       lic.last_seen = nowStr;
-      recordLog(targetLab ? `VALID_${targetLab}` : 'VALID');
+      recordLog(targetLab ? `VALID_${targetLab}` : 'VALID', 'SUDAH DIGUNAKAN', 'Slot 2', 'Aktivasi perdana Slot 2');
       return {
         status: 'VALID',
         message: 'Terdaftar di Slot 2',
@@ -2199,7 +2524,7 @@ export async function simulateVerifyApi(
         { id: devId, info: `${devName} (${nowStr})`, last_seen: nowStr },
       ];
       lic.last_seen = nowStr;
-      recordLog(targetLab ? `VALID_${targetLab}` : 'VALID');
+      recordLog(targetLab ? `VALID_${targetLab}` : 'VALID', 'SUDAH DIGUNAKAN', `Slot ${slotNo}`, `Aktivasi perdana Slot ${slotNo}`);
       return {
         status: 'VALID',
         message: `Terdaftar di Slot ${slotNo}`,
@@ -2210,7 +2535,7 @@ export async function simulateVerifyApi(
       };
     }
 
-    recordLog('LIMIT_REACHED');
+    recordLog('LIMIT_REACHED', 'KUOTA PENUH', '-', `Batas ${maxSlots} perangkat tercapai`);
     return { status: 'LIMIT_REACHED', message: `Batas maksimal ${maxSlots} perangkat telah tercapai` };
   }
 
@@ -2220,6 +2545,8 @@ export async function simulateVerifyApi(
     dev_id: devId,
     dev_name: devName,
     ...(targetLab ? { lab: targetLab } : {}),
+    ...(reqModuleCode ? { module_code: reqModuleCode } : {}),
+    ...(reqPrefix ? { prefix: reqPrefix } : {}),
   });
 }
 
@@ -2312,6 +2639,7 @@ function appendDatabaseWorkbookSheets(
     licenseRows: string[][];
     orderRows?: string[][];
     logRows: string[][];
+    usageHistoryRows?: string[][];
     adminRows: string[][];
     settingsRows: string[][];
     chatRows?: string[][];
@@ -2402,8 +2730,35 @@ function appendDatabaseWorkbookSheets(
     ['Waktu', 'License_Key', 'Device_ID', 'Device_Name', 'Hasil'],
     ...payload.logRows,
   ]);
-  logWs['!cols'] = [{ wch: 21 }, { wch: 22 }, { wch: 20 }, { wch: 28 }, { wch: 18 }];
+  logWs['!cols'] = [{ wch: 21 }, { wch: 22 }, { wch: 20 }, { wch: 28 }, { wch: 22 }];
   XLSX.utils.book_append_sheet(wb, logWs, 'Log_Aktivitas');
+
+  const histWs = XLSX.utils.aoa_to_sheet([
+    [
+      'Waktu',
+      'License_Key',
+      'Nama_Klien',
+      'Kode_Modul',
+      'Status_Penggunaan',
+      'Device_ID',
+      'Device_Name',
+      'Slot_Digunakan',
+      'Keterangan',
+    ],
+    ...(payload.usageHistoryRows || []),
+  ]);
+  histWs['!cols'] = [
+    { wch: 21 },
+    { wch: 22 },
+    { wch: 26 },
+    { wch: 14 },
+    { wch: 24 },
+    { wch: 20 },
+    { wch: 26 },
+    { wch: 14 },
+    { wch: 40 },
+  ];
+  XLSX.utils.book_append_sheet(wb, histWs, 'Histori_Penggunaan');
 
   const adminWs = XLSX.utils.aoa_to_sheet([
     ['Username', 'Password', 'Role'],
@@ -2543,7 +2898,7 @@ function buildDatabaseSettingsRows(
   spreadsheetUrl: string,
   rolePermissions: RolePermissionsMap
 ): string[][] {
-  const scriptVer = APP_VERSION.replace(/^v/i, '');
+  const vbaVer = APP_VERSION.replace(/^v/i, '');
   const sellableLive = getLiveSellableModules(siteCfg.catalogGroups);
   const sellableCodes =
     (sellableLive.length > 0 ? sellableLive : SELLABLE_MODULES).map((m) => m.code).join(',');
@@ -2558,9 +2913,15 @@ function buildDatabaseSettingsRows(
 
   return [
     ['app_version', APP_VERSION],
-    ['script_version', scriptVer],
-    ['vba_module_version', scriptVer],
-    ['vba_offline_grace_days', '7'],
+    ['script_version', CODE_GS_VERSION],
+    ['vba_module_version', vbaVer],
+    ['vba_offline_grace_days', '1'],
+    ['same_day_license_validation', 'true'],
+    ['prefix_excel_validation', 'true'],
+    ['license_usage_history_tab', 'true'],
+    ['menu_titles_no_truncate', 'true'],
+    ['license_log_popup_enabled', 'true'],
+    ['merged_ordering_guide_page', 'true'],
     ['vba_formula_hidden', 'true'],
     ['vba_anti_copy_move', 'true'],
     ['self_service_renewal_enabled', 'true'],
@@ -2579,6 +2940,11 @@ function buildDatabaseSettingsRows(
     ['hierarchical_prefixes', 'true'],
     ['prefix_format', 'AHA<ModulUtama><ModulInduk><SubModul>-XXXX-XXXX'],
     ['visitor_chat_enabled', 'true'],
+    ['chat_auto_greeting_enabled', siteCfg.chatSettings?.autoGreetingEnabled === false ? 'false' : 'true'],
+    ['chat_admin_display_name', siteCfg.chatSettings?.adminDisplayName || 'Mas AHA (admin)'],
+    ['chat_end_button_enabled', siteCfg.chatSettings?.enableEndChatButton === false ? 'false' : 'true'],
+    ['pwa_install_button_removed', 'true'],
+    ['rbac_full_settings_coverage', 'true'],
     ['visitor_stats_in_sheets', 'true'],
     ['compact_settings_menu', 'true'],
     ['topbar_sheets_icon', 'true'],
@@ -2613,6 +2979,7 @@ export function downloadEmptyExcelDatabaseTemplate(): void {
     licenseRows: [],
     orderRows: [],
     logRows: [],
+    usageHistoryRows: [],
     adminRows: [
       ['superadmin', 'super123', 'Super Admin'],
       ['admin', 'admin123', 'Admin'],
@@ -2624,7 +2991,7 @@ export function downloadEmptyExcelDatabaseTemplate(): void {
       DEFAULT_ROLE_PERMISSIONS
     ),
   });
-  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v2.11.xlsx');
+  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v1.2.0.xlsx');
 }
 
 function readLocalChatRowsForBackup(): string[][] {
@@ -2676,6 +3043,7 @@ export function exportFullDatabaseToExcel(payload: {
   licenses: LicenseItem[];
   orders?: PurchaseOrder[];
   logs: ActivityLog[];
+  usageHistory?: LicenseUsageHistoryEntry[];
   users: AppUser[];
   settings: AppSettings;
   rolePermissions: RolePermissionsMap;
@@ -2687,6 +3055,7 @@ export function exportFullDatabaseToExcel(payload: {
   );
   const effectiveUsers = payload.users.length > 0 ? payload.users : store.users;
   const effectiveOrders = payload.orders ?? getLocalOrders();
+  const effectiveUsageHistory = payload.usageHistory ?? store.usageHistory ?? [];
 
   const wb = XLSX.utils.book_new();
   appendDatabaseWorkbookSheets(wb, {
@@ -2747,6 +3116,17 @@ export function exportFullDatabaseToExcel(payload: {
       lg.device_name,
       lg.hasil,
     ]),
+    usageHistoryRows: effectiveUsageHistory.map((h) => [
+      h.waktu,
+      h.license_key,
+      h.nama_klien,
+      h.kode_modul,
+      h.status_penggunaan,
+      h.device_id,
+      h.device_name,
+      h.slot_digunakan,
+      h.keterangan,
+    ]),
     adminRows: effectiveUsers.map((u) => [
       u.username,
       demoPassMap.get(u.username.trim().toLowerCase()) || '(terenkripsi/di-Sheets)',
@@ -2760,7 +3140,7 @@ export function exportFullDatabaseToExcel(payload: {
     ),
     chatRows: readLocalChatRowsForBackup(),
   });
-  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v2.11_${formatTodayDate()}.xlsx`);
+  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v1.2.0_${formatTodayDate()}.xlsx`);
 }
 
 export function downloadEmptyCsvTemplate(): void {
@@ -3156,7 +3536,7 @@ export async function createPurchaseOrder(
       adminNotifyError = String(gasRes.data.admin_notify_error || '').trim();
       if (!emailSent && !emailError) {
         emailError =
-          'Email tidak terkirim oleh server Apps Script. Pastikan Code.gs v2.7.0 sudah di-deploy dan izin MailApp disetujui (jalankan setupDatabase).';
+          'Email tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.2.0 sudah di-deploy dan izin MailApp disetujui (jalankan setupDatabase).';
       }
     } else {
       emailError = gasRes.error;
@@ -3284,7 +3664,7 @@ export async function submitOrderPayment(
       adminNotifyError = String(gasRes.data.admin_notify_error || '').trim();
       if (!emailSent && !emailError) {
         emailError =
-          'Email konfirmasi tidak terkirim oleh server Apps Script. Pastikan Code.gs v2.7.0 sudah di-deploy dan izin MailApp disetujui.';
+          'Email konfirmasi tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.2.0 sudah di-deploy dan izin MailApp disetujui.';
       }
     } else {
       emailError = gasRes.error;
@@ -3393,7 +3773,7 @@ export async function confirmOrderPaymentOnlyByAdmin(
       emailSent = Boolean(gasRes.data.email_sent);
       emailError = String(gasRes.data.email_error || '').trim();
       if (!emailSent && !emailError) {
-        emailError = 'Email validasi tidak terkirim. Pastikan Code.gs v2.7.0 di-deploy & MailApp diizinkan.';
+        emailError = 'Email validasi tidak terkirim. Pastikan Code.gs v1.2.0 di-deploy & MailApp diizinkan.';
       }
     } else {
       emailError = gasRes.error;
@@ -3599,7 +3979,7 @@ export async function confirmOrderByAdmin(
       emailSent = Boolean(gasRes.data.email_sent);
       emailError = String(gasRes.data.email_error || '').trim();
       if (!emailSent && !emailError) {
-        emailError = 'Email lisensi tidak terkirim. Pastikan Code.gs v2.11.0 sudah di-deploy & MailApp diizinkan.';
+        emailError = 'Email lisensi tidak terkirim. Pastikan Code.gs v1.2.0 sudah di-deploy & MailApp diizinkan.';
       }
     } else {
       emailError = gasRes.error;
@@ -3667,7 +4047,7 @@ export async function testGasEmailDelivery(
         res?.message ||
         (ok
           ? `Email uji berhasil dikirim ke ${recipient}.`
-          : `Gagal mengirim email uji: ${res?.error || 'Pastikan Code.gs v2.7.0 sudah di-deploy dan izin MailApp disetujui.'}`),
+          : `Gagal mengirim email uji: ${res?.error || 'Pastikan Code.gs v1.2.0 sudah di-deploy dan izin MailApp disetujui.'}`),
     };
   } catch (err) {
     return {
@@ -3762,7 +4142,7 @@ export async function resendOrderEmail(
     emailError: emailError || undefined,
     message: emailSent
       ? `Email untuk ${order.order_id} berhasil dikirim ulang ke ${order.email_pembeli}.`
-      : `Gagal mengirim ulang email: ${emailError || 'Periksa izin MailApp dan deploy ulang Code.gs v2.7.0.'}`,
+      : `Gagal mengirim ulang email: ${emailError || 'Periksa izin MailApp dan deploy ulang Code.gs v1.2.0.'}`,
   };
 }
 

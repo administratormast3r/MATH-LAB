@@ -1,4 +1,4 @@
-import { getSavedGasUrl } from './licenseApi';
+import { getSavedGasUrl, getSavedSpreadsheetUrl } from './licenseApi';
 
 export type ChatSenderRole = 'visitor' | 'admin';
 export type ChatThreadStatus = 'open' | 'resolved';
@@ -179,8 +179,13 @@ async function postChatGas<T>(payload: Record<string, unknown>): Promise<T | nul
     const timer = window.setTimeout(() => controller.abort(), 9000);
     const res = await fetch(gasUrl, {
       method: 'POST',
+      mode: 'cors',
+      redirect: 'follow',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        spreadsheet_url: getSavedSpreadsheetUrl(),
+        ...payload,
+      }),
       signal: controller.signal,
     });
     window.clearTimeout(timer);
@@ -298,7 +303,7 @@ export async function sendChatMessage(input: {
     id: generateId('MSG'),
     threadId: input.threadId,
     senderRole: input.senderRole,
-    senderName: String(input.senderName || (input.senderRole === 'admin' ? 'Admin AHA-MathLab' : 'Pengunjung')).trim(),
+    senderName: String(input.senderName || (input.senderRole === 'admin' ? 'Mas AHA (admin)' : 'Pengunjung')).trim(),
     text: cleanText,
     createdAt: now,
     readByAdmin: input.senderRole === 'admin',

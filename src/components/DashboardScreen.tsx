@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig } from 'motion/react';
 import {
-  Activity,
   AlertTriangle,
   Bell,
   BookOpen,
@@ -16,6 +15,7 @@ import {
   FileDown,
   FileText,
   HardDrive,
+  History,
   Image as ImageIcon,
   KeyRound,
   Layers,
@@ -42,6 +42,7 @@ import {
   Store,
   Sun,
   Table2,
+  Tag,
   UploadCloud,
   UserCircle2,
   Users,
@@ -58,6 +59,7 @@ import {
   bulkLicensesAction,
   changeOwnPassword,
   clearActivityLogs,
+  clearUsageHistory,
   confirmOrderByAdmin,
   confirmOrderPaymentOnlyByAdmin,
   DEFAULT_GAS_URL,
@@ -65,6 +67,8 @@ import {
   deleteAppUser,
   deleteLicense,
   deleteOrderByAdmin,
+  deleteUsageHistoryByLicenseKey,
+  deleteUsageHistoryItem,
   fetchDashboardData,
   fetchOrders,
   formatTodayDate,
@@ -112,13 +116,14 @@ import {
   type LicenseFilter,
   type LicenseItem,
   type LicenseStatus,
+  type LicenseUsageHistoryEntry,
   type LicenseViewMode,
   type PurchaseOrder,
   type RolePermissionsMap,
   type UserRole,
   type UserSession,
 } from '../types/license';
-import { ActivityLogsView } from './ActivityLogsView';
+import { UnifiedLogsView } from './UnifiedLogsView';
 import { AddLicenseModal } from './AddLicenseModal';
 import { BrandLogo } from './BrandLogo';
 import { BulkAddLicenseModal } from './BulkAddLicenseModal';
@@ -132,10 +137,10 @@ import {
 } from './LabAccessMatrix';
 import { LicenseCard } from './LicenseCard';
 import { LicenseExcelDownloadModal } from './LicenseExcelDownloadModal';
+import { LicenseLogModal } from './LicenseLogModal';
 import { LicenseTableView } from './LicenseTableView';
 import { OrdersManagementView } from './OrdersManagementView';
 import { PaginationBar } from './PaginationBar';
-import { PWAInstallButton } from './PWAInstallButton';
 import { RoleGuideAndAboutView } from './RoleGuideAndAboutView';
 import {
   getAccentPalette,
@@ -207,6 +212,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [spreadsheetUrl, setSpreadsheetUrl] = useState<string>(() => getSavedSpreadsheetUrl());
   const [licenses, setLicenses] = useState<LicenseItem[]>([]);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
+  const [usageHistory, setUsageHistory] = useState<LicenseUsageHistoryEntry[]>([]);
   const [users, setUsers] = useState<AppUser[]>([]);
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [rolePermissions, setRolePermissions] = useState<RolePermissionsMap>(() =>
@@ -242,6 +248,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [editingLicense, setEditingLicense] = useState<LicenseItem | null>(null);
   const [excelModalLicense, setExcelModalLicense] = useState<LicenseItem | null>(null);
   const [historyLicense, setHistoryLicense] = useState<LicenseItem | null>(null);
+  const [logModalLicense, setLogModalLicense] = useState<LicenseItem | null>(null);
   const [reminderBatchBusy, setReminderBatchBusy] = useState(false);
 
   // Menu Informasi Pengguna di pojok kanan atas & modal Reset Password mandiri
@@ -258,9 +265,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const userMenuRef = useRef<HTMLDivElement>(null);
   const latestLicensesRef = useRef<LicenseItem[]>(licenses);
   const latestLogsRef = useRef<ActivityLog[]>(logs);
+  const latestUsageHistoryRef = useRef<LicenseUsageHistoryEntry[]>(usageHistory);
   const latestUsersRef = useRef<AppUser[]>(users);
   const latestSettingsRef = useRef<AppSettings>(settings);
   const autoSyncLockRef = useRef(false);
+  const lastMutationAtRef = useRef(0);
 
   useEffect(() => {
     if (!showUserMenu) return;
@@ -287,6 +296,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   useEffect(() => {
     latestLogsRef.current = logs;
   }, [logs]);
+
+  useEffect(() => {
+    latestUsageHistoryRef.current = usageHistory;
+  }, [usageHistory]);
 
   useEffect(() => {
     latestUsersRef.current = users;
@@ -340,6 +353,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       ]);
       setLicenses(data.licenses);
       setLogs(data.logs);
+      setUsageHistory(data.usageHistory || []);
       setUsers(data.users);
       setOrders(fetchedOrders);
       setSettings(data.settings);
@@ -363,31 +377,30 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     loadDashboard();
   }, [loadDashboard]);
 
-  // Sinkronisasi otomatis ke database setiap 1 menit (60 detik) saat mode server aktif
+  // Tarik pembaruan otomatis dari database setiap 1 menit saat mode server aktif
+  // Catatan: seluruh operasi CRUD & pengaturan sudah menulis langsung ke Google Sheets saat aksi dilakukan,
+  // sehingga sinkronisasi berkala hanya menarik (pull) data terbaru agar penghapusan/ubah data tidak tertimpa cache lama.
   useEffect(() => {
     if (session.mode !== 'gas' || !gasUrl.trim()) return;
 
     const timer = window.setInterval(async () => {
       if (autoSyncLockRef.current) return;
+      if (Date.now() - lastMutationAtRef.current < 8000) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
 
       autoSyncLockRef.current = true;
       try {
-        await pushDataToDatabase(gasUrl, spreadsheetUrl, {
-          licenses: latestLicensesRef.current,
-          logs: latestLogsRef.current,
-          users: session.role === 'Super Admin' ? latestUsersRef.current : undefined,
-          settings: latestSettingsRef.current,
-          actorUsername: session.username,
-        });
-        const fresh = await fetchDashboardData(
-          'gas',
-          gasUrl,
-          session.username,
-          session.role
-        );
+        const [fresh, freshOrders] = await Promise.all([
+          fetchDashboardData('gas', gasUrl, session.username, session.role),
+          fetchOrders('gas', gasUrl).catch(() => null),
+        ]);
+        if (Date.now() - lastMutationAtRef.current < 8000) return;
         setLicenses(fresh.licenses);
         setLogs(fresh.logs);
+        setUsageHistory(fresh.usageHistory || []);
+        if (freshOrders) {
+          setOrders(freshOrders);
+        }
         if (session.role === 'Super Admin' || fresh.users.length > 0) {
           setUsers(fresh.users);
         }
@@ -398,7 +411,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         setDbStatus('connected');
         setLastSyncAt(getLastSyncTimestamp());
       } catch {
-        // Sinkronisasi latar belakang gagal diam-diam agar tidak mengganggu aktivitas user
+        // Tarik data latar belakang gagal diam-diam agar tidak mengganggu aktivitas user
       } finally {
         autoSyncLockRef.current = false;
       }
@@ -412,7 +425,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     const canSeeAppearance = session.role === 'Super Admin' || Boolean(tabPerms.appearance);
     if (activeTab === 'overview') {
       if (!canSeeOverview) {
-        const order: ActiveTab[] = ['users', 'scripts', 'logs', 'database', 'guide'];
+        const order: ActiveTab[] = ['users', 'scripts', 'logs', 'license_usage', 'database', 'guide'];
         const fallback = order.find((tab) => tabPerms[tab]) || 'guide';
         setActiveTab(fallback);
       }
@@ -427,6 +440,14 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     if (activeTab === 'chat') {
       return;
     }
+    if (activeTab === 'logs' || activeTab === 'license_usage') {
+      const canSeeLogsPage =
+        session.role === 'Super Admin' || Boolean(tabPerms.logs) || Boolean(tabPerms.license_usage);
+      if (!canSeeLogsPage) {
+        setActiveTab(canSeeOverview ? 'overview' : 'guide');
+      }
+      return;
+    }
     if (!tabPerms[activeTab]) {
       if (canSeeOverview) {
         setActiveTab('overview');
@@ -438,6 +459,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         'users',
         'scripts',
         'logs',
+        'license_usage',
         'database',
         'guide',
       ];
@@ -573,6 +595,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     email_klien?: string;
     no_whatsapp?: string;
   }) => {
+    lastMutationAtRef.current = Date.now();
     const res = await addLicense(session.mode, gasUrl, payload);
     if (!res.success) {
       throw new Error(res.message || 'Gagal menyimpan lisensi.');
@@ -582,6 +605,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   };
 
   const handleBulkAddLicenses = async (items: BulkCreateLicenseInput[]) => {
+    lastMutationAtRef.current = Date.now();
     const res = await bulkCreateLicenses(session.mode, gasUrl, items);
     if (!res.success) {
       throw new Error(res.message || 'Gagal menambahkan lisensi massal.');
@@ -603,6 +627,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     email_klien?: string;
     no_whatsapp?: string;
   }) => {
+    lastMutationAtRef.current = Date.now();
     const res = await updateLicense(session.mode, gasUrl, payload);
     if (!res.success) {
       throw new Error(res.message || 'Gagal memperbarui lisensi.');
@@ -613,6 +638,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   const handleToggleStatus = async (key: string) => {
     setBusyKey(key);
+    lastMutationAtRef.current = Date.now();
     try {
       const res = await toggleLicenseStatus(session.mode, gasUrl, key);
       if (!res.success) {
@@ -706,6 +732,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   const handleResetSlot = async (key: string, slot: string) => {
     setBusyKey(key);
+    lastMutationAtRef.current = Date.now();
     try {
       const res = await resetLicenseSlot(session.mode, gasUrl, key, slot);
       if (!res.success) {
@@ -763,18 +790,44 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   };
 
   const handleDeleteLicense = async (key: string) => {
+    const keyUpper = key.trim().toUpperCase();
     setBusyKey(key);
+    lastMutationAtRef.current = Date.now();
+    autoSyncLockRef.current = true;
     try {
-      const res = await deleteLicense(session.mode, gasUrl, key);
+      const res = await deleteLicense(session.mode, gasUrl, keyUpper);
       if (!res.success) {
         setErrorBanner(res.message);
         return;
       }
-      showToast(`Lisensi ${key} dihapus.`);
+      const remaining = latestLicensesRef.current.filter(
+        (l) => l.license_key.toUpperCase() !== keyUpper
+      );
+      latestLicensesRef.current = remaining;
+      setLicenses(remaining);
+
+      if (session.mode === 'gas') {
+        const fresh = await fetchDashboardData('gas', gasUrl, session.username, session.role);
+        if (fresh.licenses.some((l) => l.license_key.toUpperCase() === keyUpper)) {
+          await pushDataToDatabase(gasUrl, spreadsheetUrl, {
+            licenses: remaining,
+            logs: fresh.logs,
+            usageHistory: fresh.usageHistory,
+            users: session.role === 'Super Admin' ? latestUsersRef.current : undefined,
+            settings: latestSettingsRef.current,
+            actorUsername: session.username,
+            replaceLicenses: true,
+          });
+        }
+      }
+
+      showToast(`Lisensi ${keyUpper} dihapus permanen dari database.`);
       await loadDashboard();
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Gagal menghapus lisensi.');
     } finally {
+      lastMutationAtRef.current = Date.now();
+      autoSyncLockRef.current = false;
       setBusyKey(null);
     }
   };
@@ -786,26 +839,51 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     if (keys.length === 0) return;
 
     setBulkBusy(true);
+    lastMutationAtRef.current = Date.now();
+    autoSyncLockRef.current = true;
     try {
       const res = await bulkLicensesAction(session.mode, gasUrl, keys, operation);
       if (!res.success) {
         setErrorBanner(res.message);
         return;
       }
-      showToast(res.message);
       if (operation === 'delete') {
+        const keySet = new Set(keys.map((k) => k.toUpperCase()));
+        const remaining = latestLicensesRef.current.filter(
+          (l) => !keySet.has(l.license_key.toUpperCase())
+        );
+        latestLicensesRef.current = remaining;
+        setLicenses(remaining);
         setSelectedKeys(new Set());
         setConfirmBulkDelete(false);
+        if (session.mode === 'gas') {
+          const fresh = await fetchDashboardData('gas', gasUrl, session.username, session.role);
+          if (fresh.licenses.some((l) => keySet.has(l.license_key.toUpperCase()))) {
+            await pushDataToDatabase(gasUrl, spreadsheetUrl, {
+              licenses: remaining,
+              logs: fresh.logs,
+              usageHistory: fresh.usageHistory,
+              users: session.role === 'Super Admin' ? latestUsersRef.current : undefined,
+              settings: latestSettingsRef.current,
+              actorUsername: session.username,
+              replaceLicenses: true,
+            });
+          }
+        }
       }
+      showToast(res.message);
       await loadDashboard();
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Gagal menjalankan aksi massal.');
     } finally {
+      lastMutationAtRef.current = Date.now();
+      autoSyncLockRef.current = false;
       setBulkBusy(false);
     }
   };
 
   const handleClearAllLogs = async () => {
+    lastMutationAtRef.current = Date.now();
     const res = await clearActivityLogs(session.mode, gasUrl);
     if (!res.success) {
       setErrorBanner(res.message);
@@ -816,6 +894,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   };
 
   const handleDeleteLog = async (log: ActivityLog) => {
+    lastMutationAtRef.current = Date.now();
     const res = await deleteActivityLogItem(session.mode, gasUrl, log);
     if (!res.success) {
       setErrorBanner(res.message);
@@ -825,11 +904,47 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     await loadDashboard();
   };
 
+  const handleClearAllUsageHistory = async () => {
+    lastMutationAtRef.current = Date.now();
+    const res = await clearUsageHistory(session.mode, gasUrl);
+    if (!res.success) {
+      setErrorBanner(res.message);
+      return;
+    }
+    latestUsageHistoryRef.current = [];
+    setUsageHistory([]);
+    showToast(res.message);
+    await loadDashboard();
+  };
+
+  const handleDeleteUsageHistoryEntry = async (entry: LicenseUsageHistoryEntry) => {
+    lastMutationAtRef.current = Date.now();
+    const res = await deleteUsageHistoryItem(session.mode, gasUrl, entry);
+    if (!res.success) {
+      setErrorBanner(res.message);
+      return;
+    }
+    showToast(res.message);
+    await loadDashboard();
+  };
+
+  const handleDeleteUsageHistoryByKey = async (licenseKey: string) => {
+    lastMutationAtRef.current = Date.now();
+    const res = await deleteUsageHistoryByLicenseKey(session.mode, gasUrl, licenseKey);
+    if (!res.success) {
+      setErrorBanner(res.message);
+      return;
+    }
+    showToast(res.message);
+    await loadDashboard();
+  };
+
   const handleAddUser = async (payload: {
     username: string;
     password: string;
     role: UserRole;
   }) => {
+    lastMutationAtRef.current = Date.now();
     const res = await addAppUser(session.mode, gasUrl, session.username, payload);
     if (!res.success) throw new Error(res.message);
     showToast(res.message);
@@ -837,6 +952,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   };
 
   const handleUpdateUserRole = async (username: string, role: UserRole) => {
+    lastMutationAtRef.current = Date.now();
     const res = await updateAppUserRole(session.mode, gasUrl, session.username, username, role);
     if (!res.success) {
       setErrorBanner(res.message);
@@ -852,6 +968,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     password?: string;
     role: UserRole;
   }) => {
+    lastMutationAtRef.current = Date.now();
     const res = await updateAppUser(session.mode, gasUrl, session.username, payload);
     if (!res.success) throw new Error(res.message);
     if (payload.original_username === session.username && payload.username !== session.username) {
@@ -866,6 +983,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     newPassword: string,
     currentRole: UserRole
   ) => {
+    lastMutationAtRef.current = Date.now();
     const res = await updateAppUser(session.mode, gasUrl, session.username, {
       original_username: targetUsername,
       username: targetUsername,
@@ -883,6 +1001,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   };
 
   const handleDeleteUser = async (username: string) => {
+    lastMutationAtRef.current = Date.now();
     const res = await deleteAppUser(session.mode, gasUrl, session.username, username);
     if (!res.success) {
       setErrorBanner(res.message);
@@ -1050,16 +1169,20 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     const targetGas = gasUrl.trim() || getSavedGasUrl().trim() || DEFAULT_GAS_URL;
     setSyncBusy('push');
     setErrorBanner('');
+    lastMutationAtRef.current = Date.now();
     try {
       const res = await pushDataToDatabase(targetGas, spreadsheetUrl, {
         licenses,
         logs,
+        usageHistory,
         users: session.role === 'Super Admin' ? users : undefined,
         settings: {
           ...settings,
           role_permissions: rolePermissions,
         },
         actorUsername: session.username,
+        replaceLicenses: true,
+        replaceUsageHistory: true,
       });
       setLastSyncAt(res.syncedAt);
       if (session.mode === 'gas') {
@@ -1154,6 +1277,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   const canSeeOverview = session.role === 'Super Admin' || tabPerms.licenses || tabPerms.orders;
   const canSeeAppearance = session.role === 'Super Admin' || Boolean(tabPerms.appearance);
+  const canManageBrandingMedia =
+    session.role === 'Super Admin' ||
+    (Boolean(tabPerms.appearance) && actionPerms.can_manage_branding_media !== false);
+  const canManageThemeDashboard =
+    session.role === 'Super Admin' ||
+    (Boolean(tabPerms.appearance) && actionPerms.can_manage_theme_dashboard !== false);
   const canSeeModulSettings =
     session.role === 'Super Admin' ||
     (Boolean(tabPerms.appearance) && actionPerms.can_manage_catalog !== false);
@@ -1166,7 +1295,34 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const canSeePaymentSettings =
     session.role === 'Super Admin' ||
     (Boolean(tabPerms.appearance) && actionPerms.can_manage_payments !== false);
-  const canSeeSettingsGroup = canSeeAppearance || canSeeModulSettings || tabPerms.database;
+  const canManagePromoBundle =
+    session.role === 'Super Admin' ||
+    (Boolean(tabPerms.appearance) && actionPerms.can_manage_promo_bundle !== false);
+  const canManageReminders =
+    session.role === 'Super Admin' ||
+    (Boolean(tabPerms.appearance) && actionPerms.can_manage_reminders !== false);
+  const canManageChatSettings =
+    session.role === 'Super Admin' ||
+    (Boolean(tabPerms.appearance) && actionPerms.can_manage_chat_settings !== false);
+  const canManageDatabase =
+    session.role === 'Super Admin' ||
+    (Boolean(tabPerms.database) && actionPerms.can_manage_database !== false);
+  const canManageUsers =
+    session.role === 'Super Admin' ||
+    (Boolean(tabPerms.users) && actionPerms.can_manage_users !== false);
+  const canSeeTampilanToko =
+    canSeeAppearance &&
+    (canManageBrandingMedia ||
+      canManageThemeDashboard ||
+      canSeeModulSettings ||
+      canSeeInfoSettings ||
+      canManageChatSettings);
+  const canSeeSettingsGroup =
+    canSeeTampilanToko ||
+    (canSeeAppearance && canManagePromoBundle) ||
+    (canSeeAppearance && canSeePaymentSettings) ||
+    (canSeeAppearance && canManageReminders) ||
+    (canSeeAppearance && canSeePrefixSettings);
 
   const appearanceSubItems: {
     id: SettingsTabId;
@@ -1178,46 +1334,66 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       id: 'umum',
       label: 'Tampilan & Toko',
       icon: <Store className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
-      visible: canSeeAppearance || canSeeInfoSettings,
+      visible: canSeeTampilanToko,
+    },
+    {
+      id: 'promo',
+      label: 'Harga, Promo & Bundling',
+      icon: <Tag className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
+      visible: canSeeAppearance && canManagePromoBundle,
+    },
+    {
+      id: 'pesan',
+      label: 'Metode Pembayaran & Pesan',
+      icon: <CreditCard className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
+      visible: canSeeAppearance && canSeePaymentSettings,
     },
     {
       id: 'pengingat',
       label: 'Pengingat WA & Email',
       icon: <Bell className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
-      visible: canSeeAppearance,
+      visible: canSeeAppearance && canManageReminders,
     },
     {
       id: 'modul',
       label: 'Modul & Prefix',
       icon: <Layers className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
-      visible: canSeeModulSettings || canSeePrefixSettings,
+      visible: canSeeAppearance && (canSeeModulSettings || canSeePrefixSettings),
     },
   ];
 
   const appearanceMetaMap: Record<SettingsTabId, { title: string; subtitle: string }> = {
     umum: {
       title: 'Pengaturan · Umum & Brand',
-      subtitle: 'Atur nama brand, slogan, email resmi, password admin Excel, dan teks footer toko',
+      subtitle: 'Atur nama brand, slogan, email resmi, tema warna, password admin Excel, dan teks footer toko',
     },
     media: {
       title: 'Pengaturan · Logo & Gambar',
       subtitle: 'Upload logo, gambar showcase beranda, dan latar belakang aplikasi',
     },
     katalog: {
-      title: 'Pengaturan · Tampilan & Harga',
-      subtitle: 'Atur kartu modul, harga tahunan, dan paket pilihan durasi',
+      title: 'Pengaturan · Tampilan & Tema Katalog',
+      subtitle: 'Atur judul, label kartu modul, watermark belum rilis, dan visibilitas katalog di toko',
     },
     modul: {
       title: 'Pengaturan · Modul & Sub-Sub',
       subtitle: 'Kelola judul LAB, kategori, modul aktif, dan sub-sub topik yang dijual',
     },
+    promo: {
+      title: 'Pengaturan · Harga, Promo & Bundling',
+      subtitle: 'Atur harga per modul & durasi tahunan, paket lisensi, kode promo diskon, paket bundel otomatis, validator promo, dan tarif tambah slot perangkat',
+    },
     pesan: {
-      title: 'Pengaturan · Cara Pesan & Bayar',
-      subtitle: 'Atur metode pembayaran yang tampil serta panduan pemesanan',
+      title: 'Pengaturan · Metode Pembayaran & Pilihan Tampil di Toko',
+      subtitle: 'Kelola rekening / QRIS / E-Wallet yang tampil di toko, kalimat pengiriman, dan langkah cara pesan',
     },
     info: {
       title: 'Pengaturan · Halaman Info',
       subtitle: 'Edit isi Tentang, Profil, Kontak, Privasi, dan Ketentuan di footer',
+    },
+    chat: {
+      title: 'Pengaturan · Chat & Pembuka Otomatis',
+      subtitle: 'Atur nama admin chat (Mas AHA), kalimat pembuka otomatis, dan ucapan terima kasih sudahi chat',
     },
     prefix: {
       title: 'Pengaturan · Prefix Lisensi (Admin)',
@@ -1268,16 +1444,16 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         },
         {
           id: 'logs',
-          label: 'Log Aktivitas',
-          icon: <Activity className="h-4 w-4 shrink-0" />,
-          visible: tabPerms.logs,
+          label: 'Log Lisensi & Aktivitas',
+          icon: <History className="h-4 w-4 shrink-0" />,
+          visible: session.role === 'Super Admin' || Boolean(tabPerms.logs) || Boolean(tabPerms.license_usage),
         },
         {
           id: 'chat',
           label: 'Chat Pengunjung',
           icon: <MessageCircle className="h-4 w-4 shrink-0" />,
           badge: unreadChatCount > 0 ? unreadChatCount : undefined,
-          visible: true,
+          visible: session.role === 'Super Admin' || Boolean(tabPerms.chat),
         },
       ],
     },
@@ -1344,13 +1520,17 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       subtitle: 'Unduh sheet satuan dan skrip VBA per sub-sub menu',
     },
     logs: {
-      title: 'Log Aktivitas',
-      subtitle: 'Riwayat verifikasi perangkat dan penggunaan lisensi',
+      title: 'Log Lisensi & Aktivitas',
+      subtitle: 'Histori penggunaan per kode lisensi serta riwayat verifikasi perangkat & akses masuk dalam 1 halaman',
+    },
+    license_usage: {
+      title: 'Log Lisensi & Aktivitas',
+      subtitle: 'Histori penggunaan per kode lisensi serta riwayat verifikasi perangkat & akses masuk dalam 1 halaman',
     },
     appearance: appearanceMetaMap[appearanceTab] || appearanceMetaMap.umum,
     database: {
       title: 'Pengaturan · Database',
-      subtitle: 'Koneksi Google Sheets, sinkronisasi, dan konfigurasi',
+      subtitle: 'Koneksi Google Sheets 10 tab, Code.gs v1.2.0, sinkronisasi, dan konfigurasi',
     },
     chat: {
       title: 'Chat Pengunjung AHA-MathLab',
@@ -1362,9 +1542,23 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     },
   };
 
+  const getFirstTampilanTokoTab = (): SettingsTabId => {
+    if (canManageBrandingMedia || canManageThemeDashboard) return 'umum';
+    if (canSeeModulSettings) return 'katalog';
+    if (canSeeInfoSettings) return 'info';
+    if (canManageChatSettings) return 'chat';
+    return 'umum';
+  };
+
   const handleSelectView = (view: DashboardView, subTab?: SettingsTabId) => {
     if (view === 'appearance' && subTab) {
-      setAppearanceTab(subTab);
+      if (subTab === 'umum') {
+        setAppearanceTab(getFirstTampilanTokoTab());
+      } else if (subTab === 'modul' && !canSeeModulSettings && canSeePrefixSettings) {
+        setAppearanceTab('prefix');
+      } else {
+        setAppearanceTab(subTab);
+      }
     }
     if (view === 'users' || view === 'scripts' || view === 'database' || view === 'guide') {
       setAdvancedMenuExpanded(true);
@@ -1486,7 +1680,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           {/* Sidebar Desktop (Dapat Disembunyikan / Di-hide) */}
           {!sidebarHidden && (
           <aside
-            className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-emerald-950/10 text-emerald-50 transition-transform duration-200 lg:flex dark:border-emerald-900/70"
+            className="fixed inset-y-0 left-0 z-40 hidden w-72 flex-col border-r border-emerald-950/10 text-emerald-50 transition-transform duration-200 lg:flex dark:border-emerald-900/70"
             style={{ backgroundColor: theme === 'dark' ? accent.sidebarBgDark : accent.sidebarBg }}
           >
             <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
@@ -1538,7 +1732,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                                 <span className={isActive ? 'text-emerald-300' : 'text-emerald-300/70'}>
                                   {nav.icon}
                                 </span>
-                                <span className="truncate">{nav.label}</span>
+                                <span className="leading-snug whitespace-normal">{nav.label}</span>
                               </span>
                               {nav.badge !== undefined && (
                                 <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-amber-300">
@@ -1592,7 +1786,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                                   activeTab === 'appearance' &&
                                   (item.id === 'modul'
                                     ? appearanceTab === 'modul' || appearanceTab === 'prefix'
-                                    : appearanceTab !== 'modul' && appearanceTab !== 'prefix');
+                                    : item.id === 'pengingat'
+                                      ? appearanceTab === 'pengingat'
+                                      : item.id === 'promo'
+                                        ? appearanceTab === 'promo'
+                                        : item.id === 'pesan'
+                                          ? appearanceTab === 'pesan'
+                                          : ['umum', 'media', 'katalog', 'info', 'chat', 'dashboard'].includes(appearanceTab));
                                 return (
                                   <li key={item.id}>
                                     <button
@@ -1605,7 +1805,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                                       }`}
                                     >
                                       {item.icon}
-                                      <span className="truncate">{item.label}</span>
+                                      <span className="leading-snug whitespace-normal">{item.label}</span>
                                     </button>
                                   </li>
                                 );
@@ -1654,7 +1854,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                                     }`}
                                   >
                                     {item.icon}
-                                    <span className="truncate">{item.label}</span>
+                                    <span className="leading-snug whitespace-normal">{item.label}</span>
                                   </button>
                                 </li>
                               ))}
@@ -1670,28 +1870,30 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             <div className="shrink-0 space-y-2.5 border-t border-emerald-800/40 p-4">
               <div className="flex items-center justify-between px-1 text-[10px] font-mono text-emerald-300/65">
                 <span>{APP_VERSION}</span>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    disabled={syncBusy !== null}
-                    onClick={() => void handlePushToDatabase()}
-                    title="Kirim Data ke Google Sheets (Push)"
-                    aria-label="Kirim Data ke Google Sheets"
-                    className="rounded-md p-1 text-emerald-300 transition-colors hover:bg-emerald-900/60 hover:text-white disabled:opacity-50"
-                  >
-                    <UploadCloud className={`h-3.5 w-3.5 ${syncBusy === 'push' ? 'animate-pulse' : ''}`} />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={syncBusy !== null}
-                    onClick={() => void handlePullFromDatabase()}
-                    title="Tarik Data dari Google Sheets (Pull)"
-                    aria-label="Tarik Data dari Google Sheets"
-                    className="rounded-md p-1 text-emerald-300 transition-colors hover:bg-emerald-900/60 hover:text-white disabled:opacity-50"
-                  >
-                    <DownloadCloud className={`h-3.5 w-3.5 ${syncBusy === 'pull' ? 'animate-pulse' : ''}`} />
-                  </button>
-                </div>
+                {canManageDatabase && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={syncBusy !== null}
+                      onClick={() => void handlePushToDatabase()}
+                      title="Kirim Data ke Google Sheets (Push)"
+                      aria-label="Kirim Data ke Google Sheets"
+                      className="rounded-md p-1 text-emerald-300 transition-colors hover:bg-emerald-900/60 hover:text-white disabled:opacity-50"
+                    >
+                      <UploadCloud className={`h-3.5 w-3.5 ${syncBusy === 'push' ? 'animate-pulse' : ''}`} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={syncBusy !== null}
+                      onClick={() => void handlePullFromDatabase()}
+                      title="Tarik Data dari Google Sheets (Pull)"
+                      aria-label="Tarik Data dari Google Sheets"
+                      className="rounded-md p-1 text-emerald-300 transition-colors hover:bg-emerald-900/60 hover:text-white disabled:opacity-50"
+                    >
+                      <DownloadCloud className={`h-3.5 w-3.5 ${syncBusy === 'pull' ? 'animate-pulse' : ''}`} />
+                    </button>
+                  </div>
+                )}
               </div>
 
               <button
@@ -1816,7 +2018,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                                       activeTab === 'appearance' &&
                                       (item.id === 'modul'
                                         ? appearanceTab === 'modul' || appearanceTab === 'prefix'
-                                        : appearanceTab !== 'modul' && appearanceTab !== 'prefix');
+                                        : item.id === 'pengingat'
+                                          ? appearanceTab === 'pengingat'
+                                          : item.id === 'promo'
+                                            ? appearanceTab === 'promo'
+                                            : item.id === 'pesan'
+                                              ? appearanceTab === 'pesan'
+                                              : ['umum', 'media', 'katalog', 'info', 'chat', 'dashboard'].includes(appearanceTab));
                                     return (
                                       <li key={item.id}>
                                         <button
@@ -1829,7 +2037,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                                           }`}
                                         >
                                           {item.icon}
-                                          <span className="truncate">{item.label}</span>
+                                          <span className="leading-snug whitespace-normal">{item.label}</span>
                                         </button>
                                       </li>
                                     );
@@ -1876,7 +2084,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                                         }`}
                                       >
                                         {item.icon}
-                                        <span className="truncate">{item.label}</span>
+                                        <span className="leading-snug whitespace-normal">{item.label}</span>
                                       </button>
                                     </li>
                                   ))}
@@ -1907,9 +2115,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           )}
 
           {/* Area Kanan: Header + Konten */}
-          <div className={`flex min-h-screen flex-col transition-all duration-200 ${sidebarHidden ? 'lg:pl-0' : 'lg:pl-64'}`}>
+          <div className={`flex min-h-screen flex-col transition-all duration-200 ${sidebarHidden ? 'lg:pl-0' : 'lg:pl-72'}`}>
             <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md dark:border-emerald-900/70 dark:bg-[#062117]/95">
-              <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
+              <div className="flex min-h-[64px] items-center justify-between gap-3 px-4 py-2 sm:px-6">
                 {/* Kiri: Tombol Menu Mobile + Toggle Hide Sidebar Desktop + Judul Halaman */}
                 <div className="flex min-w-0 items-center gap-3">
                   <button
@@ -1934,10 +2142,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                     )}
                   </button>
                   <div className="min-w-0">
-                    <h1 className="truncate text-base font-bold text-slate-900 sm:text-lg dark:text-white">
+                    <h1 className="text-base font-bold leading-snug text-slate-900 sm:text-lg dark:text-white">
                       {pageMeta[activeTab].title}
                     </h1>
-                    <p className="hidden truncate text-xs text-slate-500 sm:block dark:text-emerald-200/65">
+                    <p className="hidden text-xs leading-snug text-slate-500 sm:block dark:text-emerald-200/65">
                       {pageMeta[activeTab].subtitle}
                     </p>
                   </div>
@@ -1959,39 +2167,41 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Cari lisensi / klien..."
-                        className="h-9 w-52 rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-700 focus:bg-white focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white dark:placeholder:text-emerald-200/40"
+                        className="h-9 w-52 rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs text-slate-900 caret-emerald-700 placeholder:text-slate-400 focus:border-emerald-700 focus:bg-white focus:text-slate-900 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white dark:caret-emerald-300 dark:placeholder:text-emerald-200/40 dark:focus:bg-[#041F15] dark:focus:text-white"
                       />
                     </form>
                   )}
 
                   <div>{renderDbConnectionBadge()}</div>
 
-                  <div className="hidden items-center gap-1 sm:flex lg:hidden">
-                    <button
-                      type="button"
-                      disabled={syncBusy !== null}
-                      onClick={() => void handlePushToDatabase()}
-                      title="Kirim Data ke Database (Push)"
-                      aria-label="Kirim Data ke Database"
-                      className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
-                    >
-                      <UploadCloud
-                        className={`h-4 w-4 ${syncBusy === 'push' ? 'animate-pulse text-emerald-700' : ''}`}
-                      />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={syncBusy !== null}
-                      onClick={() => void handlePullFromDatabase()}
-                      title="Tarik Data dari Database (Pull)"
-                      aria-label="Tarik Data dari Database"
-                      className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
-                    >
-                      <DownloadCloud
-                        className={`h-4 w-4 ${syncBusy === 'pull' ? 'animate-pulse text-emerald-700' : ''}`}
-                      />
-                    </button>
-                  </div>
+                  {canManageDatabase && (
+                    <div className="hidden items-center gap-1 sm:flex lg:hidden">
+                      <button
+                        type="button"
+                        disabled={syncBusy !== null}
+                        onClick={() => void handlePushToDatabase()}
+                        title="Kirim Data ke Database (Push)"
+                        aria-label="Kirim Data ke Database"
+                        className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
+                      >
+                        <UploadCloud
+                          className={`h-4 w-4 ${syncBusy === 'push' ? 'animate-pulse text-emerald-700' : ''}`}
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={syncBusy !== null}
+                        onClick={() => void handlePullFromDatabase()}
+                        title="Tarik Data dari Database (Pull)"
+                        aria-label="Tarik Data dari Database"
+                        className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
+                      >
+                        <DownloadCloud
+                          className={`h-4 w-4 ${syncBusy === 'pull' ? 'animate-pulse text-emerald-700' : ''}`}
+                        />
+                      </button>
+                    </div>
+                  )}
 
                   <button
                     type="button"
@@ -2006,10 +2216,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       <Moon className="h-4 w-4" />
                     )}
                   </button>
-
-                  <div className="hidden md:block">
-                    <PWAInstallButton />
-                  </div>
 
                   <div className="relative" ref={userMenuRef}>
                     <button
@@ -2195,29 +2401,31 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                             ? `Tampilkan Semua (${licenses.length})`
                             : `Filter H-${reminderDaysWindow} (${expiringLicenses.length})`}
                         </button>
-                        {canSeeAppearance && (
-                          <button
-                            type="button"
-                            onClick={() => handleSelectView('appearance', 'pengingat')}
-                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-700 dark:bg-[#062117] dark:text-amber-200 whitespace-nowrap"
-                          >
-                            <Bell className="h-3.5 w-3.5" />
-                            <span>Atur Otomatis</span>
-                          </button>
+                        {canManageReminders && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleSelectView('appearance', 'pengingat')}
+                              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-700 dark:bg-[#062117] dark:text-amber-200 whitespace-nowrap"
+                            >
+                              <Bell className="h-3.5 w-3.5" />
+                              <span>Atur Otomatis</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={reminderBatchBusy}
+                              onClick={() => void handleTriggerAutoReminders()}
+                              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] disabled:opacity-50 whitespace-nowrap"
+                            >
+                              <Mail className="h-3.5 w-3.5" />
+                              <span>
+                                {reminderBatchBusy
+                                  ? 'Mengirim...'
+                                  : 'Kirim Pengingat WA & Email'}
+                              </span>
+                            </button>
+                          </>
                         )}
-                        <button
-                          type="button"
-                          disabled={reminderBatchBusy}
-                          onClick={() => void handleTriggerAutoReminders()}
-                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] disabled:opacity-50 whitespace-nowrap"
-                        >
-                          <Mail className="h-3.5 w-3.5" />
-                          <span>
-                            {reminderBatchBusy
-                              ? 'Mengirim...'
-                              : 'Kirim Pengingat WA & Email'}
-                          </span>
-                        </button>
                       </div>
                     </div>
                   )}
@@ -2555,6 +2763,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                           onPrintPdf={(it) => printSingleLicensePdf(it)}
                           onDownloadExcelVba={(it) => setExcelModalLicense(it)}
                           onViewDevices={(it) => setHistoryLicense(it)}
+                          onViewLogs={(it) => setLogModalLicense(it)}
                           onSendReminderEmail={handleSendReminderEmail}
                         />
                       ))}
@@ -2587,6 +2796,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       onPrintPdf={(it) => printSingleLicensePdf(it)}
                       onDownloadExcelVba={(it) => setExcelModalLicense(it)}
                       onViewDevices={(it) => setHistoryLicense(it)}
+                      onViewLogs={(it) => setLogModalLicense(it)}
                       onSendReminderEmail={handleSendReminderEmail}
                     />
                     <PaginationBar
@@ -2617,18 +2827,27 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               />
             )}
 
-            {/* Tab 2: Riwayat Log Aktivitas */}
-            {activeTab === 'logs' && tabPerms.logs && (
-              <ActivityLogsView
-                logs={logs}
-                loading={loading}
-                canExportPdf={actionPerms.can_export_pdf}
-                canClearLogs={actionPerms.can_clear_logs}
-                onRefresh={loadDashboard}
-                onClearAllLogs={handleClearAllLogs}
-                onDeleteLog={handleDeleteLog}
-              />
-            )}
+            {/* Tab 2: Log Lisensi & Aktivitas (Gabungan 1 Halaman) */}
+            {(activeTab === 'logs' || activeTab === 'license_usage') &&
+              (session.role === 'Super Admin' || tabPerms.logs || tabPerms.license_usage) && (
+                <UnifiedLogsView
+                  licenses={licenses}
+                  logs={logs}
+                  usageHistory={usageHistory}
+                  loading={loading}
+                  canViewUsage={session.role === 'Super Admin' || Boolean(tabPerms.license_usage)}
+                  canViewActivity={session.role === 'Super Admin' || Boolean(tabPerms.logs)}
+                  canExportPdf={actionPerms.can_export_pdf}
+                  canClearLogs={session.role === 'Super Admin' || actionPerms.can_clear_logs !== false}
+                  initialTab={activeTab === 'logs' ? 'usage' : 'usage'}
+                  onRefresh={loadDashboard}
+                  onClearAllLogs={handleClearAllLogs}
+                  onDeleteLog={handleDeleteLog}
+                  onDeleteHistoryEntry={handleDeleteUsageHistoryEntry}
+                  onDeleteHistoryByKey={handleDeleteUsageHistoryByKey}
+                  onClearAllHistory={handleClearAllUsageHistory}
+                />
+              )}
 
             {/* Tab 3: Menu Pengguna & Pengaturan Hak Akses Setiap Role */}
             {activeTab === 'users' && tabPerms.users && (
@@ -2636,6 +2855,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 users={users}
                 currentUsername={session.username}
                 rolePermissions={rolePermissions}
+                canManageUsers={canManageUsers}
                 onSaveRolePermissions={handleSaveRolePermissions}
                 onAddUser={handleAddUser}
                 onUpdateRole={handleUpdateUserRole}
@@ -2660,9 +2880,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               />
             )}
 
-            {/* Tab 4B: Pengaturan Tampilan, Harga, Cara Pesan, Halaman Info & Prefix Admin */}
-            {activeTab === 'appearance' &&
-              (session.role === 'Super Admin' || Boolean(tabPerms.appearance)) && (
+            {/* Tab 4B: Pengaturan Tampilan, Promo/Bundel, Metode Bayar, Chat, Pengingat & Prefix Admin */}
+            {activeTab === 'appearance' && canSeeSettingsGroup && (
                 <SiteAppearanceSettingsView
                   initialTab={appearanceTab}
                   showTabBar={true}
@@ -2671,7 +2890,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       ? ['modul', 'prefix']
                       : appearanceTab === 'pengingat'
                         ? ['pengingat']
-                        : ['umum', 'media', 'katalog', 'pesan', 'info', 'pengingat', 'dashboard']
+                        : appearanceTab === 'promo'
+                          ? ['promo']
+                          : appearanceTab === 'pesan'
+                            ? ['pesan']
+                            : ['umum', 'media', 'katalog', 'info', 'chat', 'dashboard']
                   }
                   onToast={(type, text) => {
                     if (type === 'error') {
@@ -2680,18 +2903,15 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       showToast(text);
                     }
                   }}
-                  canManagePrefixes={
-                    session.role === 'Super Admin' || Boolean(actionPerms.can_manage_prefixes)
-                  }
-                  canManageCatalog={
-                    session.role === 'Super Admin' || Boolean(actionPerms.can_manage_catalog)
-                  }
-                  canManagePayments={
-                    session.role === 'Super Admin' || Boolean(actionPerms.can_manage_payments)
-                  }
-                  canManageInfoPages={
-                    session.role === 'Super Admin' || Boolean(actionPerms.can_manage_info_pages)
-                  }
+                  canManagePrefixes={canSeePrefixSettings}
+                  canManageCatalog={canSeeModulSettings}
+                  canManagePayments={canSeePaymentSettings}
+                  canManageInfoPages={canSeeInfoSettings}
+                  canManageBrandingMedia={canManageBrandingMedia}
+                  canManageThemeDashboard={canManageThemeDashboard}
+                  canManagePromoBundle={canManagePromoBundle}
+                  canManageReminders={canManageReminders}
+                  canManageChatSettings={canManageChatSettings}
                 />
               )}
 
@@ -2704,8 +2924,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 defaultValidityDays={settings.default_validity_days}
                 licenses={licenses}
                 logs={logs}
+                usageHistory={usageHistory}
                 users={users}
                 rolePermissions={rolePermissions}
+                canManageDatabase={canManageDatabase}
                 dbConnected={dbStatus === 'connected'}
                 onSaveConnection={handleSaveConnection}
                 onResetDefaults={handleResetConnectionDefaults}
@@ -2719,9 +2941,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             )}
 
             {/* Chat Pengunjung ke Admin */}
-            {activeTab === 'chat' && (
+            {activeTab === 'chat' && (session.role === 'Super Admin' || Boolean(tabPerms.chat)) && (
               <AdminChatInboxView
                 session={session}
+                canReplyChat={session.role === 'Super Admin' || actionPerms.can_reply_chat !== false}
+                canDeleteChat={session.role === 'Super Admin' || actionPerms.can_delete_chat !== false}
                 onToast={(_type, text) => showToast(text)}
               />
             )}
@@ -2826,6 +3050,22 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           onClose={() => setHistoryLicense(null)}
           onResetSlot={handleResetSlot}
           onSendReminderEmail={handleSendReminderEmail}
+        />
+
+        <LicenseLogModal
+          item={
+            logModalLicense
+              ? licenses.find((l) => l.license_key === logModalLicense.license_key) ||
+                logModalLicense
+              : null
+          }
+          logs={logs}
+          usageHistory={usageHistory}
+          canClearLogs={session.role === 'Super Admin' || actionPerms.can_clear_logs !== false}
+          onClose={() => setLogModalLicense(null)}
+          onDeleteUsageEntry={handleDeleteUsageHistoryEntry}
+          onDeleteUsageByKey={handleDeleteUsageHistoryByKey}
+          onDeleteActivityLog={handleDeleteLog}
         />
 
         {showResetOwnPwModal && (

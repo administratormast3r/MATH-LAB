@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" font-family="Inter, system-ui, -apple-system, sans-serif">
+  <defs>
+    <linearGradient id="bgGrad16" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F2F7F4" />
+      <stop offset="100%" stop-color="#E6F0EA" />
+    </linearGradient>
+    <linearGradient id="hdrGrad16" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#064E3B" />
+      <stop offset="100%" stop-color="#065F46" />
+    </linearGradient>
+  </defs>
+
+  <rect width="960" height="540" fill="url(#bgGrad16)" />
+
+  <!-- Top Header -->
+  <rect x="0" y="0" width="960" height="54" fill="url(#hdrGrad16)" />
+  <circle cx="28" cy="27" r="10" fill="#10B981" opacity="0.25" />
+  <circle cx="28" cy="27" r="5" fill="#34D399" />
+  <text x="48" y="25" fill="#FFFFFF" font-size="13.5" font-weight="800">AHA MATH LAB v2.12.0 — Chat Mas AHA (admin), Promo/Bundel, Hak Akses Penuh &amp; Sync Sheets</text>
+  <text x="48" y="42" fill="#A7F3D0" font-size="9.6">Pembuka Chat Otomatis + Scroll + Sudahi Chat · Kontras Teks Aman · Uji Promo Real-Time · Matriks 9 Tab &amp; 23 Izin Aksi</text>
+  <rect x="826" y="15" width="114" height="24" rx="6" fill="#059669" />
+  <text x="883" y="31" text-anchor="middle" fill="#FFFFFF" font-size="10" font-weight="700">Code.gs v2.12.0</text>
+
+  <!-- Panel 1: Widget Chat Pengunjung -->
+  <rect x="20" y="70" width="302" height="448" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.5" />
+  <rect x="20" y="70" width="302" height="40" rx="14" fill="#ECFDF5" />
+  <rect x="20" y="96" width="302" height="14" fill="#ECFDF5" />
+  <text x="36" y="95" fill="#064E3B" font-size="11.3" font-weight="800">1. Chat Mas AHA (admin) &amp; Pembuka Otomatis</text>
+
+  <!-- Chat Widget Mockup -->
+  <rect x="34" y="122" width="274" height="270" rx="12" fill="#F4F9F6" stroke="#CBD5E1" stroke-width="1.2" />
+  <rect x="34" y="122" width="274" height="44" rx="12" fill="#064E3B" />
+  <rect x="34" y="152" width="274" height="14" fill="#064E3B" />
+  <text x="48" y="141" fill="#FFFFFF" font-size="10.5" font-weight="800">Mas AHA (admin)</text>
+  <text x="48" y="155" fill="#D1FAE5" font-size="8.2">Tanya lisensi, modul, promo, atau aktivasi</text>
+  <rect x="208" y="131" width="66" height="22" rx="6" fill="#047857" stroke="#A7F3D0" stroke-width="0.7" />
+  <text x="241" y="145" text-anchor="middle" fill="#FFFFFF" font-size="8" font-weight="700">Sudahi Chat</text>
+  <text x="289" y="146" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="700">×</text>
+
+  <!-- Scrollable Bubbles -->
+  <rect x="44" y="176" width="232" height="58" rx="10" fill="#FFFFFF" stroke="#A7F3D0" />
+  <text x="54" y="191" fill="#065F46" font-size="8" font-weight="800">Mas AHA (admin) · Pembuka Otomatis</text>
+  <text x="54" y="205" fill="#0F172A" font-size="8.2">Halo Budi! Saya Mas AHA (admin), siap membantu</text>
+  <text x="54" y="218" fill="#0F172A" font-size="8.2">info modul LAB, promo diskon, &amp; aktivasi Excel VBA.</text>
+
+  <rect x="92" y="242" width="204" height="36" rx="10" fill="#064E3B" />
+  <text x="102" y="257" fill="#FFFFFF" font-size="8.2">Halo Mas AHA, promo HEMAT20 masih aktif?</text>
+  <text x="266" y="271" fill="#D1FAE5" font-size="7.4">09:42</text>
+
+  <rect x="44" y="286" width="222" height="40" rx="10" fill="#FFFFFF" stroke="#CBD5E1" />
+  <text x="54" y="301" fill="#065F46" font-size="8" font-weight="800">Mas AHA (admin)</text>
+  <text x="54" y="315" fill="#0F172A" font-size="8.2">Aktif Kak! Bisa digabung paket bundel 2+ modul.</text>
+
+  <!-- Ended Banner -->
+  <rect x="44" y="334" width="252" height="22" rx="6" fill="#ECFDF5" stroke="#6EE7B7" />
+  <text x="114" y="348" fill="#065F46" font-size="8" font-weight="700">Sesi chat diakhiri</text>
+  <rect x="210" y="337" width="80" height="16" rx="4" fill="#064E3B" />
+  <text x="250" y="348" text-anchor="middle" fill="#FFFFFF" font-size="7.5" font-weight="700">Mulai Chat Baru</text>
+
+  <!-- Input Area with high contrast -->
+  <rect x="44" y="362" width="208" height="22" rx="6" fill="#FFFFFF" stroke="#64748B" />
+  <text x="52" y="376" fill="#334155" font-size="8">Ketik pesan dengan kontras jelas...</text>
+  <rect x="258" y="362" width="38" height="22" rx="6" fill="#064E3B" />
+  <text x="277" y="376" text-anchor="middle" fill="#FFFFFF" font-size="8" font-weight="700">Kirim</text>
+
+  <!-- Bottom highlights -->
+  <rect x="34" y="402" width="274" height="102" rx="9" fill="#031A12" />
+  <text x="48" y="421" fill="#34D399" font-size="9.5" font-weight="800">Perbaikan Utama Chat v2.12.0:</text>
+  <text x="48" y="438" fill="#ECFDF5" font-size="8.3">✓ Kontras teks aman (tidak lagi putih di atas putih)</text>
+  <text x="48" y="453" fill="#ECFDF5" font-size="8.3">✓ Scroll form &amp; riwayat chat berfungsi penuh</text>
+  <text x="48" y="468" fill="#ECFDF5" font-size="8.3">✓ Tab Pengaturan Chat: edit nama &amp; kalimat pembuka</text>
+  <text x="48" y="483" fill="#A7F3D0" font-size="8">Variabel {nama} otomatis menyapa nama pengunjung</text>
+
+  <!-- Panel 2: Pengaturan Promo, Bundel & Uji Validator -->
+  <rect x="334" y="70" width="302" height="448" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.5" />
+  <rect x="334" y="70" width="302" height="40" rx="14" fill="#ECFDF5" />
+  <rect x="334" y="96" width="302" height="14" fill="#ECFDF5" />
+  <text x="350" y="95" fill="#064E3B" font-size="11.3" font-weight="800">2. Pengaturan Promo, Bundel &amp; Validator</text>
+
+  <!-- Bundle Tiers CRUD -->
+  <rect x="348" y="122" width="274" height="142" rx="9" fill="#F8FAFC" stroke="#CBD5E1" />
+  <text x="360" y="140" fill="#0F172A" font-size="9.5" font-weight="800">Paket Bundel Otomatis (Tambah / Hapus)</text>
+  <rect x="524" y="128" width="88" height="20" rx="5" fill="#064E3B" />
+  <text x="568" y="141" text-anchor="middle" fill="#FFFFFF" font-size="7.8" font-weight="700">+ Tambah Bundel</text>
+
+  <rect x="360" y="152" width="250" height="46" rx="6" fill="#FFFFFF" stroke="#94A3B8" />
+  <text x="370" y="168" fill="#064E3B" font-size="8.6" font-weight="700">Paket Duet Matematika · Min 2 Modul · 10%</text>
+  <text x="370" y="185" fill="#475569" font-size="7.8">Aktif [v]  ·  Label &amp; min modul dapat diedit  ·  Hapus</text>
+
+  <rect x="360" y="206" width="250" height="46" rx="6" fill="#FFFFFF" stroke="#94A3B8" />
+  <text x="370" y="222" fill="#064E3B" font-size="8.6" font-weight="700">Paket Sekolah Lengkap · Min 3 Modul · 15%</text>
+  <text x="370" y="239" fill="#475569" font-size="7.8">Tampil otomatis di halaman Checkout &amp; Cara Pesan</text>
+
+  <!-- Promo Creation + Real-time Validator -->
+  <rect x="348" y="274" width="274" height="230" rx="9" fill="#FFFFFF" stroke="#6EE7B7" />
+  <text x="360" y="294" fill="#064E3B" font-size="9.5" font-weight="800">Buat Kode Promo + Uji Validasi Real-Time</text>
+  <rect x="360" y="304" width="250" height="58" rx="6" fill="#F8FAFC" stroke="#CBD5E1" />
+  <text x="370" y="320" fill="#0F172A" font-family="ui-monospace, monospace" font-size="8.5" font-weight="800">AHASEKOLAH15 | 15% | Min 2 Modul</text>
+  <text x="370" y="335" fill="#475569" font-size="8">Masa Berlaku: 2027-12-31 · Status: Aktif ✓</text>
+  <text x="370" y="349" fill="#047857" font-size="7.8">Semua syarat &amp; tanggal kedaluwarsa tervalidasi</text>
+
+  <rect x="360" y="370" width="250" height="122" rx="7" fill="#ECFDF5" stroke="#10B981" />
+  <text x="370" y="387" fill="#064E3B" font-size="8.6" font-weight="800">Panel Simulasi &amp; Uji Validasi Kode Promo:</text>
+  <rect x="370" y="395" width="142" height="22" rx="4" fill="#FFFFFF" stroke="#64748B" />
+  <text x="378" y="409" fill="#0F172A" font-family="ui-monospace, monospace" font-size="8.2" font-weight="700">AHASEKOLAH15</text>
+  <rect x="518" y="395" width="82" height="22" rx="4" fill="#059669" />
+  <text x="559" y="409" text-anchor="middle" fill="#FFFFFF" font-size="7.8" font-weight="700">2 Mod · 1 Thn</text>
+  <text x="370" y="434" fill="#065F46" font-size="8.1" font-weight="700">✓ KODE VALID — Diskon Promo: -Rp 30.000</text>
+  <text x="370" y="449" fill="#047857" font-size="8">✓ Diskon Bundel (2 Modul): -Rp 20.000</text>
+  <text x="370" y="464" fill="#064E3B" font-size="8.4" font-weight="800">Total Akhir: Rp 150.000 (Hemat Rp 50.000)</text>
+  <text x="370" y="481" fill="#475569" font-size="7.6">Tersimpan langsung ke Spreadsheet Pengaturan</text>
+
+  <!-- Panel 3: Fix Sidebar, Tanpa Tombol Install & Hak Akses Menyeluruh -->
+  <rect x="648" y="70" width="292" height="448" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.5" />
+  <rect x="648" y="70" width="292" height="40" rx="14" fill="#ECFDF5" />
+  <rect x="648" y="96" width="292" height="14" fill="#ECFDF5" />
+  <text x="664" y="95" fill="#064E3B" font-size="11.3" font-weight="800">3. Sidebar Tepat &amp; Hak Akses Menyeluruh</text>
+
+  <!-- Sidebar Highlight Fix -->
+  <rect x="662" y="122" width="264" height="114" rx="9" fill="#031A12" />
+  <text x="676" y="140" fill="#34D399" font-size="9.2" font-weight="800">Fix Sorotan Menu &amp; Hapus Tombol Install</text>
+  <rect x="676" y="149" width="236" height="22" rx="5" fill="#10B981" opacity="0.25" />
+  <text x="686" y="164" fill="#FFFFFF" font-size="8.4" font-weight="700">● Tampilan &amp; Toko (Aktif Tunggal ✓)</text>
+  <rect x="676" y="175" width="236" height="22" rx="5" fill="#062E22" />
+  <text x="686" y="190" fill="#A7F3D0" font-size="8.4">○ Pengingat WA &amp; Email (Terpisah ✓)</text>
+  <text x="676" y="216" fill="#FDE68A" font-size="8">✓ Tombol Pengingat di Tampilan &amp; Toko dihapus</text>
+  <text x="676" y="229" fill="#FDE68A" font-size="8">✓ Tombol Install Aplikasi PWA dihapus</text>
+
+  <!-- Full RBAC Matrix -->
+  <rect x="662" y="246" width="264" height="156" rx="9" fill="#F8FAFC" stroke="#CBD5E1" />
+  <text x="676" y="265" fill="#0F172A" font-size="9.4" font-weight="800">Matriks Hak Akses Role Menyeluruh (RBAC)</text>
+  <text x="676" y="281" fill="#334155" font-size="8">• 9 Menu Tab (termasuk Chat Pengunjung)</text>
+  <text x="676" y="296" fill="#334155" font-size="8">• 23 Izin Aksi Operasional &amp; Pengaturan:</text>
+  <text x="684" y="311" fill="#065F46" font-size="7.8">✓ Brand/Hero/Media &amp; Tema Dashboard</text>
+  <text x="684" y="325" fill="#065F46" font-size="7.8">✓ Katalog, Pembayaran, Promo/Bundel &amp; Info</text>
+  <text x="684" y="339" fill="#065F46" font-size="7.8">✓ Balas/Hapus Chat, Pengaturan Chat &amp; Pengingat</text>
+  <text x="684" y="353" fill="#065F46" font-size="7.8">✓ Prefix Rahasia, Database Sheets &amp; Pengguna</text>
+  <rect x="676" y="364" width="236" height="28" rx="5" fill="#ECFDF5" stroke="#6EE7B7" />
+  <text x="794" y="382" text-anchor="middle" fill="#065F46" font-size="8" font-weight="700">Divalidasi Frontend UI + Backend Code.gs</text>
+
+  <!-- Spreadsheet Sync Status -->
+  <rect x="662" y="412" width="264" height="92" rx="9" fill="#FEF3C7" stroke="#FCD34D" />
+  <text x="676" y="431" fill="#92400E" font-size="9.3" font-weight="800">Sinkron Penuh Google Spreadsheet v2.12.0</text>
+  <text x="676" y="447" fill="#78350F" font-size="8">• site_config_json + chatSettings + bundleTiers</text>
+  <text x="676" y="461" fill="#78350F" font-size="8">• promoCodes + role_permissions (Pengaturan)</text>
+  <text x="676" y="475" fill="#78350F" font-size="8">• Template_Kosong_Database_..._v2.12.xlsx</text>
+  <text x="676" y="490" fill="#92400E" font-size="7.9" font-weight="700">Simpan Pengaturan otomatis menyinkron ke Sheets</text>
+</svg>

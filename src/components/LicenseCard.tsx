@@ -6,15 +6,8 @@ import {
   Check,
   CheckCircle2,
   Copy,
-  FileSpreadsheet,
-  History,
   Laptop,
-  Mail,
-  MessageCircle,
-  Pencil,
-  Printer,
   RotateCcw,
-  Trash2,
 } from 'lucide-react';
 import {
   buildWhatsAppReminderUrl,
@@ -25,6 +18,7 @@ import {
 import { useSiteConfig } from '../services/siteConfig';
 import type { LabId, LicenseItem, RoleActionPermissions } from '../types/license';
 import { InlineLabStrip } from './LabAccessMatrix';
+import { LicenseActionMenu } from './LicenseActionMenu';
 
 interface LicenseCardProps {
   item: LicenseItem;
@@ -43,6 +37,7 @@ interface LicenseCardProps {
   onPrintPdf: (item: LicenseItem) => void;
   onDownloadExcelVba?: (item: LicenseItem) => void;
   onViewDevices?: (item: LicenseItem) => void;
+  onViewLogs?: (item: LicenseItem) => void;
   onSendReminderEmail?: (item: LicenseItem) => Promise<void>;
 }
 
@@ -62,6 +57,7 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
   onPrintPdf,
   onDownloadExcelVba,
   onViewDevices,
+  onViewLogs,
   onSendReminderEmail,
   siteWhatsappFallback,
 }) => {
@@ -72,8 +68,6 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
   const canPrintPdf = permissions?.can_export_pdf !== false;
   const canBulk = permissions?.can_bulk_action !== false;
   const [copied, setCopied] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [sendingEmail, setSendingEmail] = useState(false);
 
   const siteConfig = useSiteConfig();
   const reminderDaysWindow = Math.max(1, Number(siteConfig.expiryReminder?.daysBefore || 14) || 14);
@@ -171,30 +165,6 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
-            {canPrintPdf && (
-              <button
-                type="button"
-                onClick={() => onPrintPdf(item)}
-                title="Print PDF Lisensi ini"
-                aria-label={`Print PDF ${item.license_key}`}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50/70 text-emerald-800 transition-colors hover:bg-emerald-100 hover:text-emerald-900 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-200 dark:hover:bg-emerald-900"
-              >
-                <Printer className="h-3.5 w-3.5" />
-              </button>
-            )}
-            {canEdit && (
-              <button
-                type="button"
-                onClick={() => onEditLicense(item)}
-                title="Edit Lisensi"
-                aria-label={`Edit ${item.license_key}`}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50/70 text-emerald-800 transition-colors hover:bg-emerald-100 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-200 dark:hover:bg-emerald-900"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
         </div>
 
         <div className="mt-4 flex items-center justify-between gap-2 rounded-lg border border-emerald-200/80 bg-[#F2F7F4] px-3.5 py-2.5 dark:border-emerald-800/80 dark:bg-[#031A12]">
@@ -330,134 +300,32 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
         />
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-        <span className="font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
+      <div className="mt-4 flex items-center justify-between gap-2 border-t border-emerald-100/80 pt-3 dark:border-emerald-900/60">
+        <span className="truncate font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
           {item.last_seen ? `Terakhir: ${item.last_seen}` : 'Belum pernah aktif'}
         </span>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {onViewDevices && (
-            <button
-              type="button"
-              onClick={() => onViewDevices(item)}
-              title="Lihat riwayat perangkat aktif dan log aktivasi lisensi"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/60 whitespace-nowrap"
-            >
-              <History className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-300" />
-              <span>Perangkat</span>
-            </button>
-          )}
-
-          {waReminderUrl && (
-            <a
-              href={waReminderUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Kirim pengingat perpanjangan via WhatsApp"
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-200 dark:hover:bg-emerald-900/60 whitespace-nowrap"
-            >
-              <MessageCircle className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>WA</span>
-            </a>
-          )}
-
-          {onSendReminderEmail && (
-            <button
-              type="button"
-              disabled={sendingEmail || isBusy}
-              onClick={async () => {
-                setSendingEmail(true);
-                try {
-                  await onSendReminderEmail(item);
-                } finally {
-                  setSendingEmail(false);
-                }
-              }}
-              title={
-                item.email_klien
-                  ? `Kirim email pengingat ke ${item.email_klien}`
-                  : 'Isi Email Klien di menu Edit untuk kirim pengingat'
-              }
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-200 dark:hover:bg-emerald-900/60 whitespace-nowrap"
-            >
-              <Mail className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-300" />
-              <span>{sendingEmail ? '...' : 'Email'}</span>
-            </button>
-          )}
-
-          {onDownloadExcelVba && (
-            <button
-              type="button"
-              onClick={() => onDownloadExcelVba(item)}
-              title="Unduh file Excel VBA untuk setiap lab aktif pada lisensi ini"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200 whitespace-nowrap"
-            >
-              <FileSpreadsheet className="h-3.5 w-3.5" />
-              <span>Excel VBA</span>
-            </button>
-          )}
-
-          {usedSlots > 0 && canResetSlot && (
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={() => onResetSlot(item.license_key, 'all')}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-emerald-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-800 dark:text-emerald-200 dark:hover:bg-emerald-900/50 whitespace-nowrap"
-            >
-              Reset Semua
-            </button>
-          )}
-
-          {canToggleStatus && (
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={() => onToggleStatus(item.license_key)}
-              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 whitespace-nowrap ${
-                isActive
-                  ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200'
-                  : 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
-              }`}
-            >
-              {isActive ? 'Blokir' : 'Aktifkan'}
-            </button>
-          )}
-
-          {canDelete && (
-            !confirmDelete ? (
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={() => setConfirmDelete(true)}
-                aria-label={`Hapus lisensi ${item.license_key}`}
-                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-red-200 text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/50"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            ) : (
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={async () => {
-                    await onDelete(item.license_key);
-                    setConfirmDelete(false);
-                  }}
-                  className="min-h-[40px] rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 whitespace-nowrap"
-                >
-                  Hapus
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(false)}
-                  className="min-h-[40px] rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 whitespace-nowrap"
-                >
-                  Batal
-                </button>
-              </div>
-            )
-          )}
-        </div>
+        <LicenseActionMenu
+          item={item}
+          isBusy={isBusy}
+          isActive={isActive}
+          usedSlots={usedSlots}
+          waReminderUrl={waReminderUrl}
+          canEdit={canEdit}
+          canDelete={canDelete}
+          canResetSlot={canResetSlot}
+          canToggleStatus={canToggleStatus}
+          canPrintPdf={canPrintPdf}
+          onViewDevices={onViewDevices}
+          onViewLogs={onViewLogs}
+          onDownloadExcelVba={onDownloadExcelVba}
+          onPrintPdf={onPrintPdf}
+          onSendReminderEmail={onSendReminderEmail}
+          onEditLicense={onEditLicense}
+          onResetSlot={onResetSlot}
+          onToggleStatus={onToggleStatus}
+          onDelete={onDelete}
+        />
       </div>
     </motion.article>
   );

@@ -141,9 +141,22 @@ export const AddLicenseModal: React.FC<AddLicenseModalProps> = ({
     return getActiveEntriesForLicense(
       createdPayload.kode_modul,
       createdPayload.allowed_labs,
-      liveGroups
+      liveGroups,
+      {
+        groupPrefixes: siteConfig.groupPrefixes || {},
+        moduleSegmentPrefixes: siteConfig.moduleSegmentPrefixes || {},
+        subTopicPrefixes: siteConfig.subTopicPrefixes || {},
+        modulePrefixes: siteConfig.modulePrefixes || {},
+      }
     ).allEntries;
-  }, [createdPayload, liveGroups]);
+  }, [
+    createdPayload,
+    liveGroups,
+    siteConfig.groupPrefixes,
+    siteConfig.moduleSegmentPrefixes,
+    siteConfig.subTopicPrefixes,
+    siteConfig.modulePrefixes,
+  ]);
 
   if (!isOpen) return null;
 

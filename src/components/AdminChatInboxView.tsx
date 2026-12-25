@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Mail,
@@ -8,6 +8,7 @@ import {
   Search,
   Send,
   Trash2,
+  XCircle,
 } from 'lucide-react';
 import {
   deleteChatThread,
@@ -20,11 +21,14 @@ import {
   type ChatMessage,
   type ChatThread,
 } from '../services/chatService';
+import { DEFAULT_CHAT_SETTINGS, useSiteConfig } from '../services/siteConfig';
 import type { UserSession } from '../types/license';
 
 interface AdminChatInboxViewProps {
   session: UserSession;
   onToast: (type: 'success' | 'error', text: string) => void;
+  canReplyChat?: boolean;
+  canDeleteChat?: boolean;
 }
 
 function formatDateTime(iso: string): string {
@@ -40,7 +44,18 @@ function formatDateTime(iso: string): string {
   }
 }
 
-export const AdminChatInboxView: React.FC<AdminChatInboxViewProps> = ({ session, onToast }) => {
+export const AdminChatInboxView: React.FC<AdminChatInboxViewProps> = ({
+  session,
+  onToast,
+  canReplyChat = true,
+  canDeleteChat = true,
+}) => {
+  const siteConfig = useSiteConfig();
+  const adminDisplayName =
+    siteConfig.chatSettings?.adminDisplayName?.trim() || DEFAULT_CHAT_SETTINGS.adminDisplayName;
+  const thankYouMessage =
+    siteConfig.chatSettings?.thankYouClosingMessage?.trim() ||
+    DEFAULT_CHAT_SETTINGS.thankYouClosingMessage;
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [selectedThreadId, setSelectedThreadId] = useState<string>('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -48,7 +63,8 @@ export const AdminChatInboxView: React.FC<AdminChatInboxViewProps> = ({ session,
   const [replyText, setReplyText] = useState('');
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
-  const endRef = useRef<HTMLDivElement>(null);
+  const [endingChat, setEndingChat] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const loadThreads = async (silent = false) => {
     if (!silent) setLoading(true);
@@ -98,15 +114,12 @@ export const AdminChatInboxView: React.FC<AdminChatInboxViewProps> = ({ session,
   }, [selectedThreadId]);
 
   useEffect(() => {
+    setConfirmDelete(false);
     if (selectedThreadId) {
       void loadMessages(selectedThreadId);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedThreadId]);
-
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
 
   const filteredThreads = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -133,7 +146,7 @@ export const AdminChatInboxView: React.FC<AdminChatInboxViewProps> = ({ session,
       await sendChatMessage({
         threadId: activeThread.threadId,
         senderRole: 'admin',
-        senderName: `Admin (${session.username})`,
+        senderName: adminDisplayName,
         visitorName: activeThread.visitorName,
         visitorEmail: activeThread.visitorEmail,
         visitorWhatsapp: activeThread.visitorWhatsapp,
@@ -161,12 +174,39 @@ export const AdminChatInboxView: React.FC<AdminChatInboxViewProps> = ({ session,
     await loadThreads(true);
   };
 
+  const handleEndChatWithThankYou = async () => {
+    if (!activeThread || endingChat) return;
+    setEndingChat(true);
+    try {
+      await sendChatMessage({
+        threadId: activeThread.threadId,
+        senderRole: 'admin',
+        senderName: adminDisplayName,
+        visitorName: activeThread.visitorName,
+        visitorEmail: activeThread.visitorEmail,
+        visitorWhatsapp: activeThread.visitorWhatsapp,
+        adminUsername: session.username,
+        adminRole: session.role,
+        text: thankYouMessage,
+      });
+      await updateChatThreadStatus(activeThread.threadId, 'resolved');
+      await loadMessages(activeThread.threadId);
+      await loadThreads(true);
+      onToast('success', 'Ucapan terima kasih terkirim dan percakapan diakhiri.');
+    } catch {
+      onToast('error', 'Gagal mengakhiri percakapan chat.');
+    } finally {
+      setEndingChat(false);
+    }
+  };
+
   const handleDelete = async () => {
     if (!activeThread) return;
     await deleteChatThread(activeThread.threadId, {
       username: session.username,
       role: session.role,
     });
+    setConfirmDelete(false);
     setSelectedThreadId('');
     setMessages([]);
     onToast('success', 'Percakapan pengunjung berhasil dihapus.');
@@ -200,10 +240,10 @@ export const AdminChatInboxView: React.FC<AdminChatInboxViewProps> = ({ session,
         </button>
       </div>
 
-      <div className="grid min-h-[540px] gap-4 lg:grid-cols-12">
+      <div className="grid h-[560px] min-h-0 gap-4 lg:grid-cols-12">
         {/* Daftar Percakapan */}
-        <aside className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white lg:col-span-4 dark:border-emerald-800/80 dark:bg-[#062117]">
-          <div className="border-b border-slate-200 p-3 dark:border-emerald-900">
+        <aside className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white lg:col-span-4 dark:border-emerald-800/80 dark:bg-[#062117]">
+          <div className="shrink-0 border-b border-slate-200 p-3 dark:border-emerald-900">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <input
@@ -211,12 +251,12 @@ export const AdminChatInboxView: React.FC<AdminChatInboxViewProps> = ({ session,
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Cari nama, email, atau pesan..."
-                className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-slate-50 pl-8 pr-3 text-xs text-slate-900 focus:border-emerald-700 focus:bg-white focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
+                className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-slate-50 pl-8 pr-3 text-xs text-slate-900 caret-emerald-700 placeholder:text-slate-400 focus:border-emerald-700 focus:bg-white focus:text-slate-900 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white dark:caret-emerald-300 dark:placeholder:text-emerald-200/40 dark:focus:bg-[#041F15] dark:focus:text-white"
               />
             </div>
           </div>
 
-          <div className="flex-1 divide-y divide-slate-100 overflow-y-auto dark:divide-emerald-900/60">
+          <div className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto overscroll-contain dark:divide-emerald-900/60">
             {filteredThreads.length === 0 ? (
               <div className="p-6 text-center text-xs text-slate-500 dark:text-emerald-200/60">
                 Belum ada pesan masuk dari pengunjung.
@@ -274,7 +314,7 @@ export const AdminChatInboxView: React.FC<AdminChatInboxViewProps> = ({ session,
         </aside>
 
         {/* Area Percakapan */}
-        <section className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white lg:col-span-8 dark:border-emerald-800/80 dark:bg-[#062117]">
+        <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white lg:col-span-8 dark:border-emerald-800/80 dark:bg-[#062117]">
           {!activeThread ? (
             <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
               <MessageCircle className="h-10 w-10 text-emerald-200 dark:text-emerald-800" />
@@ -307,27 +347,64 @@ export const AdminChatInboxView: React.FC<AdminChatInboxViewProps> = ({ session,
                     )}
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void handleToggleStatus()}
-                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-[#031A12] dark:text-emerald-200"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    <span>{activeThread.status === 'resolved' ? 'Buka Lagi' : 'Tandai Selesai'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleDelete()}
-                    aria-label="Hapus percakapan"
-                    className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {canReplyChat && activeThread.status !== 'resolved' && (
+                    <button
+                      type="button"
+                      disabled={endingChat}
+                      onClick={() => void handleEndChatWithThankYou()}
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 text-[11px] font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-900/60"
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      <span>{endingChat ? 'Mengakhiri...' : 'Sudahi Chat'}</span>
+                    </button>
+                  )}
+                  {canReplyChat && (
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleStatus()}
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-[#031A12] dark:text-emerald-200"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <span>{activeThread.status === 'resolved' ? 'Buka Lagi' : 'Tandai Selesai'}</span>
+                    </button>
+                  )}
+                  {canDeleteChat &&
+                    (confirmDelete ? (
+                      <div className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-2 py-1 dark:border-rose-800 dark:bg-rose-950/60">
+                        <span className="text-[11px] font-semibold text-rose-800 dark:text-rose-200">
+                          Hapus chat ini?
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleDelete()}
+                          className="rounded bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white hover:bg-rose-700"
+                        >
+                          Ya, Hapus
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDelete(false)}
+                          className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        >
+                          Batal
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDelete(true)}
+                        aria-label="Hapus percakapan"
+                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-900/60"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Hapus Chat</span>
+                      </button>
+                    ))}
                 </div>
               </div>
 
-              <div className="flex-1 space-y-3 overflow-y-auto bg-[#F4F9F6] p-4 dark:bg-[#031A12]">
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-[#F4F9F6] p-4 dark:bg-[#031A12]">
                 {messages.map((m) => {
                   const isAdmin = m.senderRole === 'admin';
                   return (
@@ -357,29 +434,34 @@ export const AdminChatInboxView: React.FC<AdminChatInboxViewProps> = ({ session,
                     </div>
                   );
                 })}
-                <div ref={endRef} />
               </div>
 
-              <form
-                onSubmit={handleReply}
-                className="flex items-center gap-2 border-t border-slate-200 bg-white p-3 dark:border-emerald-900 dark:bg-[#062117]"
-              >
-                <input
-                  type="text"
-                  value={replyText}
-                  onChange={(e) => setReplyText(e.target.value)}
-                  placeholder={`Balas ke ${activeThread.visitorName}...`}
-                  className="min-h-[42px] flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3.5 text-xs text-slate-900 focus:border-emerald-700 focus:bg-white focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white"
-                />
-                <button
-                  type="submit"
-                  disabled={sending || !replyText.trim()}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#064E3B] px-4 text-xs font-bold text-white transition-colors hover:bg-[#065F46] disabled:opacity-50"
+              {canReplyChat ? (
+                <form
+                  onSubmit={handleReply}
+                  className="flex shrink-0 items-center gap-2 border-t border-slate-200 bg-white p-3 dark:border-emerald-900 dark:bg-[#062117]"
                 >
-                  <Send className="h-3.5 w-3.5" />
-                  <span>Kirim</span>
-                </button>
-              </form>
+                  <input
+                    type="text"
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    placeholder={`Balas sebagai ${adminDisplayName}...`}
+                    className="min-h-[42px] flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3.5 text-xs text-slate-900 caret-emerald-700 placeholder:text-slate-400 focus:border-emerald-700 focus:bg-white focus:text-slate-900 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white dark:caret-emerald-300 dark:placeholder:text-emerald-200/40 dark:focus:bg-[#041F15] dark:focus:text-white"
+                  />
+                  <button
+                    type="submit"
+                    disabled={sending || !replyText.trim()}
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#064E3B] px-4 text-xs font-bold text-white transition-colors hover:bg-[#065F46] disabled:opacity-50"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    <span>Kirim</span>
+                  </button>
+                </form>
+              ) : (
+                <div className="shrink-0 border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-center text-[11px] text-slate-500 dark:border-emerald-900 dark:bg-[#031A12] dark:text-emerald-200/60">
+                  Mode baca saja — role Anda tidak memiliki izin membalas chat pengunjung.
+                </div>
+              )}
             </>
           )}
         </section>

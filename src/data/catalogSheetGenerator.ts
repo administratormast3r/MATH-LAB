@@ -19,6 +19,20 @@ import {
 import { AHA_LOGO_EXCEL_JPG_BASE64, AHA_LOGO_EXCEL_PNG_BASE64 } from './ahaLogoBase64';
 import { APP_VERSION } from './versionHistory';
 import { getCustomModuleWorkbook } from '../services/customModuleTemplates';
+import {
+  buildSubTopicPrefixKey,
+  cleanAhaDigitSegment,
+  composeAhaLicensePrefix,
+  loadSiteConfig,
+} from '../services/siteConfig';
+import { getLiveAllModules } from './productCatalog';
+
+export interface CatalogPrefixConfig {
+  groupPrefixes?: Record<string, string>;
+  moduleSegmentPrefixes?: Record<string, string>;
+  subTopicPrefixes?: Record<string, string>;
+  modulePrefixes?: Record<string, string>;
+}
 
 export interface CatalogSheetEntry {
   id: string;
@@ -29,22 +43,136 @@ export interface CatalogSheetEntry {
   categoryName: string;
   moduleCode: string;
   moduleName: string;
+  prefixCode?: string; // Prefix hasil pengaturan Modul & Prefix (mis. AHA111 / AHAGTX)
   subTopicLabel?: string;
   canonicalName: string; // e.g. AHA_GEO-LAB_FUNC_TRANSFORMASI-FUNGSI
-  excelTabName: string; // guaranteed <= 31 chars for Excel worksheet tabs
+  excelTabName: string; // guaranteed <= 31 chars & mencerminkan prefix + modul/sub modul
   status: CatalogItemStatus;
   primaryLabId: string;
   summary: string;
 }
 
+function getEffectivePrefixConfig(override?: CatalogPrefixConfig): CatalogPrefixConfig {
+  if (override) return override;
+  try {
+    const cfg = loadSiteConfig();
+    return {
+      groupPrefixes: cfg.groupPrefixes || {},
+      moduleSegmentPrefixes: cfg.moduleSegmentPrefixes || {},
+      subTopicPrefixes: cfg.subTopicPrefixes || {},
+      modulePrefixes: cfg.modulePrefixes || {},
+    };
+  } catch {
+    return {};
+  }
+}
+
+function resolveEntryPrefixCode(
+  mod: CatalogLeafModule,
+  groupId: string,
+  groupCode: string,
+  modIndex: number,
+  prefixConfig: CatalogPrefixConfig,
+  subTopicIndex?: number
+): string {
+  const gMap = prefixConfig.groupPrefixes || {};
+  const mSegMap = prefixConfig.moduleSegmentPrefixes || {};
+  const sMap = prefixConfig.subTopicPrefixes || {};
+  const mPrefMap = prefixConfig.modulePrefixes || {};
+
+  const gSeg = cleanAhaDigitSegment(gMap[groupId] ?? groupCode ?? mod.groupCode ?? '1', '1');
+  const mMatch = String(mod.code || '').match(/^AHA\d\d([A-Z0-9])$/i);
+  const defaultModSeg = mMatch ? mMatch[1].toUpperCase() : String(modIndex + 1);
+  const mSeg = cleanAhaDigitSegment(mSegMap[mod.code] ?? defaultModSeg, defaultModSeg);
+
+  if (typeof subTopicIndex === 'number' && subTopicIndex >= 0) {
+    const sKey = buildSubTopicPrefixKey(mod.code, subTopicIndex);
+    const defaultSub = String(subTopicIndex + 1);
+    const sSeg = cleanAhaDigitSegment(sMap[sKey] ?? defaultSub, defaultSub);
+    return composeAhaLicensePrefix(gSeg, mSeg, sSeg).toUpperCase();
+  }
+
+  // Untuk Modul Induk: selaras dengan tampilan "Hasil Prefix Lisensi" di Modul & Prefix
+  const firstSubKey = buildSubTopicPrefixKey(mod.code, 0);
+  const firstSubSeg = cleanAhaDigitSegment(sMap[firstSubKey] ?? '1', '1');
+  const hasExplicitGroupOrModSeg = Boolean(gMap[groupId] || mSegMap[mod.code]);
+  const explicitModPref = String(mPrefMap[mod.code] || '').trim().toUpperCase();
+  if (explicitModPref && explicitModPref !== String(mod.code || '').trim().toUpperCase()) {
+    return explicitModPref;
+  }
+  if (hasExplicitGroupOrModSeg || sMap[firstSubKey]) {
+    return composeAhaLicensePrefix(gSeg, mSeg, firstSubSeg).toUpperCase();
+  }
+  return explicitModPref || String(mod.code || '').trim().toUpperCase() || composeAhaLicensePrefix(gSeg, mSeg, firstSubSeg).toUpperCase();
+}
+
+function buildPrefixAwareExcelTabName(
+  prefixCode: string,
+  label: string,
+  fallbackCanonical: string
+): string {
+  const cleanPrefix = String(prefixCode || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 12);
+
+  const cleanedLabel = String(label || '')
+    .toUpperCase()
+    .replace(/°/g, 'DEG')
+    .replace(/^TERHADAP\s+/i, '')
+    .replace(/^DENGAN\s+/i, '')
+    .replace(/^SUDUT\s+/i, '')
+    .replace(/[[\]:*?/\\]/g, '')
+    .replace(/[^A-Z0-9\s-]+/g, '')
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+
+  const compactLabel = cleanedLabel
+    .replace(/TRANSFORMASI-FUNGSI/g, 'TRANSF')
+    .replace(/KOMPOSISI-FUNGSI/g, 'KOMP-F')
+    .replace(/EKSPONEN-DAN-LOGARITMA/g, 'EKSP-LOG')
+    .replace(/DILATASI-FUNGSI/g, 'DILAT')
+    .replace(/TRANSLASI-FUNGSI/g, 'TRANSL')
+    .replace(/ROTASI-FUNGSI/g, 'ROTASI')
+    .replace(/FUNGSI-KUADRAT/g, 'KUADRAT')
+    .replace(/FUNGSI-INVERS/g, 'INVERS')
+    .replace(/GARIS-/g, 'GRS-')
+    .replace(/TITIK-PUSAT/g, 'PUSAT')
+    .replace(/SUMBU-/g, 'SB-');
+
+  if (cleanPrefix && compactLabel) {
+    const candidate = `${cleanPrefix}_${compactLabel}`;
+    if (candidate.length <= 31) return candidate;
+    const maxLabelLen = Math.max(1, 31 - cleanPrefix.length - 1);
+    return `${cleanPrefix}_${compactLabel.slice(0, maxLabelLen).replace(/[_-]+$/, '')}`;
+  }
+
+  return getExcelSafeTabName(fallbackCanonical);
+}
+
 function createEntry(
   mod: CatalogLeafModule,
   groupId: string,
+  groupCode: string,
   categoryId: string,
-  subTopic?: CatalogSubTopic
+  modIndex: number,
+  prefixConfig: CatalogPrefixConfig,
+  subTopic?: CatalogSubTopic,
+  subTopicIndex?: number
 ): CatalogSheetEntry {
   const canonicalName = getCanonicalSheetName(mod, subTopic);
-  const excelTabName = getExcelSafeTabName(canonicalName);
+  const prefixCode = resolveEntryPrefixCode(
+    mod,
+    groupId,
+    groupCode,
+    modIndex,
+    prefixConfig,
+    subTopic ? subTopicIndex : undefined
+  );
+  const displayLabel = subTopic?.label || mod.name;
+  const excelTabName = buildPrefixAwareExcelTabName(prefixCode, displayLabel, canonicalName);
   return {
     id: subTopic ? `${mod.id}__${subTopic.id}` : mod.id,
     level: subTopic ? 'subtopic' : 'module',
@@ -54,47 +182,69 @@ function createEntry(
     categoryName: mod.categoryName,
     moduleCode: mod.code,
     moduleName: mod.name,
+    prefixCode,
     subTopicLabel: subTopic?.label,
     canonicalName,
     excelTabName,
     status: mod.status,
     primaryLabId: mod.labMapping[0] || 'FUNCTION_LAB',
     summary: subTopic
-      ? `Lembar kerja interaktif ${mod.name} - ${subTopic.label}.`
+      ? `Lembar kerja interaktif ${mod.name} - ${subTopic.label} (${prefixCode}).`
       : mod.summary,
   };
 }
 
 /**
- * Bangun daftar entry katalog (level modul induk & sub-judul) dari struktur katalog dinamis.
+ * Bangun daftar entry katalog (level modul induk & sub-judul) dari struktur katalog dinamis
+ * beserta prefix langsung dari halaman Pengaturan -> Modul & Prefix.
  */
 export function buildCatalogSheetEntries(
-  groups: CatalogGroupNode[] = MODULE_CATALOG_GROUPS
+  groups: CatalogGroupNode[] = MODULE_CATALOG_GROUPS,
+  prefixConfigOverride?: CatalogPrefixConfig
 ): CatalogSheetEntry[] {
   const source = Array.isArray(groups) && groups.length > 0 ? groups : MODULE_CATALOG_GROUPS;
-  return source.flatMap((group) =>
-    (group.categories || []).flatMap((cat) =>
-      (cat.modules || []).flatMap((mod) => {
+  const prefixConfig = getEffectivePrefixConfig(prefixConfigOverride);
+  return source.flatMap((group, gIdx) => {
+    const groupCode = group.code || String(gIdx + 1);
+    return (group.categories || []).flatMap((cat) =>
+      (cat.modules || []).flatMap((mod, modIdx) => {
         const normalizedMod: CatalogLeafModule = {
           ...mod,
           groupName: group.title || group.shortTitle || mod.groupName,
           categoryName: cat.name || mod.categoryName,
         };
-        const moduleEntry = createEntry(normalizedMod, group.id, cat.id);
-        const subEntries = (normalizedMod.contents || []).map((sub) =>
-          createEntry(normalizedMod, group.id, cat.id, sub)
+        const moduleEntry = createEntry(
+          normalizedMod,
+          group.id,
+          groupCode,
+          cat.id,
+          modIdx,
+          prefixConfig
+        );
+        const subEntries = (normalizedMod.contents || []).map((sub, subIdx) =>
+          createEntry(
+            normalizedMod,
+            group.id,
+            groupCode,
+            cat.id,
+            modIdx,
+            prefixConfig,
+            sub,
+            subIdx
+          )
         );
         return [moduleEntry, ...subEntries];
       })
-    )
-  );
+    );
+  });
 }
 
 /**
- * Daftar lengkap seluruh entry katalog dari 4 lab utama.
+ * Daftar lengkap seluruh entry katalog dari 4 lab utama (snapshot awal).
  */
 export const CATALOG_SHEET_ENTRIES: CatalogSheetEntry[] = buildCatalogSheetEntries(
-  MODULE_CATALOG_GROUPS
+  MODULE_CATALOG_GROUPS,
+  {}
 );
 
 function escapeVbaString(input: string): string {
@@ -193,45 +343,46 @@ export function downloadModuleTemplateXlsx(
 
   // 1. Sheet Dashboard Template
   const dashRows: (string | number)[][] = [
-    ['AHA MATH LAB — TEMPLATE MODUL SIAP ISI', '', '', ''],
-    [`Modul Induk: ${entry.moduleName}`, '', `Grup / Kategori: ${entry.groupName} / ${entry.categoryName}`, ''],
-    [`Kode Modul: ${entry.moduleCode}`, '', `Versi Template: ${APP_VERSION}`, ''],
-    ['', '', '', ''],
-    ['No', 'Nama Sub Modul', 'Nama Tab Sheet', 'Navigasi Cepat'],
+    ['AHA MATH LAB — TEMPLATE MODUL SIAP ISI', '', '', '', ''],
+    [`Modul Induk: ${entry.moduleName}`, '', `Grup / Kategori: ${entry.groupName} / ${entry.categoryName}`, '', ''],
+    [`Kode Modul: ${entry.moduleCode}`, '', `Prefix Modul: ${entry.prefixCode || entry.moduleCode} · Versi ${APP_VERSION}`, '', ''],
+    ['', '', '', '', ''],
+    ['No', 'Prefix', 'Nama Sub Modul', 'Nama Tab Sheet', 'Navigasi Cepat'],
   ];
 
   mappedSubSheets.forEach(({ entry: sub, tabName }, idx) => {
     dashRows.push([
       idx + 1,
+      sub.prefixCode || entry.prefixCode || entry.moduleCode,
       sub.subTopicLabel || sub.moduleName,
       tabName,
       `Buka Sheet "${tabName}"`,
     ]);
   });
 
-  dashRows.push(['', '', '', '']);
-  dashRows.push(['PETUNJUK PENGISIAN TEMPLATE:', '', '', '']);
-  dashRows.push(['1. Isi materi, rumus, tabel, soal, atau media interaktif langsung di masing-masing sheet Sub Modul.', '', '', '']);
-  dashRows.push(['2. Anda boleh menambah format, warna sel, rumus Excel, maupun grafik di dalam sheet Sub Modul.', '', '', '']);
-  dashRows.push(['3. JANGAN mengubah atau menghapus sheet tersembunyi AHA_TEMPLATE_META agar sistem mengenali modul ini otomatis.', '', '', '']);
-  dashRows.push(['4. Simpan file (.xlsx), lalu unggah kembali di menu Modul Lab -> Upload Excel Anda & Terapkan VBA.', '', '', '']);
-  dashRows.push(['5. Setelah diterapkan, sheet Dashboard berdesain hijau, Gerbang Akses, UserForm 2-tab & VBA siap diunduh di Katalog 4 LAB.', '', '', '']);
+  dashRows.push(['', '', '', '', '']);
+  dashRows.push(['PETUNJUK PENGISIAN TEMPLATE:', '', '', '', '']);
+  dashRows.push(['1. Isi materi, rumus, tabel, soal, atau media interaktif langsung di masing-masing sheet Sub Modul.', '', '', '', '']);
+  dashRows.push(['2. Anda boleh menambah format, warna sel, rumus Excel, maupun grafik di dalam sheet Sub Modul.', '', '', '', '']);
+  dashRows.push(['3. JANGAN mengubah atau menghapus sheet tersembunyi AHA_TEMPLATE_META agar sistem mengenali modul ini otomatis.', '', '', '', '']);
+  dashRows.push(['4. Simpan file (.xlsx), lalu unggah kembali di menu Modul Lab -> Upload Excel Anda & Terapkan VBA.', '', '', '', '']);
+  dashRows.push(['5. Setelah diterapkan, sheet Dashboard berdesain hijau, Gerbang Akses, & VBA siap diunduh sesuai Modul & Prefix.', '', '', '', '']);
 
   const wsDash = XLSX.utils.aoa_to_sheet(dashRows);
-  wsDash['!cols'] = [{ wch: 8 }, { wch: 36 }, { wch: 28 }, { wch: 28 }];
+  wsDash['!cols'] = [{ wch: 6 }, { wch: 14 }, { wch: 36 }, { wch: 30 }, { wch: 28 }];
   wsDash['!merges'] = [
-    { s: { r: 0, c: 0 }, e: { r: 0, c: 3 } },
+    { s: { r: 0, c: 0 }, e: { r: 0, c: 4 } },
     { s: { r: 1, c: 0 }, e: { r: 1, c: 1 } },
-    { s: { r: 1, c: 2 }, e: { r: 1, c: 3 } },
+    { s: { r: 1, c: 2 }, e: { r: 1, c: 4 } },
     { s: { r: 2, c: 0 }, e: { r: 2, c: 1 } },
-    { s: { r: 2, c: 2 }, e: { r: 2, c: 3 } },
+    { s: { r: 2, c: 2 }, e: { r: 2, c: 4 } },
   ];
   const guideStartRow = 5 + mappedSubSheets.length + 1;
   for (let r = guideStartRow; r < dashRows.length; r++) {
-    wsDash['!merges'].push({ s: { r, c: 0 }, e: { r, c: 3 } });
+    wsDash['!merges'].push({ s: { r, c: 0 }, e: { r, c: 4 } });
   }
   mappedSubSheets.forEach(({ tabName }, idx) => {
-    const ref = XLSX.utils.encode_cell({ r: 5 + idx, c: 3 });
+    const ref = XLSX.utils.encode_cell({ r: 5 + idx, c: 4 });
     if (wsDash[ref]) {
       wsDash[ref].l = {
         Target: `#'${tabName}'!A1`,
@@ -242,13 +393,14 @@ export function downloadModuleTemplateXlsx(
   XLSX.utils.book_append_sheet(wb, wsDash, DASHBOARD_TAB_NAME);
   sheetMetaList.push({ name: DASHBOARD_TAB_NAME, Hidden: 0 });
 
-  // 2. Sheet untuk setiap Sub Modul yang ada di Pengaturan Modul
+  // 2. Sheet untuk setiap Sub Modul yang ada di Pengaturan Modul & Prefix
   mappedSubSheets.forEach(({ entry: sub, tabName }, idx) => {
     const label = sub.subTopicLabel || sub.moduleName;
+    const subPrefix = sub.prefixCode || entry.prefixCode || entry.moduleCode;
     const rows = [
       ['⬅ Kembali ke Dashboard', '', '', ''],
-      [`SUB MODUL ${idx + 1}: ${label.toUpperCase()}`, '', '', ''],
-      [`Modul Induk: ${entry.moduleName} (${entry.groupName} / ${entry.categoryName})`, '', '', ''],
+      [`SUB MODUL ${idx + 1}: ${label.toUpperCase()} [${subPrefix}]`, '', '', ''],
+      [`Modul Induk: ${entry.moduleName} (${entry.groupName} / ${entry.categoryName}) · Prefix: ${subPrefix}`, '', '', ''],
       ['', '', '', ''],
       ['Silakan isi materi, input, rumus, tabel, atau visualisasi interaktif Anda mulai dari area ini.', '', '', ''],
     ];
@@ -269,7 +421,7 @@ export function downloadModuleTemplateXlsx(
     sheetMetaList.push({ name: tabName, Hidden: 0 });
   });
 
-  // 3. Sheet Metadata Tersembunyi agar Upload otomatis mendeteksi Modul Induk
+  // 3. Sheet Metadata Tersembunyi agar Upload otomatis mendeteksi Modul Induk & Prefix
   const subTabsSpec = mappedSubSheets
     .map(({ entry: sub, tabName }) => `${tabName}|${sub.subTopicLabel || sub.moduleName}`)
     .join(';;');
@@ -279,6 +431,7 @@ export function downloadModuleTemplateXlsx(
     ['CANONICAL_NAME', entry.canonicalName],
     ['MODULE_NAME', entry.moduleName],
     ['MODULE_CODE', entry.moduleCode],
+    ['PREFIX_CODE', entry.prefixCode || entry.moduleCode],
     ['GROUP_ID', entry.groupId],
     ['CATEGORY_ID', entry.categoryId],
     ['SUB_TABS', subTabsSpec],
@@ -311,6 +464,32 @@ function isZipOoxmlBytes(buf: ArrayBuffer): boolean {
   return view[0] === 0x50 && view[1] === 0x4b && view[2] === 0x03 && view[3] === 0x04;
 }
 
+function findMatchingSubEntry(
+  originalName: string,
+  metaLabel: string | undefined,
+  subEntries: CatalogSheetEntry[]
+): CatalogSheetEntry | undefined {
+  const norm = (s: string) =>
+    String(s || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '');
+  const origLower = originalName.trim().toLowerCase();
+  const origNorm = norm(originalName);
+  const labelNorm = norm(metaLabel || '');
+
+  return (
+    subEntries.find((se) => se.excelTabName.toLowerCase() === origLower) ||
+    subEntries.find((se) => se.canonicalName.toLowerCase() === origLower) ||
+    subEntries.find((se) => se.prefixCode && origLower.startsWith(`${se.prefixCode.toLowerCase()}_`)) ||
+    subEntries.find((se) => se.subTopicLabel && norm(se.subTopicLabel) === origNorm) ||
+    (labelNorm ? subEntries.find((se) => se.subTopicLabel && norm(se.subTopicLabel) === labelNorm) : undefined) ||
+    subEntries.find((se) => {
+      const legacy = getExcelSafeTabName(se.canonicalName).toLowerCase();
+      return legacy === origLower;
+    })
+  );
+}
+
 function resolveCustomMappedSubSheets(
   parentEntry: CatalogSheetEntry,
   uploadedWb: XLSX.WorkBook,
@@ -323,10 +502,6 @@ function resolveCustomMappedSubSheets(
     for (const s of templateMeta.subTabs) {
       labelByTab.set(s.tabName.toLowerCase(), s.label);
     }
-  }
-  const subByTab = new Map<string, CatalogSheetEntry>();
-  for (const se of subEntries) {
-    subByTab.set(se.excelTabName.toLowerCase(), se);
   }
 
   const candidateSheets = (uploadedWb.SheetNames || []).filter(
@@ -356,11 +531,9 @@ function resolveCustomMappedSubSheets(
     }
     usedTabs.add(safeTab.toUpperCase());
 
-    const matchedSub = subByTab.get(originalName.toLowerCase());
-    const label =
-      matchedSub?.subTopicLabel ||
-      labelByTab.get(originalName.toLowerCase()) ||
-      originalName;
+    const metaLabel = labelByTab.get(originalName.toLowerCase());
+    const matchedSub = findMatchingSubEntry(originalName, metaLabel, subEntries);
+    const label = matchedSub?.subTopicLabel || metaLabel || originalName;
 
     mappedSubSheets.push({
       entry: matchedSub || {
@@ -401,10 +574,6 @@ function buildWorkbookFromCustomUpload(
     for (const s of templateMeta.subTabs) {
       labelByTab.set(s.tabName.toLowerCase(), s.label);
     }
-  }
-  const subByTab = new Map<string, CatalogSheetEntry>();
-  for (const se of subEntries) {
-    subByTab.set(se.excelTabName.toLowerCase(), se);
   }
 
   const candidateSheets = (uploadedWb.SheetNames || []).filter(
@@ -453,11 +622,9 @@ function buildWorkbookFromCustomUpload(
     XLSX.utils.book_append_sheet(wb, ws, safeTab);
     sheetMetaList.push({ name: safeTab, Hidden: isDirectAdmin ? 0 : 2 });
 
-    const matchedSub = subByTab.get(originalName.toLowerCase());
-    const label =
-      matchedSub?.subTopicLabel ||
-      labelByTab.get(originalName.toLowerCase()) ||
-      originalName;
+    const metaLabel = labelByTab.get(originalName.toLowerCase());
+    const matchedSub = findMatchingSubEntry(originalName, metaLabel, subEntries);
+    const label = matchedSub?.subTopicLabel || metaLabel || originalName;
 
     mappedSubSheets.push({
       entry: matchedSub || {
@@ -919,8 +1086,89 @@ Public Sub DrawSubJudulCardArtwork(ByVal ws As Worksheet, ByVal artKey As String
 End Sub`;
 }
 
+function buildExpectedPrefixesCsv(moduleCodes: string[]): string {
+  const siteCfg = loadSiteConfig();
+  const liveModules = getLiveAllModules(siteCfg.catalogGroups);
+  const gMap = siteCfg.groupPrefixes || {};
+  const mSegMap = siteCfg.moduleSegmentPrefixes || {};
+  const sMap = siteCfg.subTopicPrefixes || {};
+  const mPrefMap = siteCfg.modulePrefixes || {};
+
+  const out = new Set<string>();
+  moduleCodes.forEach((rawCode) => {
+    const code = String(rawCode || '').trim().toUpperCase();
+    if (!code) return;
+    out.add(code);
+    const explicitPref = String(mPrefMap[code] || '').trim().toUpperCase();
+    if (explicitPref) out.add(explicitPref);
+
+    const modObj = liveModules.find((m) => m.code.toUpperCase() === code);
+    if (modObj) {
+      const gNode = (siteCfg.catalogGroups || []).find(
+        (g) => (g.title || g.shortTitle) === modObj.groupName || g.code === modObj.groupCode
+      );
+      const gSeg = cleanAhaDigitSegment((gNode ? gMap[gNode.id] : undefined) || modObj.groupCode || '1', '1');
+      const mMatch = String(modObj.code || '').match(/^AHA\d\d([A-Z0-9])$/i);
+      const mSeg = cleanAhaDigitSegment(mSegMap[modObj.code] || (mMatch ? mMatch[1] : '1'), '1');
+      const contentsCount = Math.max(1, (modObj.contents || []).length);
+      for (let si = 0; si < contentsCount; si += 1) {
+        const sKey = buildSubTopicPrefixKey(modObj.code, si);
+        const sSeg = cleanAhaDigitSegment(sMap[sKey] || String(si + 1), String(si + 1));
+        out.add(composeAhaLicensePrefix(gSeg, mSeg, sSeg).toUpperCase());
+      }
+      Object.entries(sMap).forEach(([k, val]) => {
+        if (k.toUpperCase().startsWith(`${code}__`) && val) {
+          out.add(composeAhaLicensePrefix(gSeg, mSeg, cleanAhaDigitSegment(val, '1')).toUpperCase());
+        }
+      });
+    }
+  });
+  return Array.from(out).filter(Boolean).join(',');
+}
+
 function buildSecurityProtectionVbaBlock(): string {
-  return `Public Const AHA_OFFLINE_GRACE_DAYS As Long = 7
+  return `Public Const AHA_OFFLINE_GRACE_DAYS As Long = 1
+
+Public Function ValidateLicensePrefixMatch(ByVal licKey As String, ByRef errMsg As String) As Boolean
+    On Error GoTo ErrPref
+    Dim k As String, dashPos As Long, prefixPart As String
+    Dim expectedArr() As String, i As Long, tok As String
+
+    k = UCase$(Trim$(licKey))
+    If k = "" Then
+        errMsg = "Kode Lisensi belum diisi."
+        Exit Function
+    End If
+
+    dashPos = InStr(k, "-")
+    If dashPos <= 1 Then
+        errMsg = "Format Kode Lisensi tidak valid. Gunakan format PREFIX-XXXX-XXXX yang sesuai dengan file modul ini."
+        Exit Function
+    End If
+
+    prefixPart = Trim$(Left$(k, dashPos - 1))
+    If prefixPart = "" Then
+        errMsg = "Prefix Kode Lisensi tidak ditemukan."
+        Exit Function
+    End If
+
+    expectedArr = Split(UCase$(AHA_EXPECTED_PREFIXES), ",")
+    For i = LBound(expectedArr) To UBound(expectedArr)
+        tok = Trim$(expectedArr(i))
+        If tok <> "" Then
+            If prefixPart = tok Then
+                ValidateLicensePrefixMatch = True
+                Exit Function
+            End If
+        End If
+    Next i
+
+    errMsg = "Prefix lisensi (" & prefixPart & ") tidak cocok dengan file modul Excel ini (" & AHA_MODULE_CODE & " - " & AHA_MOD_TITLE & ")." & vbCrLf & _
+             "Silakan gunakan Kode Lisensi resmi yang sesuai dengan modul yang diunduh."
+    Exit Function
+ErrPref:
+    errMsg = "Gagal memvalidasi prefix lisensi."
+End Function
 
 Public Function ComputeTamperSignature(ByVal licKey As String, ByVal devId As String, ByVal expDate As String) As String
     Dim raw As String, i As Long, ch As Long, h1 As Long, h2 As Long
@@ -965,7 +1213,7 @@ Public Function CheckCachedOfflineSession(ByRef reasonText As String) As Boolean
     On Error GoTo ErrFail
     Dim wsCtrl As Worksheet, k As String, expS As String, devSaved As String
     Dim st As String, chkS As String, sigSaved As String, sigExpected As String
-    Dim curDev As String, dtChk As Date, dtExp As Date, daysOff As Long
+    Dim curDev As String, dtChk As Date, dtExp As Date
 
     Set wsCtrl = GetControlSheet()
     If wsCtrl Is Nothing Then
@@ -981,6 +1229,10 @@ Public Function CheckCachedOfflineSession(ByRef reasonText As String) As Boolean
 
     If k = "" Or (st <> "VALID" And st <> "OFFLINE_GRACE") Then
         reasonText = "Lisensi belum pernah terverifikasi atau telah dicabut."
+        Exit Function
+    End If
+
+    If Not ValidateLicensePrefixMatch(k, reasonText) Then
         Exit Function
     End If
 
@@ -1006,9 +1258,8 @@ Public Function CheckCachedOfflineSession(ByRef reasonText As String) As Boolean
         Exit Function
     End If
 
-    daysOff = DateDiff("d", dtChk, Now)
-    If daysOff > AHA_OFFLINE_GRACE_DAYS Then
-        reasonText = "Toleransi offline " & AHA_OFFLINE_GRACE_DAYS & " hari telah habis (" & daysOff & " hari). Sambungkan internet untuk verifikasi ulang."
+    If Format$(dtChk, "yyyy-mm-dd") <> Format$(Date, "yyyy-mm-dd") Then
+        reasonText = "Validasi lisensi hanya berlaku 1 hari kalender (" & Format$(dtChk, "yyyy-mm-dd") & "). Saat membuka di hari berikutnya wajib terhubung internet untuk memvalidasi ulang kode lisensi."
         Exit Function
     End If
 
@@ -1198,7 +1449,8 @@ export function buildCatalogSheetVbaScript(
     summaryText?: string;
   },
   isCustomTemplate = false,
-  splitGateToCompanionModule = false
+  splitGateToCompanionModule = false,
+  expectedModuleCodes?: string[]
 ): string {
   const safeGas = escapeVbaString((gasUrl || '').trim());
   const safeCanonical = escapeVbaString(entry.canonicalName);
@@ -1266,6 +1518,7 @@ Option Explicit
 Public Const AHA_SHEET_CANONICAL As String = "${safeCanonical}"
 Public Const AHA_SHEET_TAB_NAME As String = "${safeTab}"
 Public Const AHA_MODULE_CODE As String = "${entry.moduleCode}"
+Public Const AHA_EXPECTED_PREFIXES As String = "${escapeVbaString(buildExpectedPrefixesCsv(expectedModuleCodes && expectedModuleCodes.length > 0 ? expectedModuleCodes : [entry.moduleCode]))}"
 Public Const AHA_LAB_ID As String = "${safeLab}"
 Public Const AHA_DEFAULT_GROUP As String = "${safeGroupTitle}"
 Public Const AHA_GATE_SHEET As String = "${GATE_TAB_NAME}"
@@ -1349,7 +1602,7 @@ Public Function GetControlSheet() As Worksheet
         ws.Range("A10").Value = "LAST_CHECK": ws.Range("B10").Value = ""
         ws.Range("A11").Value = "GAS_URL": ws.Range("B11").Value = AHA_GAS_URL
         ws.Range("A12").Value = "SUB_TABS": ws.Range("B12").Value = AHA_DEFAULT_SUB_TABS
-        ws.Range("A13").Value = "OFFLINE_GRACE_DAYS": ws.Range("B13").Value = "7"
+        ws.Range("A13").Value = "OFFLINE_GRACE_DAYS": ws.Range("B13").Value = "1"
         ws.Range("A14").Value = "ANTI_TAMPER_HASH": ws.Range("B14").Value = ""
         ws.Protect Password:=AHA_PROTECT_PASSWORD
         ws.Visible = AHA_XL_VERY_HIDDEN
@@ -2305,6 +2558,17 @@ Public Function VerifikasiLisensiKey(ByVal candidateKey As String, Optional ByVa
         Exit Function
     End If
 
+    Dim prefErr As String
+    If Not ValidateLicensePrefixMatch(licKey, prefErr) Then
+        gLastVerifyErr = prefErr
+        gLastVerifyStatus = "PREFIX_MISMATCH"
+        If showFailure Then
+            MsgBox gLastVerifyErr, vbExclamation, "AHA MATH LAB - Prefix Tidak Cocok"
+        End If
+        VerifikasiLisensiKey = False
+        Exit Function
+    End If
+
     If Trim$(AHA_GAS_URL) = "" Then
         gLastVerifyErr = "URL server Apps Script belum dikonfigurasi pada modul VBA ini. Gunakan Login Admin jika ingin mengedit."
         gLastVerifyStatus = "NET_ERR"
@@ -2318,8 +2582,11 @@ Public Function VerifikasiLisensiKey(ByVal candidateKey As String, Optional ByVa
     Set wsCtrl = GetControlSheet()
     devId = GetDeviceId()
     devName = Environ$("COMPUTERNAME")
+    Dim keyPrefixPart As String
+    keyPrefixPart = Trim$(Split(licKey, "-")(0))
     reqUrl = AHA_GAS_URL & "?action=verify&key=" & licKey & _
-             "&dev_id=" & devId & "&dev_name=" & devName & "&lab=" & AHA_LAB_ID
+             "&dev_id=" & devId & "&dev_name=" & devName & "&lab=" & AHA_LAB_ID & _
+             "&module_code=" & AHA_MODULE_CODE & "&prefix=" & keyPrefixPart
 
     On Error GoTo ErrNet
     Set http = CreateObject("MSXML2.ServerXMLHTTP.6.0")
@@ -2992,6 +3259,7 @@ function buildWorkbookWithInteractiveDashboard(
     ['Parameter', 'Nilai'],
     ['CANONICAL_NAME', primary.canonicalName],
     ['MODULE_CODE', safeParents.map((e) => e.moduleCode).filter((v, i, a) => a.indexOf(v) === i).join(',')],
+    ['PREFIX_CODE', safeParents.map((e) => e.prefixCode || e.moduleCode).filter((v, i, a) => a.indexOf(v) === i).join(',')],
     ['LAB_ID', safeParents.map((e) => e.primaryLabId).filter((v, i, a) => a.indexOf(v) === i).join(',')],
     ['LICENSE_KEY', licKey],
     ['CLIENT_NAME', clientName],
@@ -3001,7 +3269,7 @@ function buildWorkbookWithInteractiveDashboard(
     ['LAST_CHECK', ''],
     ['GAS_URL', (gasUrl || '').trim()],
     ['SUB_TABS', subTabsSpec],
-    ['OFFLINE_GRACE_DAYS', '7'],
+    ['OFFLINE_GRACE_DAYS', '1'],
     ['ANTI_TAMPER_HASH', ''],
     ['APP_VERSION', APP_VERSION],
   ];
@@ -3212,7 +3480,8 @@ export async function downloadCombinedLicenseWorkbookXlsx(
         }
       : undefined,
     false,
-    true
+    true,
+    safeParents.map((p) => p.moduleCode)
   );
   const gateModuleCode = buildCatalogSheetVbaGateModule();
   const logoPngBytes = await fetchAhaLogoPngBytes();
@@ -3274,7 +3543,10 @@ function buildVbsScriptForWorkbook(
       groupName: sub.groupName,
       categoryName: sub.categoryName,
     })),
-    overrideSummary
+    overrideSummary,
+    false,
+    false,
+    allParentModules ? allParentModules.map((p) => p.moduleCode) : undefined
   );
   const vbaLines = vbaCode.split(/\r?\n/);
   const vbaBatches: string[] = [];
@@ -3896,23 +4168,87 @@ export function downloadCombinedLicenseWorkbookVbsBuilder(
 export function getActiveEntriesForLicense(
   kodeModulStr: string | undefined,
   allowedLabs: string[] | undefined,
-  groups: CatalogGroupNode[] = MODULE_CATALOG_GROUPS
+  groups: CatalogGroupNode[] = MODULE_CATALOG_GROUPS,
+  prefixConfigOverride?: CatalogPrefixConfig
 ): { moduleEntries: CatalogSheetEntry[]; allEntries: CatalogSheetEntry[] } {
-  const all = buildCatalogSheetEntries(groups);
-  const rawCodes = String(kodeModulStr || '')
+  const prefixConfig = getEffectivePrefixConfig(prefixConfigOverride);
+  const all = buildCatalogSheetEntries(groups, prefixConfig);
+
+  // Normalisasi kode/prefix (mendukung kode modul AHA111, prefix kustom AHAGTX, atau full key PREFIX-XXXX-XXXX)
+  const rawTokens = String(kodeModulStr || '')
     .split(/[,;\s]+/)
-    .map((c) => c.trim().toUpperCase())
+    .map((c) => {
+      const upper = c.trim().toUpperCase();
+      if (!upper) return '';
+      const dashIdx = upper.indexOf('-');
+      return dashIdx > 0 ? upper.slice(0, dashIdx).trim() : upper;
+    })
     .filter(Boolean);
-  const codeSet = new Set(rawCodes);
+  const tokenSet = new Set(rawTokens);
   const labSet = new Set((allowedLabs || []).map((l) => String(l).trim().toUpperCase()));
 
-  let matched = all.filter((e) => codeSet.has(e.moduleCode));
+  const matchedModuleCodes = new Set<string>();
+  const matchedSpecificSubIds = new Set<string>();
+  const modPrefMap = prefixConfig.modulePrefixes || {};
+
+  if (tokenSet.size > 0) {
+    // 1. Cocokkan Modul Induk (by moduleCode, prefixCode, atau explicit modulePrefixes)
+    all.forEach((e) => {
+      if (e.level !== 'module') return;
+      const modPref = String(modPrefMap[e.moduleCode] || '').trim().toUpperCase();
+      const entryPref = String(e.prefixCode || '').trim().toUpperCase();
+      if (
+        tokenSet.has(e.moduleCode.toUpperCase()) ||
+        (entryPref && tokenSet.has(entryPref)) ||
+        (modPref && tokenSet.has(modPref))
+      ) {
+        matchedModuleCodes.add(e.moduleCode);
+      }
+    });
+
+    // 2. Cocokkan Sub-Sub Modul spesifik (by prefixCode) bila belum cocok lewat modul induk
+    all.forEach((e) => {
+      if (e.level !== 'subtopic') return;
+      const entryPref = String(e.prefixCode || '').trim().toUpperCase();
+      if (entryPref && tokenSet.has(entryPref)) {
+        if (!matchedModuleCodes.has(e.moduleCode)) {
+          matchedSpecificSubIds.add(e.id);
+        }
+      }
+    });
+  }
+
+  // Bangun daftar final: jika modul induk cocok -> sertakan modul induk + seluruh sub-sub modulnya.
+  // Jika hanya sub-sub modul spesifik yang cocok -> sertakan modul induknya + sub-sub modul tersebut.
+  let matched: CatalogSheetEntry[] = [];
+  if (matchedModuleCodes.size > 0 || matchedSpecificSubIds.size > 0) {
+    const subParentCodes = new Set(
+      all.filter((e) => matchedSpecificSubIds.has(e.id)).map((e) => e.moduleCode)
+    );
+    matched = all.filter(
+      (e) =>
+        matchedModuleCodes.has(e.moduleCode) ||
+        matchedSpecificSubIds.has(e.id) ||
+        (e.level === 'module' && subParentCodes.has(e.moduleCode))
+    );
+  }
+
+  // Fallback jika kode_modul kosong/tidak cocok: cek allowed_labs
   if (matched.length === 0 && labSet.size > 0) {
-    matched = all.filter((e) => e.status === 'available' && labSet.has(e.primaryLabId));
+    const labParents = new Set(
+      all
+        .filter((e) => e.level === 'module' && e.status === 'available' && labSet.has(e.primaryLabId))
+        .map((e) => e.moduleCode)
+    );
+    matched = all.filter((e) => labParents.has(e.moduleCode));
   }
+
   if (matched.length === 0) {
-    matched = all.filter((e) => e.status === 'available').slice(0, 6);
+    const fallbackMods = all.filter((e) => e.level === 'module' && e.status === 'available').slice(0, 2);
+    const fallbackCodes = new Set(fallbackMods.map((m) => m.moduleCode));
+    matched = all.filter((e) => fallbackCodes.has(e.moduleCode));
   }
+
   const moduleEntries = matched.filter((e) => e.level === 'module');
   return {
     moduleEntries: moduleEntries.length > 0 ? moduleEntries : matched.slice(0, 1),

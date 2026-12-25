@@ -28,7 +28,7 @@ import {
   Server,
   Terminal,
 } from 'lucide-react';
-import { APPSSCRIPT_JSON_MANIFEST, buildCodeGsScript } from '../data/hiddenScripts';
+import { APPSSCRIPT_JSON_MANIFEST, CODE_GS_VERSION, buildCodeGsScript } from '../data/hiddenScripts';
 import { APP_VERSION } from '../data/versionHistory';
 import {
   DEFAULT_GAS_URL,
@@ -47,11 +47,13 @@ import {
   DEFAULT_EXCEL_ADMIN_PASSWORD,
   loadSiteConfig,
   saveSiteConfig,
+  syncSiteConfigToSpreadsheet,
 } from '../services/siteConfig';
 import type {
   ActivityLog,
   AppUser,
   LicenseItem,
+  LicenseUsageHistoryEntry,
   RolePermissionsMap,
 } from '../types/license';
 
@@ -63,8 +65,10 @@ interface DatabaseSettingsViewProps {
   defaultValidityDays: string;
   licenses: LicenseItem[];
   logs?: ActivityLog[];
+  usageHistory?: LicenseUsageHistoryEntry[];
   users?: AppUser[];
   rolePermissions?: RolePermissionsMap;
+  canManageDatabase?: boolean;
   onSaveConnection: (payload: { gasUrl: string; spreadsheetUrl: string }) => void;
   onResetDefaults: () => void;
   onSyncDatabase: (gasUrl: string, spreadsheetUrl: string) => Promise<void>;
@@ -153,8 +157,10 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
   defaultValidityDays,
   licenses,
   logs = [],
+  usageHistory = [],
   users = [],
   rolePermissions = DEFAULT_ROLE_PERMISSIONS,
+  canManageDatabase = true,
   onSaveConnection,
   onResetDefaults,
   onSyncDatabase,
@@ -180,7 +186,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
     message: string;
   } | null>(null);
 
-  // Uji Pengiriman Email (MailApp / GmailApp di Code.gs v2.7.0)
+  // Uji Pengiriman Email (MailApp / GmailApp di Code.gs v1.2.0)
   const [testEmailTarget, setTestEmailTarget] = useState('admin@aha-mathlab.com');
   const [testingEmail, setTestingEmail] = useState(false);
   const [emailTestResult, setEmailTestResult] = useState<{
@@ -438,6 +444,12 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
         )}
 
         <form onSubmit={handleSaveUrl} className="mt-5 space-y-4">
+          {!canManageDatabase && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200">
+              Mode baca saja: Super Admin menonaktifkan izin ubah koneksi database untuk role Anda.
+            </div>
+          )}
+          <fieldset disabled={!canManageDatabase} className="space-y-4 disabled:opacity-75">
           <div>
             <div className="flex items-center justify-between gap-2">
               <label
@@ -570,6 +582,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
               </button>
             )}
           </div>
+          </fieldset>
         </form>
 
         <div className="mt-6 border-t border-slate-200 pt-5 dark:border-slate-800">
@@ -577,7 +590,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
             Unduh Template Database &amp; Cadangan Excel / CSV
           </h3>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Format <span className="font-mono font-semibold">.xlsx</span> sudah memuat 9 tab database terbaru ({APP_VERSION}) yang sinkron dengan pengaturan katalog, promo/bundel, prefix AHA, &amp; Chat: <strong>Lisensi</strong> (16 kolom termasuk <span className="font-mono">Max_Slots</span>, <span className="font-mono">Extra_Slots_Json</span>, <span className="font-mono">Email_Klien</span>, <span className="font-mono">No_WhatsApp</span>, <span className="font-mono">Last_Reminder_At</span>), <strong>Pembelian</strong> (30 kolom termasuk <span className="font-mono">Order_Type</span>, <span className="font-mono">Target_License_Key</span>, <span className="font-mono">Extra_Slots</span>, <span className="font-mono">Promo_Code</span>, <span className="font-mono">Discount_Amount</span>), <strong>Log_Aktivitas</strong>, <strong>Admin</strong>, <strong>Pengaturan</strong> (kunci <span className="font-mono">{APP_VERSION}</span>, toleransi offline 7 hari, anti-tamper, &amp; statistik pengunjung), <strong>Referensi_Kode_Modul</strong> (9 kol dinamis), <strong>Prefix_Lisensi</strong> (rahasia khusus Admin, per sub modul), <strong>Metode_Pembayaran</strong>, serta <strong>Chat_Pesan</strong> (12 kol).
+            Format <span className="font-mono font-semibold">.xlsx</span> sudah memuat <strong>10 tab</strong> database terbaru ({APP_VERSION} · <span className="font-mono">Code.gs v{CODE_GS_VERSION}</span>) yang sinkron penuh: <strong>Lisensi</strong> (16 kolom termasuk <span className="font-mono">Max_Slots</span>, <span className="font-mono">Extra_Slots_Json</span>, <span className="font-mono">Email_Klien</span>, <span className="font-mono">No_WhatsApp</span>, <span className="font-mono">Last_Reminder_At</span>), <strong>Pembelian</strong> (30 kolom), <strong>Log_Aktivitas</strong>, <strong>Histori_Penggunaan</strong> (9 kolom status Sudah/Belum Digunakan &amp; hasil validasi prefix), <strong>Admin</strong>, <strong>Pengaturan</strong> (kunci <span className="font-mono">{APP_VERSION}</span>, <span className="font-mono">script_version: {CODE_GS_VERSION}</span>, kunci harian 1 hari kalender, &amp; statistik pengunjung), <strong>Referensi_Kode_Modul</strong> (9 kol dinamis), <strong>Prefix_Lisensi</strong> (rahasia khusus Admin), <strong>Metode_Pembayaran</strong>, serta <strong>Chat_Pesan</strong> (12 kol).
           </p>
 
           <div className="mt-3 flex flex-wrap gap-2.5">
@@ -596,6 +609,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
                 exportFullDatabaseToExcel({
                   licenses,
                   logs,
+                  usageHistory,
                   users,
                   settings: {
                     default_validity_days: validityInput.trim() || defaultValidityDays,
@@ -661,6 +675,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
         </p>
 
         <form onSubmit={handleSaveValidity} className="mt-5 space-y-4">
+          <fieldset disabled={!canManageDatabase} className="space-y-4 disabled:opacity-75">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {VALIDITY_PRESETS.map((preset) => (
               <button
@@ -705,6 +720,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
           >
             {savingValidity ? 'Menyimpan...' : 'Simpan Pengaturan Masa Berlaku'}
           </button>
+          </fieldset>
         </form>
 
         <div className="mt-6 border-t border-emerald-200/80 pt-5 dark:border-emerald-800/70">
@@ -717,13 +733,23 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
                 setExcelAdminPassword(DEFAULT_EXCEL_ADMIN_PASSWORD);
                 const cur = loadSiteConfig();
-                saveSiteConfig({ ...cur, excelAdminPassword: DEFAULT_EXCEL_ADMIN_PASSWORD });
-                setExcelPwdFeedback(
-                  `Password Admin Excel direset ke default (${DEFAULT_EXCEL_ADMIN_PASSWORD}).`
-                );
+                const nextCfg = { ...cur, excelAdminPassword: DEFAULT_EXCEL_ADMIN_PASSWORD };
+                saveSiteConfig(nextCfg);
+                if (mode === 'gas') {
+                  const cloud = await syncSiteConfigToSpreadsheet(nextCfg);
+                  setExcelPwdFeedback(
+                    cloud.synced
+                      ? `Password Admin Excel direset ke default (${DEFAULT_EXCEL_ADMIN_PASSWORD}) dan tersimpan di database.`
+                      : `Password direset ke default lokal (${DEFAULT_EXCEL_ADMIN_PASSWORD}). ${cloud.message}`
+                  );
+                } else {
+                  setExcelPwdFeedback(
+                    `Password Admin Excel direset ke default (${DEFAULT_EXCEL_ADMIN_PASSWORD}).`
+                  );
+                }
               }}
               className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-200"
             >
@@ -759,13 +785,23 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
                 const clean = excelAdminPassword.trim() || DEFAULT_EXCEL_ADMIN_PASSWORD;
                 const cur = loadSiteConfig();
-                const res = saveSiteConfig({ ...cur, excelAdminPassword: clean });
+                const nextCfg = { ...cur, excelAdminPassword: clean };
+                const res = saveSiteConfig(nextCfg);
                 if (res.ok) {
                   setExcelAdminPassword(clean);
-                  setExcelPwdFeedback(`Password Admin Excel tersimpan (${clean}).`);
+                  if (mode === 'gas') {
+                    const cloud = await syncSiteConfigToSpreadsheet(nextCfg);
+                    setExcelPwdFeedback(
+                      cloud.synced
+                        ? `Password Admin Excel tersimpan (${clean}) & disinkronkan ke database.`
+                        : `Tersimpan lokal (${clean}). ${cloud.message}`
+                    );
+                  } else {
+                    setExcelPwdFeedback(`Password Admin Excel tersimpan (${clean}).`);
+                  }
                 } else {
                   setExcelPwdFeedback(res.error || 'Gagal menyimpan password Admin Excel.');
                 }
@@ -922,7 +958,9 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
               <Lock className="h-3.5 w-3.5" />
               <span>Backend Database · Google Apps Script</span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono text-slate-600 dark:text-slate-300">{APP_VERSION}</span>
+              <span className="font-mono text-slate-600 dark:text-slate-300">
+                Code.gs v{CODE_GS_VERSION} (App {APP_VERSION})
+              </span>
             </div>
             <h2 className="mt-1 flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
               <FileCode2 className="h-5 w-5 text-emerald-800 dark:text-emerald-400" />
@@ -956,7 +994,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
         {codeGsPrefs.minimized ? (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50/90 px-4 py-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-300">
             <span>
-              Panel <span className="font-mono font-semibold">Code.gs ({APP_VERSION})</span> sedang disembunyikan (minimized).
+              Panel <span className="font-mono font-semibold">Code.gs v{CODE_GS_VERSION} ({APP_VERSION})</span> sedang disembunyikan (minimized).
             </span>
             <button
               type="button"
@@ -973,7 +1011,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
               <ol className="space-y-1.5">
                 <li>
                   <strong>1. Link Database Tertanam Otomatis:</strong>{' '}
-                  <span className="font-mono">Code.gs</span> ({APP_VERSION}) sudah menyertakan URL &amp; ID Google Spreadsheet database Anda (
+                  <span className="font-mono">Code.gs v{CODE_GS_VERSION}</span> (App {APP_VERSION}) sudah menyertakan URL &amp; ID Google Spreadsheet database Anda (
                   <span className="font-mono break-all text-emerald-800 dark:text-emerald-300">
                     {activeSheetForScript}
                   </span>
@@ -981,8 +1019,8 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
                 </li>
                 <li>
                   <strong>2. Pasang &amp; Selaraskan di Apps Script:</strong> Buka Google Sheets &rarr;{' '}
-                  <span className="font-mono font-semibold">Extensions &gt; Apps Script</span>, tempel seluruh kode <strong>Code.gs {APP_VERSION}</strong>, simpan, lalu jalankan fungsi{' '}
-                  <span className="font-mono font-semibold">setupDatabase</span> (otomatis membentuk 9 tab termasuk <span className="font-mono">Lisensi</span> 16 kol + multi-slot, <span className="font-mono">Pembelian</span> 30 kol + perpanjangan/promo, <span className="font-mono">Referensi_Kode_Modul</span> 9 kol, <span className="font-mono">Prefix_Lisensi</span> hierarkis, <span className="font-mono">Metode_Pembayaran</span>, <span className="font-mono">Chat_Pesan</span> 12 kol, serta opsi jalankan <span className="font-mono font-semibold">installExpiryReminderTrigger</span> untuk pengingat otomatis H-14 harian).
+                  <span className="font-mono font-semibold">Extensions &gt; Apps Script</span>, tempel seluruh kode <strong>Code.gs v{CODE_GS_VERSION}</strong>, simpan, lalu jalankan fungsi{' '}
+                  <span className="font-mono font-semibold">setupDatabase</span> (otomatis membentuk <strong>10 tab</strong> termasuk tab baru <span className="font-mono">Histori_Penggunaan</span> 9 kol, <span className="font-mono">Lisensi</span> 16 kol, <span className="font-mono">Pembelian</span> 30 kol, <span className="font-mono">Referensi_Kode_Modul</span> 9 kol, <span className="font-mono">Prefix_Lisensi</span>, <span className="font-mono">Metode_Pembayaran</span>, <span className="font-mono">Chat_Pesan</span> 12 kol, validasi prefix + aturan 1 hari kalender, serta opsi jalankan <span className="font-mono font-semibold">installExpiryReminderTrigger</span>).
                 </li>
                 <li>
                   <strong>3. Izinkan MailApp &amp; Deploy Web App Terbaru:</strong> Jalankan fungsi <span className="font-mono font-semibold">setupDatabase</span> (atau <span className="font-mono font-semibold">testEmailSetup</span>) di Apps Script Editor agar dialog izin pengiriman email (<span className="font-mono">MailApp</span>) disetujui. Setelah itu klik{' '}
@@ -994,7 +1032,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
               <div className="mt-4 rounded-xl border border-emerald-300/70 bg-white/90 p-3.5 dark:border-emerald-800 dark:bg-[#062117]">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
                   <Mail className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
-                  <span>Uji Pengiriman Email Langsung (Endpoint test_email · Code.gs {APP_VERSION})</span>
+                  <span>Uji Pengiriman Email Langsung (Endpoint test_email · Code.gs v{CODE_GS_VERSION})</span>
                 </div>
                 <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
                   Verifikasi bahwa Web App Google Apps Script Anda sudah memiliki izin <span className="font-mono">MailApp/GmailApp</span> dan dapat mengirim email ke pembeli &amp; admin.
@@ -1062,7 +1100,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
                       </p>
                       <ol className="list-decimal space-y-1 pl-4">
                         <li>
-                          Buka Google Spreadsheet &rarr; <span className="font-mono font-semibold">Extensions &gt; Apps Script</span>, lalu pastikan kode <strong>Code.gs ({APP_VERSION})</strong> sudah ditempel dan disimpan (<span className="font-mono">Ctrl+S</span>).
+                          Buka Google Spreadsheet &rarr; <span className="font-mono font-semibold">Extensions &gt; Apps Script</span>, lalu pastikan kode <strong>Code.gs v{CODE_GS_VERSION}</strong> sudah ditempel dan disimpan (<span className="font-mono">Ctrl+S</span>).
                         </li>
                         <li>
                           Klik ikon roda gigi <strong>Project Settings</strong> &rarr; centang <strong>Show &quot;appsscript.json&quot; manifest file in editor</strong>, buka file <span className="font-mono font-semibold">appsscript.json</span> dan ganti isinya dengan manifest di bawah (agar scope <span className="font-mono">script.send_mail</span> &amp; <span className="font-mono">USER_DEPLOYING</span> aktif).
@@ -1105,7 +1143,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5">
               <span className="font-mono text-xs font-semibold text-slate-600 dark:text-slate-300">
-                Code.gs ({APP_VERSION}) · AHA MATH LAB Backend
+                Code.gs v{CODE_GS_VERSION} (App {APP_VERSION}) · AHA MATH LAB Backend
               </span>
 
               <div className="flex flex-wrap items-center gap-2">

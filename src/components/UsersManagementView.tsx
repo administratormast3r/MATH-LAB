@@ -31,6 +31,7 @@ interface UsersManagementViewProps {
   users: AppUser[];
   currentUsername: string;
   rolePermissions: RolePermissionsMap;
+  canManageUsers?: boolean;
   onSaveRolePermissions: (perms: RolePermissionsMap) => Promise<void>;
   onAddUser: (payload: {
     username: string;
@@ -55,31 +56,42 @@ interface UsersManagementViewProps {
 }
 
 const TAB_PERMISSION_ITEMS: { key: keyof RoleTabPermissions; label: string; desc: string }[] = [
-  { key: 'licenses', label: 'Menu Lisensi & Grafik', desc: 'Dashboard kode lisensi, filter Lab & statistik bulanan' },
-  { key: 'orders', label: 'Menu Pembelian & Konfirmasi', desc: 'Daftar pesanan pembelian, konfirmasi lisensi kustom & link file modul' },
-  { key: 'users', label: 'Menu Pengguna & Hak Akses', desc: 'CRUD akun & pengaturan akses role' },
-  { key: 'appearance', label: 'Menu Tampilan & Toko', desc: 'Atur hero, tampilan, modul & sub-sub, metode bayar, halaman info (Tentang/Profil/Kontak/Privasi/Ketentuan), & prefix rahasia' },
-  { key: 'scripts', label: 'Menu Modul Lab (4 Lab Sheet + VBA)', desc: 'Download sheet satuan (.xlsx) per sub-sub-menu ber-VBA kanonik, upload Excel sendiri, & arsip 9 lab' },
-  { key: 'logs', label: 'Menu Log Aktivitas', desc: 'Riwayat verifikasi perangkat & modul LAB masuk' },
-  { key: 'database', label: 'Menu Database & Code.gs', desc: 'Link Spreadsheet 8 tab, GAS URL, Script Code.gs v2.3.0 & masa berlaku' },
+  { key: 'licenses', label: 'Menu Lisensi & Grafik', desc: 'Dashboard kode lisensi, filter Lab, riwayat perangkat & statistik bulanan' },
+  { key: 'orders', label: 'Menu Pembelian & Konfirmasi', desc: 'Daftar pesanan, konfirmasi pembayaran valid, perpanjangan & penerbitan lisensi' },
+  { key: 'chat', label: 'Menu Chat Pengunjung (Mas AHA)', desc: 'Inbox percakapan pengunjung dari widget Chat di beranda toko' },
+  { key: 'logs', label: 'Tab Log Aktivitas (Log Lisensi & Aktivitas)', desc: 'Riwayat verifikasi perangkat & percobaan akses masuk di halaman gabungan Log Lisensi & Aktivitas' },
+  { key: 'license_usage', label: 'Tab Log Lisensi (Log Lisensi & Aktivitas)', desc: 'Rekap histori penggunaan per kode lisensi (Sudah / Belum Digunakan) lengkap dengan tombol hapus' },
+  { key: 'appearance', label: 'Menu Pengaturan Tampilan, Harga, Promo & Bayar', desc: 'Akses submenu Tampilan & Toko, Harga, Promo & Bundling, Metode Bayar, Pengingat WA/Email, serta Modul & Prefix' },
+  { key: 'users', label: 'Menu Pengguna & Hak Akses', desc: 'CRUD akun & pengaturan matriks hak akses setiap role' },
+  { key: 'scripts', label: 'Menu Modul Lab (4 Lab Sheet + VBA)', desc: 'Download Excel (.xlsm), generator .vbs, template otomatis & upload Excel kustom' },
+  { key: 'database', label: 'Menu Database & Code.gs', desc: 'Link Spreadsheet 10 tab, GAS URL, Script Code.gs v1.2.0 & masa berlaku' },
   { key: 'guide', label: 'Menu Buku Panduan & Tentang Aplikasi', desc: 'Tentang aplikasi, panduan role, tangkapan layar, changelog & download PDF' },
 ];
 
 const ACTION_PERMISSION_ITEMS: { key: keyof RoleActionPermissions; label: string }[] = [
-  { key: 'can_add_license', label: 'Tambah Lisensi' },
-  { key: 'can_edit_license', label: 'Edit Data Lisensi' },
-  { key: 'can_toggle_status', label: 'Blokir / Aktifkan' },
-  { key: 'can_reset_slot', label: 'Reset Slot Perangkat' },
+  { key: 'can_add_license', label: 'Tambah Lisensi & Bulk Generator' },
+  { key: 'can_edit_license', label: 'Edit Data Lisensi & Kuota Slot' },
+  { key: 'can_toggle_status', label: 'Blokir / Aktifkan Status & Per-Lab' },
+  { key: 'can_reset_slot', label: 'Reset Slot Perangkat (1/2/Ekstra)' },
   { key: 'can_delete_license', label: 'Hapus Lisensi' },
-  { key: 'can_bulk_action', label: 'Aksi Massal (Bulk)' },
-  { key: 'can_confirm_order', label: 'Konfirmasi Pembelian & Kirim Modul' },
-  { key: 'can_manage_catalog', label: 'Kelola Modul & Sub-Sub Topik' },
-  { key: 'can_manage_payments', label: 'Kelola Metode Pembayaran & Tampil' },
-  { key: 'can_manage_info_pages', label: 'Kelola Tentang, Profil, Kontak, Privasi & Ketentuan' },
+  { key: 'can_bulk_action', label: 'Aksi Massal (Bulk CRUD)' },
+  { key: 'can_confirm_order', label: 'Konfirmasi Pembelian & Kirim .XLSM' },
+  { key: 'can_reply_chat', label: 'Balas & Tandai Selesai Chat Pengunjung' },
+  { key: 'can_delete_chat', label: 'Hapus Riwayat Chat Pengunjung' },
+  { key: 'can_manage_branding_media', label: 'Kelola Brand, Teks Hero, Password Excel & Logo/Media' },
+  { key: 'can_manage_theme_dashboard', label: 'Kelola Tema Warna & Layout Dashboard Admin' },
+  { key: 'can_manage_catalog', label: 'Kelola Katalog, Modul & Sub-Sub Topik' },
+  { key: 'can_manage_payments', label: 'Kelola Metode Pembayaran & Langkah Pesan' },
+  { key: 'can_manage_promo_bundle', label: 'Kelola Kode Promo, Paket Bundel & Harga Slot' },
+  { key: 'can_manage_info_pages', label: 'Kelola Halaman Info (Tentang, Profil, Kontak, Privasi, Ketentuan)' },
+  { key: 'can_manage_chat_settings', label: 'Kelola Pengaturan Chat (Pembuka Otomatis & Nama Admin)' },
+  { key: 'can_manage_reminders', label: 'Kelola & Jalankan Pengingat WA/Email Otomatis' },
   { key: 'can_manage_prefixes', label: 'Kelola Prefix Lisensi Kustom (Rahasia)' },
-  { key: 'can_download_sheets', label: 'Download Sheet & VBA Modul' },
-  { key: 'can_export_pdf', label: 'Cetak & Ekspor PDF' },
-  { key: 'can_clear_logs', label: 'Hapus Log Aktivitas' },
+  { key: 'can_download_sheets', label: 'Download Sheet, Template & Excel VBA (.xlsm/.vbs)' },
+  { key: 'can_manage_database', label: 'Ubah Koneksi Database, Push/Pull Sheets & Masa Berlaku' },
+  { key: 'can_manage_users', label: 'Tambah, Edit, Ubah Role, Reset & Hapus Pengguna' },
+  { key: 'can_export_pdf', label: 'Cetak & Ekspor Laporan / Panduan PDF' },
+  { key: 'can_clear_logs', label: 'Hapus Log Aktivitas & Log Lisensi' },
 ];
 
 const PAGE_SIZE = 10;
@@ -95,6 +107,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
   users,
   currentUsername,
   rolePermissions,
+  canManageUsers = true,
   onSaveRolePermissions,
   onAddUser,
   onUpdateRole,
@@ -267,14 +280,22 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
     }));
   };
 
+  const SUPER_LOCKED_ACTIONS = new Set<keyof RoleActionPermissions>([
+    'can_manage_prefixes',
+    'can_manage_catalog',
+    'can_manage_payments',
+    'can_manage_info_pages',
+    'can_manage_branding_media',
+    'can_manage_theme_dashboard',
+    'can_manage_promo_bundle',
+    'can_manage_reminders',
+    'can_manage_chat_settings',
+    'can_manage_database',
+    'can_manage_users',
+  ]);
+
   const handleToggleActionPerm = (targetRole: UserRole, key: keyof RoleActionPermissions) => {
-    if (
-      targetRole === 'Super Admin' &&
-      (key === 'can_manage_prefixes' ||
-        key === 'can_manage_catalog' ||
-        key === 'can_manage_payments' ||
-        key === 'can_manage_info_pages')
-    ) {
+    if (targetRole === 'Super Admin' && SUPER_LOCKED_ACTIONS.has(key)) {
       return;
     }
     setPermDraft((prev) => ({
@@ -330,6 +351,11 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
 
   return (
     <div className="space-y-6">
+    {!canManageUsers && (
+      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200">
+        Mode baca saja: Anda dapat melihat daftar akun dan hak akses role, namun izin ubah/hapus pengguna &amp; matriks akses sedang dinonaktifkan.
+      </div>
+    )}
     <div className="grid gap-6 lg:grid-cols-12">
       {/* Form Tambah Pengguna (Create — Super Admin Only) */}
       <section className="rounded-xl border border-slate-200 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 lg:col-span-4 dark:border-emerald-800/80 dark:bg-[#062117]/95">
@@ -340,10 +366,11 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
           </h2>
         </div>
         <p className="mt-1 text-xs text-slate-500 dark:text-emerald-200/70">
-          Khusus Super Admin: buat akun Super Admin atau Admin pengelola lisensi.
+          Buat akun Super Admin atau Admin pengelola lisensi sesuai hak akses.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <fieldset disabled={!canManageUsers} className="space-y-4 disabled:opacity-70">
           <div>
             <label
               htmlFor="usr-username"
@@ -416,11 +443,12 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || !canManageUsers}
             className="min-h-[44px] w-full rounded-lg bg-[#064E3B] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#065F46] disabled:opacity-60"
           >
             {submitting ? 'Menyimpan...' : 'Tambahkan Pengguna'}
           </button>
+          </fieldset>
         </form>
       </section>
 
@@ -537,7 +565,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
 
                             <button
                               type="button"
-                              disabled={isBusy}
+                              disabled={!canManageUsers || isBusy}
                               onClick={() => openResetPasswordModal(usr)}
                               title={`Reset password ${usr.username}`}
                               aria-label={`Reset password ${usr.username}`}
@@ -549,7 +577,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
 
                             <button
                               type="button"
-                              disabled={isBusy}
+                              disabled={!canManageUsers || isBusy}
                               onClick={() => openEditModal(usr)}
                               title={`Edit ${usr.username}`}
                               aria-label={`Edit pengguna ${usr.username}`}
@@ -561,7 +589,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
 
                             <select
                               aria-label={`Ubah role ${usr.username}`}
-                              disabled={isSelf || isBusy}
+                              disabled={!canManageUsers || isSelf || isBusy}
                               value={usr.role}
                               onChange={async (e) => {
                                 setBusyUser(usr.username);
@@ -582,7 +610,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                                 <div className="inline-flex items-center gap-1">
                                   <button
                                     type="button"
-                                    disabled={isBusy}
+                                    disabled={!canManageUsers || isBusy}
                                     onClick={async () => {
                                       setBusyUser(usr.username);
                                       try {
@@ -592,7 +620,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                                         setBusyUser(null);
                                       }
                                     }}
-                                    className="min-h-[38px] rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700"
+                                    className="min-h-[38px] rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
                                   >
                                     Hapus
                                   </button>
@@ -607,7 +635,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                               ) : (
                                 <button
                                   type="button"
-                                  disabled={isBusy}
+                                  disabled={!canManageUsers || isBusy}
                                   onClick={() => setConfirmDelete(usr.username)}
                                   aria-label={`Hapus pengguna ${usr.username}`}
                                   className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-red-200 text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/50"
@@ -891,7 +919,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={savingPerms}
+            disabled={!canManageUsers || savingPerms}
             onClick={() => void handleResetPermissionsDefault()}
             className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/60"
           >
@@ -901,7 +929,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
 
           <button
             type="button"
-            disabled={savingPerms}
+            disabled={!canManageUsers || savingPerms}
             onClick={() => void handleSavePermissions()}
             className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] disabled:opacity-60"
           >
@@ -953,7 +981,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                       <input
                         type="checkbox"
                         checked={permDraft['Super Admin'].tabs[item.key]}
-                        disabled={lockedSuper}
+                        disabled={!canManageUsers || lockedSuper}
                         onChange={() => handleToggleTabPerm('Super Admin', item.key)}
                         aria-label={`Super Admin akses ${item.label}`}
                         title={
@@ -967,10 +995,11 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                     <td className="px-3 py-2.5 text-center">
                       <input
                         type="checkbox"
+                        disabled={!canManageUsers}
                         checked={permDraft.Admin.tabs[item.key]}
                         onChange={() => handleToggleTabPerm('Admin', item.key)}
                         aria-label={`Admin akses ${item.label}`}
-                        className="h-4 w-4 cursor-pointer rounded border-slate-300 text-emerald-700 focus:ring-emerald-600 dark:border-emerald-700 dark:bg-[#031A12]"
+                        className="h-4 w-4 cursor-pointer rounded border-slate-300 text-emerald-700 focus:ring-emerald-600 disabled:cursor-not-allowed disabled:opacity-60 dark:border-emerald-700 dark:bg-[#031A12]"
                       />
                     </td>
                   </tr>
@@ -984,7 +1013,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
         <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-emerald-800">
           <div className="border-b border-slate-200 bg-slate-50 px-4 py-3 dark:border-emerald-800 dark:bg-[#031A12]/70">
             <h3 className="text-xs font-bold text-slate-900 dark:text-white">
-              Akses Operasi CRUD, Cetak PDF &amp; Log
+              Akses Operasi CRUD, Pengaturan, Cetak PDF &amp; Log
             </h3>
           </div>
           <table className="w-full text-left text-xs">
@@ -996,7 +1025,9 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-emerald-800/70">
-              {ACTION_PERMISSION_ITEMS.map((item) => (
+              {ACTION_PERMISSION_ITEMS.map((item) => {
+                const lockedSuperAction = SUPER_LOCKED_ACTIONS.has(item.key);
+                return (
                 <tr key={item.key} className="hover:bg-emerald-50/50 dark:hover:bg-emerald-900/30">
                   <td className="px-4 py-2.5 font-semibold text-slate-900 dark:text-white">
                     {item.label}
@@ -1005,12 +1036,12 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                     <input
                       type="checkbox"
                       checked={permDraft['Super Admin'].actions[item.key]}
-                      disabled={item.key === 'can_manage_prefixes'}
+                      disabled={!canManageUsers || lockedSuperAction}
                       onChange={() => handleToggleActionPerm('Super Admin', item.key)}
                       aria-label={`Super Admin izin ${item.label}`}
                       title={
-                        item.key === 'can_manage_prefixes'
-                          ? 'Dikunci aktif untuk Super Admin agar pengelolaan prefix lisensi selalu tersedia'
+                        lockedSuperAction
+                          ? 'Dikunci aktif untuk Super Admin agar kontrol pengaturan sistem selalu tersedia'
                           : undefined
                       }
                       className="h-4 w-4 cursor-pointer rounded border-slate-300 text-emerald-800 focus:ring-emerald-700 disabled:cursor-not-allowed disabled:opacity-60 dark:border-emerald-700 dark:bg-[#031A12]"
@@ -1019,14 +1050,16 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                   <td className="px-3 py-2.5 text-center">
                     <input
                       type="checkbox"
+                      disabled={!canManageUsers}
                       checked={permDraft.Admin.actions[item.key]}
                       onChange={() => handleToggleActionPerm('Admin', item.key)}
                       aria-label={`Admin izin ${item.label}`}
-                      className="h-4 w-4 cursor-pointer rounded border-slate-300 text-emerald-700 focus:ring-emerald-600 dark:border-slate-600 dark:bg-slate-800"
+                      className="h-4 w-4 cursor-pointer rounded border-slate-300 text-emerald-700 focus:ring-emerald-600 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-600 dark:bg-slate-800"
                     />
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

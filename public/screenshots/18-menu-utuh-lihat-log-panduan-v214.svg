@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" font-family="Inter,Segoe UI,Arial,sans-serif">
+  <rect width="960" height="540" fill="#F2F7F4"/>
+
+  <!-- Top Bar -->
+  <rect x="24" y="18" width="912" height="54" rx="12" fill="#FFFFFF" stroke="#A7F3D0"/>
+  <text x="44" y="42" font-size="14.5" font-weight="800" fill="#064E3B">AHA MATH LAB v1.1.0 · Lihat Log Selaras, Hapus per Baris &amp; Sheet Modul/Prefix</text>
+  <text x="44" y="60" font-size="10.5" fill="#047857">Popup Lihat Log = Log Lisensi · Hapus tiap baris log · Sheet Excel ikut Modul &amp; Prefix · Code.gs v1.1.0</text>
+  <rect x="796" y="31" width="124" height="28" rx="8" fill="#064E3B"/>
+  <text x="858" y="49" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">Code.gs v1.1.0</text>
+
+  <!-- Card 1: Menu Utuh Tanpa Terpotong -->
+  <rect x="24" y="88" width="292" height="286" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.5"/>
+  <rect x="24" y="88" width="292" height="40" rx="14" fill="#064E3B"/>
+  <rect x="24" y="114" width="292" height="14" fill="#064E3B"/>
+  <text x="40" y="113" font-size="12" font-weight="800" fill="#FFFFFF">1. Judul Menu Utuh (Tanpa Terpotong)</text>
+
+  <!-- Mini Sidebar Preview -->
+  <rect x="40" y="142" width="260" height="216" rx="10" fill="#031A12"/>
+  <text x="54" y="164" font-size="9.2" font-weight="700" fill="#6EE7B7">SIDEBAR DESKTOP w-72 &amp; HEADER FLEKSIBEL</text>
+  <rect x="52" y="176" width="236" height="28" rx="6" fill="#065F46"/>
+  <text x="64" y="194" font-size="10.2" font-weight="700" fill="#FFFFFF">Tampilan &amp; Toko</text>
+  <rect x="52" y="210" width="236" height="28" rx="6" fill="#092C1F"/>
+  <text x="64" y="228" font-size="10.2" fill="#D1FAE5">Promo, Bundel &amp; +Slot</text>
+  <rect x="52" y="244" width="236" height="32" rx="6" fill="#092C1F"/>
+  <text x="64" y="264" font-size="10.2" fill="#D1FAE5">Metode Pembayaran &amp; Pesan</text>
+  <rect x="52" y="282" width="236" height="28" rx="6" fill="#092C1F"/>
+  <text x="64" y="300" font-size="10.2" fill="#D1FAE5">Pengingat WA &amp; Email</text>
+  <text x="54" y="330" font-size="9.5" fill="#A7F3D0">• Tidak ada teks truncate (...)</text>
+  <text x="54" y="346" font-size="9.5" fill="#A7F3D0">• Header min-h-[64px], teks bisa wrap rapi</text>
+
+  <!-- Card 2: Tombol & Popup Lihat Log -->
+  <rect x="334" y="88" width="292" height="286" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.5"/>
+  <rect x="334" y="88" width="292" height="40" rx="14" fill="#047857"/>
+  <rect x="334" y="114" width="292" height="14" fill="#047857"/>
+  <text x="350" y="113" font-size="12" font-weight="800" fill="#FFFFFF">2. Tombol &amp; Popup Lihat Log</text>
+
+  <!-- Mini License Card Button -->
+  <rect x="350" y="142" width="260" height="58" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="362" y="162" font-size="10.2" font-weight="800" font-family="Consolas,monospace" fill="#064E3B">AHA111-K92P-7M4Q</text>
+  <text x="362" y="177" font-size="9.2" fill="#475569">SMA Negeri 1 · Aktif</text>
+  <rect x="502" y="156" width="44" height="26" rx="6" fill="#FFFFFF" stroke="#94A3B8"/>
+  <text x="524" y="173" text-anchor="middle" font-size="8.6" font-weight="700" fill="#334155">Perangkat</text>
+  <rect x="551" y="156" width="50" height="26" rx="6" fill="#064E3B"/>
+  <text x="576" y="173" text-anchor="middle" font-size="8.6" font-weight="700" fill="#FFFFFF">Lihat Log</text>
+
+  <!-- Mini Popup Modal -->
+  <rect x="350" y="210" width="260" height="148" rx="10" fill="#FFFFFF" stroke="#059669" stroke-width="1.5"/>
+  <rect x="350" y="210" width="260" height="28" rx="10" fill="#ECFDF5"/>
+  <rect x="350" y="226" width="260" height="12" fill="#ECFDF5"/>
+  <text x="362" y="228" font-size="9.5" font-weight="800" fill="#064E3B">Log Khusus: AHA111-K92P-7M4Q</text>
+  <rect x="362" y="246" width="114" height="22" rx="5" fill="#064E3B"/>
+  <text x="419" y="261" text-anchor="middle" font-size="8.8" font-weight="700" fill="#FFFFFF">Log Lisensi (2)</text>
+  <rect x="482" y="246" width="116" height="22" rx="5" fill="#F1F5F9"/>
+  <text x="540" y="261" text-anchor="middle" font-size="8.8" font-weight="700" fill="#334155">Log Aktivitas (5)</text>
+  <rect x="362" y="276" width="236" height="32" rx="5" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <text x="372" y="290" font-size="8.5" font-weight="700" fill="#064E3B">SUDAH DIGUNAKAN · Slot 1/2</text>
+  <text x="372" y="302" font-size="8" fill="#334155">LAPTOP-GURU · 2026-12-25 08:12</text>
+  <rect x="362" y="314" width="236" height="32" rx="5" fill="#FEF2F2" stroke="#FECACA"/>
+  <text x="372" y="328" font-size="8.5" font-weight="700" fill="#991B1B">Hanya log milik kode terpilih</text>
+  <text x="372" y="340" font-size="8" fill="#7F1D1D">Dukung cari cepat &amp; hapus log per baris/semua</text>
+
+  <!-- Card 3: Gabungan Cara Pesan & Panduan -->
+  <rect x="644" y="88" width="292" height="286" rx="14" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.5"/>
+  <rect x="644" y="88" width="292" height="40" rx="14" fill="#065F46"/>
+  <rect x="644" y="114" width="292" height="14" fill="#065F46"/>
+  <text x="660" y="113" font-size="12" font-weight="800" fill="#FFFFFF">3. Cara Pesan &amp; Panduan (1 Halaman)</text>
+
+  <!-- 5 Nav Bar Preview -->
+  <rect x="660" y="142" width="260" height="30" rx="7" fill="#F1F5F9" stroke="#CBD5E1"/>
+  <text x="670" y="160" font-size="8.2" font-weight="700" fill="#475569">Beranda · Modul · Katalog · Harga ·</text>
+  <rect x="814" y="147" width="100" height="20" rx="5" fill="#064E3B"/>
+  <text x="864" y="160" text-anchor="middle" font-size="7.6" font-weight="700" fill="#FFFFFF">Cara Pesan &amp; Panduan</text>
+
+  <!-- Content Blocks -->
+  <rect x="660" y="182" width="124" height="58" rx="8" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <text x="670" y="199" font-size="9.2" font-weight="800" fill="#064E3B">4 Langkah Pesan</text>
+  <text x="670" y="213" font-size="8.1" fill="#334155">Pilih → Isi Form</text>
+  <text x="670" y="226" font-size="8.1" fill="#334155">→ Transfer → Pakai</text>
+
+  <rect x="796" y="182" width="124" height="58" rx="8" fill="#ECFDF5" stroke="#6EE7B7"/>
+  <text x="806" y="199" font-size="9.2" font-weight="800" fill="#064E3B">Bayar Resmi</text>
+  <text x="806" y="213" font-size="8.1" fill="#334155">BCA &amp; metode aktif</text>
+  <text x="806" y="226" font-size="8.1" fill="#047857">+ tombol Salin</text>
+
+  <rect x="660" y="248" width="260" height="52" rx="8" fill="#FEF3C7" stroke="#FCD34D"/>
+  <text x="672" y="266" font-size="9.2" font-weight="800" fill="#92400E">3 Aturan Pakai File Excel (.xlsm)</text>
+  <text x="672" y="280" font-size="8.2" fill="#78350F">1. Unblock makro  2. Internet 1x/hari  3. 1 kode = 1 modul</text>
+  <text x="672" y="292" font-size="8.2" fill="#78350F">Bahasa sederhana + tangkapan layar + FAQ singkat</text>
+
+  <rect x="660" y="308" width="260" height="50" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="672" y="326" font-size="9.2" font-weight="800" fill="#0F172A">Beranda Lebih Rapi: Grid 4 Kolom</text>
+  <text x="672" y="340" font-size="8.2" fill="#475569">Informasi Semua Modul · Katalog · Harga ·</text>
+  <text x="672" y="351" font-size="8.2" fill="#064E3B" font-weight="700">Cara Pesan &amp; Panduan</text>
+
+  <!-- Bottom Sync Strip -->
+  <rect x="24" y="390" width="912" height="126" rx="14" fill="#031A12"/>
+  <text x="48" y="420" font-size="13" font-weight="800" fill="#34D399">Sinkronisasi Database 10 Tab &amp; Google Apps Script Code.gs v1.1.0</text>
+  <text x="48" y="445" font-size="10.4" font-family="Consolas,monospace" fill="#A7F3D0">• Lihat Log = Log Lisensi (shared computeLicenseUsageRow) + tombol Hapus di setiap baris log</text>
+  <text x="48" y="466" font-size="10.4" font-family="Consolas,monospace" fill="#A7F3D0">• Sheet Excel (.xlsm / .xlsx / .vbs) otomatis mengikuti Modul Induk, Sub-Sub Modul &amp; Prefix</text>
+  <text x="48" y="487" font-size="10.4" font-family="Consolas,monospace" fill="#FDE68A">• App &amp; Code.gs disetel ulang ke versi 1.1.0 (seluruh riwayat versi lama telah dihapus)</text>
+  <text x="48" y="506" font-size="9.8" fill="#94A3B8">Template Excel: Template_Kosong_Database_AHA_MATH_LAB_v1.1.0.xlsx · Backup: Backup_Database_AHA_MATH_LAB_v1.1.0_*.xlsx</text>
+</svg>

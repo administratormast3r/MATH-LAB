@@ -5,9 +5,11 @@ import {
   formatOrderDurationLabel,
   type ActivityLog,
   type LicenseItem,
+  type LicenseUsageHistoryEntry,
   type PurchaseOrder,
   type RolePermissionsMap,
 } from '../types/license';
+import type { ComputedLicenseUsageRow } from '../components/LicenseUsageHistoryView';
 import {
   DEFAULT_GAS_URL,
   DEFAULT_ROLE_PERMISSIONS,
@@ -183,18 +185,18 @@ function drawPdfScreenshotCard(
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(5.2);
     doc.setTextColor(6, 95, 70);
-    doc.text('9 Tab: Lisensi, Pembelian(25), Log, Admin, Pengaturan, Ref, Prefix, Bayar, Chat', bx + 1.5, by + 3.8);
+    doc.text('10 Tab: Lisensi, Pembelian, Log, Admin, Pengaturan, Ref, Prefix, Bayar, Chat, Histori', bx + 1.5, by + 3.8);
 
     doc.setFillColor(15, 23, 42);
     doc.rect(bx, by + 7, bw, 17, 'F');
     doc.setFont('courier', 'bold');
     doc.setFontSize(5.5);
     doc.setTextColor(110, 231, 183);
-    doc.text(`Code.gs (${APP_VERSION}) · Offline 7 Hari, Promo & Security`, bx + 2, by + 12);
+    doc.text(`Code.gs v1.2.0 (App ${APP_VERSION}) · 10 Tab`, bx + 2, by + 12);
     doc.setTextColor(226, 232, 240);
     doc.setFont('courier', 'normal');
-    doc.text('Tab Lisensi(16) + Pembelian(30) + Reminder Otomatis', bx + 2, by + 16.5);
-    doc.text('Template_Kosong_Database_AHA_MATH_LAB_v2.11.xlsx', bx + 2, by + 20.5);
+    doc.text('Lisensi(16) Pembelian(30) + Histori_Penggunaan', bx + 2, by + 16.5);
+    doc.text('Template_Kosong_Database_AHA_MATH_LAB_v1.2.0.xlsx', bx + 2, by + 20.5);
   } else {
     const labs = [
       'Template.xlsx',
@@ -376,6 +378,80 @@ export function exportActivityLogsReportPdf(logs: ActivityLog[]): void {
   });
 
   doc.save(`Laporan_Log_Aktivitas_AHA_MATH_LAB_${formatTodayDate()}.pdf`);
+}
+
+export function exportLicenseUsageHistoryPdf(rowsData: ComputedLicenseUsageRow[]): void {
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const startY = addDocumentHeader(
+    doc,
+    'Laporan Log Lisensi — Histori Per Kode Lisensi (Sudah / Belum Digunakan)',
+    `Total Lisensi: ${rowsData.length}`
+  );
+
+  const usedCount = rowsData.filter((r) => r.isUsed).length;
+  const unusedCount = rowsData.length - usedCount;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.text(
+    `Ringkasan: Total ${rowsData.length} Lisensi  |  Sudah Digunakan: ${usedCount}  |  Belum Digunakan: ${unusedCount}`,
+    14,
+    startY
+  );
+
+  const body = rowsData.map((r, idx) => [
+    String(idx + 1),
+    r.license.license_key,
+    r.license.nama_klien,
+    r.moduleCodeDisplay,
+    r.statusLabel,
+    `${r.usedSlots}/${r.maxSlots}`,
+    String(r.validActivationsCount),
+    r.lastDeviceInfo || '-',
+    r.lastUsedAt || 'Belum pernah diakses',
+  ]);
+
+  autoTable(doc, {
+    startY: startY + 5,
+    head: [
+      [
+        'No',
+        'Kode Lisensi',
+        'Nama Klien',
+        'Modul',
+        'Status Penggunaan',
+        'Slot',
+        'Aktivasi Valid',
+        'Perangkat Terakhir',
+        'Terakhir Digunakan',
+      ],
+    ],
+    body,
+    styles: {
+      fontSize: 7.5,
+      cellPadding: 2.2,
+      overflow: 'linebreak',
+      textColor: [30, 41, 59],
+    },
+    headStyles: {
+      fillColor: [6, 78, 59],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+    },
+    alternateRowStyles: {
+      fillColor: [248, 250, 252],
+    },
+    columnStyles: {
+      0: { cellWidth: 9, halign: 'center' },
+      1: { cellWidth: 34, fontStyle: 'bold' },
+      3: { cellWidth: 18 },
+      4: { cellWidth: 28, fontStyle: 'bold' },
+      5: { cellWidth: 14, halign: 'center' },
+      6: { cellWidth: 18, halign: 'center' },
+    },
+  });
+
+  doc.save(`Log_Lisensi_AHA_MATH_LAB_${formatTodayDate()}.pdf`);
 }
 
 function drawLicenseCardPage(doc: jsPDF, item: LicenseItem): void {
@@ -657,17 +733,18 @@ export function exportRoleGuideAndDocsPdf(
     margin: { left: margin, right: margin },
     head: [['Komponen Sistem', 'Konfigurasi & Keterangan']],
     body: [
-      ['Versi Aplikasi & Code.gs', `${APP_VERSION} (AHA MATH LAB — Where Math Comes Alive)`],
+      ['Versi Aplikasi & Code.gs', `Aplikasi ${APP_VERSION} · Google Apps Script Code.gs v1.2.0`],
       ['Pembuat & Pengembang', 'Dominicus Ponco Wibowo, S.Pd & Antonius Seno Pratomo, S.Kom'],
       ['Harga & Durasi', 'Rp 100.000 / modul / tahun (opsi durasi tahun dapat diatur admin)'],
       ['Metode Pembayaran', 'Bank BCA 7640 7979 11 a/n Dominiscus Ponco Wibowo (aktif default) + opsi Mandiri, BRI, BNI, QRIS, DANA, GoPay, OVO & kustom'],
       ['Email Resmi Admin', 'admin@aha-mathlab.com & poncow@aha-mathlab.com (pemberitahuan pesanan + lampiran bukti bayar)'],
       ['Format Kode Order', 'ORD.AHA-<YYYYMMDD><8_HURUF_ACAK> disertai bukti pemesanan PDF & email'],
+      ['Halaman Publik Pengunjung', 'Beranda, Informasi Semua Modul, Katalog, Harga, & Cara Pesan & Panduan (terpadu + tangkapan layar)'],
       ['Halaman Info Footer', 'Tentang, Profil, Kontak, Privasi, & Ketentuan (semua dapat diedit admin)'],
-      ['Kebijakan Prefix Lisensi', 'Rahasia khusus Admin & dapat dikustomisasi bebas per modul (tidak tampil di publik)'],
+      ['Kebijakan Prefix Lisensi', 'Rahasia khusus Admin & diverifikasi ketat terhadap kode modul Excel yang dibuka'],
       ['Pengiriman Modul', 'Konfirmasi Pesanan (validasi bayar) + Terbitkan Lisensi (email kode + lampiran Excel VBA)'],
-      ['Skema Database 9 Tab', 'Lisensi (16), Pembelian (30), Log_Aktivitas, Admin, Pengaturan, Referensi_Kode_Modul (9), Prefix_Lisensi, Metode_Pembayaran, Chat_Pesan (12)'],
-      ['Keamanan Excel VBA', 'Toleransi offline 7 hari + anti-tamper hash, sembunyi rumus, kunci & relock saat Save, cegah salin/pindah sheet'],
+      ['Skema Database 10 Tab', 'Lisensi (16), Pembelian (30), Log_Aktivitas, Admin, Pengaturan, Referensi_Kode_Modul (9), Prefix_Lisensi, Metode_Pembayaran, Chat_Pesan (12), Histori_Penggunaan (9)'],
+      ['Keamanan Excel VBA', 'Validasi harian 1 hari (hari berikutnya wajib online ulang), verifikasi prefix modul ketat, anti-tamper hash, sembunyi rumus, auto-relock Save, cegah salin sheet'],
       ['Spreadsheet URL', spreadsheetUrl || DEFAULT_SPREADSHEET_URL],
       ['Web App Apps Script (/exec)', gasUrl || DEFAULT_GAS_URL],
     ],
@@ -695,11 +772,13 @@ export function exportRoleGuideAndDocsPdf(
     body: [
       ['Menu Lisensi, Siklus Tahunan, & Unduh Excel VBA', yn(sa.tabs.licenses), yn(ad.tabs.licenses)],
       ['Menu Pesanan (Konfirmasi Pesanan & Terbitkan Lisensi)', yn(sa.tabs.orders), yn(ad.tabs.orders)],
-      ['Menu Manajemen Pengguna & Hak Akses', yn(sa.tabs.users), yn(ad.tabs.users)],
-      ['Menu Pengaturan (Tampilan & Toko, Modul & Sub-Sub, DB)', yn(sa.tabs.appearance), yn(ad.tabs.appearance)],
+      ['Menu Chat Pengunjung (Mas AHA (admin))', yn(sa.tabs.chat), yn(ad.tabs.chat)],
+      ['Tab Log Aktivitas (Menu Log Lisensi & Aktivitas)', yn(sa.tabs.logs), yn(ad.tabs.logs)],
+      ['Tab Log Lisensi (Menu Log Lisensi & Aktivitas)', yn(sa.tabs.license_usage), yn(ad.tabs.license_usage)],
+      ['Menu Pengguna & Hak Akses', yn(sa.tabs.users), yn(ad.tabs.users)],
+      ['Menu Pengaturan (Tampilan, Harga/Promo/Bundling, Bayar, Pengingat, Modul)', yn(sa.tabs.appearance), yn(ad.tabs.appearance)],
       ['Menu Modul Lab (Katalog 4 Lab + Upload Excel Kustom)', yn(sa.tabs.scripts), yn(ad.tabs.scripts)],
-      ['Menu Riwayat Log Aktivitas', yn(sa.tabs.logs), yn(ad.tabs.logs)],
-      [`Menu Database 9 Tab & Code.gs ${APP_VERSION}`, yn(sa.tabs.database), yn(ad.tabs.database)],
+      [`Menu Database 10 Tab & Code.gs v1.2.0`, yn(sa.tabs.database), yn(ad.tabs.database)],
       ['Menu Buku Panduan, Tentang Aplikasi & Tangkapan Layar', yn(sa.tabs.guide), yn(ad.tabs.guide)],
       ['Tambah / Bulk Generator & Import 50 Lisensi', yn(sa.actions.can_add_license), yn(ad.actions.can_add_license)],
       ['Edit Data, Modul LAB Aktif & Siklus Tahunan', yn(sa.actions.can_edit_license), yn(ad.actions.can_edit_license)],
@@ -708,13 +787,22 @@ export function exportRoleGuideAndDocsPdf(
       ['Hapus Lisensi', yn(sa.actions.can_delete_license), yn(ad.actions.can_delete_license)],
       ['Aksi Massal (Bulk CRUD & Bulk Print)', yn(sa.actions.can_bulk_action), yn(ad.actions.can_bulk_action)],
       ['Konfirmasi Pesanan & Terbitkan Lisensi + Excel VBA', yn(sa.actions.can_confirm_order), yn(ad.actions.can_confirm_order)],
+      ['Balas & Sudahi Chat Pengunjung (Ucapan Terima Kasih)', yn(sa.actions.can_reply_chat), yn(ad.actions.can_reply_chat)],
+      ['Hapus Riwayat Chat Pengunjung', yn(sa.actions.can_delete_chat), yn(ad.actions.can_delete_chat)],
+      ['Kelola Brand, Teks Hero, Password Excel & Logo/Media', yn(sa.actions.can_manage_branding_media), yn(ad.actions.can_manage_branding_media)],
+      ['Kelola Tema Warna & Layout Dashboard Admin', yn(sa.actions.can_manage_theme_dashboard), yn(ad.actions.can_manage_theme_dashboard)],
       ['Kelola Modul & Sub-Sub Topik', yn(sa.actions.can_manage_catalog), yn(ad.actions.can_manage_catalog)],
-      ['Kelola Metode Pembayaran & Tampil', yn(sa.actions.can_manage_payments), yn(ad.actions.can_manage_payments)],
+      ['Kelola Metode Pembayaran & Panduan Pesan', yn(sa.actions.can_manage_payments), yn(ad.actions.can_manage_payments)],
+      ['Kelola Kode Promo, Paket Bundel & Harga Slot', yn(sa.actions.can_manage_promo_bundle), yn(ad.actions.can_manage_promo_bundle)],
       ['Kelola Tentang, Profil, Kontak, Privasi & Ketentuan', yn(sa.actions.can_manage_info_pages), yn(ad.actions.can_manage_info_pages)],
+      ['Kelola Pengaturan Chat (Pembuka Otomatis & Ucapan Akhiri)', yn(sa.actions.can_manage_chat_settings), yn(ad.actions.can_manage_chat_settings)],
+      ['Kelola & Jalankan Pengingat WA/Email Otomatis', yn(sa.actions.can_manage_reminders), yn(ad.actions.can_manage_reminders)],
       ['Kelola Prefix Lisensi Kustom (Rahasia Admin)', yn(sa.actions.can_manage_prefixes), yn(ad.actions.can_manage_prefixes)],
       ['Download Sheet Satuan & VBA Modul (.xlsx/.bas/.vbs)', yn(sa.actions.can_download_sheets), yn(ad.actions.can_download_sheets)],
+      ['Ubah Koneksi Database, Push/Pull Sheets & Masa Berlaku', yn(sa.actions.can_manage_database), yn(ad.actions.can_manage_database)],
+      ['Tambah, Edit, Ubah Role, Reset & Hapus Pengguna', yn(sa.actions.can_manage_users), yn(ad.actions.can_manage_users)],
       ['Ekspor & Cetak Dokumen PDF', yn(sa.actions.can_export_pdf), yn(ad.actions.can_export_pdf)],
-      ['Hapus Log Aktivitas', yn(sa.actions.can_clear_logs), yn(ad.actions.can_clear_logs)],
+      ['Hapus Log Aktivitas & Log Lisensi', yn(sa.actions.can_clear_logs), yn(ad.actions.can_clear_logs)],
     ],
     styles: { fontSize: 7.4, cellPadding: 1.9, textColor: [30, 41, 59] },
     headStyles: { fillColor: [6, 78, 59], textColor: [255, 255, 255], fontStyle: 'bold' },
@@ -746,13 +834,13 @@ export function exportRoleGuideAndDocsPdf(
   }[] = [
     {
       v: 'login',
-      title: 'Gambar 1: Checkout ORD.AHA- & Bukti Pemesanan',
-      cap: 'Order ID format ORD.AHA-<TGL><8_HURUF>, email bukti hasil pemesanan & lampiran bukti bayar ke dua email admin.',
+      title: 'Gambar 1: Beranda & Cara Pesan & Panduan Terpadu',
+      cap: '5 tab rapi: Beranda, Informasi Semua Modul, Katalog, Harga, & Cara Pesan & Panduan + grid beranda 4 kolom.',
     },
     {
       v: 'dashboard',
-      title: 'Gambar 2: Produk & Lisensi + Unduh Excel VBA',
-      cap: 'Field Nama Klien & Asal Sekolah/Instansi terpisah, siklus tahunan custom, & tombol Excel VBA per lab aktif.',
+      title: 'Gambar 2: Menu Utuh & Popup Lihat Log per Lisensi',
+      cap: 'Judul menu tanpa terpotong (w-72), tombol Lihat Log pada tiap lisensi membuka popup log khusus kode terpilih.',
     },
     {
       v: 'bulk',
@@ -761,18 +849,18 @@ export function exportRoleGuideAndDocsPdf(
     },
     {
       v: 'users',
-      title: 'Gambar 4: Menu Pengaturan Ringkas (3 Item)',
-      cap: 'Tampilan & Toko, Modul & Prefix (AHA alfanumerik), dan Database + ikon status Google Sheets di header.',
+      title: 'Gambar 4: Menu Harga, Promo & Bundling serta Pembayaran',
+      cap: 'Pengaturan Harga dipindahkan ke menu Harga, Promo & Bundling, terpisah dari Tampilan & Toko dan Metode Pembayaran.',
     },
     {
       v: 'database',
-      title: `Gambar 5: Database 9 Tab & Code.gs ${APP_VERSION}`,
-      cap: `Lisensi (16 kol), Pembelian (30 kol), pengingat masa aktif H-14, & Template_Kosong_Database_..._v2.11.xlsx.`,
+      title: `Gambar 5: Database 10 Tab & Code.gs v1.2.0`,
+      cap: `Lisensi (16), Pembelian (30), Chat_Pesan (12), Histori_Penggunaan (9), & Template_..._v1.2.0.xlsx.`,
     },
     {
       v: 'lab',
-      title: 'Gambar 6: Keamanan Excel VBA, Promo & Perpanjangan',
-      cap: 'Offline grace 7 hari, sembunyikan rumus & relock saat Save, cegah salin/pindah sheet, plus promo bundel & +slot.',
+      title: 'Gambar 6: Validasi Prefix Ketat & Sesi Lisensi 1 Hari',
+      cap: 'Cek kecocokan prefix modul Excel sebelum membuka sheet, offline 1 hari kalender, & tombol Sudahi Chat + Hapus Chat.',
     },
   ];
 
@@ -795,15 +883,15 @@ export function exportRoleGuideAndDocsPdf(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
   doc.setTextColor(15, 23, 42);
-  doc.text(`4. Panduan Operasional Terbaru ${APP_VERSION}`, margin, y2);
+  doc.text(`4. Panduan Operasional ${APP_VERSION} (Code.gs v1.2.0)`, margin, y2);
   y2 += 5;
 
   const steps = [
-    '• Keamanan Excel VBA & Anti-Pembajakan (v2.11.0): Lisensi mendukung toleransi offline 7 hari dengan tanda tangan anti-tamper & deteksi mundur jam sistem. Semua rumus otomatis disembunyikan (FormulaHidden = True), sel rumus dikunci & relock saat Save, serta workbook dilindungi Structure:=True terhadap salin/pindah sheet maupun klik kanan.',
-    '• Perpanjang Masa Aktif, Tambah Slot Perangkat & Promo Bundel: Pembeli dapat memperpanjang lisensi atau membeli kuota perangkat ekstra (+1..+5 slot) secara mandiri pada menu Perpanjang / +Perangkat, menikmati diskon bundel otomatis (>=2 modul), serta memakai kode promo.',
-    '• Riwayat Perangkat Aktif & Pengingat H-14 (WhatsApp + Email): Admin dapat memeriksa seluruh perangkat terikat per lisensi (Slot 1, Slot 2, dan Slot Ekstra) beserta riwayat aktivitasnya, mengirim pengingat lewat WhatsApp/Email, atau menjalankan pengingat otomatis H-14.',
-    '• Navigasi Dasbor Ringkas: Menu jarang dipakai (Pengguna, Modul Lab, Database, Buku Panduan) dikelompokkan rapi ke submenu Pengaturan Lanjutan agar operasional harian lebih cepat.',
-    `• Update Google Apps Script (Code.gs ${APP_VERSION}) & Spreadsheet 9 Tab (v2.11): Salin Code.gs ${APP_VERSION} dari Pengaturan Lanjutan -> Database, jalankan setupDatabase, lalu Deploy > New Version agar 9 tab (Lisensi 16 kol, Pembelian 30 kol, & trigger H-14) aktif penuh.`,
+    '• Tombol "Aksi" Portal Anti-Terpotong: Seluruh tombol lisensi (Grid & Tabel) dirangkum ke dalam 1 tombol Aksi berbasis portal yang selalu utuh di viewport.',
+    '• Halaman Gabungan Log Lisensi & Aktivitas: Menu Log Lisensi dan Log Aktivitas digabung menjadi 1 halaman dengan tab rapi dan tombol Hapus pada setiap baris.',
+    '• Menu Harga, Promo & Bundling: Pengaturan Harga, Opsi Tahun, Harga Per Modul Induk, dan Paket Lisensi kini menyatu dengan Kode Promo, Paket Bundel & +Slot.',
+    '• Judul Menu Utuh & Sheet Excel Sesuai Modul/Prefix: Seluruh judul menu tampil penuh dan tab Excel otomatis mengikuti Modul Induk, Sub-Sub Modul & Prefix.',
+    `• Update Google Apps Script (Code.gs v1.2.0) & Spreadsheet 10 Tab: Salin Code.gs v1.2.0, jalankan setupDatabase() (SpreadsheetApp.flush()), lalu Deploy > New Version.`,
   ];
 
   doc.setFont('helvetica', 'normal');

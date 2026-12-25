@@ -163,6 +163,14 @@ export interface ExpiryReminderConfig {
   lastAutoSummary?: string;
 }
 
+export interface ChatSettingsConfig {
+  autoGreetingEnabled: boolean;
+  autoGreetingMessage: string;
+  thankYouClosingMessage: string;
+  adminDisplayName: string;
+  enableEndChatButton: boolean;
+}
+
 export interface SiteConfig {
   // Brand & identitas
   brandName: string;
@@ -231,6 +239,9 @@ export interface SiteConfig {
   // Pengaturan pengingat otomatis masa aktif lisensi (WhatsApp & Email)
   expiryReminder: ExpiryReminderConfig;
 
+  // Pengaturan Chat Pengunjung <-> Admin
+  chatSettings: ChatSettingsConfig;
+
   // Tema & Dashboard Admin
   accentTheme: AccentThemeId;
   dashboardShowChart: boolean;
@@ -242,6 +253,16 @@ export interface SiteConfig {
 }
 
 export const DEFAULT_EXCEL_ADMIN_PASSWORD = 'admin123456';
+
+export const DEFAULT_CHAT_SETTINGS: ChatSettingsConfig = {
+  autoGreetingEnabled: true,
+  autoGreetingMessage:
+    'Halo {nama}! Selamat datang di AHA MATH LAB. Saya Mas AHA (admin) siap membantu informasi modul Excel VBA, paket bundel, kode promo, atau aktivasi lisensi. Ada yang bisa dibantu?',
+  thankYouClosingMessage:
+    'Terima kasih telah menghubungi AHA MATH LAB! Percakapan ini kami akhiri sekarang. Jika membutuhkan bantuan lagi, silakan klik "Mulai Chat Baru".',
+  adminDisplayName: 'Mas AHA (admin)',
+  enableEndChatButton: true,
+};
 
 export const DEFAULT_EXPIRY_REMINDER: ExpiryReminderConfig = {
   enabled: true,
@@ -401,7 +422,7 @@ export const DEFAULT_INFO_PAGES: InfoPagesConfig = {
     body: [
       'AHA MATH LAB adalah Media Pembelajaran Matematika Interaktif berbasis Excel VBA yang menghadirkan pengalaman belajar visual: pengguna memasukkan data, mencoba berbagai kemungkinan, mengamati perubahan grafik secara langsung, dan menemukan sendiri konsep matematikanya.',
       'Platform web ini berfungsi ganda sebagai etalase resmi pemesanan modul bagi guru, siswa, sekolah, dan tim MGMP, sekaligus konsol manajemen lisensi, verifikasi pembayaran, arsip sheet modul, serta administrasi hak akses bagi pengelola.',
-      'Versi Aplikasi Saat Ini: v2.3.0 (terintegrasi dengan Google Apps Script Code.gs v2.3.0 dan database Google Sheets 8 tab).',
+      'Versi Aplikasi Saat Ini: v1.2.0 (terintegrasi dengan Google Apps Script Code.gs v1.2.0 dan database Google Sheets 10 tab).',
       'Tim Pengembang:\n• Dominicus Ponco Wibowo, S.Pd\n• Antonius Seno Pratomo, S.Kom',
     ].join('\n\n'),
   },
@@ -514,6 +535,7 @@ export function getDefaultSiteConfig(): SiteConfig {
     defaultModuleFileBaseUrl: '',
     excelAdminPassword: DEFAULT_EXCEL_ADMIN_PASSWORD,
     expiryReminder: { ...DEFAULT_EXPIRY_REMINDER },
+    chatSettings: { ...DEFAULT_CHAT_SETTINGS },
     accentTheme: 'emerald',
     dashboardShowChart: true,
     dashboardShowPackageStats: true,
@@ -783,6 +805,32 @@ export function loadSiteConfig(): SiteConfig {
             ? parsed.expiryReminder.waProviderMode
             : 'fonnte',
       },
+      chatSettings: {
+        autoGreetingEnabled:
+          typeof parsed.chatSettings?.autoGreetingEnabled === 'boolean'
+            ? parsed.chatSettings.autoGreetingEnabled
+            : DEFAULT_CHAT_SETTINGS.autoGreetingEnabled,
+        autoGreetingMessage:
+          typeof parsed.chatSettings?.autoGreetingMessage === 'string' &&
+          parsed.chatSettings.autoGreetingMessage.trim()
+            ? parsed.chatSettings.autoGreetingMessage
+            : DEFAULT_CHAT_SETTINGS.autoGreetingMessage,
+        thankYouClosingMessage:
+          typeof parsed.chatSettings?.thankYouClosingMessage === 'string' &&
+          parsed.chatSettings.thankYouClosingMessage.trim()
+            ? parsed.chatSettings.thankYouClosingMessage
+            : DEFAULT_CHAT_SETTINGS.thankYouClosingMessage,
+        adminDisplayName:
+          typeof parsed.chatSettings?.adminDisplayName === 'string' &&
+          parsed.chatSettings.adminDisplayName.trim() &&
+          !/^admin aha-mathlab$/i.test(parsed.chatSettings.adminDisplayName.trim())
+            ? parsed.chatSettings.adminDisplayName.trim()
+            : DEFAULT_CHAT_SETTINGS.adminDisplayName,
+        enableEndChatButton:
+          typeof parsed.chatSettings?.enableEndChatButton === 'boolean'
+            ? parsed.chatSettings.enableEndChatButton
+            : DEFAULT_CHAT_SETTINGS.enableEndChatButton,
+      },
     };
   } catch {
     return defaults;
@@ -805,13 +853,32 @@ function getActiveGasEndpoint(): string {
   }
 }
 
+const DEFAULT_SPREADSHEET_FALLBACK = 'https://s.id/db-mathlab';
+
 function getActiveSpreadsheetUrl(): string {
-  if (typeof window === 'undefined') return '';
+  if (typeof window === 'undefined') return DEFAULT_SPREADSHEET_FALLBACK;
   try {
-    return window.localStorage.getItem('aha_spreadsheet_url')?.trim() || '';
+    return window.localStorage.getItem('aha_spreadsheet_url')?.trim() || DEFAULT_SPREADSHEET_FALLBACK;
   } catch {
-    return '';
+    return DEFAULT_SPREADSHEET_FALLBACK;
   }
+}
+
+async function resolveSpreadsheetUrlForPost(rawUrl: string): Promise<string> {
+  const clean = (rawUrl || '').trim();
+  if (!clean) return '';
+  if (!clean.includes('docs.google.com/spreadsheets') && !clean.includes('/d/')) {
+    try {
+      const r = await fetch(`/api/resolve-url?url=${encodeURIComponent(clean)}`, { cache: 'no-store' });
+      if (r.ok) {
+        const j = (await r.json()) as { resolvedUrl?: string };
+        if (j?.resolvedUrl) return j.resolvedUrl;
+      }
+    } catch {
+      // Gunakan URL asli bila resolve gagal
+    }
+  }
+  return clean;
 }
 
 export async function syncSiteConfigToSpreadsheet(
@@ -834,13 +901,16 @@ export async function syncSiteConfigToSpreadsheet(
     return { synced: false, message: 'Sesi admin tidak ditemukan (disimpan di cache lokal).' };
   }
   try {
+    const resolvedSheetUrl = await resolveSpreadsheetUrlForPost(getActiveSpreadsheetUrl());
     const resp = await fetch(gasUrl, {
       method: 'POST',
+      mode: 'cors',
+      redirect: 'follow',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action: 'save_site_config',
         actor_username: actor,
-        spreadsheet_url: getActiveSpreadsheetUrl(),
+        spreadsheet_url: resolvedSheetUrl,
         site_config: JSON.stringify(config),
       }),
     });
@@ -869,13 +939,16 @@ export async function fetchSiteConfigFromSpreadsheet(
   const gasUrl = getActiveGasEndpoint();
   if (!gasUrl || !gasUrl.startsWith('http')) return { loaded: false };
   try {
+    const resolvedSheetUrl = await resolveSpreadsheetUrlForPost(getActiveSpreadsheetUrl());
     const resp = await fetch(gasUrl, {
       method: 'POST',
+      mode: 'cors',
+      redirect: 'follow',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action: 'get_site_config',
         actor_username: actorUsername || '',
-        spreadsheet_url: getActiveSpreadsheetUrl(),
+        spreadsheet_url: resolvedSheetUrl,
       }),
     });
     const json = (await resp.json()) as {
