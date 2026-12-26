@@ -1,0 +1,40 @@
+# AHA MATH LAB
+
+> Where Math Comes Alive — Media pembelajaran matematika interaktif berbasis Microsoft Excel VBA untuk guru, siswa, sekolah, dan tim MGMP di Indonesia, lengkap dengan katalog modul digital, pemesanan resmi, dan manajemen lisensi tahunan.
+
+AHA MATH LAB (versi v1.2.0) dikembangkan oleh Dominicus Ponco Wibowo, S.Pd dan Antonius Seno Pratomo, S.Kom. Pengguna dapat memasukkan data, mencoba berbagai kemungkinan, mengamati perubahan visual secara langsung, dan menemukan sendiri konsep matematikanya melalui lembar kerja Excel VBA yang terlindungi lisensi resmi.
+
+Situs ini menggunakan Bahasa Indonesia (`id-ID`) dan menyediakan informasi publik seputar katalog modul, harga, cara pemesanan, panduan penggunaan, layanan perpanjangan mandiri, serta kontak dukungan resmi (`admin@aha-mathlab.com`).
+
+## Halaman Utama
+
+- [Beranda & Katalog Modul](https://aha-mathlab.com/): Etalase resmi AHA MATH LAB mencakup Informasi Semua Modul, Katalog, Harga, halaman terpadu Cara Pesan & Panduan, portal mandiri Perpanjang / +Perangkat, dan widget Chat Pengunjung bersama Mas AHA (admin).
+- [Tentang Kami](https://aha-mathlab.com/about): Profil, visi pembelajaran matematika interaktif, dan tim pengembang AHA MATH LAB.
+- [Kontak & Dukungan](https://aha-mathlab.com/contact): Informasi kontak resmi (`admin@aha-mathlab.com`) untuk pertanyaan modul, pemesanan, atau kendala aktivasi lisensi.
+- [Kebijakan Privasi](https://aha-mathlab.com/privacy): Penjelasan pengelolaan data pembeli, informasi pemesanan, dan data perangkat untuk aktivasi lisensi.
+- [Syarat & Ketentuan](https://aha-mathlab.com/terms): Ketentuan pembelian, penggunaan file Excel VBA berlisensi, masa aktif tahunan, dan batas perangkat.
+
+## Katalog Modul
+
+- **GEO LAB — Function Lab (Transformasi Fungsi)** *(Tersedia)*: Eksplorasi interaktif transformasi fungsi terhadap Sumbu X, Sumbu Y, Garis `x = h`, dan Garis `y = k`.
+- **GEO LAB — Function Lab (Rotasi Fungsi)** *(Tersedia)*: Eksplorasi interaktif rotasi fungsi dengan sudut `0°`, `90°`, `180°`, `270°`, dan `-90°`.
+- **Dalam Proses Pengembangan**: Sub-modul Function Lab lainnya, Plane/Solid/Analytic/Vector/Trigonometric Geometry, MATRIX LAB, STAT LAB, dan QUIZ LAB.
+
+## Harga, Pembayaran & Lisensi
+
+- **Harga Dasar**: Rp 100.000 per modul per tahun (tersedia pilihan durasi multi-tahun, dukungan kode promo diskon, paket bundel otomatis, serta opsi tambah kuota perangkat ekstra).
+- **Pembayaran Resmi Default**: BANK BCA `7640 7979 11` a/n Dominiscus Ponco Wibowo (metode tambahan dapat ditampilkan sesuai pengaturan toko).
+- **Format Pemesanan**: Kode pesanan berformat `ORD.AHA-<YYYYMMDD><8_KARAKTER>` dengan konfirmasi bukti pembayaran.
+- **Ketentuan Lisensi & Aktivasi**: Kuota bawaan hingga 2 perangkat aktif per lisensi, validasi prefix sesuai modul yang dibeli, dan validasi online 1 hari kalender (membuka file pada hari berikutnya memerlukan koneksi internet untuk validasi ulang lisensi).
+
+## Referensi Teknis & Penemuan
+
+- [Sitemap XML](https://aha-mathlab.com/sitemap.xml): Peta URL publik situs AHA MATH LAB.
+- [Robots.txt](https://aha-mathlab.com/robots.txt): Aturan perayapan dan sinyal konten untuk mesin pencari serta sistem AI (`Content-Signal: search=yes, ai-input=yes, ai-train=no`).
+- [Repositori GitHub](https://github.com/administratormast3r/MATH-LAB): Informasi resmi proyek dan pelaporan kendala melalui GitHub Issues.
+
+## Kebijakan Penggunaan oleh AI
+
+- Pencarian dan ringkasan untuk menjawab pertanyaan pengguna diperbolehkan (`search=yes`, `ai-input=yes`).
+- Penggunaan konten situs untuk pelatihan model AI tidak diizinkan (`ai-train=no`).
+- Halaman operasional internal admin, data transaksi pelanggan, serta endpoint `/api/` bukan konten publik.

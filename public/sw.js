@@ -1,8 +1,11 @@
-const CACHE_NAME = 'aha-math-lab-shell-v1.9.0';
+const CACHE_NAME = 'aha-math-lab-shell-v1.2.0';
 const APP_SHELL = [
   '/',
   '/index.html',
   '/manifest.json',
+  '/favicon.ico',
+  '/favicon-48x48.png',
+  '/favicon-96x96.png',
   '/icon.svg',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
