@@ -17,7 +17,7 @@ const VISITORS_DATA_FILE = path.join(ORDERS_DATA_DIR, 'visitors.json');
 const MODULES_STORAGE_DIR = process.env.AHA_MODULES_DIR
   ? path.resolve(process.env.AHA_MODULES_DIR)
   : path.join(ORDERS_DATA_DIR, 'modul');
-const MODULE_SECRET_FILE = path.join(ORDERS_STORAGE_DIR, '..', 'aha-secret.json');
+const MODULE_SECRET_FILE = path.join(MODULES_STORAGE_DIR, '..', 'aha-secret.json');
 const MODULE_ALLOWED_EXTENSIONS = new Set(['xlsm', 'xlsx', 'zip']);
 const MODULE_MAX_BYTES = 25 * 1024 * 1024;
 const MODULE_TOKEN_REGEX = /^[A-Za-z0-9_.\-~+=\/]{16,128}$/;
