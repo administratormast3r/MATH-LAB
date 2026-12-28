@@ -1,0 +1,6 @@
+Options -Indexes
+
+# Lindungi file token/rahasia agar tidak dapat diakses melalui browser
+<FilesMatch "^(aha-secret\.php|\.aha-secret|\.htaccess)$">
+  Require all denied
+</FilesMatch>

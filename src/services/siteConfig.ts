@@ -16,7 +16,15 @@ import {
   MODULE_CATALOG_GROUPS,
   type CatalogGroupNode,
 } from '../data/productCatalog';
-import { removeSnapshot, writeSnapshot } from './localIndexedDb';
+import {
+  enqueueSyncTask,
+  listPendingSyncTasks,
+  removeSnapshot,
+  removeSyncTask,
+  setLocalSyncState,
+  setSyncMeta,
+  writeSnapshot,
+} from './localIndexedDb';
 
 export type AccentThemeId = 'emerald' | 'teal' | 'forest' | 'slate' | 'indigo';
 
@@ -914,6 +922,12 @@ async function resolveSpreadsheetUrlForPost(rawUrl: string): Promise<string> {
   return clean;
 }
 
+function formatSettingsSyncNow(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+}
+
 export async function syncSiteConfigToSpreadsheet(
   config: SiteConfig,
   actorUsername?: string,
@@ -921,7 +935,9 @@ export async function syncSiteConfigToSpreadsheet(
 ): Promise<{ synced: boolean; message: string }> {
   const gasUrl = (options?.gasUrl || getActiveGasEndpoint()).trim();
   if (!gasUrl || !gasUrl.startsWith('http')) {
-    return { synced: false, message: 'URL Web App Google Apps Script belum dikonfigurasi.' };
+    const msg = 'URL Web App Google Apps Script belum dikonfigurasi.';
+    setLocalSyncState({ settingsPhase: 'error', settingsLastError: msg });
+    return { synced: false, message: msg };
   }
   const actor = actorUsername?.trim() || (() => {
     try {
@@ -932,8 +948,18 @@ export async function syncSiteConfigToSpreadsheet(
     }
   })();
   if (!actor) {
-    return { synced: false, message: 'Sesi admin tidak ditemukan (disimpan di cache lokal).' };
+    const msg = 'Sesi admin tidak ditemukan (disimpan di cache lokal).';
+    setLocalSyncState({ settingsPhase: 'pending', settingsLastError: msg });
+    return { synced: false, message: msg };
   }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    enqueueSyncTask('save_site_config', 'save_site_config');
+    const msg = 'Sedang offline — pengaturan tersimpan di IndexedDB dan akan dikirim saat online.';
+    setLocalSyncState({ settingsPhase: 'offline', settingsLastError: msg });
+    return { synced: false, message: msg };
+  }
+
+  setLocalSyncState({ settingsPhase: 'syncing', settingsLastError: '' });
   try {
     const resolvedSheetUrl = await resolveSpreadsheetUrlForPost(
       (options?.spreadsheetUrl || getActiveSpreadsheetUrl()).trim()
@@ -952,19 +978,36 @@ export async function syncSiteConfigToSpreadsheet(
     });
     const json = (await resp.json()) as { success?: boolean; message?: string };
     if (json?.success) {
+      removeSyncTask('save_site_config');
+      const ts = formatSettingsSyncNow();
+      setSyncMeta('settingsLastSyncedAt', ts);
+      setLocalSyncState({
+        settingsPhase: 'synced',
+        settingsLastSyncedAt: ts,
+        settingsLastError: '',
+      });
       return {
         synced: true,
         message: json.message || 'Seluruh pengaturan berhasil disinkronkan ke Google Spreadsheet.',
       };
     }
+    const errMsg = json?.message || 'Google Spreadsheet menolak penyimpanan pengaturan.';
+    enqueueSyncTask('save_site_config', 'save_site_config');
+    setLocalSyncState({ settingsPhase: 'error', settingsLastError: errMsg });
     return {
       synced: false,
-      message: json?.message || 'Google Spreadsheet menolak penyimpanan pengaturan.',
+      message: errMsg,
     };
   } catch {
+    enqueueSyncTask('save_site_config', 'save_site_config');
+    const errMsg = 'Tidak dapat terhubung ke Google Spreadsheet saat ini (tersimpan sementara di IndexedDB).';
+    setLocalSyncState({
+      settingsPhase: typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error',
+      settingsLastError: errMsg,
+    });
     return {
       synced: false,
-      message: 'Tidak dapat terhubung ke Google Spreadsheet saat ini (tersimpan sementara di browser).',
+      message: errMsg,
     };
   }
 }
@@ -989,22 +1032,38 @@ export async function syncAllSettingsToSpreadsheet(options: {
   })();
 
   if (!gasUrl || !gasUrl.startsWith('http')) {
+    const msg = 'URL Web App Google Apps Script belum dikonfigurasi.';
+    setLocalSyncState({ settingsPhase: 'error', settingsLastError: msg });
     return {
       synced: false,
       savedParts: [],
-      errors: ['URL Web App Google Apps Script belum diisi atau tidak valid.'],
-      message: 'URL Web App Google Apps Script belum dikonfigurasi.',
+      errors: [msg],
+      message: msg,
     };
   }
   if (!actor) {
+    const msg = 'Sesi admin tidak ditemukan.';
+    setLocalSyncState({ settingsPhase: 'pending', settingsLastError: msg });
     return {
       synced: false,
       savedParts: [],
       errors: ['Sesi admin tidak ditemukan. Silakan login ulang.'],
-      message: 'Sesi admin tidak ditemukan.',
+      message: msg,
+    };
+  }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    enqueueSyncTask('save_site_config', 'save_site_config');
+    const msg = 'Sedang offline — seluruh pengaturan tersimpan di IndexedDB dan akan dikirim saat online.';
+    setLocalSyncState({ settingsPhase: 'offline', settingsLastError: msg });
+    return {
+      synced: false,
+      savedParts: [],
+      errors: [msg],
+      message: msg,
     };
   }
 
+  setLocalSyncState({ settingsPhase: 'syncing', settingsLastError: '' });
   const resolvedSheetUrl = await resolveSpreadsheetUrlForPost(rawSheetUrl);
   const savedParts: string[] = [];
   const errors: string[] = [];
@@ -1055,6 +1114,21 @@ export async function syncAllSettingsToSpreadsheet(options: {
   }
 
   const synced = errors.length === 0 && savedParts.length > 0;
+  if (synced) {
+    removeSyncTask('save_site_config');
+    const ts = formatSettingsSyncNow();
+    setSyncMeta('settingsLastSyncedAt', ts);
+    setLocalSyncState({
+      settingsPhase: 'synced',
+      settingsLastSyncedAt: ts,
+      settingsLastError: '',
+    });
+  } else {
+    setLocalSyncState({
+      settingsPhase: typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error',
+      settingsLastError: errors.join(' | '),
+    });
+  }
   return {
     synced,
     savedParts,
@@ -1132,6 +1206,16 @@ export async function fetchSiteConfigFromSpreadsheet(
     } catch {
       // Abaikan
     }
+    const hasPendingLocal = listPendingSyncTasks().some((t) => t.kind === 'save_site_config');
+    if (!hasPendingLocal) {
+      const ts = formatSettingsSyncNow();
+      setSyncMeta('settingsLastSyncedAt', ts);
+      setLocalSyncState({
+        settingsPhase: 'synced',
+        settingsLastSyncedAt: ts,
+        settingsLastError: '',
+      });
+    }
     window.dispatchEvent(new CustomEvent(UPDATE_EVENT));
     return { loaded: true, config: normalized };
   } catch {
@@ -1154,6 +1238,7 @@ export function saveSiteConfig(config: SiteConfig): { ok: boolean; error?: strin
       },
     };
     writeSnapshot('site_config', normalizedConfig);
+    enqueueSyncTask('save_site_config', 'save_site_config');
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalizedConfig));
     } catch {

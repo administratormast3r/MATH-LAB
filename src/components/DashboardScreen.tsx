@@ -104,7 +104,13 @@ import {
   updateAppUserRole,
   updateLicense,
 } from '../services/licenseApi';
-import { flushSyncQueue, setLocalSyncState } from '../services/localIndexedDb';
+import {
+  flushSyncQueue,
+  getLocalSyncState,
+  setLocalSyncState,
+  subscribeLocalSyncState,
+  type LocalSyncState,
+} from '../services/localIndexedDb';
 import { syncAppliedVbaManifestToSheets } from '../services/appliedVbaStore';
 import { APP_VERSION } from '../data/versionHistory';
 import { SELLABLE_MODULES, getModuleByCode } from '../data/productCatalog';
@@ -147,7 +153,10 @@ import { LicenseTableView } from './LicenseTableView';
 import { PaginationBar } from './PaginationBar';
 import {
   getAccentPalette,
+  loadSiteConfig,
   saveSidebarHidden,
+  syncAllSettingsToSpreadsheet,
+  syncSiteConfigToSpreadsheet,
   useSiteConfig,
 } from '../services/siteConfig';
 
@@ -281,6 +290,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   // Menu Informasi Pengguna di pojok kanan atas & modal Reset Password mandiri
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showSettingsSyncMenu, setShowSettingsSyncMenu] = useState(false);
+  const [localSyncState, setLocalSyncStateView] = useState<LocalSyncState>(() => getLocalSyncState());
+  const [syncingSettingsNow, setSyncingSettingsNow] = useState(false);
   const [showResetOwnPwModal, setShowResetOwnPwModal] = useState(false);
   const [oldPwInput, setOldPwInput] = useState('');
   const [newPwInput, setNewPwInput] = useState('');
@@ -291,6 +303,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [resetPwError, setResetPwError] = useState('');
 
   const userMenuRef = useRef<HTMLDivElement>(null);
+  const settingsSyncMenuRef = useRef<HTMLDivElement>(null);
   const latestLicensesRef = useRef<LicenseItem[]>(licenses);
   const latestLogsRef = useRef<ActivityLog[]>(logs);
   const latestUsageHistoryRef = useRef<LicenseUsageHistoryEntry[]>(usageHistory);
@@ -300,14 +313,28 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const lastMutationAtRef = useRef(0);
 
   useEffect(() => {
-    if (!showUserMenu) return;
+    return subscribeLocalSyncState(setLocalSyncStateView);
+  }, []);
+
+  useEffect(() => {
+    if (!showUserMenu && !showSettingsSyncMenu) return;
     const handleClickOutside = (event: MouseEvent) => {
-      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+      if (showUserMenu && userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
         setShowUserMenu(false);
+      }
+      if (
+        showSettingsSyncMenu &&
+        settingsSyncMenuRef.current &&
+        !settingsSyncMenuRef.current.contains(event.target as Node)
+      ) {
+        setShowSettingsSyncMenu(false);
       }
     };
     const handleEsc = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setShowUserMenu(false);
+      if (event.key === 'Escape') {
+        setShowUserMenu(false);
+        setShowSettingsSyncMenu(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     document.addEventListener('keydown', handleEsc);
@@ -315,7 +342,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleEsc);
     };
-  }, [showUserMenu]);
+  }, [showUserMenu, showSettingsSyncMenu]);
 
   useEffect(() => {
     latestLicensesRef.current = licenses;
@@ -471,6 +498,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               settings: latestSettingsRef.current,
               actorUsername: session.username,
             });
+          } else if (task.kind === 'save_site_config') {
+            const res = await syncSiteConfigToSpreadsheet(loadSiteConfig(), session.username, {
+              gasUrl,
+              spreadsheetUrl,
+            });
+            if (!res.synced) throw new Error(res.message);
           } else if (task.kind === 'sync_vba_manifest') {
             const res = await syncAppliedVbaManifestToSheets(gasUrl);
             if (!res.success) throw new Error(res.message);
@@ -2364,6 +2397,169 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       </button>
                     </div>
                   )}
+
+                  <div className="relative" ref={settingsSyncMenuRef}>
+                    {(() => {
+                      const isDemo = session.mode !== 'gas';
+                      const phase = isDemo ? 'idle' : localSyncState.settingsPhase;
+                      const isSpinning = syncingSettingsNow || phase === 'syncing';
+                      const toneClass = isDemo
+                        ? 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300'
+                        : isSpinning
+                        ? 'border-teal-300 bg-teal-50 text-teal-900 dark:border-teal-700 dark:bg-teal-950/60 dark:text-teal-200'
+                        : phase === 'synced'
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : phase === 'pending' || phase === 'offline'
+                        ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200'
+                        : phase === 'error'
+                        ? 'border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100 dark:border-rose-700 dark:bg-rose-950/60 dark:text-rose-200'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-200';
+                      const shortLabel = isDemo
+                        ? 'Pengaturan Lokal'
+                        : isSpinning
+                        ? 'Sinkron...'
+                        : phase === 'synced'
+                        ? 'Tersinkron'
+                        : phase === 'pending'
+                        ? 'Belum Terkirim'
+                        : phase === 'offline'
+                        ? 'Offline (IDB)'
+                        : phase === 'error'
+                        ? 'Gagal Sinkron'
+                        : 'Cek Sinkron';
+                      const dotClass = isDemo
+                        ? 'bg-slate-400'
+                        : isSpinning
+                        ? 'bg-teal-500 animate-pulse'
+                        : phase === 'synced'
+                        ? 'bg-emerald-500'
+                        : phase === 'pending' || phase === 'offline'
+                        ? 'bg-amber-500'
+                        : phase === 'error'
+                        ? 'bg-rose-500'
+                        : 'bg-slate-400';
+
+                      return (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setShowSettingsSyncMenu((prev) => !prev)}
+                            aria-expanded={showSettingsSyncMenu}
+                            title={
+                              localSyncState.settingsLastSyncedAt
+                                ? `Status Pengaturan IndexedDB → Google Sheets: ${shortLabel} (Terakhir: ${localSyncState.settingsLastSyncedAt})`
+                                : `Status Pengaturan IndexedDB → Google Sheets: ${shortLabel}`
+                            }
+                            className={`inline-flex h-[34px] items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${toneClass}`}
+                          >
+                            {isSpinning ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                            ) : (
+                              <span className={`h-2 w-2 rounded-full shrink-0 ${dotClass}`} />
+                            )}
+                            <span className="hidden xl:inline">{shortLabel}</span>
+                          </button>
+
+                          {showSettingsSyncMenu && (
+                            <div className="absolute right-0 z-50 mt-2 w-80 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-emerald-800 dark:bg-[#062117]">
+                              <div className="border-b border-slate-200 bg-emerald-50/60 px-4 py-3 dark:border-emerald-800 dark:bg-[#031A12]/80">
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="text-xs font-bold text-slate-900 dark:text-white">
+                                    Sinkronisasi Pengaturan
+                                  </p>
+                                  <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold ${
+                                    isDemo
+                                      ? 'text-slate-600 dark:text-slate-300'
+                                      : phase === 'synced'
+                                      ? 'text-emerald-700 dark:text-emerald-300'
+                                      : phase === 'error'
+                                      ? 'text-rose-700 dark:text-rose-300'
+                                      : phase === 'pending' || phase === 'offline'
+                                      ? 'text-amber-700 dark:text-amber-300'
+                                      : 'text-teal-700 dark:text-teal-300'
+                                  }`}>
+                                    <span className={`h-2 w-2 rounded-full ${dotClass}`} />
+                                    {shortLabel}
+                                  </span>
+                                </div>
+                                <p className="mt-1 text-[11px] text-slate-600 dark:text-emerald-200/75">
+                                  Memantau pengiriman pengaturan dari IndexedDB browser ke Google Spreadsheet secara real-time.
+                                </p>
+                              </div>
+
+                              <div className="space-y-2.5 p-4 text-[11px]">
+                                <dl className="space-y-1.5 text-slate-600 dark:text-slate-300">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <dt>Antrean IndexedDB:</dt>
+                                    <dd className="font-mono font-bold text-slate-900 dark:text-white">
+                                      {localSyncState.pendingCount} tertunda
+                                    </dd>
+                                  </div>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <dt>Sinkron Terakhir:</dt>
+                                    <dd className="font-mono text-slate-900 dark:text-white">
+                                      {localSyncState.settingsLastSyncedAt || 'Belum pernah'}
+                                    </dd>
+                                  </div>
+                                </dl>
+
+                                {localSyncState.settingsLastError && !isDemo && (
+                                  <p className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] leading-relaxed text-rose-800 dark:border-rose-800/80 dark:bg-rose-950/50 dark:text-rose-200">
+                                    {localSyncState.settingsLastError}
+                                  </p>
+                                )}
+
+                                {!isDemo && (
+                                  <button
+                                    type="button"
+                                    disabled={syncingSettingsNow || !gasUrl.trim()}
+                                    onClick={async () => {
+                                      setSyncingSettingsNow(true);
+                                      try {
+                                        const res = await syncAllSettingsToSpreadsheet({
+                                          gasUrl,
+                                          spreadsheetUrl,
+                                          defaultValidityDays: settings.default_validity_days,
+                                          rolePermissions,
+                                          actorUsername: session.username,
+                                          siteConfig: loadSiteConfig(),
+                                        });
+                                        if (res.synced) {
+                                          showToast(res.message);
+                                        } else {
+                                          setErrorBanner(res.message);
+                                        }
+                                      } catch (err) {
+                                        setErrorBanner(
+                                          err instanceof Error
+                                            ? err.message
+                                            : 'Gagal menyinkronkan pengaturan ke Google Spreadsheet.'
+                                        );
+                                      } finally {
+                                        setSyncingSettingsNow(false);
+                                      }
+                                    }}
+                                    className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#064E3B] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] disabled:opacity-50"
+                                  >
+                                    {syncingSettingsNow ? (
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                      <UploadCloud className="h-3.5 w-3.5" />
+                                    )}
+                                    <span>
+                                      {syncingSettingsNow
+                                        ? 'Mengirim ke Spreadsheet...'
+                                        : 'Kirim Semua Pengaturan Sekarang'}
+                                    </span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </div>
 
                   <div>{renderDbConnectionBadge()}</div>
 

@@ -35,12 +35,17 @@ export interface PendingSyncTask {
 
 export type BackgroundSyncPhase = 'idle' | 'syncing' | 'synced' | 'offline' | 'error';
 
+export type SettingsSyncPhase = 'idle' | 'syncing' | 'synced' | 'pending' | 'offline' | 'error';
+
 export interface LocalSyncState {
   phase: BackgroundSyncPhase;
   isHydrated: boolean;
   pendingCount: number;
   lastSyncedAt: string;
   lastError: string;
+  settingsPhase: SettingsSyncPhase;
+  settingsLastSyncedAt: string;
+  settingsLastError: string;
 }
 
 interface SnapshotRecord {
@@ -79,6 +84,9 @@ let syncState: LocalSyncState = {
   pendingCount: 0,
   lastSyncedAt: '',
   lastError: '',
+  settingsPhase: typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'idle',
+  settingsLastSyncedAt: '',
+  settingsLastError: '',
 };
 
 type SyncStateListener = (state: LocalSyncState) => void;
@@ -263,11 +271,23 @@ export async function hydrateLocalIndexedDb(): Promise<void> {
       // Tetap lanjutkan dengan cache memori / fallback localStorage bila mode privat memblokir IDB
     } finally {
       hydrated = true;
+      const isOfflineNow = typeof navigator !== 'undefined' && !navigator.onLine;
+      const savedSettingsSyncedAt = metaCache.get('settingsLastSyncedAt') || '';
+      const hasPendingSettings = queueCache.has('save_site_config');
+      const initialSettingsPhase: SettingsSyncPhase = isOfflineNow
+        ? 'offline'
+        : hasPendingSettings
+        ? 'pending'
+        : savedSettingsSyncedAt
+        ? 'synced'
+        : 'idle';
       setLocalSyncState({
         isHydrated: true,
         pendingCount: queueCache.size,
         lastSyncedAt: metaCache.get('lastSyncedAt') || '',
-        phase: typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'idle',
+        phase: isOfflineNow ? 'offline' : 'idle',
+        settingsPhase: initialSettingsPhase,
+        settingsLastSyncedAt: savedSettingsSyncedAt,
       });
       hydrationPromise = null;
     }
@@ -310,6 +330,8 @@ export function setSyncMeta(key: string, value: string): void {
   metaCache.set(key, value);
   if (key === 'lastSyncedAt') {
     setLocalSyncState({ lastSyncedAt: value });
+  } else if (key === 'settingsLastSyncedAt') {
+    setLocalSyncState({ settingsLastSyncedAt: value });
   }
   if (isIndexedDbSupported()) {
     void idbPut<MetaRecord>(STORE_META, { key, value }).catch(() => undefined);
@@ -339,9 +361,13 @@ export function enqueueSyncTask(kind: SyncTaskKind, dedupeKey?: string): Pending
       };
 
   queueCache.set(task.id, task);
+  const isOfflineNow = typeof navigator !== 'undefined' && !navigator.onLine;
   setLocalSyncState({
     pendingCount: queueCache.size,
-    phase: typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : syncState.phase,
+    phase: isOfflineNow ? 'offline' : syncState.phase,
+    ...(kind === 'save_site_config'
+      ? { settingsPhase: isOfflineNow ? 'offline' : 'pending' }
+      : {}),
   });
 
   if (isIndexedDbSupported()) {
@@ -359,7 +385,12 @@ export function listPendingSyncTasks(): PendingSyncTask[] {
 export function removeSyncTask(id: string): void {
   if (!queueCache.has(id)) return;
   queueCache.delete(id);
-  setLocalSyncState({ pendingCount: queueCache.size });
+  setLocalSyncState({
+    pendingCount: queueCache.size,
+    ...(id === 'save_site_config' && syncState.settingsPhase === 'pending'
+      ? { settingsPhase: syncState.settingsLastSyncedAt ? 'synced' : 'idle' }
+      : {}),
+  });
   if (isIndexedDbSupported()) {
     void idbDelete(STORE_SYNC_QUEUE, id).catch(() => undefined);
   }
