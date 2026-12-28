@@ -35,6 +35,7 @@ import {
   Printer,
   RefreshCw,
   Search,
+  Send,
   Settings,
   ShieldCheck,
   ShoppingBag,
@@ -176,6 +177,9 @@ const AdminChatInboxView = React.lazy(() =>
 const RoleGuideAndAboutView = React.lazy(() =>
   import('./RoleGuideAndAboutView').then((m) => ({ default: m.RoleGuideAndAboutView }))
 );
+const DeliverySettingsView = React.lazy(() =>
+  import('./DeliverySettingsView').then((m) => ({ default: m.DeliverySettingsView }))
+);
 import {
   getLocalUnreadAdminCount,
   subscribeChatUpdates,
@@ -193,7 +197,7 @@ interface DashboardScreenProps {
 
 const LICENSE_PAGE_SIZE = 10;
 
-type DashboardView = 'overview' | 'appearance' | 'chat' | ActiveTab;
+type DashboardView = 'overview' | 'appearance' | 'chat' | 'delivery' | ActiveTab;
 
 export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   session,
@@ -548,7 +552,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       }
       return;
     }
-    if (activeTab === 'chat') {
+    if (activeTab === 'chat' || activeTab === 'delivery') {
       return;
     }
     if (activeTab === 'logs' || activeTab === 'license_usage') {
@@ -1150,7 +1154,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     fileModulUrl?: string,
     expiredDate?: string,
     attachExcelVba: boolean = true,
-    deliveryMode?: 'attach' | 'drive' | 'hostinger'
+    deliveryMode?: 'attach' | 'drive' | 'hostinger',
+    deliveryModes?: ('attach' | 'drive' | 'hostinger')[],
+    driveModulUrl?: string,
+    hostingerModulUrl?: string
   ) => {
     try {
       const res = await confirmOrderByAdmin(session.mode, gasUrl, {
@@ -1162,6 +1169,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         expiredDate,
         attachExcelVba,
         deliveryMode,
+        deliveryModes,
+        driveModulUrl,
+        hostingerModulUrl,
       });
       showToast(res.message);
       await loadDashboard();
@@ -1589,6 +1599,16 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     visible: boolean;
   }[] = [
     {
+      id: 'delivery',
+      label: 'Metode & Link Pengiriman',
+      icon: <Send className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
+      visible:
+        session.role === 'Super Admin' ||
+        canSeePrefixSettings ||
+        canManageDatabase ||
+        Boolean(tabPerms.orders),
+    },
+    {
       id: 'users',
       label: 'Pengguna & Peran',
       icon: <Users className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
@@ -1616,6 +1636,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   const canSeeAdvancedGroup = advancedNavItems.some((item) => item.visible);
   const isAdvancedActive =
+    activeTab === 'delivery' ||
     activeTab === 'users' ||
     activeTab === 'scripts' ||
     activeTab === 'database' ||
@@ -1651,6 +1672,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       subtitle: 'Histori penggunaan per kode lisensi serta riwayat verifikasi perangkat & akses masuk dalam 1 halaman',
     },
     appearance: appearanceMetaMap[appearanceTab] || appearanceMetaMap.umum,
+    delivery: {
+      title: 'Metode & Link Pengiriman',
+      subtitle: 'Atur metode default pengiriman Excel (.xlsm), Google Drive Admin, dan Hostinger',
+    },
     database: {
       title: 'Pengaturan · Database',
       subtitle: 'Koneksi Google Sheets 10 tab, Code.gs v1.4.0, sinkronisasi, dan konfigurasi',
@@ -1683,7 +1708,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         setAppearanceTab(subTab);
       }
     }
-    if (view === 'users' || view === 'scripts' || view === 'database' || view === 'guide') {
+    if (
+      view === 'delivery' ||
+      view === 'users' ||
+      view === 'scripts' ||
+      view === 'database' ||
+      view === 'guide'
+    ) {
       setAdvancedMenuExpanded(true);
     }
     setActiveTab(view);
@@ -3028,6 +3059,19 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   canManageChatSettings={canManageChatSettings}
                   pageTitle={appearanceMetaMap[appearanceTab]?.title}
                   pageSubtitle={appearanceMetaMap[appearanceTab]?.subtitle}
+                />
+              )}
+
+              {/* Tab 4C: Metode Default & Link Pengiriman (Pengaturan Lanjutan) */}
+              {activeTab === 'delivery' && (
+                <DeliverySettingsView
+                  onToast={(type, text) => {
+                    if (type === 'error') {
+                      setErrorBanner(text);
+                    } else {
+                      showToast(text);
+                    }
+                  }}
                 />
               )}
 

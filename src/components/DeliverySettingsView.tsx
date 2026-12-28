@@ -1,0 +1,615 @@
+import React, { useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  CloudUpload,
+  Download,
+  Eye,
+  EyeOff,
+  FileSpreadsheet,
+  HardDrive,
+  Link2,
+  Loader2,
+  RotateCcw,
+  Save,
+  Send,
+  Server,
+} from 'lucide-react';
+import {
+  loadSiteConfig,
+  saveSiteConfig,
+  syncSiteConfigToSpreadsheet,
+  useSiteConfig,
+  type SiteConfig,
+} from '../services/siteConfig';
+import {
+  downloadHostingerPhpUploader,
+  extractGoogleDriveFolderId,
+  generateAndAutoUploadCatalogModules,
+  generateHostingerUploadSecret,
+  pingHostingerUploader,
+  type AutoUploadBundleResult,
+} from '../services/moduleUploadService';
+
+type DeliveryModeOption = 'attach' | 'drive' | 'hostinger';
+
+interface DeliverySettingsViewProps {
+  onToast: (type: 'success' | 'error', text: string) => void;
+}
+
+export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onToast }) => {
+  const liveConfig = useSiteConfig();
+  const [draft, setDraft] = useState<SiteConfig>(() => loadSiteConfig());
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const [autoUploadingTarget, setAutoUploadingTarget] = useState<'both' | 'drive' | 'hostinger' | null>(null);
+  const [autoUploadProgress, setAutoUploadProgress] = useState('');
+  const [autoUploadResult, setAutoUploadResult] = useState<AutoUploadBundleResult | null>(null);
+  const [showHostingerToken, setShowHostingerToken] = useState(false);
+  const [testingHostinger, setTestingHostinger] = useState(false);
+  const [hostingerPingFeedback, setHostingerPingFeedback] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!dirty) {
+      setDraft(liveConfig);
+    }
+  }, [liveConfig, dirty]);
+
+  const selectedModes: DeliveryModeOption[] =
+    Array.isArray(draft.defaultExcelDeliveryModes) && draft.defaultExcelDeliveryModes.length > 0
+      ? draft.defaultExcelDeliveryModes
+      : [draft.defaultExcelDeliveryMode || 'attach'];
+
+  const updateField = <K extends keyof SiteConfig>(key: K, value: SiteConfig[K]) => {
+    setDraft((prev) => ({ ...prev, [key]: value }));
+    setDirty(true);
+  };
+
+  const toggleDefaultMode = (mode: DeliveryModeOption) => {
+    const current = [...selectedModes];
+    const exists = current.includes(mode);
+    if (exists && current.length === 1) {
+      onToast('error', 'Minimal 1 metode pengiriman default harus tetap aktif.');
+      return;
+    }
+    const next: DeliveryModeOption[] = exists
+      ? current.filter((m) => m !== mode)
+      : [...current, mode];
+    const primary: DeliveryModeOption = next.includes('attach')
+      ? 'attach'
+      : next.includes('drive')
+      ? 'drive'
+      : 'hostinger';
+
+    setDraft((prev) => ({
+      ...prev,
+      defaultExcelDeliveryModes: next,
+      defaultExcelDeliveryMode: primary,
+    }));
+    setDirty(true);
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const nextCfg: SiteConfig = {
+        ...draft,
+        defaultExcelDeliveryModes: selectedModes,
+        defaultExcelDeliveryMode: selectedModes[0] || 'attach',
+      };
+      saveSiteConfig(nextCfg);
+      const syncRes = await syncSiteConfigToSpreadsheet(nextCfg);
+      setDirty(false);
+      if (syncRes.synced) {
+        onToast('success', 'Pengaturan metode & link pengiriman berhasil disimpan dan disinkronkan.');
+      } else {
+        onToast('success', 'Pengaturan pengiriman tersimpan lokal (sinkronisasi Spreadsheet tertunda).');
+      }
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'Gagal menyimpan pengaturan pengiriman.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDownloadHostingerScript = () => {
+    const existingToken = String(draft.hostingerUploadSecret || '').trim();
+    const tokenToUse = existingToken.length >= 16 ? existingToken : generateHostingerUploadSecret();
+    const nextCfg: SiteConfig = {
+      ...draft,
+      hostingerUploadSecret: tokenToUse,
+    };
+    setDraft(nextCfg);
+    saveSiteConfig(nextCfg);
+    void syncSiteConfigToSpreadsheet(nextCfg);
+    downloadHostingerPhpUploader(tokenToUse);
+    setHostingerPingFeedback({
+      ok: true,
+      text: 'File aha-upload.php diunduh beserta token rahasia baru. Unggah ke Hostinger File Manager (public_html/modul/), lalu tempel URL HTTPS-nya di bawah.',
+    });
+    onToast('success', 'Skrip Hostinger aha-upload.php berhasil diunduh.');
+  };
+
+  const handleRegenerateHostingerToken = () => {
+    const newToken = generateHostingerUploadSecret();
+    setDraft((prev) => ({ ...prev, hostingerUploadSecret: newToken }));
+    setDirty(true);
+    setHostingerPingFeedback({
+      ok: true,
+      text: 'Token baru dibuat. Klik "Unduh aha-upload.php" dan timpa file lama di Hostinger agar token cocok.',
+    });
+    onToast('success', 'Token rahasia Hostinger baru dibuat.');
+  };
+
+  const handleTestHostingerConnection = async () => {
+    const endpoint = String(draft.hostingerUploadEndpointUrl || '').trim();
+    const token = String(draft.hostingerUploadSecret || '').trim();
+    setTestingHostinger(true);
+    setHostingerPingFeedback(null);
+    try {
+      const res = await pingHostingerUploader(endpoint, token);
+      if (res.success) {
+        const nextCfg: SiteConfig = {
+          ...draft,
+          defaultHostingerBaseUrl: res.baseUrl || draft.defaultHostingerBaseUrl,
+        };
+        setDraft(nextCfg);
+        saveSiteConfig(nextCfg);
+        void syncSiteConfigToSpreadsheet(nextCfg);
+        setHostingerPingFeedback({
+          ok: true,
+          text: `${res.message || 'Koneksi Hostinger aktif.'}${res.baseUrl ? ` Link Base otomatis diisi: ${res.baseUrl}` : ''}`,
+        });
+        onToast('success', 'Koneksi Hostinger berhasil & Link Base otomatis terisi.');
+      } else {
+        setHostingerPingFeedback({
+          ok: false,
+          text: res.message || 'Gagal terhubung ke endpoint Hostinger.',
+        });
+        onToast('error', res.message || 'Gagal terhubung ke endpoint Hostinger.');
+      }
+    } finally {
+      setTestingHostinger(false);
+    }
+  };
+
+  const handleAutoGenerateAndUploadLinks = async (target: 'both' | 'drive' | 'hostinger') => {
+    setAutoUploadingTarget(target);
+    setAutoUploadResult(null);
+    setAutoUploadProgress('Memulai proses...');
+    try {
+      const preparedConfig: SiteConfig = {
+        ...draft,
+        hostingerUploadSecret:
+          String(draft.hostingerUploadSecret || '').trim() || generateHostingerUploadSecret(),
+      };
+      const result = await generateAndAutoUploadCatalogModules({
+        siteConfig: preparedConfig,
+        targets: {
+          drive: target === 'both' || target === 'drive',
+          hostinger: target === 'both' || target === 'hostinger',
+        },
+        onProgress: (txt) => setAutoUploadProgress(txt),
+      });
+      setAutoUploadResult(result);
+
+      const nextCfg: SiteConfig = {
+        ...preparedConfig,
+        defaultModuleFileBaseUrl: result.driveFolderUrl || preparedConfig.defaultModuleFileBaseUrl,
+        defaultHostingerBaseUrl: result.hostingerBaseUrl || preparedConfig.defaultHostingerBaseUrl,
+      };
+      setDraft(nextCfg);
+      if (result.driveFolderUrl || result.hostingerBaseUrl) {
+        saveSiteConfig(nextCfg);
+        await syncSiteConfigToSpreadsheet(nextCfg);
+        setDirty(false);
+      }
+
+      if (result.errors.length === 0 && (result.driveFiles.length > 0 || result.hostingerFiles.length > 0)) {
+        onToast(
+          'success',
+          `Berhasil upload ${result.generatedCount} file .xlsm & mengisi link otomatis.`
+        );
+      } else if (result.driveFiles.length > 0 || result.hostingerFiles.length > 0) {
+        onToast(
+          'success',
+          'Sebagian upload selesai & link terisi otomatis. Periksa catatan di kotak hasil.'
+        );
+      } else {
+        onToast('error', result.errors[0] || 'Belum ada file yang berhasil diunggah.');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setAutoUploadResult({
+        driveFolderUrl: '',
+        driveFiles: [],
+        hostingerBaseUrl: '',
+        hostingerFiles: [],
+        errors: [msg],
+        generatedCount: 0,
+      });
+      onToast('error', msg);
+    } finally {
+      setAutoUploadingTarget(null);
+      setAutoUploadProgress('');
+    }
+  };
+
+  const detectedFolderId = extractGoogleDriveFolderId(draft.defaultModuleFileBaseUrl || '');
+  const inputClass =
+    'min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#031A12] dark:text-white';
+  const labelClass = 'block text-xs font-semibold text-slate-700 dark:text-emerald-100';
+
+  const modeCards: {
+    id: DeliveryModeOption;
+    title: string;
+    desc: string;
+    icon: React.ReactNode;
+  }[] = [
+    {
+      id: 'attach',
+      title: 'File Excel Langsung (.xlsm)',
+      desc: 'Melampirkan workbook Excel VBA langsung ke email pembeli.',
+      icon: <FileSpreadsheet className="h-4 w-4" />,
+    },
+    {
+      id: 'drive',
+      title: 'Link Google Drive Admin',
+      desc: 'Mengirim tautan unduhan resmi Google Drive (aman dari filter antivirus Gmail).',
+      icon: <HardDrive className="h-4 w-4" />,
+    },
+    {
+      id: 'hostinger',
+      title: 'Link Hostinger / Server Sendiri',
+      desc: 'Mengirim tautan unduhan langsung dari hosting/domain milik Anda sendiri.',
+      icon: <Server className="h-4 w-4" />,
+    },
+  ];
+
+  return (
+    <section className="space-y-6">
+      {/* Header + Tombol Simpan */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white/95 p-5 backdrop-blur-md dark:border-emerald-900/70 dark:bg-[#062117]/95">
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-900 text-white dark:bg-emerald-700">
+            <Send className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              Metode Default &amp; Link Pengiriman File
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-600 dark:text-emerald-200/75">
+              Atur metode default pengiriman Excel (.xlsm) saat konfirmasi pesanan beserta link Google Drive Admin, Hostinger, dan koneksi upload otomatis.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void handleSave()}
+          className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold text-white transition-colors disabled:opacity-60 ${
+            dirty
+              ? 'bg-emerald-700 shadow-sm hover:bg-emerald-600'
+              : 'bg-[#064E3B] hover:bg-[#065F46]'
+          }`}
+        >
+          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+          <span>{dirty ? 'Simpan Perubahan' : 'Simpan Pengaturan'}</span>
+        </button>
+      </div>
+
+      {/* Pilihan Metode Default (Multi-Pilih) */}
+      <div className="rounded-xl border border-slate-200 bg-white/95 p-5 backdrop-blur-md dark:border-emerald-900/70 dark:bg-[#062117]/95">
+        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+          1. Metode Default Pengiriman (Bisa Pilih Lebih dari 1)
+        </h3>
+        <p className="mt-1 text-xs text-slate-500 dark:text-emerald-200/70">
+          Opsi yang dicentang akan otomatis terpilih saat Anda membuka jendela <strong>Konfirmasi &amp; Terbitkan Lisensi</strong> di halaman Pesanan.
+        </p>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+          {modeCards.map((card) => {
+            const active = selectedModes.includes(card.id);
+            return (
+              <label
+                key={card.id}
+                className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${
+                  active
+                    ? 'border-emerald-700 bg-emerald-50/90 text-emerald-950 dark:border-emerald-500 dark:bg-emerald-950/70 dark:text-white'
+                    : 'border-slate-200 bg-slate-50/60 text-slate-700 hover:bg-slate-100 dark:border-emerald-900/60 dark:bg-[#031A12]/60 dark:text-emerald-100/80'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={active}
+                  onChange={() => toggleDefaultMode(card.id)}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded accent-emerald-700"
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-xs font-bold">
+                    <span className={active ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500'}>
+                      {card.icon}
+                    </span>
+                    <span>{card.title}</span>
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed opacity-80">{card.desc}</p>
+                </div>
+              </label>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Link Base Google Drive & Hostinger */}
+      <div className="rounded-xl border border-slate-200 bg-white/95 p-5 backdrop-blur-md dark:border-emerald-900/70 dark:bg-[#062117]/95">
+        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+          2. Link Base Folder Penyimpanan Modul
+        </h3>
+        <p className="mt-1 text-xs text-slate-500 dark:text-emerald-200/70">
+          Isi URL folder tujuan agar upload otomatis dan tombol konfirmasi pesanan langsung mengarah ke folder yang benar.
+        </p>
+
+        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div>
+            <label className={labelClass}>Link Base Folder Google Drive Admin</label>
+            <input
+              type="url"
+              value={draft.defaultModuleFileBaseUrl}
+              onChange={(e) => updateField('defaultModuleFileBaseUrl', e.target.value)}
+              placeholder="https://drive.google.com/drive/folders/1abcXYZ...?usp=drive_link"
+              className={`${inputClass} mt-1.5 font-mono text-xs`}
+            />
+            {detectedFolderId ? (
+              <p className="mt-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                ID Folder terdeteksi:{' '}
+                <code className="rounded bg-emerald-100 px-1.5 py-0.5 font-mono font-bold text-emerald-950 dark:bg-emerald-900/70 dark:text-emerald-100">
+                  {detectedFolderId}
+                </code>{' '}
+                (Upload otomatis akan langsung masuk ke folder ini).
+              </p>
+            ) : String(draft.defaultModuleFileBaseUrl || '').trim() ? (
+              <p className="mt-1.5 text-[11px] text-amber-700 dark:text-amber-300">
+                ID Folder belum terdeteksi. Gunakan link asli hasil salin dari Google Drive (mengandung kode ID panjang setelah <code className="font-mono">/folders/</code>).
+              </p>
+            ) : (
+              <p className="mt-1.5 text-[11px] text-slate-500 dark:text-emerald-200/60">
+                Tempel link folder Google Drive Anda. Jika kosong, sistem membuat folder baru otomatis saat upload.
+              </p>
+            )}
+          </div>
+
+          <div>
+            <label className={labelClass}>Link Base Folder Hostinger / Server Lainnya</label>
+            <input
+              type="url"
+              value={draft.defaultHostingerBaseUrl || ''}
+              onChange={(e) => updateField('defaultHostingerBaseUrl', e.target.value)}
+              placeholder="https://domainanda.com/modul-excel/"
+              className={`${inputClass} mt-1.5 font-mono text-xs`}
+            />
+            <p className="mt-1.5 text-[11px] text-slate-500 dark:text-emerald-200/60">
+              Otomatis terisi saat admin memilih pengiriman via Link Hostinger atau setelah uji koneksi berhasil.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Buat Link Otomatis & Upload Massal Katalog */}
+      <div className="space-y-4 rounded-xl border border-emerald-200 bg-emerald-50/50 p-5 dark:border-emerald-800 dark:bg-[#062117]/95">
+        <div>
+          <h3 className="flex items-center gap-2 text-sm font-bold text-emerald-950 dark:text-emerald-100">
+            <CloudUpload className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+            <span>3. Buat Link Otomatis &amp; Upload File Excel (.xlsm)</span>
+          </h3>
+          <p className="mt-1 text-xs text-slate-600 dark:text-emerald-200/75">
+            Otomatis membuat file <code className="font-mono">.xlsm</code> terbaru dari katalog aktif, mengunggahnya ke Google Drive Admin dan/atau Hostinger, lalu langsung mengisi &amp; menyimpan kedua link base di atas.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={autoUploadingTarget !== null}
+            onClick={() => void handleAutoGenerateAndUploadLinks('both')}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-800 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+          >
+            {autoUploadingTarget === 'both' ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Link2 className="h-4 w-4" />
+            )}
+            <span>
+              {autoUploadingTarget === 'both'
+                ? 'Mengunggah...'
+                : 'Buat Link Otomatis & Upload (Drive + Hostinger)'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={autoUploadingTarget !== null}
+            onClick={() => void handleAutoGenerateAndUploadLinks('drive')}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200"
+          >
+            {autoUploadingTarget === 'drive' ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <CloudUpload className="h-3.5 w-3.5" />
+            )}
+            <span>Upload Google Drive Saja</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={autoUploadingTarget !== null}
+            onClick={() => void handleAutoGenerateAndUploadLinks('hostinger')}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200"
+          >
+            {autoUploadingTarget === 'hostinger' ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Server className="h-3.5 w-3.5" />
+            )}
+            <span>Upload Hostinger Saja</span>
+          </button>
+        </div>
+
+        {autoUploadProgress && (
+          <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-medium text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-100">
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+            <span>{autoUploadProgress}</span>
+          </div>
+        )}
+
+        {autoUploadResult && (
+          <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3.5 text-xs dark:border-emerald-800/80 dark:bg-[#041710]">
+            {autoUploadResult.driveFolderUrl && (
+              <div className="text-emerald-900 dark:text-emerald-200">
+                <span className="font-bold">Google Drive Admin berhasil:</span>{' '}
+                <a
+                  href={autoUploadResult.driveFolderUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="break-all font-mono underline"
+                >
+                  {autoUploadResult.driveFolderUrl}
+                </a>
+                {autoUploadResult.driveFiles.length > 0 && (
+                  <span className="ml-1 opacity-80">
+                    ({autoUploadResult.driveFiles.length} file .xlsm terunggah)
+                  </span>
+                )}
+              </div>
+            )}
+            {autoUploadResult.hostingerBaseUrl && (
+              <div className="text-emerald-900 dark:text-emerald-200">
+                <span className="font-bold">Hostinger berhasil:</span>{' '}
+                <a
+                  href={autoUploadResult.hostingerBaseUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="break-all font-mono underline"
+                >
+                  {autoUploadResult.hostingerBaseUrl}
+                </a>
+                {autoUploadResult.hostingerFiles.length > 0 && (
+                  <span className="ml-1 opacity-80">
+                    ({autoUploadResult.hostingerFiles.length} file .xlsm terunggah)
+                  </span>
+                )}
+              </div>
+            )}
+            {autoUploadResult.errors.map((errMsg, idx) => (
+              <p
+                key={idx}
+                className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-amber-950 dark:border-amber-700/80 dark:bg-amber-950/40 dark:text-amber-200"
+              >
+                {errMsg}
+              </p>
+            ))}
+          </div>
+        )}
+
+        {/* Pengaturan Koneksi Hostinger (Sekali Pasang) */}
+        <div className="space-y-3 border-t border-emerald-200/80 pt-4 dark:border-emerald-800/70">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-emerald-100">
+              <Server className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+              <span>Koneksi Upload Otomatis Hostinger (Sekali Pasang)</span>
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleDownloadHostingerScript}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-50 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Unduh aha-upload.php</span>
+              </button>
+              <button
+                type="button"
+                disabled={testingHostinger}
+                onClick={() => void handleTestHostingerConnection()}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200"
+              >
+                {testingHostinger ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                )}
+                <span>Uji Koneksi</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 dark:text-emerald-200">
+                URL Endpoint Upload Hostinger (HTTPS)
+              </label>
+              <input
+                type="url"
+                value={draft.hostingerUploadEndpointUrl || ''}
+                onChange={(e) => updateField('hostingerUploadEndpointUrl', e.target.value)}
+                placeholder="https://domainanda.com/modul/aha-upload.php"
+                className={`${inputClass} mt-1 font-mono text-xs`}
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 dark:text-emerald-200">
+                Token Rahasia Hostinger (Khusus Admin)
+              </label>
+              <div className="mt-1 flex items-center gap-1.5">
+                <input
+                  type={showHostingerToken ? 'text' : 'password'}
+                  value={draft.hostingerUploadSecret || ''}
+                  onChange={(e) => updateField('hostingerUploadSecret', e.target.value)}
+                  placeholder="Otomatis dibuat saat unduh aha-upload.php"
+                  className={`${inputClass} flex-1 font-mono text-xs`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowHostingerToken((v) => !v)}
+                  title={showHostingerToken ? 'Sembunyikan token' : 'Lihat token'}
+                  className="inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+                >
+                  {showHostingerToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRegenerateHostingerToken}
+                  title="Buat token baru"
+                  className="inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {hostingerPingFeedback && (
+            <p
+              className={`rounded-lg border px-3 py-2 text-xs ${
+                hostingerPingFeedback.ok
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200'
+                  : 'border-red-300 bg-red-50 text-red-900 dark:border-red-700 dark:bg-red-950/60 dark:text-red-200'
+              }`}
+            >
+              {hostingerPingFeedback.text}
+            </p>
+          )}
+
+          <p className="text-[11px] text-slate-500 dark:text-emerald-200/65">
+            <strong>Catatan Google Drive:</strong> Pastikan <code className="font-mono">Code.gs</code> terbaru sudah disalin ke Apps Script, jalankan fungsi <code className="font-mono">authorizeDriveAccess</code> untuk menyetujui izin Google Drive, lalu klik <em>Deploy &gt; New Version</em>.{' '}
+            <strong>Catatan Hostinger:</strong> Unggah file <code className="font-mono">aha-upload.php</code> sekali ke File Manager (<code className="font-mono">public_html/modul/</code>), tempel URL HTTPS-nya, lalu tombol di atas akan otomatis mengunggah &amp; mengisi link.
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+};

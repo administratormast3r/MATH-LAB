@@ -61,7 +61,10 @@ interface OrdersManagementViewProps {
     fileModulUrl?: string,
     expiredDate?: string,
     attachExcelVba?: boolean,
-    deliveryMode?: 'attach' | 'drive' | 'hostinger'
+    deliveryMode?: 'attach' | 'drive' | 'hostinger',
+    deliveryModes?: ('attach' | 'drive' | 'hostinger')[],
+    driveModulUrl?: string,
+    hostingerModulUrl?: string
   ) => Promise<void>;
   onRejectOrder: (order: PurchaseOrder, catatanAdmin: string) => Promise<void>;
   onDeleteOrder: (orderId: string) => Promise<void>;
@@ -116,11 +119,15 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
   const [licenseYears, setLicenseYears] = useState(1);
   const [expiredDate, setExpiredDate] = useState('');
   const [fileModulUrl, setFileModulUrl] = useState('');
-  const [attachExcelVba, setAttachExcelVba] = useState(true);
-  const [deliveryMode, setDeliveryMode] = useState<'attach' | 'drive' | 'hostinger'>('attach');
+  const [driveModulUrl, setDriveModulUrl] = useState('');
+  const [hostingerModulUrl, setHostingerModulUrl] = useState('');
+  const [sendAttach, setSendAttach] = useState(true);
+  const [sendDrive, setSendDrive] = useState(false);
+  const [sendHostinger, setSendHostinger] = useState(false);
+  const [deliveryValidationError, setDeliveryValidationError] = useState('');
   const [issueImmediatelyOnValidate, setIssueImmediatelyOnValidate] = useState(true);
   const [downloadingXlsmOrderId, setDownloadingXlsmOrderId] = useState<string | null>(null);
-  const [uploadingOrderCloud, setUploadingOrderCloud] = useState(false);
+  const [uploadingOrderTarget, setUploadingOrderTarget] = useState<'drive' | 'hostinger' | null>(null);
   const [uploadOrderCloudFeedback, setUploadOrderCloudFeedback] = useState<{
     ok: boolean;
     text: string;
@@ -231,7 +238,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
     overrideKey?: string,
     overrideExp?: string
   ) => {
-    setUploadingOrderCloud(true);
+    setUploadingOrderTarget(mode);
     setUploadOrderCloudFeedback(null);
     try {
       const meta: LicenseWorkbookMeta = {
@@ -267,10 +274,13 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
         );
         if (res.success && (res.directDownloadUrl || res.fileUrl)) {
           const url = res.directDownloadUrl || res.fileUrl || '';
+          setDriveModulUrl(url);
           setFileModulUrl(url);
+          setSendDrive(true);
+          setDeliveryValidationError('');
           setUploadOrderCloudFeedback({
             ok: true,
-            text: `Berhasil diunggah ke Google Drive (${res.filename || firstFile.filename}). Link otomatis terisi.`,
+            text: `Berhasil diunggah ke Google Drive (${res.filename || firstFile.filename}). Link Drive otomatis terisi.`,
           });
         } else {
           setUploadOrderCloudFeedback({
@@ -284,16 +294,19 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
         if (!endpoint || !secret) {
           setUploadOrderCloudFeedback({
             ok: false,
-            text: 'Koneksi Hostinger belum diatur. Buka Modul & Prefix > tab Prefix Lisensi (Admin) untuk memasang aha-upload.php.',
+            text: 'Koneksi Hostinger belum diatur. Buka Pengaturan Lanjutan > Metode & Link Pengiriman untuk memasang aha-upload.php.',
           });
           return;
         }
         const res = await uploadFileToHostinger(endpoint, secret, firstFile);
         if (res.success && res.url) {
-          setFileModulUrl(res.url);
+          setHostingerModulUrl(res.url);
+          if (!driveModulUrl) setFileModulUrl(res.url);
+          setSendHostinger(true);
+          setDeliveryValidationError('');
           setUploadOrderCloudFeedback({
             ok: true,
-            text: `Berhasil diunggah ke Hostinger (${res.filename || firstFile.filename}). Link otomatis terisi.`,
+            text: `Berhasil diunggah ke Hostinger (${res.filename || firstFile.filename}). Link Hostinger otomatis terisi.`,
           });
         } else {
           setUploadOrderCloudFeedback({
@@ -308,7 +321,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
         text: err instanceof Error ? err.message : String(err),
       });
     } finally {
-      setUploadingOrderCloud(false);
+      setUploadingOrderTarget(null);
     }
   };
 
@@ -335,28 +348,74 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
     );
     setLicenseYears(Math.max(1, yrs));
     setExpiredDate(yrs > 0 ? addYearsToToday(yrs) : '');
-    const defaultMode: 'attach' | 'drive' | 'hostinger' =
-      ord.file_modul_url && /^https?:\/\//i.test(ord.file_modul_url)
-        ? /drive\.google\.com/i.test(ord.file_modul_url)
-          ? 'drive'
-          : 'hostinger'
-        : siteConfig.defaultExcelDeliveryMode || 'attach';
-    setDeliveryMode(defaultMode);
-    setFileModulUrl(
-      ord.file_modul_url ||
-        (defaultMode === 'hostinger'
-          ? siteConfig.defaultHostingerBaseUrl || ''
-          : defaultMode === 'drive'
-          ? siteConfig.defaultModuleFileBaseUrl || ''
-          : '')
+    const existingUrl = String(ord.file_modul_url || '').trim();
+    const configuredDefaults: ('attach' | 'drive' | 'hostinger')[] =
+      Array.isArray(siteConfig.defaultExcelDeliveryModes) && siteConfig.defaultExcelDeliveryModes.length > 0
+        ? siteConfig.defaultExcelDeliveryModes
+        : [siteConfig.defaultExcelDeliveryMode || 'attach'];
+
+    if (existingUrl && /^https?:\/\//i.test(existingUrl)) {
+      const isDriveUrl = /drive\.google\.com/i.test(existingUrl);
+      setSendAttach(configuredDefaults.includes('attach'));
+      setSendDrive(isDriveUrl || configuredDefaults.includes('drive'));
+      setSendHostinger(!isDriveUrl || configuredDefaults.includes('hostinger'));
+    } else {
+      setSendAttach(configuredDefaults.includes('attach'));
+      setSendDrive(configuredDefaults.includes('drive'));
+      setSendHostinger(configuredDefaults.includes('hostinger'));
+    }
+    setDriveModulUrl(
+      existingUrl && /drive\.google\.com/i.test(existingUrl)
+        ? existingUrl
+        : siteConfig.defaultModuleFileBaseUrl || ''
     );
-    setAttachExcelVba(defaultMode === 'attach');
+    setHostingerModulUrl(
+      existingUrl && /^https?:\/\//i.test(existingUrl) && !/drive\.google\.com/i.test(existingUrl)
+        ? existingUrl
+        : siteConfig.defaultHostingerBaseUrl || ''
+    );
+    setFileModulUrl(existingUrl);
+    setDeliveryValidationError('');
     setUploadOrderCloudFeedback(null);
   };
 
   const handleExecuteAction = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!actionOrder) return;
+    const isIssuingLicense =
+      actionOrder.type === 'confirm' ||
+      (actionOrder.type === 'validate' && issueImmediatelyOnValidate);
+
+    const selectedModes: ('attach' | 'drive' | 'hostinger')[] = [];
+    if (sendAttach) selectedModes.push('attach');
+    if (sendDrive) selectedModes.push('drive');
+    if (sendHostinger) selectedModes.push('hostinger');
+
+    const cleanDriveUrl = sendDrive ? driveModulUrl.trim() : '';
+    const cleanHostingerUrl = sendHostinger ? hostingerModulUrl.trim() : '';
+    const primaryUrl = cleanDriveUrl || cleanHostingerUrl || fileModulUrl.trim() || undefined;
+    const primaryMode: 'attach' | 'drive' | 'hostinger' = sendAttach
+      ? 'attach'
+      : sendDrive
+      ? 'drive'
+      : 'hostinger';
+
+    if (isIssuingLicense) {
+      if (selectedModes.length === 0) {
+        setDeliveryValidationError('Pilih minimal 1 metode pengiriman file (Excel langsung, Google Drive, atau Hostinger).');
+        return;
+      }
+      if (sendDrive && !/^https?:\/\//i.test(cleanDriveUrl)) {
+        setDeliveryValidationError('Isi Link Download Google Drive Admin yang valid (diawali https://) atau klik Upload Otomatis ke Google Drive.');
+        return;
+      }
+      if (sendHostinger && !/^https?:\/\//i.test(cleanHostingerUrl)) {
+        setDeliveryValidationError('Isi Link Download Hostinger yang valid (diawali https://) atau klik Upload Otomatis ke Hostinger.');
+        return;
+      }
+      setDeliveryValidationError('');
+    }
+
     setBusyOrderId(actionOrder.order.order_id);
     try {
       if (actionOrder.type === 'validate') {
@@ -365,10 +424,13 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
             actionOrder.order,
             adminNote.trim(),
             customLicenseKey.trim().toUpperCase() || undefined,
-            fileModulUrl.trim() || undefined,
+            primaryUrl,
             expiredDate.trim() || undefined,
-            deliveryMode === 'attach',
-            deliveryMode
+            sendAttach,
+            primaryMode,
+            selectedModes,
+            cleanDriveUrl || undefined,
+            cleanHostingerUrl || undefined
           );
         } else {
           await onConfirmOrderPaymentOnly(actionOrder.order, adminNote.trim());
@@ -378,10 +440,13 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
           actionOrder.order,
           adminNote.trim(),
           customLicenseKey.trim().toUpperCase() || undefined,
-          fileModulUrl.trim() || undefined,
+          primaryUrl,
           expiredDate.trim() || undefined,
-          deliveryMode === 'attach' ? attachExcelVba : false,
-          deliveryMode
+          sendAttach,
+          primaryMode,
+          selectedModes,
+          cleanDriveUrl || undefined,
+          cleanHostingerUrl || undefined
         );
       } else {
         await onRejectOrder(actionOrder.order, adminNote.trim());
@@ -1040,114 +1105,147 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                   <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 dark:border-emerald-800 dark:bg-emerald-950/60">
                     <div>
                       <p className="text-xs font-bold text-emerald-950 dark:text-emerald-100">
-                        Metode Pengiriman File Excel (.xlsm) ke Email Pembeli
+                        Pilih Metode Pengiriman File Excel (.xlsm) ke Email Pembeli
                       </p>
-                      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDeliveryMode('attach');
-                            setAttachExcelVba(true);
-                          }}
-                          className={`rounded-lg border px-2.5 py-2 text-left text-[11px] font-semibold transition ${
-                            deliveryMode === 'attach'
+                      <p className="mt-0.5 text-[11px] text-emerald-900/75 dark:text-emerald-200/75">
+                        Bisa memilih lebih dari 1 opsi sekaligus (mis. Google Drive + Hostinger, atau semua).
+                      </p>
+                      <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        <label
+                          className={`flex cursor-pointer items-start gap-2 rounded-lg border px-2.5 py-2 text-left text-[11px] font-semibold transition ${
+                            sendAttach
                               ? 'border-emerald-700 bg-emerald-800 text-white shadow-sm'
                               : 'border-emerald-200 bg-white text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-200'
                           }`}
                         >
-                          <span className="block">Lampiran .xlsm</span>
-                          <span className={`block text-[10px] font-normal ${deliveryMode === 'attach' ? 'text-emerald-100' : 'text-slate-500 dark:text-emerald-300/70'}`}>
-                            Kirim langsung di email
+                          <input
+                            type="checkbox"
+                            checked={sendAttach}
+                            onChange={(e) => {
+                              setSendAttach(e.target.checked);
+                              setDeliveryValidationError('');
+                            }}
+                            className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded accent-emerald-500"
+                          />
+                          <span>
+                            <span className="block">File Excel Langsung</span>
+                            <span className={`block text-[10px] font-normal ${sendAttach ? 'text-emerald-100' : 'text-slate-500 dark:text-emerald-300/70'}`}>
+                              Lampiran .xlsm di email
+                            </span>
                           </span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDeliveryMode('drive');
-                            setAttachExcelVba(false);
-                            if (!fileModulUrl || (siteConfig.defaultHostingerBaseUrl && fileModulUrl === siteConfig.defaultHostingerBaseUrl)) {
-                              setFileModulUrl(siteConfig.defaultModuleFileBaseUrl || '');
-                            }
-                          }}
-                          className={`rounded-lg border px-2.5 py-2 text-left text-[11px] font-semibold transition ${
-                            deliveryMode === 'drive'
+                        </label>
+
+                        <label
+                          className={`flex cursor-pointer items-start gap-2 rounded-lg border px-2.5 py-2 text-left text-[11px] font-semibold transition ${
+                            sendDrive
                               ? 'border-emerald-700 bg-emerald-800 text-white shadow-sm'
                               : 'border-emerald-200 bg-white text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-200'
                           }`}
                         >
-                          <span className="block">Google Drive Admin</span>
-                          <span className={`block text-[10px] font-normal ${deliveryMode === 'drive' ? 'text-emerald-100' : 'text-slate-500 dark:text-emerald-300/70'}`}>
-                            Aman dari blokir Gmail
+                          <input
+                            type="checkbox"
+                            checked={sendDrive}
+                            onChange={(e) => {
+                              setSendDrive(e.target.checked);
+                              setDeliveryValidationError('');
+                              if (e.target.checked && !driveModulUrl && siteConfig.defaultModuleFileBaseUrl) {
+                                setDriveModulUrl(siteConfig.defaultModuleFileBaseUrl);
+                              }
+                            }}
+                            className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded accent-emerald-500"
+                          />
+                          <span>
+                            <span className="block">Google Drive Admin</span>
+                            <span className={`block text-[10px] font-normal ${sendDrive ? 'text-emerald-100' : 'text-slate-500 dark:text-emerald-300/70'}`}>
+                              Aman dari blokir Gmail
+                            </span>
                           </span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDeliveryMode('hostinger');
-                            setAttachExcelVba(false);
-                            if (!fileModulUrl || (siteConfig.defaultModuleFileBaseUrl && fileModulUrl === siteConfig.defaultModuleFileBaseUrl)) {
-                              setFileModulUrl(siteConfig.defaultHostingerBaseUrl || '');
-                            }
-                          }}
-                          className={`rounded-lg border px-2.5 py-2 text-left text-[11px] font-semibold transition ${
-                            deliveryMode === 'hostinger'
+                        </label>
+
+                        <label
+                          className={`flex cursor-pointer items-start gap-2 rounded-lg border px-2.5 py-2 text-left text-[11px] font-semibold transition ${
+                            sendHostinger
                               ? 'border-emerald-700 bg-emerald-800 text-white shadow-sm'
                               : 'border-emerald-200 bg-white text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-200'
                           }`}
                         >
-                          <span className="block">Hostinger / Server</span>
-                          <span className={`block text-[10px] font-normal ${deliveryMode === 'hostinger' ? 'text-emerald-100' : 'text-slate-500 dark:text-emerald-300/70'}`}>
-                            Hosting milik sendiri
+                          <input
+                            type="checkbox"
+                            checked={sendHostinger}
+                            onChange={(e) => {
+                              setSendHostinger(e.target.checked);
+                              setDeliveryValidationError('');
+                              if (e.target.checked && !hostingerModulUrl && siteConfig.defaultHostingerBaseUrl) {
+                                setHostingerModulUrl(siteConfig.defaultHostingerBaseUrl);
+                              }
+                            }}
+                            className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded accent-emerald-500"
+                          />
+                          <span>
+                            <span className="block">Hostinger / Server</span>
+                            <span className={`block text-[10px] font-normal ${sendHostinger ? 'text-emerald-100' : 'text-slate-500 dark:text-emerald-300/70'}`}>
+                              Hosting milik sendiri
+                            </span>
                           </span>
-                        </button>
+                        </label>
                       </div>
                     </div>
 
-                    {deliveryMode === 'attach' ? (
-                      <label className="flex cursor-pointer items-start gap-2 text-xs">
-                        <input
-                          type="checkbox"
-                          checked={attachExcelVba}
-                          onChange={(e) => setAttachExcelVba(e.target.checked)}
-                          className="mt-0.5 h-4 w-4 rounded border-emerald-300 text-emerald-800 focus:ring-emerald-700"
-                        />
-                        <span className="text-[11px] text-emerald-900 dark:text-emerald-100">
-                          Workbook .xlsm otomatis dibuat &amp; dilampirkan langsung ke email pembeli.
-                        </span>
-                      </label>
-                    ) : (
-                      <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
-                        {deliveryMode === 'drive'
-                          ? 'Mode Google Drive aktif: file .xlsm TIDAK dilampirkan di email. Klik Download Excel (.xlsm) di bawah, unggah ke Google Drive (atur akses "Siapa saja yang memiliki link"), lalu tempel tautannya di kolom link.'
-                          : 'Mode Hostinger aktif: file .xlsm TIDAK dilampirkan di email. Klik Download Excel (.xlsm) di bawah, unggah ke File Manager Hostinger (mis. public_html/modul/), lalu tempel URL unduhannya di kolom link.'}
+                    {sendAttach && (
+                      <p className="rounded-lg border border-emerald-200 bg-white/80 px-2.5 py-1.5 text-[11px] text-emerald-900 dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-200">
+                        Workbook <code className="font-mono">.xlsm</code> otomatis dibuat &amp; dilampirkan langsung ke email pembeli.
                       </p>
                     )}
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {(deliveryMode === 'drive' || deliveryMode === 'hostinger') && (
+                      {sendDrive && (
                         <button
                           type="button"
-                          disabled={uploadingOrderCloud}
+                          disabled={uploadingOrderTarget !== null}
                           onClick={() =>
                             void handleAutoUploadOrderFile(
                               actionOrder.order,
-                              deliveryMode,
+                              'drive',
                               customLicenseKey.trim().toUpperCase(),
                               expiredDate
                             )
                           }
                           className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
                         >
-                          {uploadingOrderCloud ? (
+                          {uploadingOrderTarget === 'drive' ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
                           ) : (
                             <CloudUpload className="h-3.5 w-3.5" />
                           )}
                           <span>
-                            {uploadingOrderCloud
-                              ? 'Mengunggah...'
-                              : deliveryMode === 'drive'
-                              ? 'Upload Otomatis ke Google Drive'
+                            {uploadingOrderTarget === 'drive'
+                              ? 'Mengunggah Drive...'
+                              : 'Upload Otomatis ke Google Drive'}
+                          </span>
+                        </button>
+                      )}
+                      {sendHostinger && (
+                        <button
+                          type="button"
+                          disabled={uploadingOrderTarget !== null}
+                          onClick={() =>
+                            void handleAutoUploadOrderFile(
+                              actionOrder.order,
+                              'hostinger',
+                              customLicenseKey.trim().toUpperCase(),
+                              expiredDate
+                            )
+                          }
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-600 disabled:opacity-50"
+                        >
+                          {uploadingOrderTarget === 'hostinger' ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <CloudUpload className="h-3.5 w-3.5" />
+                          )}
+                          <span>
+                            {uploadingOrderTarget === 'hostinger'
+                              ? 'Mengunggah Hostinger...'
                               : 'Upload Otomatis ke Hostinger'}
                           </span>
                         </button>
@@ -1190,6 +1288,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                         <span>Generator Excel VBA</span>
                       </button>
                     </div>
+
                     {uploadOrderCloudFeedback && (
                       <p
                         className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${
@@ -1201,36 +1300,86 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                         {uploadOrderCloudFeedback.text}
                       </p>
                     )}
+
+                    {deliveryValidationError && (
+                      <p className="rounded-lg border border-red-300 bg-red-50 px-2.5 py-1.5 text-[11px] font-semibold text-red-800 dark:border-red-700 dark:bg-red-950/60 dark:text-red-200">
+                        {deliveryValidationError}
+                      </p>
+                    )}
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                      {deliveryMode === 'drive'
-                        ? 'Link Download Google Drive Admin (Wajib untuk Mode Drive)'
-                        : deliveryMode === 'hostinger'
-                        ? 'Link Download Hostinger / Server Lainnya (Wajib untuk Mode Hostinger)'
-                        : 'Link Download File Modul Tambahan (Opsional)'}
-                    </label>
-                    <input
-                      type="url"
-                      required={deliveryMode === 'drive' || deliveryMode === 'hostinger'}
-                      value={fileModulUrl}
-                      onChange={(e) => setFileModulUrl(e.target.value)}
-                      placeholder={
-                        deliveryMode === 'hostinger'
-                          ? 'https://domainanda.com/modul-excel/nama-file.xlsm'
-                          : 'https://drive.google.com/...'
-                      }
-                      className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
-                    />
-                  </div>
+                  {sendDrive && (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
+                        Link Download Google Drive Admin
+                      </label>
+                      <input
+                        type="url"
+                        required
+                        value={driveModulUrl}
+                        onChange={(e) => {
+                          setDriveModulUrl(e.target.value);
+                          setDeliveryValidationError('');
+                        }}
+                        placeholder="https://drive.google.com/..."
+                        className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
+                      />
+                    </div>
+                  )}
+
+                  {sendHostinger && (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
+                        Link Download Hostinger / Server Resmi
+                      </label>
+                      <input
+                        type="url"
+                        required
+                        value={hostingerModulUrl}
+                        onChange={(e) => {
+                          setHostingerModulUrl(e.target.value);
+                          setDeliveryValidationError('');
+                        }}
+                        placeholder="https://domainanda.com/modul/nama-file.xlsm"
+                        className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
+                      />
+                    </div>
+                  )}
                 </>
+              )}
+
+              {actionOrder.type === 'reject' && (
+                <div className="space-y-3 rounded-xl border border-rose-200 bg-rose-50/80 p-3.5 text-xs text-rose-950 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-100">
+                  <div className="flex items-start gap-2">
+                    <Mail className="mt-0.5 h-4 w-4 shrink-0 text-rose-700 dark:text-rose-300" />
+                    <p className="leading-relaxed">
+                      Saat Anda menekan <strong>Tolak Pesanan</strong>, sistem akan otomatis mengirim email pemberitahuan beserta alasan penolakan di bawah ini ke <strong>{actionOrder.order.email_pembeli}</strong>.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      'Dana belum masuk ke rekening tujuan.',
+                      'Nominal transfer tidak sesuai dengan total tagihan.',
+                      'Bukti pembayaran buram atau tidak dapat diverifikasi.',
+                      'Pesanan duplikat / diganti dengan pesanan baru.',
+                    ].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setAdminNote(preset)}
+                        className="rounded-md border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-medium text-rose-800 transition hover:bg-rose-100 dark:border-rose-700 dark:bg-[#2a0f17] dark:text-rose-200 dark:hover:bg-rose-900/50"
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
                   {actionOrder.type === 'reject'
-                    ? 'Alasan Penolakan (Wajib Diisi)'
+                    ? 'Alasan Penolakan (Wajib Diisi — Akan Dikirim ke Email Pembeli)'
                     : 'Catatan untuk Pembeli (Opsional)'}
                 </label>
                 <textarea

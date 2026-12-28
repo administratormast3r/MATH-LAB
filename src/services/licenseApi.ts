@@ -3979,6 +3979,9 @@ export async function confirmOrderByAdmin(
     expiredDate?: string;
     attachExcelVba?: boolean;
     deliveryMode?: 'attach' | 'drive' | 'hostinger';
+    deliveryModes?: ('attach' | 'drive' | 'hostinger')[];
+    driveModulUrl?: string;
+    hostingerModulUrl?: string;
   }
 ): Promise<{
   success: boolean;
@@ -4053,18 +4056,28 @@ export async function confirmOrderByAdmin(
   }
 
   const siteCfg = loadSiteConfig();
-  const effectiveDeliveryMode: 'attach' | 'drive' | 'hostinger' =
-    payload.deliveryMode === 'drive' || payload.deliveryMode === 'hostinger' || payload.deliveryMode === 'attach'
-      ? payload.deliveryMode
+  const driveModulUrl = (payload.driveModulUrl || '').trim();
+  const hostingerModulUrl = (payload.hostingerModulUrl || '').trim();
+  const selectedModes: ('attach' | 'drive' | 'hostinger')[] =
+    Array.isArray(payload.deliveryModes) && payload.deliveryModes.length > 0
+      ? Array.from(new Set(payload.deliveryModes))
+      : payload.deliveryMode === 'drive' || payload.deliveryMode === 'hostinger' || payload.deliveryMode === 'attach'
+      ? [payload.deliveryMode]
       : payload.attachExcelVba === false && /^https?:\/\//i.test(fileModulUrl)
-      ? /drive\.google\.com/i.test(fileModulUrl)
-        ? 'drive'
-        : 'hostinger'
-      : 'attach';
-  const skipAttachment = effectiveDeliveryMode === 'drive' || effectiveDeliveryMode === 'hostinger';
+      ? [/drive\.google\.com/i.test(fileModulUrl) ? 'drive' : 'hostinger']
+      : ['attach'];
+
+  const wantsAttach = selectedModes.includes('attach');
+  const skipAttachment = !wantsAttach;
+  const effectiveDeliveryMode: 'attach' | 'drive' | 'hostinger' = selectedModes.includes('attach')
+    ? 'attach'
+    : selectedModes.includes('drive')
+    ? 'drive'
+    : 'hostinger';
+  const primaryFileUrl = driveModulUrl || hostingerModulUrl || fileModulUrl;
 
   const excelAttachments: OrderExcelAttachment[] =
-    !skipAttachment && payload.attachExcelVba !== false
+    wantsAttach && payload.attachExcelVba !== false
       ? await buildPersonalizedOrderExcelAttachments(
           kodeModul,
           payload.order.allowed_labs,
@@ -4143,7 +4156,9 @@ export async function confirmOrderByAdmin(
         kode_modul: kodeModul,
         nama_modul: namaModul,
         license_key: newKey,
-        file_modul_url: fileModulUrl,
+        file_modul_url: primaryFileUrl,
+        drive_modul_url: driveModulUrl,
+        hostinger_modul_url: hostingerModulUrl,
         expired_date: isRenewalOrAddSlot && !payload.expiredDate ? '' : expiredDate,
         order_type: orderType,
         target_license_key: confirmedOrder.target_license_key || newKey,
@@ -4155,6 +4170,7 @@ export async function confirmOrderByAdmin(
         waktu_dibuat: confirmedOrder.waktu_dibuat,
         waktu_konfirmasi: confirmedOrder.waktu_konfirmasi,
         delivery_mode: effectiveDeliveryMode,
+        delivery_modes: selectedModes,
         skip_excel_attachment: skipAttachment,
         excel_attachments: excelAttachments,
       }
@@ -4377,23 +4393,54 @@ export async function rejectOrderByAdmin(
     // Tetap simpan ke cache lokal
   }
 
+  let emailSent: boolean | undefined;
+  let emailError: string | undefined;
   const effectiveGas = resolveEffectiveOrderGasUrl(mode, gasUrl);
   if (effectiveGas) {
-    await tryGasOrderAction(effectiveGas, {
+    const gasRes = await tryGasOrderAction<GasOrderResponseBase>(effectiveGas, {
       action: 'reject_order',
       spreadsheet_url: getSavedSpreadsheetUrl(),
+      admin_email: OFFICIAL_ADMIN_EMAIL,
       order_id: rejectedOrder.order_id,
+      nama_pembeli: rejectedOrder.nama_pembeli,
+      email_pembeli: rejectedOrder.email_pembeli,
+      instansi: rejectedOrder.instansi,
+      nama_modul: rejectedOrder.nama_modul || rejectedOrder.paket_nama,
+      total_harga: rejectedOrder.total_harga,
+      metode_pembayaran: rejectedOrder.metode_pembayaran,
       dikonfirmasi_oleh: payload.adminUsername,
       catatan_admin: rejectedOrder.catatan_admin,
       waktu_konfirmasi: rejectedOrder.waktu_konfirmasi,
     });
+    if (gasRes.ok) {
+      emailSent = typeof gasRes.data.email_sent === 'boolean' ? gasRes.data.email_sent : undefined;
+      emailError = String(gasRes.data.email_error || '').trim() || undefined;
+    } else {
+      emailSent = false;
+      emailError = gasRes.error || 'Gagal menghubungi Google Apps Script untuk mengirim email.';
+    }
+  }
+
+  if (emailSent !== undefined || emailError !== undefined) {
+    rejectedOrder = normalizeOrderRecord({
+      ...rejectedOrder,
+      email_sent: emailSent,
+      email_error: emailError,
+    });
   }
 
   upsertLocalOrder(rejectedOrder);
+  const msg =
+    emailSent === true
+      ? `Pesanan ${rejectedOrder.order_id} ditolak & email penjelasan terkirim ke ${rejectedOrder.email_pembeli}.`
+      : emailSent === false
+      ? `Pesanan ${rejectedOrder.order_id} ditolak, namun email gagal dikirim${emailError ? `: ${emailError}` : '.'}`
+      : `Pesanan ${rejectedOrder.order_id} ditolak.`;
+
   return {
     success: true,
     order: rejectedOrder,
-    message: `Pesanan ${rejectedOrder.order_id} ditolak.`,
+    message: msg,
   };
 }
 

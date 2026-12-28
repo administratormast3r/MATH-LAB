@@ -570,14 +570,18 @@ async function startLocalServer() {
   const distIndexPath = path.join(DIST_DIR, 'index.html');
   if (fs.existsSync(distIndexPath)) {
     // Homepage with Markdown negotiation, Link headers, and dynamic canonical
-    app.get(['/', '/index.html'], (req, res) => {
-      const baseUrl = getBaseUrl(req);
-      if (wantsMarkdown(req)) {
-        setDiscoverabilityHeaders(res, baseUrl, '/');
-        return res.type('text/markdown; charset=utf-8').send(getHomeMarkdown(baseUrl));
+    app.get(
+      ['/', '/index.html', '/beranda', '/modul', '/katalog', '/harga', '/panduan', '/pesan'],
+      (req, res) => {
+        const baseUrl = getBaseUrl(req);
+        const routePath = req.path === '/index.html' ? '/' : req.path;
+        if (routePath === '/' && wantsMarkdown(req)) {
+          setDiscoverabilityHeaders(res, baseUrl, '/');
+          return res.type('text/markdown; charset=utf-8').send(getHomeMarkdown(baseUrl));
+        }
+        return sendHtmlWithCanonical(res, distIndexPath, baseUrl, routePath, 200);
       }
-      return sendHtmlWithCanonical(res, distIndexPath, baseUrl, '/', 200);
-    });
+    );
 
     app.use(express.static(DIST_DIR, { index: false }));
 

@@ -278,17 +278,26 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     tab: LandingPageTab;
     purchaseOpen: boolean;
     subView: 'buy' | 'status';
+    orderQuery?: string;
   } => {
     if (typeof window === 'undefined') {
       return { tab: 'home', purchaseOpen: false, subView: 'buy' };
     }
     const cleanPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
     const params = new URLSearchParams(window.location.search);
-    if (cleanPath === '/pesan') {
+    const hashLower = window.location.hash.toLowerCase();
+    const isStatusTab =
+      params.get('tab') === 'status' ||
+      params.get('status') === '1' ||
+      hashLower === '#status' ||
+      hashLower === '#cek-pesanan';
+    const orderQuery = (params.get('order') || params.get('order_id') || '').trim();
+    if (cleanPath === '/pesan' || isStatusTab) {
       return {
         tab: 'home',
         purchaseOpen: true,
-        subView: params.get('tab') === 'status' ? 'status' : 'buy',
+        subView: isStatusTab || Boolean(orderQuery) ? 'status' : 'buy',
+        orderQuery: orderQuery || undefined,
       };
     }
     if (cleanPath === '/katalog') return { tab: 'catalog', purchaseOpen: false, subView: 'buy' };
@@ -345,12 +354,18 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     labs?: LabId[];
     moduleCodes?: string[];
     subView: 'buy' | 'status';
-  }>({ packageId: 'satuan_1', moduleCodes: ['AHA111'], subView: initialRoute.subView });
+    orderQuery?: string;
+  }>({
+    packageId: 'satuan_1',
+    moduleCodes: ['AHA111'],
+    subView: initialRoute.subView,
+    orderQuery: initialRoute.orderQuery,
+  });
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const cleanPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
-    if (cleanPath === '' || cleanPath === '/') {
+    if ((cleanPath === '' || cleanPath === '/') && !window.location.search) {
       pushCleanRoute('/beranda', true);
     }
     const handlePopState = () => {
@@ -358,7 +373,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       setLandingTab(next.tab);
       setShowPurchaseView(next.purchaseOpen);
       if (next.purchaseOpen) {
-        setPurchasePreset((prev) => ({ ...prev, subView: next.subView }));
+        setPurchasePreset((prev) => ({
+          ...prev,
+          subView: next.subView,
+          orderQuery: next.orderQuery,
+        }));
       }
     };
     window.addEventListener('popstate', handlePopState);
@@ -925,12 +944,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
         {showPurchaseView ? (
           <PurchaseFlowView
-            key={`${purchasePreset.packageId}-${purchasePreset.subView}-${(purchasePreset.moduleCodes || []).join(',')}`}
+            key={`${purchasePreset.packageId}-${purchasePreset.subView}-${(purchasePreset.moduleCodes || []).join(',')}-${purchasePreset.orderQuery || ''}`}
             dbMode={dbStatus === 'connected' ? 'gas' : 'demo'}
             initialPackageId={purchasePreset.packageId}
             initialLabs={purchasePreset.labs}
             initialModuleCodes={purchasePreset.moduleCodes}
             initialSubView={purchasePreset.subView}
+            initialOrderQuery={purchasePreset.orderQuery}
             backLabel="Kembali ke Beranda"
             onBackToLogin={closePurchaseView}
           />
@@ -1109,7 +1129,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    const baseTotal = calculateModuleTotalPrice(calcModuleCount, calcYears);
+                    const baseTotal = Math.max(1, calcModuleCount) * pricePerYear * Math.max(1, calcYears);
                     const pricing = calculateOrderPricingBreakdown({
                       baseSubtotal: baseTotal,
                       moduleCount: calcModuleCount,
@@ -1127,8 +1147,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   }}
                   {...({
                     toolname: 'calculate_license_price',
-                    tooldescription:
-                      'Hitung estimasi total biaya lisensi tahunan AHA MATH LAB (Rp 100.000 per modul per tahun, bebas pilih durasi tahun).',
+                    tooldescription: `Hitung estimasi total biaya lisensi tahunan AHA MATH LAB (${formatRupiah(pricePerYear)} per modul per tahun, bebas pilih durasi tahun).`,
                   } as Record<string, string>)}
                   className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 text-xs lg:col-span-7 dark:border-emerald-900/70 dark:bg-[#062117]"
                 >
@@ -1224,7 +1243,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       {(() => {
                         if (!promoCheckSubmitted) return null;
                         const check = calculateOrderPricingBreakdown({
-                          baseSubtotal: calculateModuleTotalPrice(calcModuleCount, calcYears),
+                          baseSubtotal: Math.max(1, calcModuleCount) * pricePerYear * Math.max(1, calcYears),
                           moduleCount: calcModuleCount,
                           bundleTiers: siteConfig.bundleTiers,
                           promoCodes: siteConfig.promoCodes,
@@ -1251,7 +1270,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
                   {(() => {
                     const livePricing = calculateOrderPricingBreakdown({
-                      baseSubtotal: calculateModuleTotalPrice(calcModuleCount, calcYears),
+                      baseSubtotal: Math.max(1, calcModuleCount) * pricePerYear * Math.max(1, calcYears),
                       moduleCount: calcModuleCount,
                       bundleTiers: siteConfig.bundleTiers,
                       promoCodes: siteConfig.promoCodes,

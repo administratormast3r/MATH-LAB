@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -57,6 +57,7 @@ interface PurchaseFlowViewProps {
   initialLabs?: LabId[];
   initialModuleCodes?: string[];
   initialSubView?: 'buy' | 'renew' | 'status';
+  initialOrderQuery?: string;
   backLabel?: string;
 }
 
@@ -76,12 +77,17 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
   initialLabs: _initialLabs,
   initialModuleCodes,
   initialSubView = 'buy',
+  initialOrderQuery = '',
   backLabel = 'Kembali ke Beranda',
 }) => {
   const siteConfig = useSiteConfig();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [subView, setSubView] = useState<'buy' | 'renew' | 'status'>(initialSubView);
   const [step, setStep] = useState<1 | 2 | 3>(1);
+
+  useEffect(() => {
+    setSubView(initialSubView);
+  }, [initialSubView]);
 
   const liveSellableModules = useMemo(
     () => getLiveSellableModules(siteConfig.catalogGroups),
@@ -148,10 +154,30 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
   const [proofUploading, setProofUploading] = useState(false);
 
   // Status feedback
-  const [lookupQuery, setLookupQuery] = useState('');
+  const [lookupQuery, setLookupQuery] = useState(initialOrderQuery);
   const [lookupResults, setLookupResults] = useState<PurchaseOrder[]>([]);
   const [lookupBusy, setLookupBusy] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
+
+  useEffect(() => {
+    const q = String(initialOrderQuery || '').trim();
+    if (!q) return;
+    setSubView('status');
+    setLookupQuery(q);
+    let active = true;
+    setLookupBusy(true);
+    setHasSearched(true);
+    void lookupBuyerOrders(q, dbMode, getSavedGasUrl())
+      .then((found) => {
+        if (active) setLookupResults(found);
+      })
+      .finally(() => {
+        if (active) setLookupBusy(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [initialOrderQuery, dbMode]);
 
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -193,14 +219,27 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
     [siteConfig.extraSlotPrice]
   );
 
+  const getModuleUnitPrice = (mod?: { pricePerYear?: number }) => {
+    const raw = Number(mod?.pricePerYear || 0);
+    return Number.isFinite(raw) && raw > 0 ? raw : pricePerYear;
+  };
+
   const rawSubtotal = useMemo(
     () =>
       selectedModules.reduce(
-        (sum, m) => sum + (m.pricePerYear || pricePerYear) * Math.max(1, selectedYears),
+        (sum, m) => sum + getModuleUnitPrice(m) * Math.max(1, selectedYears),
         0
       ) || pricePerYear * Math.max(1, selectedYears),
     [selectedModules, pricePerYear, selectedYears]
   );
+
+  const displayedUnitPriceLabel = useMemo(() => {
+    const pool = selectedModules.length > 0 ? selectedModules : liveSellableModules;
+    const prices = Array.from(new Set(pool.map((m) => getModuleUnitPrice(m)))).sort((a, b) => a - b);
+    if (prices.length === 0) return formatRupiah(pricePerYear);
+    if (prices.length === 1) return formatRupiah(prices[0]);
+    return `${formatRupiah(prices[0])} – ${formatRupiah(prices[prices.length - 1])}`;
+  }, [selectedModules, liveSellableModules, pricePerYear]);
 
   const pricingBreakdown = useMemo(
     () =>
@@ -596,7 +635,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
               Pesan Lisensi &amp; Upload Bukti Bayar
             </h1>
             <p className="mt-1 text-xs text-slate-600 dark:text-emerald-100/75">
-              Harga <strong>{formatRupiah(pricePerYear)}</strong> per modul per tahun · Pembayaran hanya melalui <strong>BANK BCA</strong> · Email konfirmasi dari <strong>{adminEmail}</strong>.
+              Harga <strong>{displayedUnitPriceLabel}</strong> per modul per tahun · Pembayaran hanya melalui <strong>BANK BCA</strong> · Email konfirmasi dari <strong>{adminEmail}</strong>.
             </p>
           </div>
 
@@ -729,7 +768,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                         Pilih Modul yang Tersedia (GEO LAB → Function Lab)
                       </h2>
                       <span className="font-mono text-xs font-bold text-[#064E3B] dark:text-emerald-300">
-                        {formatRupiah(pricePerYear)} / modul / tahun
+                        {displayedUnitPriceLabel} / modul / tahun
                       </span>
                     </div>
                     <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/70">
@@ -797,7 +836,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                             )}
 
                             <p className="mt-3 font-mono text-xs font-bold tabular-nums text-[#064E3B] dark:text-emerald-300">
-                              {formatRupiah(pricePerYear)} / tahun
+                              {formatRupiah(getModuleUnitPrice(mod))} / tahun
                             </p>
                           </button>
                         );
@@ -879,10 +918,18 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                       </div>
                     </div>
                     <p className="mt-2 font-mono text-[11px] text-slate-600 dark:text-emerald-200/75">
-                      {selectedModules.length} modul × {formatRupiah(pricePerYear)} × {selectedYears} tahun ={' '}
-                      <strong className="text-[#064E3B] dark:text-emerald-300">
-                        {formatRupiah(totalPrice)}
+                      Subtotal ({selectedModules.length} modul × {selectedYears} tahun) ={' '}
+                      <strong className="text-slate-900 dark:text-white">
+                        {formatRupiah(rawSubtotal)}
                       </strong>
+                      {(pricingBreakdown.bundleDiscount > 0 || pricingBreakdown.promoDiscount > 0) && (
+                        <>
+                          {' '}· Total setelah diskon:{' '}
+                          <strong className="text-[#064E3B] dark:text-emerald-300">
+                            {formatRupiah(totalPrice)}
+                          </strong>
+                        </>
+                      )}
                     </p>
                   </div>
                 </div>
@@ -1508,9 +1555,18 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                 </dl>
 
                 {activeOrder.catatan_admin && (
-                  <p className="mt-3 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100">
-                    <strong>Catatan Admin:</strong> {activeOrder.catatan_admin}
-                  </p>
+                  activeOrder.status === 'Ditolak' ? (
+                    <div className="mt-3 rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-900 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-100">
+                      <p className="font-bold uppercase tracking-wide text-[11px] text-rose-700 dark:text-rose-300">
+                        Alasan Penolakan dari Admin
+                      </p>
+                      <p className="mt-1 leading-relaxed">{activeOrder.catatan_admin}</p>
+                    </div>
+                  ) : (
+                    <p className="mt-3 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100">
+                      <strong>Catatan Admin:</strong> {activeOrder.catatan_admin}
+                    </p>
+                  )
                 )}
               </div>
             )}
@@ -1880,9 +1936,15 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                       </div>
                     )}
                     {ord.catatan_admin && (
-                      <p className="mt-2 text-xs text-slate-600 dark:text-emerald-200/80">
-                        <strong>Catatan Admin:</strong> {ord.catatan_admin}
-                      </p>
+                      ord.status === 'Ditolak' ? (
+                        <div className="mt-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-900 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-100">
+                          <strong>Alasan Penolakan:</strong> {ord.catatan_admin}
+                        </div>
+                      ) : (
+                        <p className="mt-2 text-xs text-slate-600 dark:text-emerald-200/80">
+                          <strong>Catatan Admin:</strong> {ord.catatan_admin}
+                        </p>
+                      )
                     )}
                   </article>
                 ))}

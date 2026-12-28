@@ -237,6 +237,7 @@ export interface SiteConfig {
   defaultModuleFileBaseUrl: string;
   defaultHostingerBaseUrl: string;
   defaultExcelDeliveryMode: 'attach' | 'drive' | 'hostinger';
+  defaultExcelDeliveryModes: ('attach' | 'drive' | 'hostinger')[];
   hostingerUploadEndpointUrl: string;
   hostingerUploadSecret: string;
   excelAdminPassword: string;
@@ -540,6 +541,7 @@ export function getDefaultSiteConfig(): SiteConfig {
     defaultModuleFileBaseUrl: '',
     defaultHostingerBaseUrl: '',
     defaultExcelDeliveryMode: 'attach',
+    defaultExcelDeliveryModes: ['attach'],
     hostingerUploadEndpointUrl: '',
     hostingerUploadSecret: '',
     excelAdminPassword: DEFAULT_EXCEL_ADMIN_PASSWORD,
@@ -788,6 +790,20 @@ export function loadSiteConfig(): SiteConfig {
         parsed.defaultExcelDeliveryMode === 'drive' || parsed.defaultExcelDeliveryMode === 'hostinger'
           ? parsed.defaultExcelDeliveryMode
           : 'attach',
+      defaultExcelDeliveryModes: (() => {
+        const rawModes = Array.isArray(parsed.defaultExcelDeliveryModes)
+          ? parsed.defaultExcelDeliveryModes.filter(
+              (m): m is 'attach' | 'drive' | 'hostinger' =>
+                m === 'attach' || m === 'drive' || m === 'hostinger'
+            )
+          : [];
+        if (rawModes.length > 0) return Array.from(new Set(rawModes));
+        const fallback =
+          parsed.defaultExcelDeliveryMode === 'drive' || parsed.defaultExcelDeliveryMode === 'hostinger'
+            ? parsed.defaultExcelDeliveryMode
+            : 'attach';
+        return [fallback];
+      })(),
       hostingerUploadEndpointUrl: String(parsed.hostingerUploadEndpointUrl || '').trim(),
       hostingerUploadSecret: String(parsed.hostingerUploadSecret || '').trim(),
       excelAdminPassword:
