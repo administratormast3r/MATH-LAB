@@ -916,9 +916,10 @@ async function resolveSpreadsheetUrlForPost(rawUrl: string): Promise<string> {
 
 export async function syncSiteConfigToSpreadsheet(
   config: SiteConfig,
-  actorUsername?: string
+  actorUsername?: string,
+  options?: { gasUrl?: string; spreadsheetUrl?: string }
 ): Promise<{ synced: boolean; message: string }> {
-  const gasUrl = getActiveGasEndpoint();
+  const gasUrl = (options?.gasUrl || getActiveGasEndpoint()).trim();
   if (!gasUrl || !gasUrl.startsWith('http')) {
     return { synced: false, message: 'URL Web App Google Apps Script belum dikonfigurasi.' };
   }
@@ -934,7 +935,9 @@ export async function syncSiteConfigToSpreadsheet(
     return { synced: false, message: 'Sesi admin tidak ditemukan (disimpan di cache lokal).' };
   }
   try {
-    const resolvedSheetUrl = await resolveSpreadsheetUrlForPost(getActiveSpreadsheetUrl());
+    const resolvedSheetUrl = await resolveSpreadsheetUrlForPost(
+      (options?.spreadsheetUrl || getActiveSpreadsheetUrl()).trim()
+    );
     const resp = await fetch(gasUrl, {
       method: 'POST',
       mode: 'cors',
@@ -964,6 +967,104 @@ export async function syncSiteConfigToSpreadsheet(
       message: 'Tidak dapat terhubung ke Google Spreadsheet saat ini (tersimpan sementara di browser).',
     };
   }
+}
+
+export async function syncAllSettingsToSpreadsheet(options: {
+  gasUrl?: string;
+  spreadsheetUrl?: string;
+  defaultValidityDays?: string;
+  rolePermissions?: unknown;
+  actorUsername?: string;
+  siteConfig?: SiteConfig;
+}): Promise<{ synced: boolean; savedParts: string[]; errors: string[]; message: string }> {
+  const gasUrl = (options.gasUrl || getActiveGasEndpoint()).trim();
+  const rawSheetUrl = (options.spreadsheetUrl || getActiveSpreadsheetUrl()).trim();
+  const actor = options.actorUsername?.trim() || (() => {
+    try {
+      const raw = window.localStorage.getItem('aha_admin_session');
+      return raw ? String((JSON.parse(raw) as { username?: string }).username || '') : '';
+    } catch {
+      return '';
+    }
+  })();
+
+  if (!gasUrl || !gasUrl.startsWith('http')) {
+    return {
+      synced: false,
+      savedParts: [],
+      errors: ['URL Web App Google Apps Script belum diisi atau tidak valid.'],
+      message: 'URL Web App Google Apps Script belum dikonfigurasi.',
+    };
+  }
+  if (!actor) {
+    return {
+      synced: false,
+      savedParts: [],
+      errors: ['Sesi admin tidak ditemukan. Silakan login ulang.'],
+      message: 'Sesi admin tidak ditemukan.',
+    };
+  }
+
+  const resolvedSheetUrl = await resolveSpreadsheetUrlForPost(rawSheetUrl);
+  const savedParts: string[] = [];
+  const errors: string[] = [];
+
+  // 1) Simpan pengaturan database, masa berlaku default, & hak akses role
+  try {
+    const resp = await fetch(gasUrl, {
+      method: 'POST',
+      mode: 'cors',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'save_settings',
+        actor_username: actor,
+        spreadsheet_url: resolvedSheetUrl,
+        default_validity_days: options.defaultValidityDays ?? '',
+        ...(options.rolePermissions
+          ? {
+              role_permissions:
+                typeof options.rolePermissions === 'string'
+                  ? options.rolePermissions
+                  : JSON.stringify(options.rolePermissions),
+            }
+          : {}),
+      }),
+    });
+    const json = (await resp.json()) as { success?: boolean; message?: string };
+    if (json?.success) {
+      savedParts.push('koneksi database, masa berlaku & hak akses role');
+    } else {
+      errors.push(json?.message || 'Gagal menyimpan pengaturan database/role.');
+    }
+  } catch {
+    errors.push('Gagal menghubungi Apps Script saat menyimpan pengaturan database.');
+  }
+
+  // 2) Simpan seluruh SiteConfig (tampilan, katalog, harga, promo, pembayaran, prefix, pengiriman Drive/Hostinger, password Excel, reminder, chat, tema)
+  const cfgToSave = options.siteConfig || loadSiteConfig();
+  saveSiteConfig(cfgToSave);
+  const siteRes = await syncSiteConfigToSpreadsheet(cfgToSave, actor, {
+    gasUrl,
+    spreadsheetUrl: resolvedSheetUrl,
+  });
+  if (siteRes.synced) {
+    savedParts.push('tampilan, katalog, harga, pembayaran, prefix, pengiriman Drive/Hostinger, pengingat & chat');
+  } else {
+    errors.push(siteRes.message);
+  }
+
+  const synced = errors.length === 0 && savedParts.length > 0;
+  return {
+    synced,
+    savedParts,
+    errors,
+    message: synced
+      ? `Semua pengaturan berhasil disimpan ke Google Spreadsheet (${savedParts.join('; ')}).`
+      : savedParts.length > 0
+      ? `Sebagian tersimpan (${savedParts.join('; ')}), namun ada kendala: ${errors.join(' | ')}`
+      : `Gagal menyimpan semua pengaturan ke Google Spreadsheet: ${errors.join(' | ')}`,
+  };
 }
 
 export async function fetchSiteConfigFromSpreadsheet(
@@ -996,12 +1097,17 @@ export async function fetchSiteConfigFromSpreadsheet(
     const mergedRaw = {
       ...existing,
       ...json.site_config,
-      // Pertahankan password admin Excel lokal bila endpoint publik menyembunyikannya
+      // Pertahankan password admin Excel & token rahasia Hostinger lokal bila endpoint publik menyembunyikannya
       excelAdminPassword:
         typeof json.site_config.excelAdminPassword === 'string' &&
         json.site_config.excelAdminPassword.trim()
           ? json.site_config.excelAdminPassword
           : existing.excelAdminPassword,
+      hostingerUploadSecret:
+        typeof json.site_config.hostingerUploadSecret === 'string' &&
+        json.site_config.hostingerUploadSecret.trim()
+          ? json.site_config.hostingerUploadSecret
+          : existing.hostingerUploadSecret,
       expiryReminder: remoteReminder
         ? {
             ...existing.expiryReminder,

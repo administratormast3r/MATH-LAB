@@ -3154,8 +3154,11 @@ function handleGetSiteConfig_(params) {
 }
 
 function handleSaveSiteConfig_(params) {
-  if (!hasRolePermission_(params && params.actor_username, 'appearance')) {
-    return { success: false, message: 'Akses ditolak. Akun Anda tidak memiliki izin menyimpan pengaturan tampilan/toko.' };
+  var allowedSaveSite =
+    hasRolePermission_(params && params.actor_username, 'appearance') ||
+    hasRolePermission_(params && params.actor_username, 'database', 'can_manage_database');
+  if (!allowedSaveSite) {
+    return { success: false, message: 'Akses ditolak. Akun Anda tidak memiliki izin menyimpan pengaturan tampilan/toko/database.' };
   }
   var raw = params && params.site_config;
   var cfg = null;
@@ -3187,6 +3190,7 @@ function handleSaveSiteConfig_(params) {
     upsertSetting_(settingsSheet, 'prefix_excel_validation', 'true');
     upsertSetting_(settingsSheet, 'license_usage_history_tab', 'true');
     upsertSetting_(settingsSheet, 'prefix_format', 'AHA<ModulUtama><ModulInduk><SubModul>-XXXX-XXXX');
+    upsertSetting_(settingsSheet, 'settings_last_synced_at', formatTimestamp_(ss, new Date()));
 
     if (cfg.brandName) upsertSetting_(settingsSheet, 'brand_name', String(cfg.brandName));
     if (cfg.slogan) upsertSetting_(settingsSheet, 'slogan', String(cfg.slogan));
@@ -3198,6 +3202,31 @@ function handleSaveSiteConfig_(params) {
     if (cfg.moduleSegmentPrefixes) upsertSetting_(settingsSheet, 'module_segment_prefixes', JSON.stringify(cfg.moduleSegmentPrefixes));
     if (cfg.modulePrefixes) upsertSetting_(settingsSheet, 'module_prefixes', JSON.stringify(cfg.modulePrefixes));
     if (cfg.subTopicPrefixes) upsertSetting_(settingsSheet, 'sub_topic_prefixes', JSON.stringify(cfg.subTopicPrefixes));
+
+    // Pengaturan Metode & Link Pengiriman (Google Drive & Hostinger)
+    if (cfg.defaultExcelDeliveryMode) {
+      upsertSetting_(settingsSheet, 'default_excel_delivery_mode', String(cfg.defaultExcelDeliveryMode));
+    }
+    if (Array.isArray(cfg.defaultExcelDeliveryModes)) {
+      upsertSetting_(settingsSheet, 'default_excel_delivery_modes', JSON.stringify(cfg.defaultExcelDeliveryModes));
+    }
+    upsertSetting_(settingsSheet, 'default_drive_folder_url', String(cfg.defaultModuleFileBaseUrl || ''));
+    upsertSetting_(settingsSheet, 'default_hostinger_folder_url', String(cfg.defaultHostingerBaseUrl || ''));
+    upsertSetting_(settingsSheet, 'hostinger_upload_endpoint_url', String(cfg.hostingerUploadEndpointUrl || ''));
+    if (cfg.hostingerUploadSecret !== undefined) {
+      upsertSetting_(settingsSheet, 'hostinger_upload_secret', String(cfg.hostingerUploadSecret || ''));
+    }
+
+    // Pengaturan Paket, Promo, Bundel, Durasi & Chat
+    if (Array.isArray(cfg.packages)) upsertSetting_(settingsSheet, 'packages_json', JSON.stringify(cfg.packages));
+    if (cfg.extraSlotPrice !== undefined) upsertSetting_(settingsSheet, 'extra_slot_price', String(cfg.extraSlotPrice));
+    if (Array.isArray(cfg.bundleTiers)) upsertSetting_(settingsSheet, 'bundle_tiers_json', JSON.stringify(cfg.bundleTiers));
+    if (Array.isArray(cfg.promoCodes)) upsertSetting_(settingsSheet, 'promo_codes_json', JSON.stringify(cfg.promoCodes));
+    if (Array.isArray(cfg.yearOptions)) upsertSetting_(settingsSheet, 'year_options_json', JSON.stringify(cfg.yearOptions));
+    if (cfg.chatSettings && typeof cfg.chatSettings === 'object') {
+      upsertSetting_(settingsSheet, 'chat_settings_json', JSON.stringify(cfg.chatSettings));
+    }
+
     if (cfg.expiryReminder && typeof cfg.expiryReminder === 'object') {
       upsertSetting_(settingsSheet, 'expiry_reminder_enabled', cfg.expiryReminder.enabled === false ? 'false' : 'true');
       upsertSetting_(settingsSheet, 'expiry_reminder_days_before', String(cfg.expiryReminder.daysBefore || 14));

@@ -104,9 +104,9 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
       const syncRes = await syncSiteConfigToSpreadsheet(nextCfg);
       setDirty(false);
       if (syncRes.synced) {
-        onToast('success', 'Pengaturan metode & link pengiriman berhasil disimpan dan disinkronkan.');
+        onToast('success', 'Pengaturan metode & link pengiriman berhasil disimpan dan disinkronkan ke Google Spreadsheet.');
       } else {
-        onToast('success', 'Pengaturan pengiriman tersimpan lokal (sinkronisasi Spreadsheet tertunda).');
+        onToast('error', `Tersimpan lokal, namun gagal sinkron ke Google Spreadsheet: ${syncRes.message}`);
       }
     } catch (err) {
       onToast('error', err instanceof Error ? err.message : 'Gagal menyimpan pengaturan pengiriman.');

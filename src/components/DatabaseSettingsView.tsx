@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  CloudUpload,
   Copy,
   Database,
   Download,
@@ -47,6 +48,7 @@ import {
   DEFAULT_EXCEL_ADMIN_PASSWORD,
   loadSiteConfig,
   saveSiteConfig,
+  syncAllSettingsToSpreadsheet,
   syncSiteConfigToSpreadsheet,
 } from '../services/siteConfig';
 import type {
@@ -202,6 +204,11 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
   );
   const [showExcelAdminPassword, setShowExcelAdminPassword] = useState(false);
   const [excelPwdFeedback, setExcelPwdFeedback] = useState('');
+  const [savingAllSettings, setSavingAllSettings] = useState(false);
+  const [saveAllFeedback, setSaveAllFeedback] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_DB_CODEGS_PREFS, JSON.stringify(codeGsPrefs));
@@ -559,6 +566,52 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
 
             <button
               type="button"
+              disabled={!urlInput.trim() || savingAllSettings || !canManageDatabase}
+              onClick={async () => {
+                setSavingAllSettings(true);
+                setSaveAllFeedback(null);
+                try {
+                  const finalSheet = sheetInput.trim() || DEFAULT_SPREADSHEET_URL;
+                  const finalGas = urlInput.trim();
+                  const curCfg = loadSiteConfig();
+                  const nextCfg = {
+                    ...curCfg,
+                    excelAdminPassword: excelAdminPassword.trim() || curCfg.excelAdminPassword || DEFAULT_EXCEL_ADMIN_PASSWORD,
+                  };
+                  onSaveConnection({ gasUrl: finalGas, spreadsheetUrl: finalSheet });
+                  const res = await syncAllSettingsToSpreadsheet({
+                    gasUrl: finalGas,
+                    spreadsheetUrl: finalSheet,
+                    defaultValidityDays: validityInput,
+                    rolePermissions,
+                    siteConfig: nextCfg,
+                  });
+                  setSaveAllFeedback({ ok: res.synced, text: res.message });
+                } catch (err) {
+                  setSaveAllFeedback({
+                    ok: false,
+                    text: err instanceof Error ? err.message : 'Gagal menyimpan semua pengaturan ke Google Spreadsheet.',
+                  });
+                } finally {
+                  setSavingAllSettings(false);
+                }
+              }}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap"
+            >
+              {savingAllSettings ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <CloudUpload className="h-4 w-4" />
+              )}
+              <span>
+                {savingAllSettings
+                  ? 'Menyimpan Semua Pengaturan...'
+                  : 'Simpan Semua Pengaturan ke Google Spreadsheet'}
+              </span>
+            </button>
+
+            <button
+              type="button"
               onClick={onResetDefaults}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
             >
@@ -582,6 +635,17 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
               </button>
             )}
           </div>
+          {saveAllFeedback && (
+            <div
+              className={`rounded-lg border px-3.5 py-2.5 text-xs font-medium leading-relaxed ${
+                saveAllFeedback.ok
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-100'
+                  : 'border-rose-300 bg-rose-50 text-rose-950 dark:border-rose-700 dark:bg-rose-950/60 dark:text-rose-100'
+              }`}
+            >
+              {saveAllFeedback.text}
+            </div>
+          )}
           </fieldset>
         </form>
 
