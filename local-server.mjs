@@ -153,7 +153,13 @@ function formatNow() {
 
 async function startLocalServer() {
   const app = express();
-  app.use(express.json({ limit: '5mb' }));
+  const defaultJsonParser = express.json({ limit: '5mb' });
+  app.use((req, res, next) => {
+    if (req.path === '/modul/aha-upload' || req.path === '/modul/aha-upload.php') {
+      return next();
+    }
+    return defaultJsonParser(req, res, next);
+  });
 
   // CORS sederhana untuk endpoint publik non-upload
   app.use((req, res, next) => {
