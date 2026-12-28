@@ -188,7 +188,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
     message: string;
   } | null>(null);
 
-  // Uji Pengiriman Email (MailApp / GmailApp di Code.gs v1.4.0)
+  // Uji Pengiriman Email (MailApp / GmailApp di Code.gs v1.5.0)
   const [testEmailTarget, setTestEmailTarget] = useState('admin@aha-mathlab.com');
   const [testingEmail, setTestingEmail] = useState(false);
   const [emailTestResult, setEmailTestResult] = useState<{

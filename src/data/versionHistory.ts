@@ -5,9 +5,23 @@ export interface VersionEntry {
   changes: string[];
 }
 
-export const APP_VERSION = 'v1.4.0';
+export const APP_VERSION = 'v1.5.0';
 
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: 'v1.5.0',
+    date: '2026-12-28',
+    title:
+      'AHA MATH LAB v1.5.0 & Code.gs v1.5.0 — Aktivasi Lisensi Manual di Excel, Perbaikan Tombol Ganti Lisensi, Anti-Duplikat Lisensi, Nama Server Netral & Hapus Tambah Slot',
+    changes: [
+      'Menghilangkan nama penyedia server pihak ketiga dari seluruh antarmuka, pesan status, notifikasi, dan panduan menjadi penamaan netral "Server Resmi" / "Server".',
+      'Memperbaiki duplikasi pembuatan kode lisensi saat menekan "Konfirmasi & Terbitkan Lisensi" dengan guard klik-ganda sinkron, pengurutan upload file sebelum pencatatan lisensi baru, serta LockService & validasi idempoten pada Code.gs v1.5.0.',
+      'Mengubah file Excel VBA (.xlsm / .vbs) hasil email, unduhan, maupun upload server agar tidak mengisi otomatis kode lisensi sehingga pembeli wajib memasukkan kode lisensi miliknya sendiri.',
+      'Memperbaiki tombol "Ganti Lisensi" di Dashboard Excel VBA (serta tombol "Mode Admin") dengan membuka proteksi struktur workbook (ThisWorkbook.Unprotect) sebelum menampilkan sheet Gerbang_Akses, menghentikan jam digital sementara, dan mengosongkan kolom input lisensi.',
+      'Menghapus opsi & UI "Tambah Slot Perangkat" pada halaman Harga, alur Perpanjang Masa Aktif, pengaturan harga, dan panduan (tetap kompatibel untuk membaca riwayat pesanan lama).',
+      'Memperbarui Code.gs v1.5.0, penanda pengaturan setupDatabase() (Spreadsheet 10 tab & Template_..._v1.5.0.xlsx), generator kode VBA Excel, tangkapan layar baru (22-rilis-v150.svg), Buku Panduan, Ekspor PDF, dan README.md.',
+    ],
+  },
   {
     version: 'v1.4.0',
     date: '2026-12-26',

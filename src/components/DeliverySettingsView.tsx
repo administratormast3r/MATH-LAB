@@ -166,7 +166,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
       void syncSiteConfigToSpreadsheet(nextCfg);
       setHostingerPingFeedback({
         ok: true,
-        text: 'File aha-secret.php berhasil diunduh. Unggah sekali ke satu level di atas public_html/ (disarankan) atau ke public_html/modul/ melalui File Manager Hostinger.',
+        text: 'File aha-secret.php berhasil diunduh. Unggah sekali ke satu level di atas public_html/ (disarankan) atau ke public_html/modul/ melalui File Manager server.',
       });
       onToast('success', 'File aha-secret.php berhasil diunduh.');
     } catch (err) {
@@ -189,7 +189,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
     ).trim();
 
     if (!endpoint) {
-      const msg = 'Isi URL Endpoint Upload Hostinger (HTTPS) terlebih dahulu.';
+      const msg = 'Isi URL Endpoint Upload Server Resmi (HTTPS) terlebih dahulu.';
       setHostingerPingFeedback({ ok: false, text: msg });
       onToast('error', msg);
       return;
@@ -197,7 +197,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
     if (!isValidHostingerToken(authToken)) {
       setShowOldTokenInput(true);
       const msg =
-        'Masukkan token lama yang sedang aktif di server untuk otorisasi, atau unggah aha-secret.php sekali secara manual via File Manager Hostinger.';
+        'Masukkan token lama yang sedang aktif di server untuk otorisasi, atau unggah aha-secret.php sekali secara manual via File Manager server.';
       setHostingerPingFeedback({ ok: false, text: msg });
       onToast('error', msg);
       return;
@@ -225,7 +225,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
           ok: true,
           text: `${res.message || 'aha-secret.php berhasil diperbarui di server.'}${extra}`,
         });
-        onToast('success', 'aha-secret.php berhasil diunggah ke server Hostinger.');
+        onToast('success', 'aha-secret.php berhasil diunggah ke Server Resmi.');
       } else {
         if (/tidak valid/i.test(res.message || '')) {
           setShowOldTokenInput(true);
@@ -234,7 +234,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
           ok: false,
           text:
             res.message ||
-            'Gagal mengunggah aha-secret.php ke server. Untuk pemasangan pertama kali, unggah manual sekali lewat File Manager Hostinger.',
+            'Gagal mengunggah aha-secret.php ke server. Untuk pemasangan pertama kali, unggah manual sekali lewat File Manager server.',
         });
         onToast('error', res.message || 'Gagal mengunggah aha-secret.php ke server.');
       }
@@ -270,7 +270,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
       } else {
         setHostingerPingFeedback({
           ok: true,
-          text: 'Token dari file berhasil dibaca. Isi URL Endpoint Hostinger lalu klik "Upload aha-secret.php ke Server".',
+          text: 'Token dari file berhasil dibaca. Isi URL Endpoint Server Resmi lalu klik "Upload aha-secret.php ke Server".',
         });
         onToast('success', 'Token berhasil dibaca dari file aha-secret.php.');
       }
@@ -296,9 +296,9 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
     downloadHostingerPhpUploader(tokenToUse);
     setHostingerPingFeedback({
       ok: true,
-      text: 'File aha-upload.php diunduh beserta token rahasia baru. Unggah ke Hostinger File Manager (public_html/modul/), lalu tempel URL HTTPS-nya di bawah.',
+      text: 'File aha-upload.php diunduh beserta token rahasia baru. Unggah ke File Manager server (public_html/modul/), lalu tempel URL HTTPS-nya di bawah.',
     });
-    onToast('success', 'Skrip Hostinger aha-upload.php berhasil diunduh.');
+    onToast('success', 'Skrip uploader aha-upload.php berhasil diunduh.');
   };
 
   const handleRegenerateHostingerToken = () => {
@@ -312,9 +312,9 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
     setShowOldTokenInput(true);
     setHostingerPingFeedback({
       ok: true,
-      text: 'Token baru dibuat. Klik "Upload aha-secret.php ke Server" untuk langsung memperbarui token di Hostinger, atau klik "Unduh aha-secret.php" untuk unggah manual.',
+      text: 'Token baru dibuat. Klik "Upload aha-secret.php ke Server" untuk langsung memperbarui token di server, atau klik "Unduh aha-secret.php" untuk unggah manual.',
     });
-    onToast('success', 'Token rahasia Hostinger baru dibuat.');
+    onToast('success', 'Token rahasia Server Resmi baru dibuat.');
   };
 
   const handleTestHostingerConnection = async () => {
@@ -337,15 +337,15 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
         const sourceNote = formatSecretSourceLabel(res.secretSource);
         setHostingerPingFeedback({
           ok: true,
-          text: `${res.message || 'Koneksi Hostinger aktif.'}${res.baseUrl ? ` Link Base otomatis diisi: ${res.baseUrl}.` : ''}${sourceNote ? ` ${sourceNote}` : ''}`,
+          text: `${res.message || 'Koneksi Server Resmi aktif.'}${res.baseUrl ? ` Link Base otomatis diisi: ${res.baseUrl}.` : ''}${sourceNote ? ` ${sourceNote}` : ''}`,
         });
-        onToast('success', 'Koneksi Hostinger berhasil & Link Base otomatis terisi.');
+        onToast('success', 'Koneksi Server Resmi berhasil & Link Base otomatis terisi.');
       } else {
         setHostingerPingFeedback({
           ok: false,
-          text: res.message || 'Gagal terhubung ke endpoint Hostinger.',
+          text: res.message || 'Gagal terhubung ke endpoint Server Resmi.',
         });
-        onToast('error', res.message || 'Gagal terhubung ke endpoint Hostinger.');
+        onToast('error', res.message || 'Gagal terhubung ke endpoint Server Resmi.');
       }
     } finally {
       setTestingHostinger(false);
@@ -439,7 +439,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
     },
     {
       id: 'hostinger',
-      title: 'Link Hostinger / Server Sendiri',
+      title: 'Link Server Resmi / Hosting Sendiri',
       desc: 'Mengirim tautan unduhan langsung dari hosting/domain milik Anda sendiri.',
       icon: <Server className="h-4 w-4" />,
     },
@@ -458,7 +458,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
               Metode Default &amp; Link Pengiriman File
             </h2>
             <p className="mt-0.5 text-xs text-slate-600 dark:text-emerald-200/75">
-              Atur metode default pengiriman Excel (.xlsm) saat konfirmasi pesanan beserta link Google Drive Admin, Hostinger, dan koneksi upload otomatis.
+              Atur metode default pengiriman Excel (.xlsm) saat konfirmasi pesanan beserta link Google Drive Admin, Server Resmi, dan koneksi upload otomatis.
             </p>
           </div>
         </div>
@@ -559,7 +559,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
           </div>
 
           <div>
-            <label className={labelClass}>Link Base Folder Hostinger / Server (Penyimpanan)</label>
+            <label className={labelClass}>Link Base Folder Server Resmi / Hosting (Penyimpanan)</label>
             <input
               type="url"
               value={draft.defaultHostingerBaseUrl || ''}
@@ -582,7 +582,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
             <span>3. Buat Link Otomatis &amp; Upload File Excel (.xlsm)</span>
           </h3>
           <p className="mt-1 text-xs text-slate-600 dark:text-emerald-200/75">
-            Otomatis membuat file <code className="font-mono">.xlsm</code> terbaru dari katalog aktif, mengunggahnya ke Google Drive Admin dan/atau Hostinger, lalu langsung mengisi &amp; menyimpan kedua link base di atas.
+            Otomatis membuat file <code className="font-mono">.xlsm</code> terbaru dari katalog aktif, mengunggahnya ke Google Drive Admin dan/atau Server Resmi, lalu langsung mengisi &amp; menyimpan kedua link base di atas.
           </p>
         </div>
 
@@ -601,7 +601,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
             <span>
               {autoUploadingTarget === 'both'
                 ? 'Mengunggah...'
-                : 'Buat Link Otomatis & Upload (Drive + Hostinger)'}
+                : 'Buat Link Otomatis & Upload (Drive + Server Resmi)'}
             </span>
           </button>
 
@@ -630,7 +630,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
             ) : (
               <Server className="h-3.5 w-3.5" />
             )}
-            <span>Upload Hostinger Saja</span>
+            <span>Upload Server Resmi Saja</span>
           </button>
         </div>
 
@@ -663,7 +663,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
             )}
             {autoUploadResult.hostingerBaseUrl && (
               <div className="text-emerald-900 dark:text-emerald-200">
-                <span className="font-bold">Hostinger berhasil:</span>{' '}
+                <span className="font-bold">Server Resmi berhasil:</span>{' '}
                 <a
                   href={autoUploadResult.hostingerBaseUrl}
                   target="_blank"
@@ -695,7 +695,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-emerald-100">
               <Server className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
-              <span>Koneksi Upload Otomatis Hostinger (Sekali Pasang)</span>
+              <span>Koneksi Upload Otomatis Server Resmi (Sekali Pasang)</span>
             </p>
             <div className="flex flex-wrap gap-2">
               <input
@@ -762,7 +762,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div>
               <label className="block text-[11px] font-semibold text-slate-700 dark:text-emerald-200">
-                URL Endpoint Upload Hostinger (HTTPS)
+                URL Endpoint Upload Server Resmi (HTTPS)
               </label>
               <input
                 type="url"
@@ -775,7 +775,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
 
             <div>
               <label className="block text-[11px] font-semibold text-slate-700 dark:text-emerald-200">
-                Token Rahasia Hostinger (Khusus Admin)
+                Token Rahasia Server Resmi (Khusus Admin)
               </label>
               <div className="mt-1 flex items-center gap-1.5">
                 <input
@@ -814,7 +814,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
                 type={showHostingerToken ? 'text' : 'password'}
                 value={previousServerToken}
                 onChange={(e) => setPreviousServerToken(e.target.value)}
-                placeholder="Tempel token yang saat ini sedang aktif di server Hostinger"
+                placeholder="Tempel token yang saat ini sedang aktif di server"
                 className={`${inputClass} mt-1 font-mono text-xs`}
               />
             </div>
@@ -834,7 +834,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
 
           <p className="text-[11px] text-slate-500 dark:text-emerald-200/65">
             <strong>Catatan Google Drive:</strong> Pastikan <code className="font-mono">Code.gs</code> terbaru sudah disalin ke Apps Script, jalankan fungsi <code className="font-mono">authorizeDriveAccess</code> untuk menyetujui izin Google Drive, lalu klik <em>Deploy &gt; New Version</em>.{' '}
-            <strong>Catatan Hostinger Web app (Node.js):</strong> Tidak perlu file PHP. Tambahkan <code className="font-mono">AHA_UPLOAD_SECRET</code> di panel Hostinger (<em>Web app &rarr; Variabel environment</em>) dengan nilai sama seperti Token Rahasia di atas, lalu Redeploy dan isi URL endpoint <code className="font-mono">https://domainanda.com/modul/aha-upload</code>. (File <code className="font-mono">aha-upload.php</code> &amp; <code className="font-mono">aha-secret.php</code> hanya untuk hosting PHP/Apache klasik.)
+            <strong>Catatan Server Web App (Node.js):</strong> Tidak perlu file PHP. Tambahkan <code className="font-mono">AHA_UPLOAD_SECRET</code> pada pengaturan <em>Variabel environment</em> server dengan nilai sama seperti Token Rahasia di atas, lalu Redeploy dan isi URL endpoint <code className="font-mono">https://domainanda.com/modul/aha-upload</code>. (File <code className="font-mono">aha-upload.php</code> &amp; <code className="font-mono">aha-secret.php</code> hanya untuk hosting PHP/Apache klasik.)
           </p>
         </div>
       </div>

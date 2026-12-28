@@ -1336,8 +1336,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 </form>
               </div>
 
-              {/* Informasi Paket Bundling Otomatis & Tambah Slot Perangkat */}
-              <div className="mt-6 grid gap-4 md:grid-cols-3">
+              {/* Informasi Paket Bundling Otomatis */}
+              <div className="mt-6 grid gap-4 md:grid-cols-2">
                 {(siteConfig.bundleTiers || []).filter((t) => t.enabled).map((tier) => (
                   <div
                     key={tier.id}
@@ -1371,33 +1371,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     </div>
                   </div>
                 ))}
-
-                <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/90 p-5 dark:border-emerald-900/70 dark:bg-[#041C14]">
-                  <div>
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-emerald-300">
-                      Tambah Slot Perangkat
-                    </p>
-                    <h3 className="mt-1.5 text-sm font-bold text-slate-900 dark:text-white">
-                      Kuota Ekstra Fleksibel
-                    </h3>
-                    <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-emerald-100/80">
-                      Setiap lisensi mencakup 2 perangkat aktif. Butuh perangkat tambahan untuk lab sekolah? Tambah slot kapan saja lewat menu <strong>Cek Pesanan</strong>.
-                    </p>
-                  </div>
-                  <div className="mt-4 flex items-center justify-between border-t border-slate-200/80 pt-3 dark:border-emerald-900/60">
-                    <span className="font-mono text-base font-extrabold tabular-nums text-slate-900 dark:text-white">
-                      {formatRupiah(siteConfig.extraSlotPrice || 50000)}
-                      <span className="text-[10px] font-normal text-slate-500 dark:text-emerald-200/70"> / slot</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => openPurchase({ subView: 'status' })}
-                      className="text-xs font-semibold text-[#064E3B] hover:underline dark:text-emerald-300"
-                    >
-                      Buka Portal
-                    </button>
-                  </div>
-                </div>
               </div>
             </section>
           </main>

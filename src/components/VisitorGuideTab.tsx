@@ -78,9 +78,9 @@ const DEFAULT_ORDER_STEPS: OrderStepItem[] = [
       'Transfer sesuai nominal tagihan ke rekening atau e-wallet resmi di bawah ini, lalu unggah bukti bayar lewat menu Cek Pesanan.',
   },
   {
-    title: '4. Terima Lisensi & Mulai Pakai',
+    title: '4. Terima Lisensi & Aktifkan Secara Manual di Excel',
     description:
-      'Setelah dikonfirmasi admin, Anda akan menerima email berisi file Excel (.xlsm) dan kode lisensi siap pakai.',
+      'Setelah dikonfirmasi admin, Anda menerima email berisi kode lisensi dan file Excel (.xlsm). Buka file Excel, klik Enable Content, lalu masukkan kode lisensi Anda sendiri pada Gerbang Akses.',
   },
 ];
 
@@ -94,23 +94,23 @@ const VISITOR_SCREENSHOTS: VisitorGuideShot[] = [
   },
   {
     id: 'unblock',
-    title: '2. Buka Blokir Makro Excel (.xlsm) Sebelum Pertama Kali Dibuka',
+    title: '2. Buka Blokir Makro Excel (.xlsm) & Masukkan Lisensi Sendiri',
     caption:
-      'Tutup Excel, klik kanan file .xlsm yang diunduh -> pilih Properties -> centang Unblock -> OK. Setelah dibuka, klik Enable Content.',
+      'Tutup Excel, klik kanan file .xlsm -> Properties -> centang Unblock -> OK. Setelah dibuka, klik Enable Content, lalu ketik/tempel kode lisensi dari email pada Gerbang Akses.',
     src: '/screenshots/11-xlsm-userform-unblock-guide-v28.svg',
   },
   {
     id: 'validasi-harian',
     title: '3. Aturan 1 Hari Online & Kecocokan Kode Lisensi',
     caption:
-      'Satu kode lisensi hanya cocok dengan file Excel modul pasangannya. Cukup online 1 kali per hari; saat dibuka esok hari perlu validasi ulang.',
+      'Satu kode lisensi hanya cocok dengan file Excel modul pasangannya. Cukup online 1 kali per hari; tombol Ganti Lisensi tersedia di Dashboard untuk berpindah kode.',
     src: '/screenshots/17-panduan-prefix-1hari-histori-v213.svg',
   },
   {
     id: 'perpanjangan',
-    title: '4. Perpanjang Masa Aktif & Tambah Slot Perangkat',
+    title: '4. Perpanjang Masa Aktif Mandiri',
     caption:
-      'Buka menu Cek Pesanan lalu masukkan kode lisensi Anda untuk memperpanjang masa aktif (1-3 tahun) atau menambah perangkat tambahan.',
+      'Buka menu Cek Pesanan lalu masukkan kode lisensi Anda untuk memperpanjang masa aktif (1-3 tahun) dengan mudah.',
     src: '/screenshots/15-keamanan-perpanjangan-v211.svg',
   },
   {
@@ -121,11 +121,11 @@ const VISITOR_SCREENSHOTS: VisitorGuideShot[] = [
     src: '/screenshots/16-chat-promo-rbac-v212.svg',
   },
   {
-    id: 'v214',
-    title: '6. Panduan Terpadu Cara Pesan & Pemakaian',
+    id: 'v150',
+    title: '6. Ringkasan Pembaruan v1.5.0 (Code.gs v1.5.0)',
     caption:
-      'Tampilan baru menggabungkan Cara Pesan dan Panduan dalam satu halaman ringkas dengan langkah berurutan dan tampilan menu lebih jelas.',
-    src: '/screenshots/18-menu-utuh-lihat-log-panduan-v214.svg',
+      'Aktivasi lisensi manual di Excel pembeli, perbaikan tombol Ganti Lisensi, pencegahan duplikasi lisensi, penamaan netral Server Resmi, dan penghapusan opsi tambah slot.',
+    src: '/screenshots/22-rilis-v150.svg',
   },
 ];
 

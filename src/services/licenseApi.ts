@@ -562,7 +562,7 @@ export function buildWhatsAppReminderUrl(
   const tpl =
     customTemplate ||
     siteCfg?.expiryReminder?.waTemplate ||
-    'Halo {nama}, kami dari *AHA MATH LAB* menginformasikan bahwa lisensi Anda ({kode} · {modul}) {status_masa}. Anda dapat memperpanjang masa aktif atau menambah kuota perangkat secara mandiri lewat menu *Perpanjang / +Perangkat* di portal {portal_url}. Terima kasih.';
+    'Halo {nama}, kami dari *AHA MATH LAB* menginformasikan bahwa lisensi Anda ({kode} · {modul}) {status_masa}. Anda dapat memperpanjang masa aktif secara mandiri lewat menu *Perpanjang Masa Aktif* di portal {portal_url}. Terima kasih.';
   const text = formatReminderMessage(tpl, item, portalUrl || siteCfg?.expiryReminder?.portalUrl);
   return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
 }
@@ -1598,7 +1598,7 @@ export async function pushDataToDatabase(
         success: true,
         syncedAt,
         message:
-          'Struktur database diselaraskan. Perbarui & Deploy Code.gs v1.4.0 agar fitur sync_push penuh aktif.',
+          'Struktur database diselaraskan. Perbarui & Deploy Code.gs v1.5.0 agar fitur sync_push penuh aktif.',
       };
     }
     throw new Error(res.message || 'Gagal mengirim data ke database Google Sheets.');
@@ -3151,7 +3151,7 @@ export function downloadEmptyExcelDatabaseTemplate(): void {
       DEFAULT_ROLE_PERMISSIONS
     ),
   });
-  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v1.4.0.xlsx');
+  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v1.5.0.xlsx');
 }
 
 function readLocalChatRowsForBackup(): string[][] {
@@ -3300,7 +3300,7 @@ export function exportFullDatabaseToExcel(payload: {
     ),
     chatRows: readLocalChatRowsForBackup(),
   });
-  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v1.4.0_${formatTodayDate()}.xlsx`);
+  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v1.5.0_${formatTodayDate()}.xlsx`);
 }
 
 export function downloadEmptyCsvTemplate(): void {
@@ -3707,7 +3707,7 @@ export async function createPurchaseOrder(
       adminNotifyError = String(gasRes.data.admin_notify_error || '').trim();
       if (!emailSent && !emailError) {
         emailError =
-          'Email tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.4.0 sudah di-deploy dan izin MailApp disetujui (jalankan setupDatabase).';
+          'Email tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.5.0 sudah di-deploy dan izin MailApp disetujui (jalankan setupDatabase).';
       }
     } else {
       emailError = gasRes.error;
@@ -3835,7 +3835,7 @@ export async function submitOrderPayment(
       adminNotifyError = String(gasRes.data.admin_notify_error || '').trim();
       if (!emailSent && !emailError) {
         emailError =
-          'Email konfirmasi tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.4.0 sudah di-deploy dan izin MailApp disetujui.';
+          'Email konfirmasi tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.5.0 sudah di-deploy dan izin MailApp disetujui.';
       }
     } else {
       emailError = gasRes.error;
@@ -3944,7 +3944,7 @@ export async function confirmOrderPaymentOnlyByAdmin(
       emailSent = Boolean(gasRes.data.email_sent);
       emailError = String(gasRes.data.email_error || '').trim();
       if (!emailSent && !emailError) {
-        emailError = 'Email validasi tidak terkirim. Pastikan Code.gs v1.4.0 di-deploy & MailApp diizinkan.';
+        emailError = 'Email validasi tidak terkirim. Pastikan Code.gs v1.5.0 di-deploy & MailApp diizinkan.';
       }
     } else {
       emailError = gasRes.error;
@@ -4028,48 +4028,6 @@ export async function confirmOrderByAdmin(
   const kodeModul = payload.order.kode_modul || extractModuleCodeFromKey(newKey);
   const namaModul = payload.order.nama_modul || getModuleByCode(kodeModul)?.legacyLabel || '';
 
-  if (isRenewalOrAddSlot) {
-    if (mode === 'demo') {
-      const store = getDemoStore();
-      const targetLic = store.licenses.find(
-        (l) => l.license_key.toUpperCase() === newKey
-      );
-      if (targetLic) {
-        const durDays = Number(payload.order.durasi_hari || 0);
-        if (durDays > 0) {
-          expiredDate =
-            payload.expiredDate !== undefined
-              ? payload.expiredDate.trim()
-              : addDaysToBaseIso(targetLic.expired_date || '', payload.order.durasi_hari);
-          targetLic.expired_date = expiredDate;
-        } else {
-          expiredDate = targetLic.expired_date || expiredDate;
-        }
-        targetLic.status = 'Aktif';
-        targetLic.max_slots = getLicenseMaxSlots(targetLic) + extraSlotsAdd;
-        if (payload.order.email_pembeli) targetLic.email_klien = payload.order.email_pembeli;
-        if (payload.order.no_whatsapp) targetLic.no_whatsapp = payload.order.no_whatsapp;
-        saveDemoStore(store);
-      }
-    }
-  } else {
-    const addRes = await addLicense(mode, gasUrl, {
-      license_key: newKey,
-      nama_klien: clientLabel,
-      expired_date: expiredDate,
-      allowed_labs: payload.order.allowed_labs,
-      kode_modul: kodeModul,
-      nama_modul: namaModul,
-      max_slots: 2 + extraSlotsAdd,
-      email_klien: payload.order.email_pembeli,
-      no_whatsapp: payload.order.no_whatsapp,
-    });
-
-    if (!addRes.success) {
-      throw new Error(addRes.message || 'Gagal menerbitkan kode lisensi baru.');
-    }
-  }
-
   const siteCfg = loadSiteConfig();
   const selectedModes: ('attach' | 'drive' | 'hostinger')[] =
     Array.isArray(payload.deliveryModes) && payload.deliveryModes.length > 0
@@ -4110,6 +4068,7 @@ export async function confirmOrderByAdmin(
     needsDriveUpload ||
     needsHostingerUpload;
 
+  // Pembeli WAJIB memasukkan kode lisensi sendiri di Excel (tanpa auto-isi / auto-aktivasi)
   const builtExcelFiles: OrderExcelAttachment[] = shouldBuildExcel
     ? await buildPersonalizedOrderExcelAttachments(
         kodeModul,
@@ -4117,14 +4076,15 @@ export async function confirmOrderByAdmin(
         siteCfg.catalogGroups,
         gasUrl || getSavedGasUrl(),
         {
-          licenseKey: newKey,
-          clientName: clientLabel,
-          expiredDate,
+          licenseKey: '',
+          clientName: '',
+          expiredDate: '',
           adminPassword: siteCfg.excelAdminPassword,
         }
       )
     : [];
 
+  // Upload file terlebih dahulu SEBELUM menerbitkan lisensi baru agar kegagalan upload tidak membuat lisensi yatim/ganda
   if (needsDriveUpload) {
     const effectiveUploadGas = (gasUrl || getSavedGasUrl() || DEFAULT_GAS_URL).trim();
     if (!effectiveUploadGas || !/^https:\/\//i.test(effectiveUploadGas)) {
@@ -4161,11 +4121,11 @@ export async function confirmOrderByAdmin(
     const secret = String(siteCfg.hostingerUploadSecret || '').trim();
     if (!endpoint || !secret) {
       throw new Error(
-        'Koneksi Hostinger belum diatur. Buka Pengaturan Lanjutan > Metode & Link Pengiriman untuk memasang aha-upload.php.'
+        'Koneksi Server Resmi belum diatur. Buka Pengaturan Lanjutan > Metode & Link Pengiriman untuk mengatur endpoint upload.'
       );
     }
     if (builtExcelFiles.length === 0) {
-      throw new Error('Tidak ada file Excel (.xlsm) yang dapat diunggah ke Hostinger untuk pesanan ini.');
+      throw new Error('Tidak ada file Excel (.xlsm) yang dapat diunggah ke Server Resmi untuk pesanan ini.');
     }
     for (const file of builtExcelFiles) {
       const uploadRes = await uploadFileToHostinger(endpoint, secret, file);
@@ -4173,13 +4133,58 @@ export async function confirmOrderByAdmin(
       if (!uploadRes.success || !isDirectServerFileUrl(fileLink)) {
         throw new Error(
           uploadRes.message ||
-            `Gagal mengunggah file ${file.filename} ke Hostinger / server (link file langsung tidak tersedia).`
+            `Gagal mengunggah file ${file.filename} ke Server Resmi (link file langsung tidak tersedia).`
         );
       }
       resolvedHostingerFiles.push({
         filename: uploadRes.filename || file.filename,
         url: fileLink,
       });
+    }
+  }
+
+  // Setelah seluruh file siap/terunggah, barulah perpanjang atau terbitkan lisensi (anti-duplikat)
+  if (!isRenewalOrAddSlot) {
+    const addRes = await addLicense(mode, gasUrl, {
+      license_key: newKey,
+      nama_klien: clientLabel,
+      expired_date: expiredDate,
+      allowed_labs: payload.order.allowed_labs,
+      kode_modul: kodeModul,
+      nama_modul: namaModul,
+      max_slots: 2 + extraSlotsAdd,
+      email_klien: payload.order.email_pembeli,
+      no_whatsapp: payload.order.no_whatsapp,
+    });
+
+    if (!addRes.success) {
+      const alreadyExists = /sudah terdaftar|duplikat|already exists/i.test(String(addRes.message || ''));
+      if (!alreadyExists) {
+        throw new Error(addRes.message || 'Gagal menerbitkan kode lisensi baru.');
+      }
+    }
+  } else {
+    if (mode === 'demo') {
+      const store = getDemoStore();
+      const targetLic = store.licenses.find(
+        (l) => l.license_key.trim().toUpperCase() === newKey
+      );
+      if (targetLic) {
+        if (Number(payload.order.durasi_hari || 0) > 0) {
+          expiredDate =
+            payload.expiredDate !== undefined
+              ? payload.expiredDate.trim()
+              : addDaysToBaseIso(targetLic.expired_date || '', payload.order.durasi_hari);
+          targetLic.expired_date = expiredDate;
+        } else {
+          expiredDate = targetLic.expired_date || expiredDate;
+        }
+        targetLic.status = 'Aktif';
+        targetLic.max_slots = getLicenseMaxSlots(targetLic) + extraSlotsAdd;
+        if (payload.order.email_pembeli) targetLic.email_klien = payload.order.email_pembeli;
+        if (payload.order.no_whatsapp) targetLic.no_whatsapp = payload.order.no_whatsapp;
+        saveDemoStore(store);
+      }
     }
   }
 
@@ -4210,7 +4215,7 @@ export async function confirmOrderByAdmin(
     catatan_admin:
       payload.catatan_admin ||
       (isRenewalOrAddSlot
-        ? `Perpanjangan / penambahan ${extraSlotsAdd} slot perangkat pada lisensi ${newKey} berhasil dikonfirmasi.`
+        ? `Perpanjangan masa aktif lisensi ${newKey} berhasil dikonfirmasi.`
         : 'Lisensi diterbitkan dan file Excel VBA (.xlsm) dikirim ke email pembeli.'),
     waktu_konfirmasi: now,
   });
@@ -4287,7 +4292,7 @@ export async function confirmOrderByAdmin(
       emailSent = Boolean(gasRes.data.email_sent);
       emailError = String(gasRes.data.email_error || '').trim();
       if (!emailSent && !emailError) {
-        emailError = 'Email lisensi tidak terkirim. Pastikan Code.gs v1.4.0 sudah di-deploy & MailApp diizinkan.';
+        emailError = 'Email lisensi tidak terkirim. Pastikan Code.gs v1.5.0 sudah di-deploy & MailApp diizinkan.';
       }
     } else {
       emailError = gasRes.error;
@@ -4355,7 +4360,7 @@ export async function testGasEmailDelivery(
         res?.message ||
         (ok
           ? `Email uji berhasil dikirim ke ${recipient}.`
-          : `Gagal mengirim email uji: ${res?.error || 'Pastikan Code.gs v1.4.0 sudah di-deploy dan izin MailApp disetujui.'}`),
+          : `Gagal mengirim email uji: ${res?.error || 'Pastikan Code.gs v1.5.0 sudah di-deploy dan izin MailApp disetujui.'}`),
     };
   } catch (err) {
     return {
@@ -4422,9 +4427,9 @@ export async function resendOrderEmail(
       siteCfg.catalogGroups,
       effectiveGas,
       {
-        licenseKey: order.license_key,
-        clientName: clientLabel,
-        expiredDate,
+        licenseKey: '',
+        clientName: '',
+        expiredDate: '',
         adminPassword: siteCfg.excelAdminPassword,
       }
     );
@@ -4466,7 +4471,7 @@ export async function resendOrderEmail(
     emailError: emailError || undefined,
     message: emailSent
       ? `Email untuk ${order.order_id} berhasil dikirim ulang ke ${order.email_pembeli}.`
-      : `Gagal mengirim ulang email: ${emailError || 'Periksa izin MailApp dan deploy ulang Code.gs v1.4.0.'}`,
+      : `Gagal mengirim ulang email: ${emailError || 'Periksa izin MailApp dan deploy ulang Code.gs v1.5.0.'}`,
   };
 }
 

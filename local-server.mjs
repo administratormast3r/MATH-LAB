@@ -211,7 +211,7 @@ async function startLocalServer() {
         success: false,
         secretSource: 'none',
         message:
-          'AHA_UPLOAD_SECRET belum diatur di server Node.js. Buka Hostinger > Web app > Variabel environment, tambahkan AHA_UPLOAD_SECRET (minimal 16 karakter, sama dengan Token Rahasia di dashboard), lalu Redeploy.',
+          'AHA_UPLOAD_SECRET belum diatur di server Node.js. Tambahkan variabel environment AHA_UPLOAD_SECRET (minimal 16 karakter, sama dengan Token Rahasia di dashboard), lalu Redeploy.',
       });
     }
 
@@ -233,7 +233,7 @@ async function startLocalServer() {
     if (!providedToken || !constantTimeEquals(secretMeta.token, providedToken)) {
       return res.status(403).json({
         success: false,
-        message: 'Token autentikasi Hostinger tidak valid.',
+        message: 'Token autentikasi Server Resmi tidak valid.',
       });
     }
 
@@ -246,7 +246,7 @@ async function startLocalServer() {
         success: true,
         baseUrl,
         secretSource: secretMeta.source,
-        message: `Koneksi Hostinger Node.js Uploader aktif (folder simpan: ${MODULE_STORAGE_LABEL}).`,
+        message: `Koneksi Server Resmi Node.js Uploader aktif (folder simpan: ${MODULE_STORAGE_LABEL}).`,
       });
     }
 
@@ -255,7 +255,7 @@ async function startLocalServer() {
         return res.status(400).json({
           success: false,
           message:
-            'Token saat ini dikunci oleh Variabel Environment AHA_UPLOAD_SECRET di Hostinger. Ubah nilainya langsung di menu Web app > Variabel environment lalu Redeploy.',
+            'Token saat ini dikunci oleh Variabel Environment AHA_UPLOAD_SECRET di server. Ubah nilainya langsung pada pengaturan environment server lalu Redeploy.',
         });
       }
       const newToken = String(payload.new_token || '').trim();

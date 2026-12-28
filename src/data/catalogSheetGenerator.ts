@@ -1590,14 +1590,12 @@ Private Sub GetSessionDisplayInfo(ByRef clientVal As String, ByRef licKeyVal As 
                 clientVal = "Pengguna Lisensi"
             End If
         End If
-        If licKeyVal = "" Then licKeyVal = AHA_DEFAULT_LICENSE_KEY
         If licKeyVal = "" Then licKeyVal = "(Lisensi Aktif)"
         If expVal = "" Then expVal = IIf(AHA_DEFAULT_EXPIRED_DATE <> "", AHA_DEFAULT_EXPIRED_DATE, "Selamanya")
         statusVal = "AKTIF (TERVERIFIKASI)"
         modeLabel = "PENGGUNA LISENSI"
     Else
         If clientVal = "" Then clientVal = IIf(AHA_DEFAULT_CLIENT_NAME <> "", AHA_DEFAULT_CLIENT_NAME, "Belum Login")
-        If licKeyVal = "" Then licKeyVal = AHA_DEFAULT_LICENSE_KEY
         If licKeyVal = "" Then licKeyVal = "-"
         If expVal = "" Then expVal = IIf(AHA_DEFAULT_EXPIRED_DATE <> "", AHA_DEFAULT_EXPIRED_DATE, "-")
         statusVal = "MENUNGGU AKTIVASI"
@@ -1918,6 +1916,7 @@ Public Sub BangunGerbangAkses()
     Call GetSessionDisplayInfo(clientVal, licKeyVal, expVal, statusVal, modeLabel, devVal)
 
     Call HentikanKursorGate
+    ThisWorkbook.Unprotect Password:=AHA_PROTECT_PASSWORD
     wsGate.Unprotect Password:=AHA_PROTECT_PASSWORD
     wsGate.Visible = AHA_XL_VISIBLE
     wsGate.Tab.Color = heroRgb
@@ -1988,11 +1987,7 @@ Public Sub BangunGerbangAkses()
     rLicInp.HorizontalAlignment = AHA_XL_CENTER: rLicInp.VerticalAlignment = AHA_XL_CENTER
     rLicInp.Borders.LineStyle = 1: rLicInp.Borders.Color = RGB(5, 150, 105): rLicInp.Borders.Weight = 3
     rLicInp.Locked = False
-    If licKeyVal <> "" And licKeyVal <> "-" And Left$(licKeyVal, 1) <> "(" Then
-        rLicInp.Value = UCase$(licKeyVal)
-    Else
-        rLicInp.Value = ""
-    End If
+    rLicInp.Value = ""
 
     Set shp = AddVisualPanel(wsGate, "TXT_PNL_LIC_CARET", rLicInp.Left + 8, rLicInp.Top + 3, 10, rLicInp.Height - 6, False, 0, False, 0, 0)
     shp.TextFrame2.MarginLeft = 0: shp.TextFrame2.MarginRight = 0: shp.TextFrame2.MarginTop = 0: shp.TextFrame2.MarginBottom = 0: shp.TextFrame2.WordWrap = AHA_MSO_FALSE
@@ -2314,16 +2309,24 @@ End Sub
 Public Sub GantiLisensi()
     On Error Resume Next
     Dim wsGate As Worksheet
+    Call HentikanJamDigital
+    ThisWorkbook.Unprotect Password:=AHA_PROTECT_PASSWORD
     Set wsGate = GetOrCreateGateSheet()
     If wsGate Is Nothing Then Exit Sub
-    If wsGate.Visible <> AHA_XL_VISIBLE Then
+    wsGate.Visible = AHA_XL_VISIBLE
+    If wsGate.Shapes.Count < 4 Or Trim$(CStr(wsGate.Range("B13").Value)) = "" Then
         Call BangunGerbangAkses
         Set wsGate = GetOrCreateGateSheet()
+        ThisWorkbook.Unprotect Password:=AHA_PROTECT_PASSWORD
     End If
+    gAdminEditMode = False
+    wsGate.Unprotect Password:=AHA_PROTECT_PASSWORD
     wsGate.Visible = AHA_XL_VISIBLE
+    wsGate.Range("B15:E15").Value = ""
     wsGate.Activate
     Call AturPanelGerbang("LICENSE")
-    Call SetGateInlineStatus(" Status: Tempel Kode Lisensi baru Anda di kotak putih lalu klik 'Aktifkan & Buka Workbook'.", False)
+    Call SetGateInlineStatus(" Status: Ketik atau tempel Kode Lisensi Anda di kotak putih lalu klik 'Aktifkan & Buka Workbook'.", False)
+    ThisWorkbook.Protect Password:=AHA_PROTECT_PASSWORD, Structure:=True, Windows:=False
 End Sub
 
 Public Sub ProsesAktivasiLisensi()
@@ -3010,7 +3013,6 @@ Public Function VerifikasiLisensiSheet(Optional ByVal showSuccess As Boolean = T
     Dim wsCtrl As Worksheet, licKey As String
     Set wsCtrl = GetControlSheet()
     licKey = Trim$(CStr(wsCtrl.Range("B5").Value))
-    If licKey = "" Then licKey = AHA_DEFAULT_LICENSE_KEY
     If licKey = "" Then
         If showSuccess Then Call ProsesAktivasiLisensi
         VerifikasiLisensiSheet = (gSessionAccessMode = "LICENSE")
@@ -3107,15 +3109,20 @@ End Sub
 Public Sub BukaModeEditAdmin()
     On Error Resume Next
     Dim wsGate As Worksheet
+    Call HentikanJamDigital
+    ThisWorkbook.Unprotect Password:=AHA_PROTECT_PASSWORD
     Set wsGate = GetOrCreateGateSheet()
     If wsGate Is Nothing Then Exit Sub
-    If wsGate.Visible <> AHA_XL_VISIBLE Then
+    wsGate.Visible = AHA_XL_VISIBLE
+    If wsGate.Shapes.Count < 4 Or Trim$(CStr(wsGate.Range("B18").Value)) = "" Then
         Call BangunGerbangAkses
         Set wsGate = GetOrCreateGateSheet()
+        ThisWorkbook.Unprotect Password:=AHA_PROTECT_PASSWORD
     End If
     wsGate.Visible = AHA_XL_VISIBLE
     wsGate.Activate
     Call TampilkanPanelAdmin
+    ThisWorkbook.Protect Password:=AHA_PROTECT_PASSWORD, Structure:=True, Windows:=False
 End Sub
 
 Public Sub TerapkanModePenggunaLisensi()
@@ -3165,7 +3172,6 @@ Public Sub InfoSheetKanonik()
     On Error Resume Next
     Set wsCtrl = GetControlSheet()
     licVal = Trim$(CStr(wsCtrl.Range("B5").Value))
-    If licVal = "" Then licVal = AHA_DEFAULT_LICENSE_KEY
     MsgBox "Modul   : " & AHA_MOD_TITLE & vbCrLf & _
            "Lisensi : " & IIf(licVal <> "", licVal, "-") & vbCrLf & _
            "Mode    : " & IIf(gAdminEditMode, "Admin (Akses Penuh)", "Pengguna Lisensi (Terbatas)") & vbCrLf & _
@@ -4679,7 +4685,14 @@ export async function buildPersonalizedOrderExcelAttachments(
 ): Promise<{ filename: string; mimeType: string; base64: string }[]> {
   const { moduleEntries, allEntries } = getActiveEntriesForLicense(kodeModulStr, allowedLabs, groups);
   const attachments: { filename: string; mimeType: string; base64: string }[] = [];
-  const safeKey = (licenseMeta.licenseKey || 'LISENSI').replace(/[^A-Z0-9-]+/gi, '');
+  const safeKey = 'LISENSI';
+  const buyerMeta: LicenseWorkbookMeta = {
+    ...licenseMeta,
+    licenseKey: '',
+    clientName: '',
+    expiredDate: '',
+    adminDirectMode: false,
+  };
   const logoPngBytes = await fetchAhaLogoPngBytes();
 
   for (const modEntry of moduleEntries.slice(0, 4)) {
@@ -4703,18 +4716,18 @@ export async function buildPersonalizedOrderExcelAttachments(
         applied && applied.xlsmVbaCode
           ? patchAppliedVbaConstants(applied.xlsmVbaCode, {
               gasUrl: (gasUrl || '').trim(),
-              licenseKey: (licenseMeta.licenseKey || '').trim().toUpperCase(),
-              clientName: (licenseMeta.clientName || '').trim(),
-              expiredDate: (licenseMeta.expiredDate || '').trim(),
-              adminPassword: (licenseMeta.adminPassword || '').trim() || DEFAULT_EXCEL_ADMIN_PASSWORD,
-              adminDirectMode: Boolean(licenseMeta.adminDirectMode),
+              licenseKey: '',
+              clientName: '',
+              expiredDate: '',
+              adminPassword: (buyerMeta.adminPassword || '').trim() || DEFAULT_EXCEL_ADMIN_PASSWORD,
+              adminDirectMode: false,
               isCustomTemplate: true,
               appVersion: APP_VERSION,
             })
           : buildCatalogSheetVbaScript(
               modEntry,
               gasUrl,
-              licenseMeta,
+              buyerMeta,
               mappedSubSheets.map(({ entry: sub, tabName }) => ({
                 label: sub.subTopicLabel || sub.moduleName,
                 tabName,
@@ -4743,31 +4756,31 @@ export async function buildPersonalizedOrderExcelAttachments(
               savedCustom.selectedSheets,
               contentEntries,
               gasUrl,
-              licenseMeta
+              buyerMeta
             )
           : buildWorkbookWithInteractiveDashboard(
               [modEntry],
               contentEntries,
               gasUrl,
-              licenseMeta
+              buyerMeta
             );
       const applied = getAppliedVba(modEntry.id);
       const vbaCode =
         applied && applied.xlsmVbaCode
           ? patchAppliedVbaConstants(applied.xlsmVbaCode, {
               gasUrl: (gasUrl || '').trim(),
-              licenseKey: (licenseMeta.licenseKey || '').trim().toUpperCase(),
-              clientName: (licenseMeta.clientName || '').trim(),
-              expiredDate: (licenseMeta.expiredDate || '').trim(),
-              adminPassword: (licenseMeta.adminPassword || '').trim() || DEFAULT_EXCEL_ADMIN_PASSWORD,
-              adminDirectMode: Boolean(licenseMeta.adminDirectMode),
+              licenseKey: '',
+              clientName: '',
+              expiredDate: '',
+              adminPassword: (buyerMeta.adminPassword || '').trim() || DEFAULT_EXCEL_ADMIN_PASSWORD,
+              adminDirectMode: false,
               isCustomTemplate: hasLegacyCustom,
               appVersion: APP_VERSION,
             })
           : buildCatalogSheetVbaScript(
               modEntry,
               gasUrl,
-              licenseMeta,
+              buyerMeta,
               mappedSubSheets.map(({ entry: sub, tabName }) => ({
                 label: sub.subTopicLabel || sub.moduleName,
                 tabName,

@@ -1,6 +1,6 @@
 <?php
 /**
- * AHA MATH LAB — Endpoint Upload Otomatis Modul Excel (.xlsm) untuk Hostinger
+ * AHA MATH LAB — Endpoint Upload Otomatis Modul Excel (.xlsm) untuk Server Resmi
  *
  * File ini disimpan di /public/modul/aha-upload.php agar SELALU ikut ter-build
  * dan tidak hilang setiap kali aplikasi di-deploy ulang ke public_html/.
@@ -112,7 +112,7 @@ if (!isValidAhaToken($SECRET_TOKEN)) {
     echo json_encode([
         'success' => false,
         'secretSource' => 'none',
-        'message' => 'Token uploader Hostinger belum diatur. Unduh aha-secret.php lalu unggah sekali ke satu level di atas public_html/ (atau gunakan aha-upload.php bertoken dari menu Pengaturan Lanjutan > Metode & Link Pengiriman).'
+        'message' => 'Token uploader Server Resmi belum diatur. Unduh aha-secret.php lalu unggah sekali ke satu level di atas public_html/ (atau gunakan aha-upload.php bertoken dari menu Pengaturan Lanjutan > Metode & Link Pengiriman).'
     ]);
     exit;
 }
@@ -134,7 +134,7 @@ if (!empty($_SERVER['HTTP_X_UPLOAD_TOKEN'])) {
 
 if (!$providedToken || !hash_equals($SECRET_TOKEN, $providedToken)) {
     http_response_code(403);
-    echo json_encode(['success' => false, 'message' => 'Token autentikasi Hostinger tidak valid.']);
+    echo json_encode(['success' => false, 'message' => 'Token autentikasi Server Resmi tidak valid.']);
     exit;
 }
 
@@ -151,7 +151,7 @@ if ($action === 'ping') {
         'success' => true,
         'baseUrl' => $baseUrl,
         'secretSource' => $secretMeta['source'],
-        'message' => 'Koneksi Hostinger Uploader aktif.'
+        'message' => 'Koneksi Uploader Server Resmi aktif.'
     ]);
     exit;
 }
@@ -167,7 +167,7 @@ if ($action === 'save_secret') {
         exit;
     }
 
-    $phpContent = "<?php\n// AHA MATH LAB — Token Rahasia Uploader Hostinger\nreturn " . var_export($newToken, true) . ";\n";
+    $phpContent = "<?php\n// AHA MATH LAB — Token Rahasia Uploader Server Resmi\nreturn " . var_export($newToken, true) . ";\n";
 
     $publicHtmlDir = dirname(__DIR__, 1);
     $twoUpDir = dirname(__DIR__, 2);
@@ -191,7 +191,7 @@ if ($action === 'save_secret') {
         http_response_code(500);
         echo json_encode([
             'success' => false,
-            'message' => 'Server menolak penulisan aha-secret.php. Periksa izin tulis folder atau unggah aha-secret.php secara manual melalui File Manager Hostinger.'
+            'message' => 'Server menolak penulisan aha-secret.php. Periksa izin tulis folder atau unggah aha-secret.php secara manual melalui File Manager server.'
         ]);
         exit;
     }
@@ -251,7 +251,7 @@ if (strlen($binaryData) > $maxBytes) {
 $targetDir = __DIR__;
 if (!is_dir($targetDir) || !is_writable($targetDir)) {
     http_response_code(500);
-    echo json_encode(['success' => false, 'message' => 'Folder tujuan di Hostinger tidak memiliki izin tulis.']);
+    echo json_encode(['success' => false, 'message' => 'Folder tujuan di server tidak memiliki izin tulis.']);
     exit;
 }
 
@@ -264,7 +264,7 @@ $targetPath = $targetDir . DIRECTORY_SEPARATOR . $safeFilename;
 $written = @file_put_contents($targetPath, $binaryData);
 if ($written === false) {
     http_response_code(500);
-    echo json_encode(['success' => false, 'message' => 'Gagal menyimpan file ke server Hostinger.']);
+    echo json_encode(['success' => false, 'message' => 'Gagal menyimpan file ke server.']);
     exit;
 }
 
@@ -274,5 +274,5 @@ echo json_encode([
     'url' => $baseUrl . rawurlencode($safeFilename),
     'baseUrl' => $baseUrl,
     'bytes' => $written,
-    'message' => 'Berhasil mengunggah ' . $safeFilename . ' ke Hostinger.'
+    'message' => 'Berhasil mengunggah ' . $safeFilename . ' ke Server Resmi.'
 ]);

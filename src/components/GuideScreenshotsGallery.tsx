@@ -141,9 +141,9 @@ const SCREENSHOTS: ScreenshotItem[] = [
   {
     id: 'security-renewal-promo-dashboard-v211',
     number: 'Gambar 15',
-    title: 'Keamanan VBA Offline 7 Hari, Perpanjang/+Slot, Promo/Bundel, Riwayat Perangkat & Pengingat H-14',
+    title: 'Keamanan VBA Offline, Perpanjangan, Promo/Bundel, Riwayat Perangkat & Pengingat H-14',
     caption:
-      'Fitur keamanan & perpanjangan: toleransi offline harian + signature anti-tamper & relock rumus saat Save, portal mandiri Perpanjang / +Perangkat, kode promo & paket bundel otomatis, modal Riwayat Perangkat Multi-Slot, pengingat WA/Email H-14, dan menu Pengaturan Lanjutan.',
+      'Fitur keamanan & perpanjangan: toleransi offline harian + signature anti-tamper & relock rumus saat Save, portal mandiri Perpanjang Masa Aktif, kode promo & paket bundel otomatis, modal Riwayat Perangkat, pengingat WA/Email H-14, dan menu Pengaturan Lanjutan.',
     src: '/screenshots/15-keamanan-perpanjangan-v211.svg',
     alt: 'Tangkapan layar Keamanan VBA, Perpanjangan Mandiri, Promo Bundel, Riwayat Perangkat, dan Pengingat H-14',
   },
@@ -161,7 +161,7 @@ const SCREENSHOTS: ScreenshotItem[] = [
     number: 'Gambar 17',
     title: 'Panduan Publik, Menu Terpisah, Validasi Prefix + 1 Hari & Log Lisensi (10 Tab)',
     caption:
-      'Fitur Panduan & Log Lisensi: Menu terpisah Promo/Bundel/+Slot & Metode Pembayaran, fix kontras input Chat + Hapus & Sudahi Chat dengan ucapan terima kasih, halaman Panduan pengunjung, validasi prefix kode lisensi modul Excel + aturan 1 hari kalender, halaman Log Lisensi (histori per kode lisensi + hapus tiap baris), dan sinkronisasi spreadsheet langsung.',
+      'Fitur Panduan & Log Lisensi: Menu terpisah Promo/Bundel & Metode Pembayaran, fix kontras input Chat + Hapus & Sudahi Chat dengan ucapan terima kasih, halaman Panduan pengunjung, validasi prefix kode lisensi modul Excel + aturan 1 hari kalender, halaman Log Lisensi (histori per kode lisensi + hapus tiap baris), dan sinkronisasi spreadsheet langsung.',
     src: '/screenshots/17-panduan-prefix-1hari-histori-v213.svg',
     alt: 'Tangkapan layar Panduan Pengunjung, Validasi Prefix Excel + 1 Hari, dan Log Lisensi per kode',
   },
@@ -195,11 +195,20 @@ const SCREENSHOTS: ScreenshotItem[] = [
   {
     id: 'rilis-v140',
     number: 'Gambar 21',
-    title: `Rilis ${APP_VERSION} & Code.gs v1.4.0 — Dark Mode Pesanan, Sidebar Utuh, VBA Auto-Terap & 2 Tabel Log`,
+    title: 'Rilis v1.4.0 & Code.gs v1.4.0 — Dark Mode Pesanan, Sidebar Utuh, VBA Auto-Terap & 2 Tabel Log',
     caption:
-      `Rilis ${APP_VERSION} (Code.gs v1.4.0): warna status pesanan tegas di mode gelap, seluruh side menu langsung terbuka sejak awal, tombol Generate Code VBA otomatis menerapkan kode ke Excel (.xlsm/.vbs) yang diunduh & dikirim, tombol Mode Admin lebih ringkas (hanya Mode User & Kunci) dengan dialog InfoModeAktif pada lencana Mode Admin (Akses Penuh), serta 2 tabel Log Lisensi (hijau) & Log Aktivitas (biru) tampil terpisah.`,
+      'Rilis v1.4.0 (Code.gs v1.4.0): warna status pesanan tegas di mode gelap, seluruh side menu langsung terbuka sejak awal, tombol Generate Code VBA otomatis menerapkan kode ke Excel (.xlsm/.vbs) yang diunduh & dikirim, tombol Mode Admin lebih ringkas (hanya Mode User & Kunci) dengan dialog InfoModeAktif pada lencana Mode Admin (Akses Penuh), serta 2 tabel Log Lisensi (hijau) & Log Aktivitas (biru) tampil terpisah.',
     src: '/screenshots/21-rilis-v140.svg',
-    alt: `Tangkapan layar pembaruan AHA MATH LAB ${APP_VERSION} dan Code.gs v1.4.0`,
+    alt: 'Tangkapan layar pembaruan AHA MATH LAB v1.4.0 dan Code.gs v1.4.0',
+  },
+  {
+    id: 'rilis-v150',
+    number: 'Gambar 22',
+    title: `Rilis ${APP_VERSION} & Code.gs v1.5.0 — Aktivasi Manual Excel, Ganti Lisensi Aktif & Anti-Duplikat`,
+    caption:
+      `Rilis ${APP_VERSION} (Code.gs v1.5.0): pembeli wajib memasukkan kode lisensi sendiri di Excel (.xlsm/.vbs), perbaikan tombol Ganti Lisensi & Mode Admin (buka proteksi struktur workbook sebelum membuka Gerbang_Akses), pencegahan duplikasi kode lisensi (guard klik-ganda & LockService idempoten), penamaan netral Server Resmi, serta penghapusan fitur Tambah Slot Perangkat.`,
+    src: '/screenshots/22-rilis-v150.svg',
+    alt: `Tangkapan layar pembaruan AHA MATH LAB ${APP_VERSION} dan Code.gs v1.5.0`,
   },
 ];
 
@@ -216,7 +225,7 @@ export const GuideScreenshotsGallery: React.FC = () => {
               Tangkapan Layar Antarmuka Aplikasi (AHA MATH LAB {APP_VERSION})
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Panduan visual {APP_VERSION}: Warna status pesanan mode gelap, sidebar terbuka penuh, Generate Code VBA auto-terap ke Excel, Mode Admin ringkas &amp; InfoModeAktif, 2 tabel Log terpisah, serta Database 10 tab &amp; Code.gs v1.4.0.
+              Panduan visual {APP_VERSION}: Aktivasi lisensi manual di Excel pembeli, tombol Ganti Lisensi aktif, anti-duplikat penerbitan lisensi, penamaan netral Server Resmi, serta Database 10 tab &amp; Code.gs v1.5.0.
             </p>
           </div>
         </div>

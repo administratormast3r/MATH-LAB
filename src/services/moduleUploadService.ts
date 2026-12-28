@@ -167,7 +167,7 @@ export function buildHostingerSecretPhpContent(secretToken: string): string {
     );
   }
   return `<?php
-// AHA MATH LAB — Token Rahasia Uploader Hostinger
+// AHA MATH LAB — Token Rahasia Uploader Server Resmi
 // Simpan file ini satu level di atas public_html/ (disarankan) atau di public_html/modul/ (dilindungi .htaccess).
 return '${clean}';
 `;
@@ -202,10 +202,10 @@ export function buildHostingerPhpUploaderScript(secretToken: string): string {
   const safeToken = isValidHostingerToken(clean) ? clean : clean.replace(/[^A-Za-z0-9_.\-~+=\/]/g, '');
   return `<?php
 /**
- * AHA MATH LAB — Endpoint Upload Otomatis Modul Excel (.xlsm) untuk Hostinger
+ * AHA MATH LAB — Endpoint Upload Otomatis Modul Excel (.xlsm) untuk Server Resmi
  *
  * Cara Pasang (Sekali Saja):
- * 1. Buka Hostinger hPanel > File Manager > public_html/modul/
+ * 1. Buka File Manager server > public_html/modul/
  * 2. Unggah file ini sebagai: aha-upload.php
  * 3. URL endpoint Anda adalah: https://domainanda.com/modul/aha-upload.php
  * 4. Pastikan folder tersebut memiliki izin tulis (CHMOD 755 atau 775).
@@ -340,7 +340,7 @@ if (!empty($_SERVER['HTTP_X_UPLOAD_TOKEN'])) {
 
 if (!$providedToken || !hash_equals($SECRET_TOKEN, $providedToken)) {
     http_response_code(403);
-    echo json_encode(['success' => false, 'message' => 'Token autentikasi Hostinger tidak valid.']);
+    echo json_encode(['success' => false, 'message' => 'Token autentikasi Server Resmi tidak valid.']);
     exit;
 }
 
@@ -356,7 +356,7 @@ if ($action === 'ping') {
         'success' => true,
         'baseUrl' => $baseUrl,
         'secretSource' => $secretMeta['source'],
-        'message' => 'Koneksi Hostinger Uploader aktif.'
+        'message' => 'Koneksi Uploader Server Resmi aktif.'
     ]);
     exit;
 }
@@ -372,7 +372,7 @@ if ($action === 'save_secret') {
         exit;
     }
 
-    $phpContent = "<?php\\n// AHA MATH LAB — Token Rahasia Uploader Hostinger\\nreturn " . var_export($newToken, true) . ";\\n";
+    $phpContent = "<?php\\n// AHA MATH LAB — Token Rahasia Uploader Server Resmi\\nreturn " . var_export($newToken, true) . ";\\n";
 
     $publicHtmlDir = dirname(__DIR__, 1);
     $twoUpDir = dirname(__DIR__, 2);
@@ -396,7 +396,7 @@ if ($action === 'save_secret') {
         http_response_code(500);
         echo json_encode([
             'success' => false,
-            'message' => 'Server menolak penulisan aha-secret.php. Periksa izin tulis folder atau unggah aha-secret.php secara manual melalui File Manager Hostinger.'
+            'message' => 'Server menolak penulisan aha-secret.php. Periksa izin tulis folder atau unggah aha-secret.php secara manual melalui File Manager server.'
         ]);
         exit;
     }
@@ -456,7 +456,7 @@ if (strlen($binaryData) > $maxBytes) {
 $targetDir = __DIR__;
 if (!is_dir($targetDir) || !is_writable($targetDir)) {
     http_response_code(500);
-    echo json_encode(['success' => false, 'message' => 'Folder tujuan di Hostinger tidak memiliki izin tulis.']);
+    echo json_encode(['success' => false, 'message' => 'Folder tujuan di server tidak memiliki izin tulis.']);
     exit;
 }
 
@@ -469,7 +469,7 @@ $targetPath = $targetDir . DIRECTORY_SEPARATOR . $safeFilename;
 $written = @file_put_contents($targetPath, $binaryData);
 if ($written === false) {
     http_response_code(500);
-    echo json_encode(['success' => false, 'message' => 'Gagal menyimpan file ke server Hostinger.']);
+    echo json_encode(['success' => false, 'message' => 'Gagal menyimpan file ke server.']);
     exit;
 }
 
@@ -479,7 +479,7 @@ echo json_encode([
     'url' => $baseUrl . rawurlencode($safeFilename),
     'baseUrl' => $baseUrl,
     'bytes' => $written,
-    'message' => 'Berhasil mengunggah ' . $safeFilename . ' ke Hostinger.'
+    'message' => 'Berhasil mengunggah ' . $safeFilename . ' ke Server Resmi.'
 ]);
 `;
 }
@@ -504,12 +504,12 @@ export async function uploadHostingerSecretToServer(
 ): Promise<HostingerUploadResponse> {
   const target = normalizeHttpUrl(endpointUrl);
   if (!target) {
-    return { success: false, message: 'URL Endpoint Upload Hostinger belum diisi.' };
+    return { success: false, message: 'URL Endpoint Upload Server Resmi belum diisi.' };
   }
   if (!/^https:\/\//i.test(target) && !/^http:\/\/(localhost|127\.0\.0\.1)/i.test(target)) {
     return {
       success: false,
-      message: 'URL Endpoint Hostinger harus menggunakan HTTPS demi keamanan token.',
+      message: 'URL Endpoint Server Resmi harus menggunakan HTTPS demi keamanan token.',
     };
   }
   const activeToken = String(currentActiveToken || '').trim();
@@ -548,7 +548,7 @@ export async function uploadHostingerSecretToServer(
     } catch {
       return {
         success: false,
-        message: `Respon server Hostinger bukan JSON valid (HTTP ${res.status}). Pastikan aha-upload.php versi terbaru sudah terpasang di URL tersebut.`,
+        message: `Respon Server Resmi bukan JSON valid (HTTP ${res.status}). Pastikan aha-upload.php versi terbaru sudah terpasang di URL tersebut.`,
       };
     }
     return data;
@@ -598,10 +598,10 @@ export async function pingHostingerUploader(
 ): Promise<HostingerUploadResponse> {
   const target = normalizeHttpUrl(endpointUrl);
   if (!target) {
-    return { success: false, message: 'URL Endpoint Upload Hostinger belum diisi.' };
+    return { success: false, message: 'URL Endpoint Upload Server Resmi belum diisi.' };
   }
   if (!secretToken || secretToken.trim().length < 16) {
-    return { success: false, message: 'Token rahasia Hostinger belum tersedia.' };
+    return { success: false, message: 'Token rahasia Server Resmi belum tersedia.' };
   }
   try {
     const res = await fetch(target, {
@@ -622,7 +622,7 @@ export async function pingHostingerUploader(
     } catch {
       return {
         success: false,
-        message: `Respon server Hostinger bukan JSON valid (HTTP ${res.status}). Pastikan file aha-upload.php sudah terpasang di URL tersebut.`,
+        message: `Respon Server Resmi bukan JSON valid (HTTP ${res.status}). Pastikan endpoint upload sudah aktif di URL tersebut.`,
       };
     }
     if (data.baseUrl) data.baseUrl = sanitizeHostingerPublicUrl(data.baseUrl);
@@ -631,7 +631,7 @@ export async function pingHostingerUploader(
   } catch (err) {
     return {
       success: false,
-      message: `Gagal terhubung ke Hostinger (${err instanceof Error ? err.message : String(err)}). Pastikan URL HTTPS aktif dan aha-upload.php sudah diunggah.`,
+      message: `Gagal terhubung ke Server Resmi (${err instanceof Error ? err.message : String(err)}). Pastikan URL HTTPS aktif dan endpoint upload sudah siap.`,
     };
   }
 }
@@ -643,13 +643,13 @@ export async function uploadFileToHostinger(
 ): Promise<HostingerUploadResponse> {
   const target = normalizeHttpUrl(endpointUrl);
   if (!target) {
-    return { success: false, message: 'URL Endpoint Upload Hostinger belum diisi.' };
+    return { success: false, message: 'URL Endpoint Upload Server Resmi belum diisi.' };
   }
   if (!/^https:\/\//i.test(target) && !/^http:\/\/(localhost|127\.0\.0\.1)/i.test(target)) {
-    return { success: false, message: 'URL Endpoint Hostinger harus menggunakan HTTPS demi keamanan token.' };
+    return { success: false, message: 'URL Endpoint Server Resmi harus menggunakan HTTPS demi keamanan token.' };
   }
   if (!secretToken || secretToken.trim().length < 16) {
-    return { success: false, message: 'Token rahasia Hostinger belum tersedia.' };
+    return { success: false, message: 'Token rahasia Server Resmi belum tersedia.' };
   }
   try {
     const res = await fetch(target, {
@@ -673,7 +673,7 @@ export async function uploadFileToHostinger(
     } catch {
       return {
         success: false,
-        message: `Server Hostinger mengembalikan respon non-JSON (HTTP ${res.status}). Periksa lokasi file aha-upload.php.`,
+        message: `Server Resmi mengembalikan respon non-JSON (HTTP ${res.status}). Periksa lokasi endpoint upload.`,
       };
     }
     if (data.baseUrl) data.baseUrl = sanitizeHostingerPublicUrl(data.baseUrl);
@@ -682,7 +682,7 @@ export async function uploadFileToHostinger(
   } catch (err) {
     return {
       success: false,
-      message: `Upload ke Hostinger gagal (${err instanceof Error ? err.message : String(err)}).`,
+      message: `Upload ke Server Resmi gagal (${err instanceof Error ? err.message : String(err)}).`,
     };
   }
 }
@@ -709,7 +709,7 @@ export async function generateAndAutoUploadCatalogModules(params: {
     siteConfig.catalogGroups,
     gasUrl || '',
     {
-      licenseKey: 'MASTER',
+      licenseKey: '',
       clientName: '',
       expiredDate: '',
       adminPassword: siteConfig.excelAdminPassword || DEFAULT_EXCEL_ADMIN_PASSWORD,
@@ -773,20 +773,20 @@ export async function generateAndAutoUploadCatalogModules(params: {
     }
   }
 
-  // 2. Upload ke Hostinger melalui aha-upload.php
+  // 2. Upload ke Server Resmi melalui endpoint upload
   if (targets.hostinger) {
     const endpoint = String(siteConfig.hostingerUploadEndpointUrl || '').trim();
     const secret = String(siteConfig.hostingerUploadSecret || '').trim();
     if (!endpoint) {
       errors.push(
-        'Hostinger: URL endpoint aha-upload.php belum diisi. Unduh skrip aha-upload.php di bawah, unggah ke public_html/modul/, lalu tempel URL-nya.'
+        'Server Resmi: URL endpoint upload belum diisi. Atur endpoint upload di bawah (atau unggah aha-upload.php ke public_html/modul/).'
       );
     } else if (!secret) {
-      errors.push('Hostinger: Token rahasia belum dibuat. Klik Unduh aha-upload.php terlebih dahulu.');
+      errors.push('Server Resmi: Token rahasia belum dibuat. Buat atau isi Token Rahasia terlebih dahulu.');
     } else {
       for (let i = 0; i < generatedFiles.length; i += 1) {
         const f = generatedFiles[i];
-        onProgress?.(`Mengunggah ke Hostinger (${i + 1}/${generatedFiles.length}): ${f.filename}...`);
+        onProgress?.(`Mengunggah ke Server Resmi (${i + 1}/${generatedFiles.length}): ${f.filename}...`);
         const hRes = await uploadFileToHostinger(endpoint, secret, f);
         if (hRes.success && hRes.url) {
           if (hRes.baseUrl && !hostingerBaseUrl) {
@@ -797,7 +797,7 @@ export async function generateAndAutoUploadCatalogModules(params: {
             url: hRes.url,
           });
         } else {
-          errors.push(`Hostinger (${f.filename}): ${hRes.message || 'Gagal upload.'}`);
+          errors.push(`Server Resmi (${f.filename}): ${hRes.message || 'Gagal upload.'}`);
         }
       }
       if (!hostingerBaseUrl && hostingerFiles.length > 0) {

@@ -7,7 +7,7 @@ import { APP_VERSION } from './versionHistory';
  * ============================================================================
  */
 
-export const CODE_GS_VERSION = '1.4.0';
+export const CODE_GS_VERSION = '1.5.0';
 const FALLBACK_SPREADSHEET_URL = 'https://s.id/db-mathlab';
 const FALLBACK_SPREADSHEET_ID = '1Zed4Fee_XTN7DS8Z0yVetfq-nKbLUixY6595IxwBIsk';
 
@@ -51,7 +51,13 @@ export function buildCodeGsScript(spreadsheetUrl?: string): string {
  * @version ${CODE_GS_VERSION} (App ${APP_VERSION})
  *
  * Riwayat Versi Code.gs:
- * - v1.4.0 (Sync App ${APP_VERSION}):
+ * - v1.5.0 (Sync App ${APP_VERSION}):
+ *   - Sinkronisasi rilis AHA MATH LAB v1.5.0: LockService & proteksi idempoten pada
+ *     handleConfirmOrder_ agar kode lisensi tidak pernah terbuat 2x, penamaan netral
+ *     "Server Resmi", penghapusan fitur "Tambah Slot Perangkat" pada alur baru
+ *     (kompatibilitas baca riwayat lama tetap terjaga), aktivasi lisensi manual di
+ *     file Excel VBA pembeli, serta perbaikan tombol Ganti Lisensi (Unprotect workbook).
+ * - v1.4.0 (Sync App v1.4.0):
  *   - Sinkronisasi rilis AHA MATH LAB v1.4.0: warna status pesanan mode gelap,
  *     sidebar & seluruh submenu terbuka pada tampilan awal, tombol Generate Code
  *     VBA otomatis menerapkan kode ke Excel (.xlsm/.vbs) yang diunduh & dikirim,
@@ -591,6 +597,11 @@ function setupDatabase(params) {
   upsertSetting_(settingsSheet, 'vba_auto_apply_excel', 'true');
   upsertSetting_(settingsSheet, 'excel_admin_mode_info_dialog', 'true');
   upsertSetting_(settingsSheet, 'separate_license_activity_tables', 'true');
+  upsertSetting_(settingsSheet, 'manual_excel_license_entry', 'true');
+  upsertSetting_(settingsSheet, 'ganti_lisensi_unprotect_fix', 'true');
+  upsertSetting_(settingsSheet, 'dedupe_confirm_license', 'true');
+  upsertSetting_(settingsSheet, 'neutral_server_branding', 'true');
+  upsertSetting_(settingsSheet, 'add_slot_removed', 'true');
   upsertSetting_(settingsSheet, 'vba_formula_hidden', 'true');
   upsertSetting_(settingsSheet, 'vba_anti_copy_move', 'true');
   upsertSetting_(settingsSheet, 'self_service_renewal_enabled', 'true');
@@ -3802,6 +3813,12 @@ function addDaysToIsoDate_(baseIso, days) {
 }
 
 function handleConfirmOrder_(params) {
+  var lock = LockService.getScriptLock();
+  var hasLock = false;
+  try {
+    hasLock = lock.tryLock(15000);
+  } catch (lockErr) {}
+  try {
   var ss = getTargetSpreadsheet_();
   var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PEMBELIAN, HEADERS.PEMBELIAN);
   var lisensiSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
@@ -3813,6 +3830,8 @@ function handleConfirmOrder_(params) {
   if (rowIdx === -1) return { success: false, message: 'Order tidak ditemukan.' };
 
   var rowData = sheet.getRange(rowIdx, 1, 1, 30).getValues()[0];
+  var existingOrderStatus = String(rowData[11] || '').trim();
+  var existingOrderKey = String(rowData[20] || '').trim().toUpperCase();
   var nowStr = String(params.waktu_konfirmasi || formatTimestamp_(ss, new Date()));
   var orderType = String(params.order_type || rowData[25] || 'new').trim();
   var targetLicKey = String(params.target_license_key || rowData[26] || '').trim().toUpperCase();
@@ -3820,6 +3839,10 @@ function handleConfirmOrder_(params) {
   var durasiHariNum = Math.max(0, Number(params.durasi_hari !== undefined ? params.durasi_hari : (rowData[7] || 0)) || 0);
 
   var licenseKey = String(params.license_key || targetLicKey || '').trim().toUpperCase();
+  // Idempoten: jika pesanan baru sudah pernah dikonfirmasi dengan kunci lisensi, pakai kunci yang sama agar tidak dobel
+  if (orderType === 'new' && existingOrderStatus === 'Dikonfirmasi' && existingOrderKey) {
+    licenseKey = existingOrderKey;
+  }
   var expiredDate = normalizeDateString_(ss, params.expired_date || '');
   var updatedMaxSlots = 2;
 
@@ -3857,7 +3880,7 @@ function handleConfirmOrder_(params) {
     }
   }
 
-  var adminNote = String(params.catatan_admin || (orderType === 'new' ? 'Lisensi diterbitkan & file Excel VBA (.xlsm) dikirim.' : 'Perpanjangan / penambahan slot perangkat pada lisensi ' + licenseKey + ' berhasil dikonfirmasi.'));
+  var adminNote = String(params.catatan_admin || (orderType === 'new' ? 'Lisensi diterbitkan & file Excel VBA (.xlsm) dikirim.' : 'Perpanjangan masa aktif lisensi ' + licenseKey + ' berhasil dikonfirmasi.'));
   var isDriveFolderUrlGas_ = function(u) {
     return /drive\\.google\\.com\\/drive\\/(?:u\\/\\d+\\/)?folders\\//i.test(String(u || ''));
   };
@@ -4125,6 +4148,11 @@ function handleConfirmOrder_(params) {
       ? 'Lisensi dikonfirmasi (' + licenseKey + '), kuota ' + updatedMaxSlots + ' perangkat, & email dikirim ke pembeli.'
       : 'Lisensi aktif, tetapi email gagal dikirim: ' + (buyerEmailRes.error || 'Periksa izin MailApp di Apps Script.')
   };
+  } finally {
+    if (hasLock) {
+      try { lock.releaseLock(); } catch (relErr) {}
+    }
+  }
 }
 
 function handleLookupLicense_(params) {
@@ -4165,9 +4193,9 @@ function getDefaultExpiryReminderConfig_() {
     waCustomAuthHeader: 'Authorization',
     emailSubject: '[AHA MATH LAB] Pengingat Perpanjangan Lisensi {kode} (Exp {expired})',
     emailTemplate:
-      'Halo {nama}, masa aktif lisensi modul interaktif Anda ({kode} - {modul}) {status_masa}. Silakan lakukan perpanjangan mandiri melalui menu Perpanjang / +Perangkat di portal {portal_url} agar akses Excel VBA tetap aktif tanpa gangguan.',
+      'Halo {nama}, masa aktif lisensi modul interaktif Anda ({kode} - {modul}) {status_masa}. Silakan lakukan perpanjangan mandiri melalui menu Perpanjang Masa Aktif di portal {portal_url} agar akses Excel VBA tetap aktif tanpa gangguan.',
     waTemplate:
-      'Halo {nama}, kami dari *AHA MATH LAB* menginformasikan bahwa lisensi Anda ({kode} · {modul}) {status_masa}. Anda dapat memperpanjang masa aktif atau menambah kuota perangkat secara mandiri lewat menu *Perpanjang / +Perangkat* di portal {portal_url}. Terima kasih.',
+      'Halo {nama}, kami dari *AHA MATH LAB* menginformasikan bahwa lisensi Anda ({kode} · {modul}) {status_masa}. Anda dapat memperpanjang masa aktif secara mandiri lewat menu *Perpanjang Masa Aktif* di portal {portal_url}. Terima kasih.',
     portalUrl: 'https://aha-mathlab.com'
   };
 }

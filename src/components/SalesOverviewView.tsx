@@ -177,7 +177,6 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
 
     const newOrdersCount = orders.filter((o) => !o.order_type || o.order_type === 'new').length;
     const renewalOrdersCount = orders.filter((o) => o.order_type === 'renewal').length;
-    const addSlotOrdersCount = orders.filter((o) => o.order_type === 'add_slot').length;
 
     return {
       totalRevenue,
@@ -200,7 +199,6 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
       rejectionRate,
       newOrdersCount,
       renewalOrdersCount,
-      addSlotOrdersCount,
     };
   }, [orders, licenses, reminderDays]);
 
@@ -1041,7 +1039,7 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
               )}
             </div>
 
-            <div className="mt-5 grid grid-cols-3 gap-2 border-t border-slate-100 pt-4 text-center dark:border-emerald-900/60">
+            <div className="mt-5 grid grid-cols-2 gap-2 border-t border-slate-100 pt-4 text-center dark:border-emerald-900/60">
               <div className="rounded-lg bg-slate-50 px-2 py-2.5 dark:bg-[#031A12]">
                 <p className="text-[11px] text-slate-500 dark:text-emerald-200/65">Order Baru</p>
                 <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-slate-900 dark:text-white">
@@ -1052,12 +1050,6 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
                 <p className="text-[11px] text-slate-500 dark:text-emerald-200/65">Perpanjangan</p>
                 <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-emerald-800 dark:text-emerald-300">
                   {summary.renewalOrdersCount}
-                </p>
-              </div>
-              <div className="rounded-lg bg-slate-50 px-2 py-2.5 dark:bg-[#031A12]">
-                <p className="text-[11px] text-slate-500 dark:text-emerald-200/65">+Slot Perangkat</p>
-                <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-teal-700 dark:text-teal-300">
-                  {summary.addSlotOrdersCount}
                 </p>
               </div>
             </div>

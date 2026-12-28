@@ -1142,7 +1142,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
           </section>
 
           <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-4 py-3 text-xs text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-100">
-            Pengaturan <strong>Harga, Opsi Tahun, Harga Per Modul Induk, Paket Lisensi, Kode Promo, Paket Bundel, dan Tambah Slot (+Slot)</strong> kini dikelola secara terpusat di menu <strong>Pengaturan → Harga, Promo &amp; Bundling</strong>.
+            Pengaturan <strong>Harga, Opsi Tahun, Harga Per Modul Induk, Paket Lisensi, Kode Promo, dan Paket Bundel</strong> kini dikelola secara terpusat di menu <strong>Pengaturan → Harga, Promo &amp; Bundling</strong>.
           </div>
         </div>
       )}
@@ -1768,12 +1768,12 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
             </div>
           </section>
 
-          {/* Harga Tambah Slot Perangkat, Diskon Bundel & Kode Promo */}
+          {/* Diskon Bundel & Kode Promo */}
           <section className={cardClass}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Promo Diskon, Paket Bundel &amp; Tambah Slot Perangkat
+                  Promo Diskon &amp; Paket Bundel
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-emerald-200/60">
                   Diskon bundel diterapkan otomatis saat pembeli memilih jumlah modul minimal sesuai paket; kode promo divalidasi real-time saat checkout pembelian maupun perpanjangan mandiri dan tersimpan ke Google Sheets saat klik <strong>Simpan Pengaturan</strong>.
@@ -1789,7 +1789,6 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                   type="button"
                   disabled={!canManagePromoBundle}
                   onClick={() => {
-                    updateField('extraSlotPrice', DEFAULT_EXTRA_SLOT_PRICE);
                     updateField('bundleTiers', DEFAULT_BUNDLE_TIERS.map((b) => ({ ...b })));
                     updateField('promoCodes', DEFAULT_PROMO_CODES.map((p) => ({ ...p })));
                     onToast('success', 'Pengaturan promo & bundel dikembalikan ke default.');
@@ -1802,25 +1801,8 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
               </div>
             </div>
 
-            <div className="mt-4 grid gap-4 md:grid-cols-12">
-              <div className="md:col-span-4">
-                <label className={labelClass}>Harga Tambah Slot Perangkat Ekstra (Rp / Slot)</label>
-                <input
-                  type="number"
-                  min={0}
-                  step={5000}
-                  disabled={!canManagePromoBundle}
-                  value={draft.extraSlotPrice ?? DEFAULT_EXTRA_SLOT_PRICE}
-                  onChange={(e) =>
-                    updateField('extraSlotPrice', Math.max(0, Number(e.target.value) || 0))
-                  }
-                  className={inputClass}
-                />
-                <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/60">
-                  Berlaku saat pelanggan membeli kuota tambahan perangkat (Slot 3..25) pada menu Perpanjang / +Perangkat.
-                </p>
-              </div>
-              <div className="md:col-span-8">
+            <div className="mt-4">
+              <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className={labelClass}>
                     Pengaturan Paket Bundel Otomatis ({(draft.bundleTiers || DEFAULT_BUNDLE_TIERS).length} Tier)
@@ -2524,7 +2506,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
           </div>
 
           <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 text-xs text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100">
-            Pengaturan metode default pengiriman file Excel (.xlsm), link base Google Drive Admin, Hostinger, dan upload otomatis sekarang dipisahkan agar lebih rapi di menu <strong>Pengaturan Lanjutan &rarr; Metode &amp; Link Pengiriman</strong>.
+            Pengaturan metode default pengiriman file Excel (.xlsm), link base Google Drive Admin, Server Resmi, dan upload otomatis sekarang dipisahkan agar lebih rapi di menu <strong>Pengaturan Lanjutan &rarr; Metode &amp; Link Pengiriman</strong>.
           </div>
 
           <div className="mt-6 space-y-4">

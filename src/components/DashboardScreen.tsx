@@ -1597,7 +1597,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     },
     promo: {
       title: 'Harga, Promo & Bundling',
-      subtitle: 'Atur harga per modul & durasi tahunan, paket lisensi, kode promo diskon, paket bundel otomatis, validator promo, dan tarif tambah slot perangkat',
+      subtitle: 'Atur harga per modul & durasi tahunan, paket lisensi, kode promo diskon, paket bundel otomatis, dan validator promo',
     },
     pesan: {
       title: 'Metode Pembayaran & Pesan',
@@ -1757,11 +1757,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     appearance: appearanceMetaMap[appearanceTab] || appearanceMetaMap.umum,
     delivery: {
       title: 'Metode & Link Pengiriman',
-      subtitle: 'Atur metode default pengiriman Excel (.xlsm), Google Drive Admin, dan Hostinger',
+      subtitle: 'Atur metode default pengiriman Excel (.xlsm), Google Drive Admin, dan Server Resmi',
     },
     database: {
       title: 'Pengaturan · Database',
-      subtitle: 'Koneksi Google Sheets 10 tab, Code.gs v1.4.0, sinkronisasi, dan konfigurasi',
+      subtitle: 'Koneksi Google Sheets 10 tab, Code.gs v1.5.0, sinkronisasi, dan konfigurasi',
     },
     chat: {
       title: 'Chat Pengunjung AHA-MathLab',

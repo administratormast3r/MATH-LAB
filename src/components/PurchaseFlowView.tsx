@@ -41,7 +41,6 @@ import {
   getLiveSellableModules,
 } from '../data/productCatalog';
 import {
-  DEFAULT_EXTRA_SLOT_PRICE,
   calculateOrderPricingBreakdown,
   formatOrderDurationLabel,
   type LabId,
@@ -136,13 +135,12 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
   const [instansi, setInstansi] = useState('');
   const [catatanPembeli, setCatatanPembeli] = useState('');
 
-  // Tab Perpanjang / +Perangkat (Self-Service)
+  // Tab Perpanjang Masa Aktif (Self-Service)
   const [renewKeyInput, setRenewKeyInput] = useState('');
   const [renewLookupInfo, setRenewLookupInfo] = useState<LicenseLookupInfo | null>(null);
   const [renewLookupBusy, setRenewLookupBusy] = useState(false);
   const [renewLookupError, setRenewLookupError] = useState('');
   const [renewYears, setRenewYears] = useState<number>(1);
-  const [renewExtraSlots, setRenewExtraSlots] = useState<number>(0);
 
   // Step 2 & 3: Order aktif & pembayaran + bukti bayar
   const [activeOrder, setActiveOrder] = useState<PurchaseOrder | null>(null);
@@ -214,11 +212,6 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
     return pkg?.hargaTahunan || PRICE_PER_MODULE_PER_YEAR;
   }, [siteConfig.packages]);
 
-  const extraSlotPrice = useMemo(
-    () => Math.max(0, Number(siteConfig.extraSlotPrice ?? DEFAULT_EXTRA_SLOT_PRICE) || DEFAULT_EXTRA_SLOT_PRICE),
-    [siteConfig.extraSlotPrice]
-  );
-
   const getModuleUnitPrice = (mod?: { pricePerYear?: number }) => {
     const raw = Number(mod?.pricePerYear || 0);
     return Number.isFinite(raw) && raw > 0 ? raw : pricePerYear;
@@ -260,10 +253,8 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
     const moduleCount = renewLookupInfo
       ? Math.max(1, (renewLookupInfo.kode_modul || '').split(',').filter(Boolean).length || renewLookupInfo.allowed_labs.length || 1)
       : 1;
-    const yearsCost = Math.max(0, renewYears) * moduleCount * pricePerYear;
-    const slotsCost = Math.max(0, renewExtraSlots) * extraSlotPrice;
-    return yearsCost + slotsCost;
-  }, [renewLookupInfo, renewYears, renewExtraSlots, pricePerYear, extraSlotPrice]);
+    return Math.max(0, renewYears) * moduleCount * pricePerYear;
+  }, [renewLookupInfo, renewYears, pricePerYear]);
 
   const renewPricingBreakdown = useMemo(
     () =>
@@ -440,8 +431,8 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
       setErrorMsg('Cari dan verifikasi kode lisensi Anda terlebih dahulu.');
       return;
     }
-    if (renewYears <= 0 && renewExtraSlots <= 0) {
-      setErrorMsg('Pilih perpanjangan masa aktif (minimal 1 tahun) atau tambah slot perangkat (+1).');
+    if (renewYears <= 0) {
+      setErrorMsg('Pilih perpanjangan masa aktif minimal 1 tahun.');
       return;
     }
     if (!namaPembeli.trim() || !emailPembeli.trim() || !noWhatsapp.trim()) {
@@ -449,11 +440,8 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
       return;
     }
 
-    const orderType = renewYears > 0 ? 'renewal' : 'add_slot';
-    const labelParts: string[] = [];
-    if (renewYears > 0) labelParts.push(`Perpanjang ${renewYears} Tahun`);
-    if (renewExtraSlots > 0) labelParts.push(`+${renewExtraSlots} Slot Perangkat`);
-    const paketNama = `${labelParts.join(' & ')} (${renewLookupInfo.license_key})`;
+    const orderType = 'renewal' as const;
+    const paketNama = `Perpanjang ${renewYears} Tahun (${renewLookupInfo.license_key})`;
 
     setBusy(true);
     try {
@@ -474,7 +462,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
         promo_code: renewPricingBreakdown.appliedPromoCode,
         order_type: orderType,
         target_license_key: renewLookupInfo.license_key,
-        extra_slots: renewExtraSlots,
+        extra_slots: 0,
         metode_pembayaran: selectedPayment.id,
         catatan_pembeli: catatanPembeli.trim(),
       });
@@ -667,7 +655,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                 }`}
               >
                 <RefreshCw className="h-3.5 w-3.5" />
-                <span>Perpanjang / +Perangkat</span>
+                <span>Perpanjang Masa Aktif</span>
               </button>
               <button
                 type="button"
@@ -1572,14 +1560,14 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
             )}
           </div>
         ) : subView === 'renew' ? (
-          /* Tab Perpanjang Masa Aktif & Tambah Perangkat Mandiri */
+          /* Tab Perpanjang Masa Aktif Mandiri */
           <div className="mt-6 space-y-6">
             <div className="rounded-xl border border-emerald-900/15 bg-emerald-50/50 p-5 dark:border-emerald-800/60 dark:bg-emerald-950/40">
               <h2 className="text-sm font-bold text-slate-900 dark:text-white">
                 01. Cek Kode Lisensi Aktif Anda
               </h2>
               <p className="mt-1 text-xs text-slate-600 dark:text-emerald-200/75">
-                Masukkan kode lisensi yang sudah dimiliki untuk memperpanjang masa aktif (tahun) atau menambah kuota slot perangkat tambahan ({formatRupiah(extraSlotPrice)} per slot permanen).
+                Masukkan kode lisensi yang sudah dimiliki untuk memperpanjang masa aktif (1–3 tahun).
               </p>
 
               <form onSubmit={handleLookupRenewalLicense} className="mt-3 flex flex-col gap-2.5 sm:flex-row">
@@ -1644,7 +1632,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
               <form onSubmit={handleCreateRenewalOrder} className="grid gap-6 lg:grid-cols-12">
                 <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/75 p-5 lg:col-span-6 dark:border-emerald-900/60 dark:bg-emerald-950/40">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    02. Pilih Tambahan Durasi &amp; Slot Perangkat
+                    02. Pilih Tambahan Durasi Perpanjangan
                   </h3>
 
                   <div>
@@ -1652,7 +1640,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                       Perpanjang Masa Aktif
                     </label>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      {[0, 1, 2, 3].map((yr) => (
+                      {[1, 2, 3].map((yr) => (
                         <button
                           key={yr}
                           type="button"
@@ -1663,38 +1651,10 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                               : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200'
                           }`}
                         >
-                          {yr === 0 ? 'Tidak Perpanjang' : `+${yr} Tahun`}
+                          +{yr} Tahun
                         </button>
                       ))}
                     </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                      Tambah Slot Perangkat Ekstra ({formatRupiah(extraSlotPrice)} / perangkat)
-                    </label>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {[0, 1, 2, 3, 5].map((slots) => (
-                        <button
-                          key={slots}
-                          type="button"
-                          onClick={() => setRenewExtraSlots(slots)}
-                          className={`min-h-[38px] rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                            renewExtraSlots === slots
-                              ? 'border-emerald-800 bg-emerald-900 text-white dark:border-emerald-500 dark:bg-emerald-700'
-                              : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200'
-                          }`}
-                        >
-                          {slots === 0 ? 'Tetap (Tanpa Tambahan)' : `+${slots} Perangkat`}
-                        </button>
-                      ))}
-                    </div>
-                    <p className="mt-1.5 text-[11px] text-slate-500 dark:text-emerald-200/70">
-                      Kuota setelah konfirmasi:{' '}
-                      <strong className="text-emerald-800 dark:text-emerald-300">
-                        {renewLookupInfo.max_slots + renewExtraSlots} Perangkat
-                      </strong>
-                    </p>
                   </div>
 
                   <div>
@@ -1806,7 +1766,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                     </div>
                     <button
                       type="submit"
-                      disabled={busy || (renewYears <= 0 && renewExtraSlots <= 0)}
+                      disabled={busy || renewYears <= 0}
                       className="mt-2 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 dark:bg-emerald-700"
                     >
                       {busy ? (

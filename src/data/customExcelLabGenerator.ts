@@ -209,7 +209,7 @@ Public Sub CekLisensiAHAMathLab()
         If InStr(responseText, """status"":""EXPIRED""") > 0 Then
             MsgBox "Masa aktif lisensi telah habis. Ajukan perpanjangan di portal AHA MATH LAB.", vbCritical, APP_NAME
         ElseIf InStr(responseText, """status"":""LIMIT_REACHED""") > 0 Then
-            MsgBox "Batas perangkat lisensi telah tercapai. Tambah slot perangkat atau reset slot melalui portal.", vbCritical, APP_NAME
+            MsgBox "Batas perangkat lisensi telah tercapai. Hubungi admin atau reset slot perangkat melalui portal.", vbCritical, APP_NAME
         Else
             MsgBox "Lisensi tidak aktif/diblokir untuk modul " & LAB_TITLE & ".", vbCritical, APP_NAME
         End If

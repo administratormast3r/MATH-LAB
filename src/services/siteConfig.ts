@@ -290,9 +290,9 @@ export const DEFAULT_EXPIRY_REMINDER: ExpiryReminderConfig = {
   waCustomAuthHeader: 'Authorization',
   emailSubject: '[AHA MATH LAB] Pengingat Perpanjangan Lisensi {kode} (Exp {expired})',
   emailTemplate:
-    'Halo {nama}, masa aktif lisensi modul interaktif Anda ({kode} - {modul}) {status_masa}. Silakan lakukan perpanjangan mandiri melalui menu Perpanjang / +Perangkat di portal {portal_url} agar akses Excel VBA tetap aktif tanpa gangguan.',
+    'Halo {nama}, masa aktif lisensi modul interaktif Anda ({kode} - {modul}) {status_masa}. Silakan lakukan perpanjangan mandiri melalui menu Perpanjang Masa Aktif di portal {portal_url} agar akses Excel VBA tetap aktif tanpa gangguan.',
   waTemplate:
-    'Halo {nama}, kami dari *AHA MATH LAB* menginformasikan bahwa lisensi Anda ({kode} · {modul}) {status_masa}. Anda dapat memperpanjang masa aktif atau menambah kuota perangkat secara mandiri lewat menu *Perpanjang / +Perangkat* di portal {portal_url}. Terima kasih.',
+    'Halo {nama}, kami dari *AHA MATH LAB* menginformasikan bahwa lisensi Anda ({kode} · {modul}) {status_masa}. Anda dapat memperpanjang masa aktif secara mandiri lewat menu *Perpanjang Masa Aktif* di portal {portal_url}. Terima kasih.',
   portalUrl: 'https://aha-mathlab.com',
   lastAutoRunAt: '',
   lastAutoSummary: '',
@@ -436,7 +436,7 @@ export const DEFAULT_INFO_PAGES: InfoPagesConfig = {
     body: [
       'AHA MATH LAB adalah Media Pembelajaran Matematika Interaktif berbasis Excel VBA yang menghadirkan pengalaman belajar visual: pengguna memasukkan data, mencoba berbagai kemungkinan, mengamati perubahan grafik secara langsung, dan menemukan sendiri konsep matematikanya.',
       'Platform web ini berfungsi ganda sebagai etalase resmi pemesanan modul bagi guru, siswa, sekolah, dan tim MGMP, sekaligus konsol manajemen lisensi, verifikasi pembayaran, arsip sheet modul, serta administrasi hak akses bagi pengelola.',
-      'Versi Aplikasi Saat Ini: v1.4.0 (terintegrasi dengan Google Apps Script Code.gs v1.4.0 dan database Google Sheets 10 tab).',
+      'Versi Aplikasi Saat Ini: v1.5.0 (terintegrasi dengan Google Apps Script Code.gs v1.5.0 dan database Google Sheets 10 tab).',
       'Tim Pengembang:\n• Dominicus Ponco Wibowo, S.Pd\n• Antonius Seno Pratomo, S.Kom',
     ].join('\n\n'),
   },

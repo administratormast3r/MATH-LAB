@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" font-family="Inter,Segoe UI,Arial,sans-serif">
+  <rect width="960" height="540" fill="#0B1F18"/>
+  <!-- Header Banner -->
+  <rect x="28" y="20" width="904" height="66" rx="14" fill="#064E3B" stroke="#10B981" stroke-width="1.5"/>
+  <text x="50" y="48" font-size="16.5" font-weight="800" fill="#FFFFFF">AHA MATH LAB v1.5.0 &amp; Code.gs v1.5.0 — Pembaruan Utama</text>
+  <text x="50" y="70" font-size="11" fill="#A7F3D0">Aktivasi Manual Excel · Ganti Lisensi Aktif · Anti-Duplikat Lisensi · Server Netral · Hapus Tambah Slot</text>
+  <rect x="780" y="34" width="134" height="32" rx="8" fill="#F5B02D"/>
+  <text x="847" y="55" text-anchor="middle" font-size="11.5" font-weight="800" fill="#022C22">RILIS v1.5.0</text>
+
+  <!-- Card 1: Aktivasi Lisensi Manual di Excel -->
+  <rect x="28" y="102" width="290" height="200" rx="12" fill="#062117" stroke="#059669" stroke-width="1.2"/>
+  <text x="44" y="126" font-size="12" font-weight="800" fill="#34D399">1. Aktivasi Manual di Excel Pembeli</text>
+  <rect x="44" y="142" width="258" height="44" rx="7" fill="#031A12" stroke="#10B981" stroke-width="1.2"/>
+  <text x="56" y="161" font-size="9.5" font-weight="700" fill="#A7F3D0">Kotak Input Kode Lisensi (Gerbang_Akses):</text>
+  <text x="56" y="177" font-size="9.5" font-family="Consolas,monospace" fill="#94A3B8">[ Kosong — Wajib Diisi Pembeli Sendiri ]</text>
+  <text x="44" y="206" font-size="9.8" fill="#E2E8F0">✓ File .xlsm dari email tidak auto-isi lisensi</text>
+  <text x="44" y="224" font-size="9.8" fill="#E2E8F0">✓ File unduhan &amp; upload server selalu kosong</text>
+  <text x="44" y="242" font-size="9.8" fill="#E2E8F0">✓ Pembeli menempel kode lisensi dari email</text>
+  <text x="44" y="260" font-size="9.8" fill="#E2E8F0">✓ Buka blokir makro -&gt; Enable Content</text>
+  <text x="44" y="280" font-size="9.2" fill="#6EE7B7">Berlaku untuk seluruh .xlsm &amp; Generator .vbs</text>
+
+  <!-- Card 2: Perbaikan Tombol Ganti Lisensi -->
+  <rect x="335" y="102" width="290" height="200" rx="12" fill="#062117" stroke="#0284C7" stroke-width="1.2"/>
+  <text x="351" y="126" font-size="12" font-weight="800" fill="#38BDF8">2. Tombol Ganti Lisensi Aktif</text>
+  <rect x="351" y="142" width="124" height="32" rx="6" fill="#059669"/>
+  <text x="413" y="162" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">Ganti Lisensi</text>
+  <rect x="485" y="142" width="124" height="32" rx="6" fill="#B91C1C"/>
+  <text x="547" y="162" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">Kunci</text>
+  <rect x="351" y="186" width="258" height="98" rx="8" fill="#031A12" stroke="#0369A1"/>
+  <text x="364" y="206" font-size="9.8" font-weight="700" fill="#7DD3FC">Alur Baru Macro GantiLisensi &amp; Mode Admin:</text>
+  <text x="364" y="224" font-size="9.4" fill="#E0F2FE">1. HentikanJamDigital sementara</text>
+  <text x="364" y="240" font-size="9.4" fill="#E0F2FE">2. ThisWorkbook.Unprotect sebelum unhide</text>
+  <text x="364" y="256" font-size="9.4" fill="#E0F2FE">3. Kosongkan sel B15 &amp; buka Gerbang_Akses</text>
+  <text x="364" y="272" font-size="9.4" fill="#A7F3D0">4. Proteksi struktur aktif kembali rapi</text>
+
+  <!-- Card 3: Anti-Duplikat Lisensi -->
+  <rect x="642" y="102" width="290" height="200" rx="12" fill="#062117" stroke="#F59E0B" stroke-width="1.2"/>
+  <text x="658" y="126" font-size="12" font-weight="800" fill="#FCD34D">3. Anti-Duplikat Penerbitan Lisensi</text>
+  <rect x="658" y="142" width="258" height="34" rx="7" fill="#78350F" stroke="#FBBF24"/>
+  <text x="787" y="163" text-anchor="middle" font-size="10.3" font-weight="800" fill="#FEF3C7">1 Pesanan = 1 Kode Lisensi Unik</text>
+  <text x="658" y="198" font-size="9.8" fill="#E2E8F0">✓ Guard klik-ganda sinkron (useRef)</text>
+  <text x="658" y="218" font-size="9.8" fill="#E2E8F0">✓ Upload file dulu, baru terbitkan lisensi</text>
+  <text x="658" y="238" font-size="9.8" fill="#E2E8F0">✓ LockService pada handleConfirmOrder_</text>
+  <text x="658" y="258" font-size="9.8" fill="#E2E8F0">✓ Idempoten saat retry konfirmasi pesanan</text>
+  <text x="658" y="280" font-size="9.2" fill="#FDE68A">Bebas lisensi yatim atau terbuat 2x</text>
+
+  <!-- Card 4: Server Netral & Hapus Tambah Slot -->
+  <rect x="28" y="318" width="442" height="196" rx="12" fill="#062117" stroke="#059669" stroke-width="1.2"/>
+  <text x="46" y="344" font-size="12.2" font-weight="800" fill="#34D399">4. Penamaan Server Netral &amp; Penyederhanaan Menu</text>
+  <rect x="46" y="358" width="406" height="66" rx="8" fill="#062E22" stroke="#10B981"/>
+  <text x="60" y="378" font-size="10.6" font-weight="800" fill="#ECFDF5">Label Netral: &quot;Server Resmi&quot; (Tanpa Nama Provider)</text>
+  <text x="60" y="396" font-size="9.5" fill="#A7F3D0">Seluruh label UI, pesan status, endpoint upload, dan panduan</text>
+  <text x="60" y="412" font-size="9.5" fill="#6EE7B7">memakai istilah netral Server Resmi &amp; Google Drive Admin.</text>
+
+  <rect x="46" y="434" width="406" height="64" rx="8" fill="#31101B" stroke="#FB7185"/>
+  <text x="60" y="454" font-size="10.6" font-weight="800" fill="#FFF1F2">Opsi &quot;Tambah Slot Perangkat&quot; Dihapus</text>
+  <text x="60" y="472" font-size="9.5" fill="#FECDD3">Dihapus dari halaman Harga, form Perpanjang Masa Aktif, pengaturan</text>
+  <text x="60" y="488" font-size="9.5" fill="#FDA4AF">harga, dan panduan (riwayat pesanan lama tetap aman dibaca).</text>
+
+  <!-- Card 5: Database 10 Tab & Code.gs v1.5.0 -->
+  <rect x="488" y="318" width="444" height="196" rx="12" fill="#062117" stroke="#059669" stroke-width="1.2"/>
+  <text x="506" y="344" font-size="12.2" font-weight="800" fill="#34D399">5. Code.gs v1.5.0 &amp; Spreadsheet 10 Tab</text>
+
+  <rect x="506" y="358" width="408" height="140" rx="8" fill="#031A12" stroke="#10B981"/>
+  <text x="522" y="378" font-size="10.4" font-weight="800" fill="#6EE7B7" font-family="Consolas,monospace">setupDatabase() — Pengaturan Rilis v1.5.0:</text>
+  <text x="522" y="398" font-size="9.4" font-family="Consolas,monospace" fill="#E2E8F0">• app_version                  : v1.5.0</text>
+  <text x="522" y="414" font-size="9.4" font-family="Consolas,monospace" fill="#E2E8F0">• script_version               : 1.5.0</text>
+  <text x="522" y="430" font-size="9.4" font-family="Consolas,monospace" fill="#A7F3D0">• manual_excel_license_entry   : true</text>
+  <text x="522" y="446" font-size="9.4" font-family="Consolas,monospace" fill="#A7F3D0">• ganti_lisensi_unprotect_fix  : true</text>
+  <text x="522" y="462" font-size="9.4" font-family="Consolas,monospace" fill="#A7F3D0">• dedupe_confirm_license       : true</text>
+  <text x="522" y="478" font-size="9.4" font-family="Consolas,monospace" fill="#A7F3D0">• neutral_server_branding      : true</text>
+  <text x="522" y="492" font-size="9.4" font-family="Consolas,monospace" fill="#A7F3D0">• add_slot_removed             : true</text>
+</svg>

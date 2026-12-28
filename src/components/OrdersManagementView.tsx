@@ -123,6 +123,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+  const submittingActionRef = React.useRef(false);
   const [actionOrder, setActionOrder] = useState<{
     order: PurchaseOrder;
     type: 'validate' | 'confirm' | 'reject' | 'cancel_confirm';
@@ -216,9 +217,9 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
     }).allEntries;
     if (entries.length === 0) return;
     const meta: LicenseWorkbookMeta = {
-      licenseKey: overrideKey || ord.license_key || '',
-      clientName: ord.instansi ? `${ord.nama_pembeli} (${ord.instansi})` : ord.nama_pembeli,
-      expiredDate: overrideExp || addYearsToToday(Math.max(1, Math.round(Number(ord.durasi_hari) / 365) || 1)),
+      licenseKey: '',
+      clientName: '',
+      expiredDate: '',
       adminPassword: siteConfig.excelAdminPassword,
     };
     downloadCombinedLicenseWorkbookVbsBuilder(entries, gasUrl, meta);
@@ -226,8 +227,8 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
 
   const handleDownloadOrderXlsm = async (
     ord: PurchaseOrder,
-    overrideKey?: string,
-    overrideExp?: string
+    _overrideKey?: string,
+    _overrideExp?: string
   ) => {
     const entries = getActiveEntriesForLicense(ord.kode_modul, ord.allowed_labs, liveGroups, {
       groupPrefixes: siteConfig.groupPrefixes || {},
@@ -239,9 +240,9 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
     setDownloadingXlsmOrderId(ord.order_id);
     try {
       const meta: LicenseWorkbookMeta = {
-        licenseKey: overrideKey || ord.license_key || '',
-        clientName: ord.instansi ? `${ord.nama_pembeli} (${ord.instansi})` : ord.nama_pembeli,
-        expiredDate: overrideExp || addYearsToToday(Math.max(1, Math.round(Number(ord.durasi_hari) / 365) || 1)),
+        licenseKey: '',
+        clientName: '',
+        expiredDate: '',
         adminPassword: siteConfig.excelAdminPassword,
       };
       await downloadCombinedLicenseWorkbookXlsm(entries, gasUrl, meta);
@@ -253,16 +254,16 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
   const handleAutoUploadOrderFile = async (
     ord: PurchaseOrder,
     mode: 'drive' | 'hostinger',
-    overrideKey?: string,
-    overrideExp?: string
+    _overrideKey?: string,
+    _overrideExp?: string
   ) => {
     setUploadingOrderTarget(mode);
     setUploadOrderCloudFeedback(null);
     try {
       const meta: LicenseWorkbookMeta = {
-        licenseKey: overrideKey || ord.license_key || '',
-        clientName: ord.instansi ? `${ord.nama_pembeli} (${ord.instansi})` : ord.nama_pembeli,
-        expiredDate: overrideExp || addYearsToToday(Math.max(1, Math.round(Number(ord.durasi_hari) / 365) || 1)),
+        licenseKey: '',
+        clientName: '',
+        expiredDate: '',
         adminPassword: siteConfig.excelAdminPassword,
       };
       const built = await buildPersonalizedOrderExcelAttachments(
@@ -332,7 +333,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
         if (!endpoint || !secret) {
           setUploadOrderCloudFeedback({
             ok: false,
-            text: 'Koneksi Hostinger belum diatur. Buka Pengaturan Lanjutan > Metode & Link Pengiriman untuk memasang aha-upload.php.',
+            text: 'Koneksi Server Resmi belum diatur. Buka Pengaturan Lanjutan > Metode & Link Pengiriman untuk mengatur endpoint upload.',
           });
           return;
         }
@@ -350,7 +351,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
             });
           } else {
             failedNames.push(file.filename);
-            lastErr = res.message || 'Link file langsung Hostinger tidak valid.';
+            lastErr = res.message || 'Link file langsung Server Resmi tidak valid.';
           }
         }
 
@@ -364,13 +365,13 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
             ok: failedNames.length === 0,
             text:
               failedNames.length === 0
-                ? `${uploadedFiles.length} file berhasil diunggah ke Hostinger (${uploadedFiles.map((f) => f.filename).join(', ')}). Link langsung ke file otomatis terisi.`
-                : `${uploadedFiles.length} file terunggah ke Hostinger, tetapi gagal untuk: ${failedNames.join(', ')} (${lastErr}).`,
+                ? `${uploadedFiles.length} file berhasil diunggah ke Server Resmi (${uploadedFiles.map((f) => f.filename).join(', ')}). Link langsung ke file otomatis terisi.`
+                : `${uploadedFiles.length} file terunggah ke Server Resmi, tetapi gagal untuk: ${failedNames.join(', ')} (${lastErr}).`,
           });
         } else {
           setUploadOrderCloudFeedback({
             ok: false,
-            text: lastErr || 'Gagal upload ke Hostinger.',
+            text: lastErr || 'Gagal upload ke Server Resmi.',
           });
         }
       }
@@ -397,7 +398,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
     setIssueImmediatelyOnValidate(true);
     setAdminNote(
       isRenewal
-        ? `Pembayaran VALID. Perpanjangan / penambahan slot perangkat pada lisensi ${ord.target_license_key} berhasil diaktifkan.`
+        ? `Pembayaran VALID. Perpanjangan masa aktif lisensi ${ord.target_license_key} berhasil diaktifkan.`
         : 'Pemesanan dan bukti pembayaran Anda telah dikonfirmasi VALID. Kode lisensi serta file Excel VBA (.xlsm) dikirim ke email Anda.'
     );
     setCustomLicenseKey(
@@ -444,7 +445,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
 
   const handleExecuteAction = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!actionOrder) return;
+    if (!actionOrder || submittingActionRef.current) return;
     const isIssuingLicense =
       actionOrder.type === 'confirm' ||
       (actionOrder.type === 'validate' && issueImmediatelyOnValidate);
@@ -463,7 +464,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
 
     if (isIssuingLicense) {
       if (selectedModes.length === 0) {
-        setDeliveryValidationError('Pilih minimal 1 metode pengiriman file (Excel langsung, Google Drive, atau Hostinger).');
+        setDeliveryValidationError('Pilih minimal 1 metode pengiriman file (Excel langsung, Google Drive, atau Server Resmi).');
         return;
       }
       if (sendDrive && driveLines.length > 0) {
@@ -485,13 +486,13 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
       if (sendHostinger && hostingerLines.length > 0) {
         const parsedHostinger = parseFileUrlsText(rawHostingerText);
         if (parsedHostinger.length !== hostingerLines.length) {
-          setDeliveryValidationError('Setiap baris Link Hostinger / Server harus diawali https:// atau biarkan kosong untuk upload otomatis.');
+          setDeliveryValidationError('Setiap baris Link Server Resmi harus diawali https:// atau biarkan kosong untuk upload otomatis.');
           return;
         }
         const invalidHostinger = parsedHostinger.find((u) => !isDirectServerFileUrl(u));
         if (invalidHostinger) {
           setDeliveryValidationError(
-            'Link Hostinger / Server tidak boleh berupa folder! Gunakan link langsung ke file (.xlsm / .xlsx / .zip), atau kosongkan kolom agar sistem mengunggah file otomatis.'
+            'Link Server Resmi tidak boleh berupa folder! Gunakan link langsung ke file (.xlsm / .xlsx / .zip), atau kosongkan kolom agar sistem mengunggah file otomatis.'
           );
           return;
         }
@@ -519,6 +520,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
       ? 'drive'
       : 'hostinger';
 
+    submittingActionRef.current = true;
     setBusyOrderId(actionOrder.order.order_id);
     try {
       if (actionOrder.type === 'validate') {
@@ -574,6 +576,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
       setDriveModulFiles([]);
       setHostingerModulFiles([]);
     } finally {
+      submittingActionRef.current = false;
       setBusyOrderId(null);
     }
   };
@@ -1242,7 +1245,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                         Pilih Metode Pengiriman File Excel (.xlsm) ke Email Pembeli
                       </p>
                       <p className="mt-0.5 text-[11px] text-emerald-900/75 dark:text-emerald-200/75">
-                        Bisa memilih lebih dari 1 opsi sekaligus (mis. Google Drive + Hostinger, atau semua).
+                        Bisa memilih lebih dari 1 opsi sekaligus (mis. Google Drive + Server Resmi, atau semua).
                       </p>
                       <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
                         <label
@@ -1310,9 +1313,9 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                             className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded accent-emerald-500"
                           />
                           <span>
-                            <span className="block">Hostinger / Server</span>
+                            <span className="block">Server Resmi</span>
                             <span className={`block text-[10px] font-normal ${sendHostinger ? 'text-emerald-100' : 'text-slate-500 dark:text-emerald-300/70'}`}>
-                              Hosting milik sendiri
+                              Server milik sendiri
                             </span>
                           </span>
                         </label>
@@ -1373,8 +1376,8 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                           )}
                           <span>
                             {uploadingOrderTarget === 'hostinger'
-                              ? 'Mengunggah Hostinger...'
-                              : 'Upload Otomatis ke Hostinger'}
+                              ? 'Mengunggah ke Server...'
+                              : 'Upload Otomatis ke Server Resmi'}
                           </span>
                         </button>
                       )}
@@ -1461,7 +1464,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                   {sendHostinger && (
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                        Link File Hostinger / Server Resmi (Opsional — Khusus File yang Dibeli)
+                        Link File Server Resmi (Opsional — Khusus File yang Dibeli)
                       </label>
                       <textarea
                         rows={2}
@@ -1559,7 +1562,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                           </strong>
                           <span className="text-[11px] text-rose-900/80 dark:text-rose-200/75">
                             {isRenewalOrSlot
-                              ? 'Tidak disarankan dicentang untuk perpanjangan/tambah slot agar lisensi lama pembeli tidak terhapus.'
+                              ? 'Tidak disarankan dicentang untuk perpanjangan agar lisensi lama pembeli tidak terhapus.'
                               : 'Disarankan dicentang agar kode lisensi pesanan baru tidak aktif sebelum pembayaran terverifikasi ulang.'}
                           </span>
                         </span>
