@@ -141,6 +141,7 @@ if (!$providedToken || !hash_equals($SECRET_TOKEN, $providedToken)) {
 $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
 $host = isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : 'localhost';
 $scriptDir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/');
+$scriptDir = preg_replace('#^/(__nodejs_public|public_html)(?=/|$)#i', '', $scriptDir);
 $baseUrl = $scheme . '://' . $host . ($scriptDir !== '' ? $scriptDir . '/' : '/');
 
 $action = isset($jsonData['action']) ? trim((string) $jsonData['action']) : 'upload';

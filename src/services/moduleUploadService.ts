@@ -127,8 +127,20 @@ function normalizeHttpUrl(raw: string): string {
   return `https://${trimmed}`;
 }
 
+export function sanitizeHostingerPublicUrl(rawUrl: string): string {
+  const normalized = normalizeHttpUrl(rawUrl);
+  if (!normalized) return '';
+  try {
+    const parsed = new URL(normalized);
+    parsed.pathname = parsed.pathname.replace(/^\/(?:__nodejs_public|public_html)(?=\/|$)/i, '') || '/';
+    return parsed.toString();
+  } catch {
+    return normalized.replace(/^(https?:\/\/[^/]+)\/(?:__nodejs_public|public_html)(?=\/|$)/i, '$1');
+  }
+}
+
 export function inferHostingerBaseUrlFromEndpoint(endpointUrl: string): string {
-  const normalized = normalizeHttpUrl(endpointUrl);
+  const normalized = sanitizeHostingerPublicUrl(endpointUrl);
   if (!normalized) return '';
   try {
     const parsed = new URL(normalized);
@@ -335,6 +347,7 @@ if (!$providedToken || !hash_equals($SECRET_TOKEN, $providedToken)) {
 $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
 $host = isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : 'localhost';
 $scriptDir = rtrim(str_replace('\\\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/');
+$scriptDir = preg_replace('#^/(__nodejs_public|public_html)(?=/|$)#i', '', $scriptDir);
 $baseUrl = $scheme . '://' . $host . ($scriptDir !== '' ? $scriptDir . '/' : '/');
 
 $action = isset($jsonData['action']) ? trim((string) $jsonData['action']) : 'upload';
@@ -612,6 +625,8 @@ export async function pingHostingerUploader(
         message: `Respon server Hostinger bukan JSON valid (HTTP ${res.status}). Pastikan file aha-upload.php sudah terpasang di URL tersebut.`,
       };
     }
+    if (data.baseUrl) data.baseUrl = sanitizeHostingerPublicUrl(data.baseUrl);
+    if (data.url) data.url = sanitizeHostingerPublicUrl(data.url);
     return data;
   } catch (err) {
     return {
@@ -661,6 +676,8 @@ export async function uploadFileToHostinger(
         message: `Server Hostinger mengembalikan respon non-JSON (HTTP ${res.status}). Periksa lokasi file aha-upload.php.`,
       };
     }
+    if (data.baseUrl) data.baseUrl = sanitizeHostingerPublicUrl(data.baseUrl);
+    if (data.url) data.url = sanitizeHostingerPublicUrl(data.url);
     return data;
   } catch (err) {
     return {

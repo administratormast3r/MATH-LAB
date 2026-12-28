@@ -14,10 +14,23 @@ const DIST_DIR = path.resolve(__dirname, 'dist');
 const ORDERS_DATA_DIR = path.resolve(__dirname, '.aha-data');
 const ORDERS_DATA_FILE = path.join(ORDERS_DATA_DIR, 'orders.json');
 const VISITORS_DATA_FILE = path.join(ORDERS_DATA_DIR, 'visitors.json');
+const HOSTINGER_DOMAIN_ROOT = (() => {
+  const m = __dirname.match(/^(.*?)[/\\]hbuilds[/\\]versions[/\\][^/\\]+[/\\]nodejs$/i);
+  return m && m[1] ? path.resolve(m[1]) : '';
+})();
 const MODULES_STORAGE_DIR = process.env.AHA_MODULES_DIR
   ? path.resolve(process.env.AHA_MODULES_DIR)
+  : HOSTINGER_DOMAIN_ROOT
+  ? path.join(HOSTINGER_DOMAIN_ROOT, 'modul')
   : path.join(ORDERS_DATA_DIR, 'modul');
-const MODULE_SECRET_FILE = path.join(MODULES_STORAGE_DIR, '..', 'aha-secret.json');
+const MODULE_SECRET_FILE = HOSTINGER_DOMAIN_ROOT
+  ? path.join(HOSTINGER_DOMAIN_ROOT, 'aha-secret.json')
+  : path.join(ORDERS_DATA_DIR, 'aha-secret.json');
+const MODULE_STORAGE_LABEL = process.env.AHA_MODULES_DIR
+  ? path.basename(MODULES_STORAGE_DIR)
+  : HOSTINGER_DOMAIN_ROOT
+  ? `${path.basename(HOSTINGER_DOMAIN_ROOT)}/modul`
+  : '.aha-data/modul';
 const MODULE_ALLOWED_EXTENSIONS = new Set(['xlsm', 'xlsx', 'zip']);
 const MODULE_MAX_BYTES = 25 * 1024 * 1024;
 const MODULE_TOKEN_REGEX = /^[A-Za-z0-9_.\-~+=\/]{16,128}$/;
@@ -233,7 +246,7 @@ async function startLocalServer() {
         success: true,
         baseUrl,
         secretSource: secretMeta.source,
-        message: 'Koneksi Hostinger Node.js Uploader aktif.',
+        message: `Koneksi Hostinger Node.js Uploader aktif (folder simpan: ${MODULE_STORAGE_LABEL}).`,
       });
     }
 
@@ -318,7 +331,7 @@ async function startLocalServer() {
         url: `${baseUrl}${encodeURIComponent(safeFilename)}`,
         baseUrl,
         bytes: binaryBuffer.length,
-        message: `Berhasil mengunggah ${safeFilename} ke server.`,
+        message: `Berhasil mengunggah ${safeFilename} ke folder ${MODULE_STORAGE_LABEL}.`,
       });
     } catch {
       return res.status(500).json({
@@ -336,24 +349,23 @@ async function startLocalServer() {
     if (!MODULE_ALLOWED_EXTENSIONS.has(ext) || safeName !== requested) {
       return next();
     }
-    const resolvedStored = path.resolve(MODULES_STORAGE_DIR, safeName);
-    if (
-      resolvedStored.startsWith(MODULES_STORAGE_DIR + path.sep) &&
-      fs.existsSync(resolvedStored) &&
-      fs.statSync(resolvedStored).isFile()
-    ) {
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      return res.download(resolvedStored, safeName);
-    }
-    const distModDir = path.resolve(DIST_DIR, 'modul');
-    const resolvedDist = path.resolve(distModDir, safeName);
-    if (
-      resolvedDist.startsWith(distModDir + path.sep) &&
-      fs.existsSync(resolvedDist) &&
-      fs.statSync(resolvedDist).isFile()
-    ) {
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      return res.download(resolvedDist, safeName);
+    const candidateDirs = [
+      MODULES_STORAGE_DIR,
+      ...(HOSTINGER_DOMAIN_ROOT
+        ? [path.join(HOSTINGER_DOMAIN_ROOT, 'public_html', 'modul')]
+        : []),
+      path.resolve(DIST_DIR, 'modul'),
+    ];
+    for (const dir of candidateDirs) {
+      const resolvedFile = path.resolve(dir, safeName);
+      if (
+        resolvedFile.startsWith(dir + path.sep) &&
+        fs.existsSync(resolvedFile) &&
+        fs.statSync(resolvedFile).isFile()
+      ) {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        return res.download(resolvedFile, safeName);
+      }
     }
     return res.status(404).type('text/plain').send('File modul tidak ditemukan.');
   });
