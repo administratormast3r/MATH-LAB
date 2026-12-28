@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import crypto from 'crypto';
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
@@ -13,6 +14,65 @@ const DIST_DIR = path.resolve(__dirname, 'dist');
 const ORDERS_DATA_DIR = path.resolve(__dirname, '.aha-data');
 const ORDERS_DATA_FILE = path.join(ORDERS_DATA_DIR, 'orders.json');
 const VISITORS_DATA_FILE = path.join(ORDERS_DATA_DIR, 'visitors.json');
+const MODULES_STORAGE_DIR = process.env.AHA_MODULES_DIR
+  ? path.resolve(process.env.AHA_MODULES_DIR)
+  : path.join(ORDERS_DATA_DIR, 'modul');
+const MODULE_SECRET_FILE = path.join(ORDERS_STORAGE_DIR, '..', 'aha-secret.json');
+const MODULE_ALLOWED_EXTENSIONS = new Set(['xlsm', 'xlsx', 'zip']);
+const MODULE_MAX_BYTES = 25 * 1024 * 1024;
+const MODULE_TOKEN_REGEX = /^[A-Za-z0-9_.\-~+=\/]{16,128}$/;
+
+function isValidModuleToken(token) {
+  return typeof token === 'string' && MODULE_TOKEN_REGEX.test(token.trim());
+}
+
+function constantTimeEquals(a, b) {
+  const bufA = Buffer.from(String(a || ''), 'utf8');
+  const bufB = Buffer.from(String(b || ''), 'utf8');
+  if (bufA.length !== bufB.length || bufA.length === 0) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function loadActiveModuleSecret() {
+  const envSecret = String(process.env.AHA_UPLOAD_SECRET || '').trim();
+  if (isValidModuleToken(envSecret)) {
+    return { token: envSecret, source: 'env' };
+  }
+  try {
+    if (fs.existsSync(MODULE_SECRET_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(MODULE_SECRET_FILE, 'utf-8'));
+      const fileToken = String(parsed?.token || '').trim();
+      if (isValidModuleToken(fileToken)) {
+        return { token: fileToken, source: 'node_secret_file' };
+      }
+    }
+  } catch {
+    // ignore corrupt secret file
+  }
+  return { token: '', source: 'none' };
+}
+
+function resolveModuleAllowedOrigin(req) {
+  const origin = String(req.headers.origin || '').trim();
+  if (!origin) return '';
+  try {
+    const parsed = new URL(origin);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+    const host = parsed.hostname.toLowerCase();
+    const serverHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+      .split(',')[0]
+      .trim()
+      .replace(/:\d+$/, '')
+      .toLowerCase();
+    if (serverHost && host === serverHost) return origin;
+    if (host === 'aha-mathlab.com' || host === 'www.aha-mathlab.com') return origin;
+    if (parsed.protocol === 'https:' && host.endsWith('.run.app')) return origin;
+    if (host === 'localhost' || host === '127.0.0.1') return origin;
+    return '';
+  } catch {
+    return '';
+  }
+}
 
 const DEFAULT_SPREADSHEET_URL =
   process.env.AHA_SPREADSHEET_URL || 'https://s.id/db-mathlab';
@@ -95,12 +155,201 @@ async function startLocalServer() {
   const app = express();
   app.use(express.json({ limit: '5mb' }));
 
-  // CORS sederhana untuk akses lokal
-  app.use((_req, res, next) => {
+  // CORS sederhana untuk endpoint publik non-upload
+  app.use((req, res, next) => {
+    if (req.path === '/modul/aha-upload' || req.path === '/modul/aha-upload.php') {
+      res.setHeader('Vary', 'Origin');
+      const allowedOrigin = resolveModuleAllowedOrigin(req);
+      if (allowedOrigin) {
+        res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+        res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Upload-Token, Authorization');
+      }
+      return next();
+    }
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
     next();
+  });
+
+  // Endpoint Upload Modul Native Node.js (untuk Hostinger Web app / Node.js Hosting)
+  const moduleUploadBodyParsers = [
+    express.text({ type: 'text/plain', limit: '40mb' }),
+    express.json({ limit: '40mb' }),
+  ];
+
+  app.options(['/modul/aha-upload', '/modul/aha-upload.php'], (_req, res) => {
+    return res.status(204).end();
+  });
+
+  app.post(['/modul/aha-upload', '/modul/aha-upload.php'], ...moduleUploadBodyParsers, (req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+
+    const secretMeta = loadActiveModuleSecret();
+    if (!isValidModuleToken(secretMeta.token)) {
+      return res.status(500).json({
+        success: false,
+        secretSource: 'none',
+        message:
+          'AHA_UPLOAD_SECRET belum diatur di server Node.js. Buka Hostinger > Web app > Variabel environment, tambahkan AHA_UPLOAD_SECRET (minimal 16 karakter, sama dengan Token Rahasia di dashboard), lalu Redeploy.',
+      });
+    }
+
+    let payload = {};
+    if (typeof req.body === 'string' && req.body.trim()) {
+      try {
+        payload = JSON.parse(req.body);
+      } catch {
+        return res.status(400).json({ success: false, message: 'Payload JSON tidak valid.' });
+      }
+    } else if (req.body && typeof req.body === 'object') {
+      payload = req.body;
+    }
+
+    const providedToken = String(
+      req.headers['x-upload-token'] || payload.token || ''
+    ).trim();
+
+    if (!providedToken || !constantTimeEquals(secretMeta.token, providedToken)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Token autentikasi Hostinger tidak valid.',
+      });
+    }
+
+    const baseUrl = `${getBaseUrl(req)}/modul/`;
+    const action = String(payload.action || 'upload').trim();
+
+    if (action === 'ping') {
+      fs.mkdirSync(MODULES_STORAGE_DIR, { recursive: true });
+      return res.json({
+        success: true,
+        baseUrl,
+        secretSource: secretMeta.source,
+        message: 'Koneksi Hostinger Node.js Uploader aktif.',
+      });
+    }
+
+    if (action === 'save_secret') {
+      if (secretMeta.source === 'env') {
+        return res.status(400).json({
+          success: false,
+          message:
+            'Token saat ini dikunci oleh Variabel Environment AHA_UPLOAD_SECRET di Hostinger. Ubah nilainya langsung di menu Web app > Variabel environment lalu Redeploy.',
+        });
+      }
+      const newToken = String(payload.new_token || '').trim();
+      if (!isValidModuleToken(newToken)) {
+        return res.status(400).json({
+          success: false,
+          message:
+            'Format token baru tidak valid. Gunakan 16-128 karakter huruf, angka, atau simbol aman (_ . - ~ + = /).',
+        });
+      }
+      try {
+        fs.mkdirSync(path.dirname(MODULE_SECRET_FILE), { recursive: true });
+        fs.writeFileSync(
+          MODULE_SECRET_FILE,
+          JSON.stringify({ token: newToken, updatedAt: formatNow() }, null, 2),
+          { encoding: 'utf-8', mode: 0o600 }
+        );
+        return res.json({
+          success: true,
+          secretLocation: 'node_secret_file',
+          message: 'Token rahasia server Node.js berhasil diperbarui.',
+        });
+      } catch {
+        return res.status(500).json({
+          success: false,
+          message: 'Gagal menyimpan token rahasia ke penyimpanan server.',
+        });
+      }
+    }
+
+    const rawFilename = String(payload.filename || '').trim();
+    const baseName = path.basename(rawFilename.replace(/\\/g, '/'));
+    const safeFilename = baseName
+      .replace(/[^A-Za-z0-9._-]+/g, '_')
+      .replace(/\.{2,}/g, '.');
+    const ext = path.extname(safeFilename).slice(1).toLowerCase();
+
+    if (!safeFilename || safeFilename.includes('..') || !MODULE_ALLOWED_EXTENSIONS.has(ext)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Nama atau ekstensi file tidak diizinkan. Hanya .xlsm, .xlsx, atau .zip.',
+      });
+    }
+
+    const rawB64 = String(payload.base64 || '')
+      .trim()
+      .replace(/^data:[^;]+;base64,/, '');
+    if (!rawB64) {
+      return res.status(400).json({ success: false, message: 'Data file kosong.' });
+    }
+
+    const binaryBuffer = Buffer.from(rawB64, 'base64');
+    if (binaryBuffer.length === 0) {
+      return res.status(400).json({ success: false, message: 'Data base64 tidak valid.' });
+    }
+    if (binaryBuffer.length > MODULE_MAX_BYTES) {
+      return res.status(413).json({
+        success: false,
+        message: 'Ukuran file melebihi batas 25 MB.',
+      });
+    }
+
+    try {
+      fs.mkdirSync(MODULES_STORAGE_DIR, { recursive: true });
+      const targetPath = path.resolve(MODULES_STORAGE_DIR, safeFilename);
+      if (!targetPath.startsWith(MODULES_STORAGE_DIR + path.sep)) {
+        return res.status(400).json({ success: false, message: 'Lokasi file tidak valid.' });
+      }
+      fs.writeFileSync(targetPath, binaryBuffer);
+      return res.json({
+        success: true,
+        filename: safeFilename,
+        url: `${baseUrl}${encodeURIComponent(safeFilename)}`,
+        baseUrl,
+        bytes: binaryBuffer.length,
+        message: `Berhasil mengunggah ${safeFilename} ke server.`,
+      });
+    } catch {
+      return res.status(500).json({
+        success: false,
+        message: 'Gagal menyimpan file modul ke server.',
+      });
+    }
+  });
+
+  // Unduhan langsung hanya untuk file modul yang diizinkan (.xlsm/.xlsx/.zip)
+  app.get('/modul/:filename', (req, res, next) => {
+    const requested = String(req.params.filename || '').trim();
+    const safeName = path.basename(requested);
+    const ext = path.extname(safeName).slice(1).toLowerCase();
+    if (!MODULE_ALLOWED_EXTENSIONS.has(ext) || safeName !== requested) {
+      return next();
+    }
+    const resolvedStored = path.resolve(MODULES_STORAGE_DIR, safeName);
+    if (
+      resolvedStored.startsWith(MODULES_STORAGE_DIR + path.sep) &&
+      fs.existsSync(resolvedStored) &&
+      fs.statSync(resolvedStored).isFile()
+    ) {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      return res.download(resolvedStored, safeName);
+    }
+    const distModDir = path.resolve(DIST_DIR, 'modul');
+    const resolvedDist = path.resolve(distModDir, safeName);
+    if (
+      resolvedDist.startsWith(distModDir + path.sep) &&
+      fs.existsSync(resolvedDist) &&
+      fs.statSync(resolvedDist).isFile()
+    ) {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      return res.download(resolvedDist, safeName);
+    }
+    return res.status(404).type('text/plain').send('File modul tidak ditemukan.');
   });
 
   // Endpoint Konfigurasi Server
@@ -617,7 +866,22 @@ async function startLocalServer() {
       }
     );
 
-    app.use(express.static(DIST_DIR, { index: false }));
+    // Blokir akses HTTP langsung ke file sensitif (.php, .htaccess, aha-secret)
+    app.use((req, res, next) => {
+      const lowerPath = String(req.path || '').toLowerCase();
+      if (
+        lowerPath.endsWith('.php') ||
+        lowerPath.includes('aha-secret') ||
+        lowerPath.endsWith('/.htaccess') ||
+        lowerPath === '/.htaccess' ||
+        lowerPath.includes('/.aha-')
+      ) {
+        return res.status(403).type('text/plain').send('Akses ditolak.');
+      }
+      return next();
+    });
+
+    app.use(express.static(DIST_DIR, { index: false, dotfiles: 'deny' }));
 
     // Real HTTP 404 for unknown routes (no soft-404 index.html fallback)
     app.use((req, res) => {

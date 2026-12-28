@@ -141,6 +141,8 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
         return 'Sumber token: aha-secret.php di folder modul (dilindungi .htaccess).';
       case 'env':
         return 'Sumber token: environment variable AHA_UPLOAD_SECRET.';
+      case 'node_secret_file':
+        return 'Sumber token: penyimpanan rahasia server Node.js (.aha-data/aha-secret.json).';
       case 'embedded':
         return 'Sumber token: token bawaan di dalam aha-upload.php (bisa dipindahkan dengan tombol Upload aha-secret.php ke Server).';
       default:
@@ -766,7 +768,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
                 type="url"
                 value={draft.hostingerUploadEndpointUrl || ''}
                 onChange={(e) => updateField('hostingerUploadEndpointUrl', e.target.value)}
-                placeholder="https://domainanda.com/modul/aha-upload.php"
+                placeholder="https://aha-mathlab.com/modul/aha-upload"
                 className={`${inputClass} mt-1 font-mono text-xs`}
               />
             </div>
@@ -832,7 +834,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
 
           <p className="text-[11px] text-slate-500 dark:text-emerald-200/65">
             <strong>Catatan Google Drive:</strong> Pastikan <code className="font-mono">Code.gs</code> terbaru sudah disalin ke Apps Script, jalankan fungsi <code className="font-mono">authorizeDriveAccess</code> untuk menyetujui izin Google Drive, lalu klik <em>Deploy &gt; New Version</em>.{' '}
-            <strong>Catatan Hostinger:</strong> Untuk pemasangan pertama kali, unggah <code className="font-mono">aha-secret.php</code> sekali ke satu level di atas <code className="font-mono">public_html/</code> (atau unggah <code className="font-mono">aha-upload.php</code> bertoken ke <code className="font-mono">public_html/modul/</code>). Setelah koneksi aktif, pembaruan token bisa langsung dikirim lewat tombol <strong>Upload aha-secret.php ke Server</strong>.
+            <strong>Catatan Hostinger Web app (Node.js):</strong> Tidak perlu file PHP. Tambahkan <code className="font-mono">AHA_UPLOAD_SECRET</code> di panel Hostinger (<em>Web app &rarr; Variabel environment</em>) dengan nilai sama seperti Token Rahasia di atas, lalu Redeploy dan isi URL endpoint <code className="font-mono">https://domainanda.com/modul/aha-upload</code>. (File <code className="font-mono">aha-upload.php</code> &amp; <code className="font-mono">aha-secret.php</code> hanya untuk hosting PHP/Apache klasik.)
           </p>
         </div>
       </div>
