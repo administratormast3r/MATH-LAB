@@ -32,6 +32,8 @@ export interface HostingerUploadResponse {
   filename?: string;
   url?: string;
   baseUrl?: string;
+  secretLocation?: string;
+  secretSource?: string;
   message?: string;
 }
 
@@ -139,8 +141,53 @@ export function inferHostingerBaseUrlFromEndpoint(endpointUrl: string): string {
   }
 }
 
+const HOSTINGER_TOKEN_REGEX = /^[A-Za-z0-9_.\-~+=\/]{16,128}$/;
+
+export function isValidHostingerToken(token: string): boolean {
+  return HOSTINGER_TOKEN_REGEX.test(String(token || '').trim());
+}
+
+export function buildHostingerSecretPhpContent(secretToken: string): string {
+  const clean = String(secretToken || '').trim();
+  if (!isValidHostingerToken(clean)) {
+    throw new Error(
+      'Token tidak valid. Gunakan 16-128 karakter huruf, angka, atau simbol aman (_ . - ~ + = /).'
+    );
+  }
+  return `<?php
+// AHA MATH LAB — Token Rahasia Uploader Hostinger
+// Simpan file ini satu level di atas public_html/ (disarankan) atau di public_html/modul/ (dilindungi .htaccess).
+return '${clean}';
+`;
+}
+
+export function downloadHostingerSecretPhp(secretToken: string): void {
+  const php = buildHostingerSecretPhpContent(secretToken);
+  const blob = new Blob([php], { type: 'application/x-php;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'aha-secret.php';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export function extractTokenFromSecretPhp(rawText: string): string {
+  const text = String(rawText || '').trim();
+  if (!text) return '';
+  if (isValidHostingerToken(text)) return text;
+  const phpReturnMatch = text.match(/return\s+(['"])([A-Za-z0-9_.\-~+=\/]{16,128})\1\s*;/);
+  if (phpReturnMatch && phpReturnMatch[2] && isValidHostingerToken(phpReturnMatch[2])) {
+    return phpReturnMatch[2];
+  }
+  return '';
+}
+
 export function buildHostingerPhpUploaderScript(secretToken: string): string {
-  const safeToken = String(secretToken || '').replace(/['\\\r\n]/g, '');
+  const clean = String(secretToken || '').trim();
+  const safeToken = isValidHostingerToken(clean) ? clean : clean.replace(/[^A-Za-z0-9_.\-~+=\/]/g, '');
   return `<?php
 /**
  * AHA MATH LAB — Endpoint Upload Otomatis Modul Excel (.xlsm) untuk Hostinger
@@ -150,15 +197,55 @@ export function buildHostingerPhpUploaderScript(secretToken: string): string {
  * 2. Unggah file ini sebagai: aha-upload.php
  * 3. URL endpoint Anda adalah: https://domainanda.com/modul/aha-upload.php
  * 4. Pastikan folder tersebut memiliki izin tulis (CHMOD 755 atau 775).
- * 5. Kembali ke Dashboard Admin > Modul & Prefix > tab Prefix Lisensi (Admin),
- *    tempel URL endpoint di atas, lalu klik "Buat Link Otomatis & Upload".
+ * 5. Kembali ke Dashboard Admin > Pengaturan Lanjutan > Metode & Link Pengiriman,
+ *    tempel URL endpoint di atas, lalu klik "Uji Koneksi" atau "Buat Link Otomatis & Upload".
+ *
+ * Prioritas Token Rahasia:
+ * 1) Environment variable AHA_UPLOAD_SECRET
+ * 2) File aha-secret.php (satu level di atas public_html/, di public_html/, atau di folder modul/)
+ * 3) Token bawaan di bawah ini (fallback saat pemasangan pertama)
  */
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: POST, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, X-Upload-Token, Authorization');
+header('Vary: Origin');
+
+function resolveAllowedOrigin(): string {
+    $origin = isset($_SERVER['HTTP_ORIGIN']) ? trim((string) $_SERVER['HTTP_ORIGIN']) : '';
+    if ($origin === '') {
+        return '';
+    }
+    $parsed = parse_url($origin);
+    if (!is_array($parsed) || empty($parsed['scheme']) || empty($parsed['host'])) {
+        return '';
+    }
+    $scheme = strtolower($parsed['scheme']);
+    $host = strtolower($parsed['host']);
+    if ($scheme !== 'https' && $scheme !== 'http') {
+        return '';
+    }
+    $serverHost = isset($_SERVER['HTTP_HOST']) ? strtolower(preg_replace('/:\\d+$/', '', (string) $_SERVER['HTTP_HOST'])) : '';
+    if ($serverHost !== '' && $host === $serverHost) {
+        return $origin;
+    }
+    if ($host === 'aha-mathlab.com' || $host === 'www.aha-mathlab.com') {
+        return $origin;
+    }
+    if ($scheme === 'https' && substr($host, -8) === '.run.app') {
+        return $origin;
+    }
+    if ($host === 'localhost' || $host === '127.0.0.1') {
+        return $origin;
+    }
+    return '';
+}
+
+$allowedOrigin = resolveAllowedOrigin();
+if ($allowedOrigin !== '') {
+    header('Access-Control-Allow-Origin: ' . $allowedOrigin);
+    header('Access-Control-Allow-Methods: POST, OPTIONS');
+    header('Access-Control-Allow-Headers: Content-Type, X-Upload-Token, Authorization');
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(204);
@@ -171,8 +258,54 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-$SECRET_TOKEN = '${safeToken}';
-if (strlen($SECRET_TOKEN) < 16) {
+function isValidAhaToken(string $token): bool {
+    return (bool) preg_match('/^[A-Za-z0-9_.\\-~+=\\/]{16,128}$/', $token);
+}
+
+$EMBEDDED_TOKEN = '${safeToken}';
+
+function loadAhaUploadSecret(string $fallbackToken): array {
+    $envSecret = getenv('AHA_UPLOAD_SECRET');
+    if (is_string($envSecret) && isValidAhaToken(trim($envSecret))) {
+        return ['token' => trim($envSecret), 'source' => 'env'];
+    }
+
+    $candidateFiles = [
+        ['path' => dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'aha-secret.php', 'source' => 'parent'],
+        ['path' => dirname(__DIR__) . DIRECTORY_SEPARATOR . 'aha-secret.php', 'source' => 'public_html'],
+        ['path' => __DIR__ . DIRECTORY_SEPARATOR . 'aha-secret.php', 'source' => 'modul'],
+        ['path' => dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . '.aha-secret', 'source' => 'parent'],
+        ['path' => __DIR__ . DIRECTORY_SEPARATOR . '.aha-secret', 'source' => 'modul'],
+    ];
+
+    foreach ($candidateFiles as $entry) {
+        $file = $entry['path'];
+        if (!is_file($file) || !is_readable($file)) {
+            continue;
+        }
+        if (strtolower(pathinfo($file, PATHINFO_EXTENSION)) === 'php') {
+            $loaded = include $file;
+            if (is_string($loaded) && isValidAhaToken(trim($loaded))) {
+                return ['token' => trim($loaded), 'source' => $entry['source']];
+            }
+        } else {
+            $raw = file_get_contents($file);
+            if (is_string($raw) && isValidAhaToken(trim($raw))) {
+                return ['token' => trim($raw), 'source' => $entry['source']];
+            }
+        }
+    }
+
+    if (isValidAhaToken($fallbackToken)) {
+        return ['token' => $fallbackToken, 'source' => 'embedded'];
+    }
+
+    return ['token' => '', 'source' => 'none'];
+}
+
+$secretMeta = loadAhaUploadSecret($EMBEDDED_TOKEN);
+$SECRET_TOKEN = $secretMeta['token'];
+if (!isValidAhaToken($SECRET_TOKEN)) {
     http_response_code(500);
     echo json_encode(['success' => false, 'message' => 'Token uploader belum dikonfigurasi dengan benar.']);
     exit;
@@ -209,7 +342,59 @@ if ($action === 'ping') {
     echo json_encode([
         'success' => true,
         'baseUrl' => $baseUrl,
+        'secretSource' => $secretMeta['source'],
         'message' => 'Koneksi Hostinger Uploader aktif.'
+    ]);
+    exit;
+}
+
+if ($action === 'save_secret') {
+    $newToken = isset($jsonData['new_token']) ? trim((string) $jsonData['new_token']) : '';
+    if (!isValidAhaToken($newToken)) {
+        http_response_code(400);
+        echo json_encode([
+            'success' => false,
+            'message' => 'Format token baru tidak valid. Gunakan 16-128 karakter huruf, angka, atau simbol aman (_ . - ~ + = /).'
+        ]);
+        exit;
+    }
+
+    $phpContent = "<?php\\n// AHA MATH LAB — Token Rahasia Uploader Hostinger\\nreturn " . var_export($newToken, true) . ";\\n";
+
+    $publicHtmlDir = dirname(__DIR__, 1);
+    $twoUpDir = dirname(__DIR__, 2);
+    $preferParent = (strtolower(basename($publicHtmlDir)) === 'public_html') && is_dir($twoUpDir) && is_writable($twoUpDir);
+
+    if ($preferParent) {
+        $targetFile = $twoUpDir . DIRECTORY_SEPARATOR . 'aha-secret.php';
+        $locationLabel = 'parent';
+    } else {
+        $targetFile = __DIR__ . DIRECTORY_SEPARATOR . 'aha-secret.php';
+        $locationLabel = 'modul';
+        $htaccessPath = __DIR__ . DIRECTORY_SEPARATOR . '.htaccess';
+        if (!file_exists($htaccessPath)) {
+            $htContent = "Options -Indexes\\n\\n<IfModule mod_authz_core.c>\\n  <FilesMatch \\"^(aha-secret\\\\.php|\\\\.aha-secret|\\\\.htaccess)$\\">\\n    Require all denied\\n  </FilesMatch>\\n</IfModule>\\n<IfModule !mod_authz_core.c>\\n  <FilesMatch \\"^(aha-secret\\\\.php|\\\\.aha-secret|\\\\.htaccess)$\\">\\n    Order allow,deny\\n    Deny from all\\n  </FilesMatch>\\n</IfModule>\\n";
+            @file_put_contents($htaccessPath, $htContent);
+        }
+    }
+
+    $written = @file_put_contents($targetFile, $phpContent, LOCK_EX);
+    if ($written === false) {
+        http_response_code(500);
+        echo json_encode([
+            'success' => false,
+            'message' => 'Server menolak penulisan aha-secret.php. Periksa izin tulis folder atau unggah aha-secret.php secara manual melalui File Manager Hostinger.'
+        ]);
+        exit;
+    }
+    @chmod($targetFile, 0600);
+
+    echo json_encode([
+        'success' => true,
+        'secretLocation' => $locationLabel,
+        'message' => $locationLabel === 'parent'
+            ? 'aha-secret.php berhasil disimpan di luar public_html (satu level di atas public_html).'
+            : 'aha-secret.php berhasil disimpan di folder modul dan dilindungi .htaccess.'
     ]);
     exit;
 }
@@ -297,6 +482,69 @@ export function downloadHostingerPhpUploader(secretToken: string): void {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+export async function uploadHostingerSecretToServer(
+  endpointUrl: string,
+  currentActiveToken: string,
+  newSecretToken: string
+): Promise<HostingerUploadResponse> {
+  const target = normalizeHttpUrl(endpointUrl);
+  if (!target) {
+    return { success: false, message: 'URL Endpoint Upload Hostinger belum diisi.' };
+  }
+  if (!/^https:\/\//i.test(target) && !/^http:\/\/(localhost|127\.0\.0\.1)/i.test(target)) {
+    return {
+      success: false,
+      message: 'URL Endpoint Hostinger harus menggunakan HTTPS demi keamanan token.',
+    };
+  }
+  const activeToken = String(currentActiveToken || '').trim();
+  const nextToken = String(newSecretToken || '').trim();
+  if (!isValidHostingerToken(activeToken)) {
+    return {
+      success: false,
+      message:
+        'Token aktif di server (minimal 16 karakter) diperlukan untuk otorisasi sebelum memperbarui aha-secret.php.',
+    };
+  }
+  if (!isValidHostingerToken(nextToken)) {
+    return {
+      success: false,
+      message:
+        'Token baru tidak valid. Gunakan 16-128 karakter huruf, angka, atau simbol aman (_ . - ~ + = /).',
+    };
+  }
+  try {
+    const res = await fetch(target, {
+      method: 'POST',
+      mode: 'cors',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8',
+      },
+      body: JSON.stringify({
+        action: 'save_secret',
+        token: activeToken,
+        new_token: nextToken,
+      }),
+    });
+    const text = await res.text();
+    let data: HostingerUploadResponse = { success: false };
+    try {
+      data = JSON.parse(text) as HostingerUploadResponse;
+    } catch {
+      return {
+        success: false,
+        message: `Respon server Hostinger bukan JSON valid (HTTP ${res.status}). Pastikan aha-upload.php versi terbaru sudah terpasang di URL tersebut.`,
+      };
+    }
+    return data;
+  } catch (err) {
+    return {
+      success: false,
+      message: `Gagal mengunggah aha-secret.php ke server (${err instanceof Error ? err.message : String(err)}).`,
+    };
+  }
 }
 
 export async function ensureGoogleDriveModuleFolder(

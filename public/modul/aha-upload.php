@@ -6,7 +6,7 @@
  * dan tidak hilang setiap kali aplikasi di-deploy ulang ke public_html/.
  *
  * Konfigurasi Token Rahasia (Pilih salah satu agar aman & tidak tertimpa deploy):
- * 1) Buat file `aha-secret.php` SATU LEVEL DI ATAS public_html/ (disarankan), berisi:
+ * 1) Buat/unggah file `aha-secret.php` SATU LEVEL DI ATAS public_html/ (disarankan), berisi:
  *      <?php return 'TOKEN_RAHASIA_MINIMAL_16_KARAKTER';
  *    atau letakkan `aha-secret.php` di folder ini (dilindungi .htaccess).
  * 2) Atau atur environment variable server: AHA_UPLOAD_SECRET
@@ -16,9 +16,44 @@
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: POST, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, X-Upload-Token, Authorization');
+header('Vary: Origin');
+
+function resolveAllowedOrigin(): string {
+    $origin = isset($_SERVER['HTTP_ORIGIN']) ? trim((string) $_SERVER['HTTP_ORIGIN']) : '';
+    if ($origin === '') {
+        return '';
+    }
+    $parsed = parse_url($origin);
+    if (!is_array($parsed) || empty($parsed['scheme']) || empty($parsed['host'])) {
+        return '';
+    }
+    $scheme = strtolower($parsed['scheme']);
+    $host = strtolower($parsed['host']);
+    if ($scheme !== 'https' && $scheme !== 'http') {
+        return '';
+    }
+    $serverHost = isset($_SERVER['HTTP_HOST']) ? strtolower(preg_replace('/:\d+$/', '', (string) $_SERVER['HTTP_HOST'])) : '';
+    if ($serverHost !== '' && $host === $serverHost) {
+        return $origin;
+    }
+    if ($host === 'aha-mathlab.com' || $host === 'www.aha-mathlab.com') {
+        return $origin;
+    }
+    if ($scheme === 'https' && substr($host, -8) === '.run.app') {
+        return $origin;
+    }
+    if ($host === 'localhost' || $host === '127.0.0.1') {
+        return $origin;
+    }
+    return '';
+}
+
+$allowedOrigin = resolveAllowedOrigin();
+if ($allowedOrigin !== '') {
+    header('Access-Control-Allow-Origin: ' . $allowedOrigin);
+    header('Access-Control-Allow-Methods: POST, OPTIONS');
+    header('Access-Control-Allow-Headers: Content-Type, X-Upload-Token, Authorization');
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(204);
@@ -31,46 +66,53 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-function loadAhaUploadSecret(): string {
+function isValidAhaToken(string $token): bool {
+    return (bool) preg_match('/^[A-Za-z0-9_.\-~+=\/]{16,128}$/', $token);
+}
+
+function loadAhaUploadSecret(): array {
     $envSecret = getenv('AHA_UPLOAD_SECRET');
-    if (is_string($envSecret) && strlen(trim($envSecret)) >= 16) {
-        return trim($envSecret);
+    if (is_string($envSecret) && isValidAhaToken(trim($envSecret))) {
+        return ['token' => trim($envSecret), 'source' => 'env'];
     }
 
     $candidateFiles = [
-        dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'aha-secret.php',
-        dirname(__DIR__) . DIRECTORY_SEPARATOR . 'aha-secret.php',
-        __DIR__ . DIRECTORY_SEPARATOR . 'aha-secret.php',
-        dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . '.aha-secret',
-        __DIR__ . DIRECTORY_SEPARATOR . '.aha-secret',
+        ['path' => dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'aha-secret.php', 'source' => 'parent'],
+        ['path' => dirname(__DIR__) . DIRECTORY_SEPARATOR . 'aha-secret.php', 'source' => 'public_html'],
+        ['path' => __DIR__ . DIRECTORY_SEPARATOR . 'aha-secret.php', 'source' => 'modul'],
+        ['path' => dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . '.aha-secret', 'source' => 'parent'],
+        ['path' => __DIR__ . DIRECTORY_SEPARATOR . '.aha-secret', 'source' => 'modul'],
     ];
 
-    foreach ($candidateFiles as $file) {
+    foreach ($candidateFiles as $entry) {
+        $file = $entry['path'];
         if (!is_file($file) || !is_readable($file)) {
             continue;
         }
         if (strtolower(pathinfo($file, PATHINFO_EXTENSION)) === 'php') {
             $loaded = include $file;
-            if (is_string($loaded) && strlen(trim($loaded)) >= 16) {
-                return trim($loaded);
+            if (is_string($loaded) && isValidAhaToken(trim($loaded))) {
+                return ['token' => trim($loaded), 'source' => $entry['source']];
             }
         } else {
             $raw = file_get_contents($file);
-            if (is_string($raw) && strlen(trim($raw)) >= 16) {
-                return trim($raw);
+            if (is_string($raw) && isValidAhaToken(trim($raw))) {
+                return ['token' => trim($raw), 'source' => $entry['source']];
             }
         }
     }
 
-    return '';
+    return ['token' => '', 'source' => 'none'];
 }
 
-$SECRET_TOKEN = loadAhaUploadSecret();
-if (strlen($SECRET_TOKEN) < 16) {
+$secretMeta = loadAhaUploadSecret();
+$SECRET_TOKEN = $secretMeta['token'];
+if (!isValidAhaToken($SECRET_TOKEN)) {
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'message' => 'Token uploader Hostinger belum diatur. Simpan token di aha-secret.php (satu level di atas public_html) atau unduh aha-upload.php bertoken dari menu Pengaturan Lanjutan > Metode & Link Pengiriman.'
+        'secretSource' => 'none',
+        'message' => 'Token uploader Hostinger belum diatur. Unduh aha-secret.php lalu unggah sekali ke satu level di atas public_html/ (atau gunakan aha-upload.php bertoken dari menu Pengaturan Lanjutan > Metode & Link Pengiriman).'
     ]);
     exit;
 }
@@ -102,11 +144,64 @@ $scriptDir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/'
 $baseUrl = $scheme . '://' . $host . ($scriptDir !== '' ? $scriptDir . '/' : '/');
 
 $action = isset($jsonData['action']) ? trim((string) $jsonData['action']) : 'upload';
+
 if ($action === 'ping') {
     echo json_encode([
         'success' => true,
         'baseUrl' => $baseUrl,
+        'secretSource' => $secretMeta['source'],
         'message' => 'Koneksi Hostinger Uploader aktif.'
+    ]);
+    exit;
+}
+
+if ($action === 'save_secret') {
+    $newToken = isset($jsonData['new_token']) ? trim((string) $jsonData['new_token']) : '';
+    if (!isValidAhaToken($newToken)) {
+        http_response_code(400);
+        echo json_encode([
+            'success' => false,
+            'message' => 'Format token baru tidak valid. Gunakan 16-128 karakter huruf, angka, atau simbol aman (_ . - ~ + = /).'
+        ]);
+        exit;
+    }
+
+    $phpContent = "<?php\n// AHA MATH LAB — Token Rahasia Uploader Hostinger\nreturn " . var_export($newToken, true) . ";\n";
+
+    $publicHtmlDir = dirname(__DIR__, 1);
+    $twoUpDir = dirname(__DIR__, 2);
+    $preferParent = (strtolower(basename($publicHtmlDir)) === 'public_html') && is_dir($twoUpDir) && is_writable($twoUpDir);
+
+    if ($preferParent) {
+        $targetFile = $twoUpDir . DIRECTORY_SEPARATOR . 'aha-secret.php';
+        $locationLabel = 'parent';
+    } else {
+        $targetFile = __DIR__ . DIRECTORY_SEPARATOR . 'aha-secret.php';
+        $locationLabel = 'modul';
+        $htaccessPath = __DIR__ . DIRECTORY_SEPARATOR . '.htaccess';
+        if (!file_exists($htaccessPath)) {
+            $htContent = "Options -Indexes\n\n<IfModule mod_authz_core.c>\n  <FilesMatch \"^(aha-secret\\.php|\\.aha-secret|\\.htaccess)$\">\n    Require all denied\n  </FilesMatch>\n</IfModule>\n<IfModule !mod_authz_core.c>\n  <FilesMatch \"^(aha-secret\\.php|\\.aha-secret|\\.htaccess)$\">\n    Order allow,deny\n    Deny from all\n  </FilesMatch>\n</IfModule>\n";
+            @file_put_contents($htaccessPath, $htContent);
+        }
+    }
+
+    $written = @file_put_contents($targetFile, $phpContent, LOCK_EX);
+    if ($written === false) {
+        http_response_code(500);
+        echo json_encode([
+            'success' => false,
+            'message' => 'Server menolak penulisan aha-secret.php. Periksa izin tulis folder atau unggah aha-secret.php secara manual melalui File Manager Hostinger.'
+        ]);
+        exit;
+    }
+    @chmod($targetFile, 0600);
+
+    echo json_encode([
+        'success' => true,
+        'secretLocation' => $locationLabel,
+        'message' => $locationLabel === 'parent'
+            ? 'aha-secret.php berhasil disimpan di luar public_html (satu level di atas public_html).'
+            : 'aha-secret.php berhasil disimpan di folder modul dan dilindungi .htaccess.'
     ]);
     exit;
 }

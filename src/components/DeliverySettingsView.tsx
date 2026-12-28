@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   CloudUpload,
   Download,
   Eye,
   EyeOff,
+  FileKey2,
   FileSpreadsheet,
   HardDrive,
   Link2,
@@ -13,6 +14,7 @@ import {
   Save,
   Send,
   Server,
+  Upload,
 } from 'lucide-react';
 import {
   loadSiteConfig,
@@ -23,10 +25,14 @@ import {
 } from '../services/siteConfig';
 import {
   downloadHostingerPhpUploader,
+  downloadHostingerSecretPhp,
   extractGoogleDriveFolderId,
+  extractTokenFromSecretPhp,
   generateAndAutoUploadCatalogModules,
   generateHostingerUploadSecret,
+  isValidHostingerToken,
   pingHostingerUploader,
+  uploadHostingerSecretToServer,
   type AutoUploadBundleResult,
 } from '../services/moduleUploadService';
 
@@ -47,6 +53,12 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
   const [autoUploadResult, setAutoUploadResult] = useState<AutoUploadBundleResult | null>(null);
   const [showHostingerToken, setShowHostingerToken] = useState(false);
   const [testingHostinger, setTestingHostinger] = useState(false);
+  const [uploadingSecret, setUploadingSecret] = useState(false);
+  const [previousServerToken, setPreviousServerToken] = useState<string>(() =>
+    String(loadSiteConfig().hostingerUploadSecret || '').trim()
+  );
+  const [showOldTokenInput, setShowOldTokenInput] = useState(false);
+  const secretFileInputRef = useRef<HTMLInputElement | null>(null);
   const [hostingerPingFeedback, setHostingerPingFeedback] = useState<{
     ok: boolean;
     text: string;
@@ -55,6 +67,10 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
   useEffect(() => {
     if (!dirty) {
       setDraft(liveConfig);
+      const savedToken = String(liveConfig.hostingerUploadSecret || '').trim();
+      if (savedToken) {
+        setPreviousServerToken(savedToken);
+      }
     }
   }, [liveConfig, dirty]);
 
@@ -115,9 +131,159 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
     }
   };
 
+  const formatSecretSourceLabel = (source?: string): string => {
+    switch (source) {
+      case 'parent':
+        return 'Sumber token: aha-secret.php di luar public_html (disarankan).';
+      case 'public_html':
+        return 'Sumber token: aha-secret.php di public_html.';
+      case 'modul':
+        return 'Sumber token: aha-secret.php di folder modul (dilindungi .htaccess).';
+      case 'env':
+        return 'Sumber token: environment variable AHA_UPLOAD_SECRET.';
+      case 'embedded':
+        return 'Sumber token: token bawaan di dalam aha-upload.php (bisa dipindahkan dengan tombol Upload aha-secret.php ke Server).';
+      default:
+        return '';
+    }
+  };
+
+  const handleDownloadHostingerSecret = () => {
+    const existingToken = String(draft.hostingerUploadSecret || '').trim();
+    const tokenToUse = isValidHostingerToken(existingToken)
+      ? existingToken
+      : generateHostingerUploadSecret();
+    try {
+      downloadHostingerSecretPhp(tokenToUse);
+      const nextCfg: SiteConfig = {
+        ...draft,
+        hostingerUploadSecret: tokenToUse,
+      };
+      setDraft(nextCfg);
+      saveSiteConfig(nextCfg);
+      void syncSiteConfigToSpreadsheet(nextCfg);
+      setHostingerPingFeedback({
+        ok: true,
+        text: 'File aha-secret.php berhasil diunduh. Unggah sekali ke satu level di atas public_html/ (disarankan) atau ke public_html/modul/ melalui File Manager Hostinger.',
+      });
+      onToast('success', 'File aha-secret.php berhasil diunduh.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal membuat file aha-secret.php.';
+      setHostingerPingFeedback({ ok: false, text: msg });
+      onToast('error', msg);
+    }
+  };
+
+  const handleUploadHostingerSecretToServer = async (overrideNewToken?: string) => {
+    const endpoint = String(draft.hostingerUploadEndpointUrl || '').trim();
+    const candidateNewToken = String(
+      overrideNewToken !== undefined ? overrideNewToken : draft.hostingerUploadSecret || ''
+    ).trim();
+    const newToken = isValidHostingerToken(candidateNewToken)
+      ? candidateNewToken
+      : generateHostingerUploadSecret();
+    const authToken = String(
+      previousServerToken || liveConfig.hostingerUploadSecret || candidateNewToken
+    ).trim();
+
+    if (!endpoint) {
+      const msg = 'Isi URL Endpoint Upload Hostinger (HTTPS) terlebih dahulu.';
+      setHostingerPingFeedback({ ok: false, text: msg });
+      onToast('error', msg);
+      return;
+    }
+    if (!isValidHostingerToken(authToken)) {
+      setShowOldTokenInput(true);
+      const msg =
+        'Masukkan token lama yang sedang aktif di server untuk otorisasi, atau unggah aha-secret.php sekali secara manual via File Manager Hostinger.';
+      setHostingerPingFeedback({ ok: false, text: msg });
+      onToast('error', msg);
+      return;
+    }
+
+    setUploadingSecret(true);
+    setHostingerPingFeedback(null);
+    try {
+      const res = await uploadHostingerSecretToServer(endpoint, authToken, newToken);
+      if (res.success) {
+        const nextCfg: SiteConfig = {
+          ...draft,
+          hostingerUploadSecret: newToken,
+        };
+        setDraft(nextCfg);
+        setPreviousServerToken(newToken);
+        setShowOldTokenInput(false);
+        saveSiteConfig(nextCfg);
+        const syncRes = await syncSiteConfigToSpreadsheet(nextCfg);
+        setDirty(false);
+        const extra = syncRes.synced
+          ? ' Token juga sudah tersinkron ke Google Spreadsheet.'
+          : ' Token tersimpan lokal (sinkron ke Google Spreadsheet akan dilanjutkan otomatis).';
+        setHostingerPingFeedback({
+          ok: true,
+          text: `${res.message || 'aha-secret.php berhasil diperbarui di server.'}${extra}`,
+        });
+        onToast('success', 'aha-secret.php berhasil diunggah ke server Hostinger.');
+      } else {
+        if (/tidak valid/i.test(res.message || '')) {
+          setShowOldTokenInput(true);
+        }
+        setHostingerPingFeedback({
+          ok: false,
+          text:
+            res.message ||
+            'Gagal mengunggah aha-secret.php ke server. Untuk pemasangan pertama kali, unggah manual sekali lewat File Manager Hostinger.',
+        });
+        onToast('error', res.message || 'Gagal mengunggah aha-secret.php ke server.');
+      }
+    } finally {
+      setUploadingSecret(false);
+    }
+  };
+
+  const handleSelectLocalSecretFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 16 * 1024) {
+      const msg = 'Ukuran file terlalu besar untuk aha-secret.php (maksimal 16 KB).';
+      setHostingerPingFeedback({ ok: false, text: msg });
+      onToast('error', msg);
+      return;
+    }
+    try {
+      const rawText = await file.text();
+      const extracted = extractTokenFromSecretPhp(rawText);
+      if (!extracted) {
+        const msg =
+          'Token tidak ditemukan di dalam file. Pastikan file berisi format: return \'TOKEN_MIN_16_KARAKTER\';';
+        setHostingerPingFeedback({ ok: false, text: msg });
+        onToast('error', msg);
+        return;
+      }
+      setDraft((prev) => ({ ...prev, hostingerUploadSecret: extracted }));
+      setDirty(true);
+      if (String(draft.hostingerUploadEndpointUrl || '').trim()) {
+        await handleUploadHostingerSecretToServer(extracted);
+      } else {
+        setHostingerPingFeedback({
+          ok: true,
+          text: 'Token dari file berhasil dibaca. Isi URL Endpoint Hostinger lalu klik "Upload aha-secret.php ke Server".',
+        });
+        onToast('success', 'Token berhasil dibaca dari file aha-secret.php.');
+      }
+    } catch {
+      const msg = 'Gagal membaca file aha-secret.php yang dipilih.';
+      setHostingerPingFeedback({ ok: false, text: msg });
+      onToast('error', msg);
+    }
+  };
+
   const handleDownloadHostingerScript = () => {
     const existingToken = String(draft.hostingerUploadSecret || '').trim();
-    const tokenToUse = existingToken.length >= 16 ? existingToken : generateHostingerUploadSecret();
+    const tokenToUse = isValidHostingerToken(existingToken)
+      ? existingToken
+      : generateHostingerUploadSecret();
     const nextCfg: SiteConfig = {
       ...draft,
       hostingerUploadSecret: tokenToUse,
@@ -134,12 +300,17 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
   };
 
   const handleRegenerateHostingerToken = () => {
+    const savedBefore = String(liveConfig.hostingerUploadSecret || '').trim();
+    if (savedBefore && !previousServerToken) {
+      setPreviousServerToken(savedBefore);
+    }
     const newToken = generateHostingerUploadSecret();
     setDraft((prev) => ({ ...prev, hostingerUploadSecret: newToken }));
     setDirty(true);
+    setShowOldTokenInput(true);
     setHostingerPingFeedback({
       ok: true,
-      text: 'Token baru dibuat. Klik "Unduh aha-upload.php" dan timpa file lama di Hostinger agar token cocok.',
+      text: 'Token baru dibuat. Klik "Upload aha-secret.php ke Server" untuk langsung memperbarui token di Hostinger, atau klik "Unduh aha-secret.php" untuk unggah manual.',
     });
     onToast('success', 'Token rahasia Hostinger baru dibuat.');
   };
@@ -157,11 +328,14 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
           defaultHostingerBaseUrl: res.baseUrl || draft.defaultHostingerBaseUrl,
         };
         setDraft(nextCfg);
+        setPreviousServerToken(token);
+        setShowOldTokenInput(false);
         saveSiteConfig(nextCfg);
         void syncSiteConfigToSpreadsheet(nextCfg);
+        const sourceNote = formatSecretSourceLabel(res.secretSource);
         setHostingerPingFeedback({
           ok: true,
-          text: `${res.message || 'Koneksi Hostinger aktif.'}${res.baseUrl ? ` Link Base otomatis diisi: ${res.baseUrl}` : ''}`,
+          text: `${res.message || 'Koneksi Hostinger aktif.'}${res.baseUrl ? ` Link Base otomatis diisi: ${res.baseUrl}.` : ''}${sourceNote ? ` ${sourceNote}` : ''}`,
         });
         onToast('success', 'Koneksi Hostinger berhasil & Link Base otomatis terisi.');
       } else {
@@ -522,6 +696,13 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
               <span>Koneksi Upload Otomatis Hostinger (Sekali Pasang)</span>
             </p>
             <div className="flex flex-wrap gap-2">
+              <input
+                ref={secretFileInputRef}
+                type="file"
+                accept=".php,.txt"
+                onChange={(e) => void handleSelectLocalSecretFile(e)}
+                className="hidden"
+              />
               <button
                 type="button"
                 onClick={handleDownloadHostingerScript}
@@ -529,6 +710,36 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>Unduh aha-upload.php</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadHostingerSecret}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-50 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200"
+              >
+                <FileKey2 className="h-3.5 w-3.5" />
+                <span>Unduh aha-secret.php</span>
+              </button>
+              <button
+                type="button"
+                disabled={uploadingSecret}
+                onClick={() => void handleUploadHostingerSecretToServer()}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-emerald-800 px-3 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {uploadingSecret ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Upload className="h-3.5 w-3.5" />
+                )}
+                <span>{uploadingSecret ? 'Mengunggah...' : 'Upload aha-secret.php ke Server'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={uploadingSecret}
+                onClick={() => secretFileInputRef.current?.click()}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                <span>Pilih File aha-secret.php</span>
               </button>
               <button
                 type="button"
@@ -569,7 +780,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
                   type={showHostingerToken ? 'text' : 'password'}
                   value={draft.hostingerUploadSecret || ''}
                   onChange={(e) => updateField('hostingerUploadSecret', e.target.value)}
-                  placeholder="Otomatis dibuat saat unduh aha-upload.php"
+                  placeholder="Otomatis dibuat saat unduh aha-upload.php / aha-secret.php"
                   className={`${inputClass} flex-1 font-mono text-xs`}
                 />
                 <button
@@ -592,6 +803,21 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
             </div>
           </div>
 
+          {showOldTokenInput && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 dark:border-amber-800/70 dark:bg-amber-950/30">
+              <label className="block text-[11px] font-semibold text-amber-950 dark:text-amber-200">
+                Token Lama Aktif di Server (untuk otorisasi saat mengganti aha-secret.php)
+              </label>
+              <input
+                type={showHostingerToken ? 'text' : 'password'}
+                value={previousServerToken}
+                onChange={(e) => setPreviousServerToken(e.target.value)}
+                placeholder="Tempel token yang saat ini sedang aktif di server Hostinger"
+                className={`${inputClass} mt-1 font-mono text-xs`}
+              />
+            </div>
+          )}
+
           {hostingerPingFeedback && (
             <p
               className={`rounded-lg border px-3 py-2 text-xs ${
@@ -606,7 +832,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
 
           <p className="text-[11px] text-slate-500 dark:text-emerald-200/65">
             <strong>Catatan Google Drive:</strong> Pastikan <code className="font-mono">Code.gs</code> terbaru sudah disalin ke Apps Script, jalankan fungsi <code className="font-mono">authorizeDriveAccess</code> untuk menyetujui izin Google Drive, lalu klik <em>Deploy &gt; New Version</em>.{' '}
-            <strong>Catatan Hostinger:</strong> Unggah file <code className="font-mono">aha-upload.php</code> sekali ke File Manager (<code className="font-mono">public_html/modul/</code>), tempel URL HTTPS-nya, lalu tombol di atas akan otomatis mengunggah &amp; mengisi link.
+            <strong>Catatan Hostinger:</strong> Untuk pemasangan pertama kali, unggah <code className="font-mono">aha-secret.php</code> sekali ke satu level di atas <code className="font-mono">public_html/</code> (atau unggah <code className="font-mono">aha-upload.php</code> bertoken ke <code className="font-mono">public_html/modul/</code>). Setelah koneksi aktif, pembaruan token bisa langsung dikirim lewat tombol <strong>Upload aha-secret.php ke Server</strong>.
           </p>
         </div>
       </div>
