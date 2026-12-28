@@ -852,6 +852,9 @@ function handleRequest_(params) {
       case 'reject_order':
         result = handleRejectOrder_(params);
         break;
+      case 'cancel_confirm_order':
+        result = handleCancelOrderConfirm_(params);
+        break;
       case 'delete_order':
         result = handleDeleteOrder_(params);
         break;
@@ -3826,12 +3829,62 @@ function handleConfirmOrder_(params) {
   }
 
   var adminNote = String(params.catatan_admin || (orderType === 'new' ? 'Lisensi diterbitkan & file Excel VBA (.xlsm) dikirim.' : 'Perpanjangan / penambahan slot perangkat pada lisensi ' + licenseKey + ' berhasil dikonfirmasi.'));
+  var isDriveFolderUrlGas_ = function(u) {
+    return /drive\\.google\\.com\\/drive\\/(?:u\\/\\d+\\/)?folders\\//i.test(String(u || ''));
+  };
+  var isDirectDriveFileGas_ = function(u) {
+    var s = String(u || '').trim();
+    if (!/^https?:\\/\\//i.test(s) || isDriveFolderUrlGas_(s)) return false;
+    return /drive\\.google\\.com\\/file\\/d\\/[A-Za-z0-9_-]{10,}/i.test(s) ||
+      /drive\\.google\\.com\\/uc\\?.*id=[A-Za-z0-9_-]{10,}/i.test(s) ||
+      /drive\\.google\\.com\\/open\\?.*id=[A-Za-z0-9_-]{10,}/i.test(s);
+  };
+  var isDirectServerFileGas_ = function(u) {
+    var s = String(u || '').trim();
+    if (!/^https?:\\/\\//i.test(s) || isDriveFolderUrlGas_(s)) return false;
+    var pathPart = s.split(/[?#]/)[0];
+    if (!pathPart || pathPart.charAt(pathPart.length - 1) === '/') return false;
+    return /\\.(xlsm|xlsx|zip)$/i.test(pathPart);
+  };
+  var parseFileLinksArray_ = function(rawList, fallbackSingle, validator) {
+    var out = [];
+    var seen = {};
+    if (Array.isArray(rawList)) {
+      for (var fi = 0; fi < rawList.length; fi++) {
+        var entry = rawList[fi];
+        var eUrl = '';
+        var eName = '';
+        if (typeof entry === 'string') {
+          eUrl = entry.trim();
+        } else if (entry && typeof entry === 'object') {
+          eUrl = String(entry.url || '').trim();
+          eName = String(entry.filename || '').trim();
+        }
+        if (eUrl && validator(eUrl) && !seen[eUrl]) {
+          seen[eUrl] = true;
+          out.push({ filename: eName, url: eUrl });
+        }
+      }
+    }
+    if (out.length === 0 && fallbackSingle) {
+      var lines = String(fallbackSingle).split(/[\\r\\n]+/);
+      for (var li = 0; li < lines.length; li++) {
+        var lUrl = String(lines[li] || '').trim();
+        if (lUrl && validator(lUrl) && !seen[lUrl]) {
+          seen[lUrl] = true;
+          out.push({ filename: '', url: lUrl });
+        }
+      }
+    }
+    return out;
+  };
+
   var rawFileUrl = String(params.file_modul_url || '').trim();
-  var safeFileUrl = /^https?:\\/\\//i.test(rawFileUrl) ? rawFileUrl : '';
-  var rawDriveUrl = String(params.drive_modul_url || '').trim();
-  var safeDriveUrl = /^https?:\\/\\//i.test(rawDriveUrl) ? rawDriveUrl : '';
-  var rawHostingerUrl = String(params.hostinger_modul_url || '').trim();
-  var safeHostingerUrl = /^https?:\\/\\//i.test(rawHostingerUrl) ? rawHostingerUrl : '';
+  var safeFileUrl = (/^https?:\\/\\//i.test(rawFileUrl) && !isDriveFolderUrlGas_(rawFileUrl) && (isDirectDriveFileGas_(rawFileUrl) || isDirectServerFileGas_(rawFileUrl))) ? rawFileUrl : '';
+  var driveFileLinks = parseFileLinksArray_(params.drive_modul_files, params.drive_modul_url, isDirectDriveFileGas_);
+  var hostingerFileLinks = parseFileLinksArray_(params.hostinger_modul_files, params.hostinger_modul_url, isDirectServerFileGas_);
+  var safeDriveUrl = driveFileLinks.length > 0 ? driveFileLinks[0].url : '';
+  var safeHostingerUrl = hostingerFileLinks.length > 0 ? hostingerFileLinks[0].url : '';
   var primaryStoredUrl = safeDriveUrl || safeHostingerUrl || safeFileUrl;
 
   sheet.getRange(rowIdx, 12).setValue('Dikonfirmasi');
@@ -3844,7 +3897,9 @@ function handleConfirmOrder_(params) {
   }
   SpreadsheetApp.flush();
 
-  var finalFileUrl = primaryStoredUrl || String(rowData[24] || '').trim();
+  var existingRowFileUrl = String(rowData[24] || '').trim();
+  var safeExistingRowUrl = (/^https?:\\/\\//i.test(existingRowFileUrl) && !isDriveFolderUrlGas_(existingRowFileUrl) && (isDirectDriveFileGas_(existingRowFileUrl) || isDirectServerFileGas_(existingRowFileUrl))) ? existingRowFileUrl : '';
+  var finalFileUrl = primaryStoredUrl || safeExistingRowUrl;
   var hasFileLink = /^https?:\\/\\//i.test(finalFileUrl);
   var deliveryMode = String(params.delivery_mode || '').trim().toLowerCase();
   var rawModes = params.delivery_modes;
@@ -3876,10 +3931,17 @@ function handleConfirmOrder_(params) {
   var wantsDrive = selectedModes.indexOf('drive') !== -1;
   var wantsHostinger = selectedModes.indexOf('hostinger') !== -1;
 
-  var effectiveDriveUrl = safeDriveUrl || (wantsDrive && /drive\\.google\\.com/i.test(finalFileUrl) ? finalFileUrl : (wantsDrive && !wantsHostinger ? finalFileUrl : ''));
-  var effectiveHostingerUrl = safeHostingerUrl || (wantsHostinger && !/drive\\.google\\.com/i.test(finalFileUrl) ? finalFileUrl : (wantsHostinger && !wantsDrive ? finalFileUrl : ''));
-  var hasDriveLink = /^https?:\\/\\//i.test(effectiveDriveUrl);
-  var hasHostingerLink = /^https?:\\/\\//i.test(effectiveHostingerUrl);
+  var effectiveDriveUrl = safeDriveUrl || (wantsDrive && isDirectDriveFileGas_(finalFileUrl) ? finalFileUrl : '');
+  var effectiveHostingerUrl = safeHostingerUrl || (wantsHostinger && isDirectServerFileGas_(finalFileUrl) ? finalFileUrl : '');
+  if (driveFileLinks.length === 0 && effectiveDriveUrl) {
+    driveFileLinks.push({ filename: '', url: effectiveDriveUrl });
+  }
+  if (hostingerFileLinks.length === 0 && effectiveHostingerUrl) {
+    hostingerFileLinks.push({ filename: '', url: effectiveHostingerUrl });
+  }
+  var hasDriveLink = driveFileLinks.length > 0;
+  var hasHostingerLink = hostingerFileLinks.length > 0;
+  var hasSafeFallbackLink = isDirectDriveFileGas_(finalFileUrl) || isDirectServerFileGas_(finalFileUrl);
 
   var excelAttachments = wantsAttach ? parseExcelAttachments_(params.excel_attachments) : [];
   if (wantsAttach && excelAttachments.length === 0) {
@@ -3899,28 +3961,48 @@ function handleConfirmOrder_(params) {
     );
   }
   if (hasDriveLink) {
+    var driveButtonsHtml = [];
+    for (var di = 0; di < driveFileLinks.length; di++) {
+      var dItem = driveFileLinks[di];
+      var dLabel = dItem.filename
+        ? 'Download: ' + dItem.filename
+        : (driveFileLinks.length > 1 ? 'Download File #' + (di + 1) + ' (Google Drive)' : 'Download File Modul (Google Drive)');
+      driveButtonsHtml.push(
+        '<div style="margin:6px 0;"><a href="' + escapeHtml_(dItem.url) + '" style="display:inline-block;background:#064e3b;color:#ffffff;text-decoration:none;font-weight:bold;padding:10px 18px;border-radius:8px;font-size:12px;word-break:break-all;">' + escapeHtml_(dLabel) + '</a></div>'
+      );
+    }
     fileCards.push(
       '<div style="background:#f0fdf4;border:1px solid #86efac;border-radius:10px;padding:16px;text-align:center;margin:10px 0;">' +
-        '<p style="margin:0 0 6px;font-size:13px;font-weight:bold;color:#065f46;">Link Download Excel (.xlsm) — Google Drive</p>' +
-        '<p style="margin:0 0 12px;font-size:12px;color:#064e3b;">Tautan resmi Google Drive (aman dari filter email).</p>' +
-        '<a href="' + escapeHtml_(effectiveDriveUrl) + '" style="display:inline-block;background:#064e3b;color:#ffffff;text-decoration:none;font-weight:bold;padding:11px 22px;border-radius:8px;font-size:13px;">Download via Google Drive</a>' +
+        '<p style="margin:0 0 6px;font-size:13px;font-weight:bold;color:#065f46;">Download Langsung File Modul — Google Drive (' + driveFileLinks.length + ' file)</p>' +
+        '<p style="margin:0 0 10px;font-size:12px;color:#064e3b;">Tautan mengarah langsung ke file modul yang Anda beli (aman dari filter email).</p>' +
+        driveButtonsHtml.join('') +
       '</div>'
     );
   }
   if (hasHostingerLink) {
+    var hostButtonsHtml = [];
+    for (var hi = 0; hi < hostingerFileLinks.length; hi++) {
+      var hItem = hostingerFileLinks[hi];
+      var hLabel = hItem.filename
+        ? 'Download: ' + hItem.filename
+        : (hostingerFileLinks.length > 1 ? 'Download File #' + (hi + 1) + ' (Server Resmi)' : 'Download File Modul (Server Resmi)');
+      hostButtonsHtml.push(
+        '<div style="margin:6px 0;"><a href="' + escapeHtml_(hItem.url) + '" style="display:inline-block;background:#065f46;color:#ffffff;text-decoration:none;font-weight:bold;padding:10px 18px;border-radius:8px;font-size:12px;word-break:break-all;">' + escapeHtml_(hLabel) + '</a></div>'
+      );
+    }
     fileCards.push(
       '<div style="background:#f0fdf4;border:1px solid #86efac;border-radius:10px;padding:16px;text-align:center;margin:10px 0;">' +
-        '<p style="margin:0 0 6px;font-size:13px;font-weight:bold;color:#065f46;">Link Download Excel (.xlsm) — Hostinger / Server Resmi</p>' +
-        '<p style="margin:0 0 12px;font-size:12px;color:#064e3b;">Unduhan langsung dari server resmi AHA MATH LAB.</p>' +
-        '<a href="' + escapeHtml_(effectiveHostingerUrl) + '" style="display:inline-block;background:#065f46;color:#ffffff;text-decoration:none;font-weight:bold;padding:11px 22px;border-radius:8px;font-size:13px;">Download dari Server Resmi</a>' +
+        '<p style="margin:0 0 6px;font-size:13px;font-weight:bold;color:#065f46;">Download Langsung File Modul — Server Resmi (' + hostingerFileLinks.length + ' file)</p>' +
+        '<p style="margin:0 0 10px;font-size:12px;color:#064e3b;">Unduhan langsung file yang Anda beli dari server resmi AHA MATH LAB.</p>' +
+        hostButtonsHtml.join('') +
       '</div>'
     );
   }
-  if (fileCards.length === 0 && hasFileLink) {
+  if (fileCards.length === 0 && hasSafeFallbackLink) {
     fileCards.push(
       '<div style="background:#f0fdf4;border:1px solid #86efac;border-radius:10px;padding:16px;text-align:center;margin:10px 0;">' +
         '<p style="margin:0 0 8px;font-size:13px;font-weight:bold;color:#065f46;">Tautan Download File Modul</p>' +
-        '<a href="' + escapeHtml_(finalFileUrl) + '" style="display:inline-block;background:#064e3b;color:#ffffff;text-decoration:none;font-weight:bold;padding:10px 20px;border-radius:8px;font-size:13px;">Download Tautan Modul</a>' +
+        '<a href="' + escapeHtml_(finalFileUrl) + '" style="display:inline-block;background:#064e3b;color:#ffffff;text-decoration:none;font-weight:bold;padding:10px 20px;border-radius:8px;font-size:13px;">Download File Modul</a>' +
       '</div>'
     );
   }
@@ -3928,30 +4010,34 @@ function handleConfirmOrder_(params) {
 
   var summaryParts = [];
   if (wantsAttach && excelAttachments.length > 0) summaryParts.push(excelAttachments.length + ' file .xlsm terlampir');
-  if (hasDriveLink) summaryParts.push('Link Google Drive');
-  if (hasHostingerLink) summaryParts.push('Link Hostinger');
-  if (summaryParts.length === 0 && hasFileLink) summaryParts.push('Tautan Download');
+  if (hasDriveLink) summaryParts.push(driveFileLinks.length + ' link file Google Drive');
+  if (hasHostingerLink) summaryParts.push(hostingerFileLinks.length + ' link file Server Resmi');
+  if (summaryParts.length === 0 && hasSafeFallbackLink) summaryParts.push('Link file download');
   var deliverySummaryLabel = summaryParts.join(' + ') || 'Konfirmasi Lisensi';
 
   var ctaFinalLabel = hasDriveLink
-    ? 'Download via Google Drive'
+    ? 'Download File via Google Drive'
     : hasHostingerLink
-    ? 'Download dari Server Resmi'
-    : hasFileLink
-    ? 'Download Tautan Modul'
+    ? 'Download File dari Server Resmi'
+    : hasSafeFallbackLink
+    ? 'Download File Modul'
     : 'Buka Panduan Aktivasi';
   var ctaFinalUrl = hasDriveLink
-    ? effectiveDriveUrl
+    ? driveFileLinks[0].url
     : hasHostingerLink
-    ? effectiveHostingerUrl
-    : hasFileLink
+    ? hostingerFileLinks[0].url
+    : hasSafeFallbackLink
     ? finalFileUrl
     : 'https://aha-mathlab.com/panduan';
 
   var plainLinks = [];
-  if (hasDriveLink) plainLinks.push('Google Drive: ' + effectiveDriveUrl);
-  if (hasHostingerLink) plainLinks.push('Hostinger: ' + effectiveHostingerUrl);
-  if (!hasDriveLink && !hasHostingerLink && hasFileLink) plainLinks.push('Download: ' + finalFileUrl);
+  for (var pdi = 0; pdi < driveFileLinks.length; pdi++) {
+    plainLinks.push('Google Drive' + (driveFileLinks[pdi].filename ? ' (' + driveFileLinks[pdi].filename + ')' : '') + ': ' + driveFileLinks[pdi].url);
+  }
+  for (var phi = 0; phi < hostingerFileLinks.length; phi++) {
+    plainLinks.push('Server Resmi' + (hostingerFileLinks[phi].filename ? ' (' + hostingerFileLinks[phi].filename + ')' : '') + ': ' + hostingerFileLinks[phi].url);
+  }
+  if (!hasDriveLink && !hasHostingerLink && hasSafeFallbackLink) plainLinks.push('Download: ' + finalFileUrl);
 
   var keyHtml = buildBrandedEmailHtml_({
     badge: orderType === 'new' ? 'Lisensi Aktif' : 'Pembaruan Lisensi',
@@ -4416,11 +4502,7 @@ function getOrCreateModuleDriveFolder_(folderNameRaw, folderIdRaw) {
   if (resolvedId) {
     try {
       var existingById = DriveApp.getFolderById(resolvedId);
-      try {
-        existingById.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-      } catch (shareExistingErr) {
-        // Tetap gunakan folder meskipun sharing dibatasi kebijakan akun
-      }
+      // Jangan buka akses publik pada folder agar pembeli hanya bisa mengunduh file yang dibeli
       return existingById;
     } catch (byIdErr) {
       var byIdMsg = byIdErr && byIdErr.message ? byIdErr.message : String(byIdErr);
@@ -4438,11 +4520,7 @@ function getOrCreateModuleDriveFolder_(folderNameRaw, folderIdRaw) {
 
   var folders = DriveApp.getFoldersByName(safeName);
   var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(safeName);
-  try {
-    folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  } catch (shareErr) {
-    // Beberapa akun Google Workspace membatasi sharing otomatis; folder tetap dikembalikan
-  }
+  // Biarkan folder bersifat privat; akses publik hanya dibuka per file yang diunggah untuk pembeli
   return folder;
 }
 
@@ -4565,6 +4643,17 @@ function handleResendOrderEmail_(params) {
       message: rejRes.ok
         ? 'Email pemberitahuan penolakan pesanan ' + oid + ' berhasil dikirim ulang.'
         : 'Gagal mengirim ulang email penolakan: ' + (rejRes.error || 'Periksa izin MailApp.')
+    };
+  }
+  if (emailType === 'cancel_confirm') {
+    var cancelRes = sendOrderConfirmationCanceledEmail_(ss, rowData, oid, params);
+    return {
+      success: cancelRes.ok,
+      email_sent: cancelRes.ok,
+      email_error: cancelRes.error || '',
+      message: cancelRes.ok
+        ? 'Email pembatalan konfirmasi pembayaran ' + oid + ' berhasil dikirim ulang.'
+        : 'Gagal mengirim ulang email pembatalan konfirmasi: ' + (cancelRes.error || 'Periksa izin MailApp.')
     };
   }
 
@@ -4710,6 +4799,147 @@ function handleRejectOrder_(params) {
     message: emailRes.ok
       ? 'Order ' + oid + ' ditolak & email penjelasan berhasil dikirim ke pembeli.'
       : 'Order ' + oid + ' ditolak, tetapi email gagal dikirim: ' + (emailRes.error || 'Periksa izin MailApp.')
+  };
+}
+
+function sendOrderConfirmationCanceledEmail_(ss, rowData, oid, params) {
+  var buyerName = String((params && params.nama_pembeli) || (rowData && rowData[1]) || 'Pelanggan').trim();
+  var buyerEmail = String((params && params.email_pembeli) || (rowData && rowData[2]) || '').trim();
+  var instansi = String((params && params.instansi) || (rowData && rowData[4]) || '').trim();
+  var namaModul = String((params && params.nama_modul) || (rowData && rowData[22]) || (rowData && rowData[6]) || 'Modul AHA MATH LAB').trim();
+  var totalHarga = Number((params && params.total_harga) || (rowData && rowData[9]) || 0);
+  var metodePembayaran = String((params && params.metode_pembayaran) || (rowData && rowData[10]) || 'Transfer Bank').trim();
+  var adminName = String((params && params.dikonfirmasi_oleh) || (rowData && rowData[18]) || 'Admin').trim();
+  var canceledAt = String((params && params.waktu_konfirmasi) || (rowData && rowData[17]) || formatTimestamp_(ss, new Date())).trim();
+  var nextStatus = String((params && params.next_status) || 'Menunggu Konfirmasi Admin').trim();
+  var reason = String((params && params.catatan_admin) || 'Konfirmasi pembayaran dibatalkan sementara untuk verifikasi ulang.').trim();
+  var revokedKey = String((params && params.revoked_license_key) || '').trim().toUpperCase();
+  var statusUrl = 'https://aha-mathlab.com/pesan?tab=status&order=' + encodeURIComponent(oid);
+
+  var cancelHtml = buildBrandedEmailHtml_({
+    badge: 'Konfirmasi Dibatalkan',
+    subtitle: 'Pemberitahuan Pembatalan Konfirmasi Pembayaran',
+    greeting: 'Halo <strong>' + escapeHtml_(buyerName) + '</strong>,',
+    introHtml: '<p style="margin:0;">Konfirmasi pembayaran untuk pesanan Anda dengan Order ID <strong>' + escapeHtml_(oid) + '</strong> telah dibatalkan oleh tim admin. Status pesanan Anda saat ini dikembalikan menjadi <strong>' + escapeHtml_(nextStatus) + '</strong>.</p>',
+    highlightHtml:
+      '<div style="background:#fffbeb;border:2px solid #d97706;border-radius:12px;padding:16px 18px;margin:18px 0;">' +
+        '<p style="margin:0 0 6px;font-size:11px;color:#b45309;font-weight:700;text-transform:uppercase;letter-spacing:0.7px;">Alasan Pembatalan Konfirmasi</p>' +
+        '<p style="margin:0;font-size:14px;font-weight:600;color:#78350f;line-height:1.55;">' + escapeHtml_(reason) + '</p>' +
+        (revokedKey ? '<p style="margin:8px 0 0;font-size:12px;color:#92400e;">Kode lisensi <strong>' + escapeHtml_(revokedKey) + '</strong> telah dinonaktifkan/dicabut sementara hingga pembayaran diverifikasi ulang.</p>' : '') +
+      '</div>',
+    rows: [
+      ['Order ID', oid, 'mono'],
+      ['Nama Pemesan', buyerName + (instansi ? ' (' + instansi + ')' : '')],
+      ['Modul', namaModul],
+      ['Metode Pembayaran', metodePembayaran],
+      ['Total Tagihan', formatRupiahGas_(totalHarga), 'total'],
+      ['Status Terbaru', nextStatus],
+      ['Diproses Oleh', adminName + ' (' + canceledAt + ')']
+    ],
+    noteHtml:
+      '<p style="margin:12px 0 0;font-size:13px;color:#334155;">Silakan cek status pesanan Anda atau balas email ini apabila ada informasi tambahan/bukti transfer terbaru untuk mempercepat verifikasi ulang.</p>',
+    ctaLabel: 'Cek Status Pesanan',
+    ctaUrl: statusUrl
+  });
+
+  var plainText =
+    'Konfirmasi pembayaran pesanan ' + oid + ' untuk ' + namaModul + ' (' + formatRupiahGas_(totalHarga) + ') telah dibatalkan.\\n' +
+    'Status terbaru: ' + nextStatus + '\\n' +
+    'Alasan: ' + reason + '\\n' +
+    (revokedKey ? 'Lisensi ' + revokedKey + ' dicabut sementara.\\n' : '') +
+    'Cek status pesanan di ' + statusUrl;
+
+  return sendEmailSafe_(
+    buyerEmail,
+    '[AHA MATH LAB] Konfirmasi Pembayaran Dibatalkan - ' + oid,
+    cancelHtml,
+    plainText
+  );
+}
+
+function handleCancelOrderConfirm_(params) {
+  var ss = getTargetSpreadsheet_();
+  var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PEMBELIAN, HEADERS.PEMBELIAN);
+  var oid = String(params.order_id || '').trim();
+  var rowIdx = findOrderRow_(sheet, oid);
+  if (rowIdx === -1) {
+    rowIdx = upsertMissingOrderRow_(sheet, ss, oid, params);
+  }
+  if (rowIdx === -1) return { success: false, message: 'Order tidak ditemukan.' };
+
+  var rowData = sheet.getRange(rowIdx, 1, 1, 30).getValues()[0];
+  var existingKey = String(rowData[20] || params.license_key || '').trim().toUpperCase();
+  var hasPaymentProof = Boolean(
+    String(rowData[13] || params.referensi_pembayaran || '').trim() ||
+    String(rowData[16] || params.waktu_bayar || '').trim() ||
+    String(rowData[23] || params.bukti_bayar || '').trim()
+  );
+  var requestedNextStatus = String(params.next_status || '').trim();
+  var nextStatus = (requestedNextStatus === 'Menunggu Pembayaran' || requestedNextStatus === 'Menunggu Konfirmasi Admin')
+    ? requestedNextStatus
+    : (hasPaymentProof ? 'Menunggu Konfirmasi Admin' : 'Menunggu Pembayaran');
+
+  var nowStr = String(params.waktu_konfirmasi || formatTimestamp_(ss, new Date()));
+  var reason = String(params.catatan_admin || 'Konfirmasi pembayaran dibatalkan oleh admin untuk verifikasi ulang.').trim();
+  var adminName = String(params.dikonfirmasi_oleh || 'Admin').trim();
+  var revokeLicense = String(params.revoke_license || '').toLowerCase() === 'true' || params.revoke_license === true;
+  var notifyBuyer = String(params.notify_buyer || '').toLowerCase() === 'true' || params.notify_buyer === true;
+
+  var revokedCount = 0;
+  var revokedKey = '';
+  if (revokeLicense && existingKey) {
+    var licSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
+    var lastLicRow = licSheet.getLastRow();
+    if (lastLicRow >= 2) {
+      var allKeys = licSheet.getRange(2, 1, lastLicRow - 1, 1).getValues();
+      for (var li = allKeys.length - 1; li >= 0; li--) {
+        if (String(allKeys[li][0] || '').trim().toUpperCase() === existingKey) {
+          licSheet.deleteRow(li + 2);
+          revokedCount++;
+        }
+      }
+    }
+    revokedKey = existingKey;
+  }
+
+  sheet.getRange(rowIdx, 12).setValue(nextStatus);
+  sheet.getRange(rowIdx, 18).setValue(nowStr);
+  sheet.getRange(rowIdx, 19).setValue(adminName);
+  sheet.getRange(rowIdx, 20).setValue(reason);
+  if (revokeLicense) {
+    sheet.getRange(rowIdx, 21).setValue('');
+    sheet.getRange(rowIdx, 25).setValue('');
+  }
+  SpreadsheetApp.flush();
+
+  var emailSent = null;
+  var emailError = '';
+  if (notifyBuyer) {
+    var emailRes = sendOrderConfirmationCanceledEmail_(ss, rowData, oid, {
+      nama_pembeli: params.nama_pembeli || rowData[1],
+      email_pembeli: params.email_pembeli || rowData[2],
+      instansi: params.instansi || rowData[4],
+      nama_modul: params.nama_modul || rowData[22] || rowData[6],
+      total_harga: params.total_harga || rowData[9],
+      metode_pembayaran: params.metode_pembayaran || rowData[10],
+      dikonfirmasi_oleh: adminName,
+      waktu_konfirmasi: nowStr,
+      next_status: nextStatus,
+      catatan_admin: reason,
+      revoked_license_key: revokedKey
+    });
+    emailSent = emailRes.ok;
+    emailError = emailRes.error || '';
+  }
+
+  return {
+    success: true,
+    next_status: nextStatus,
+    revoked_license_key: revokedKey,
+    revoked_license_count: revokedCount,
+    email_sent: emailSent,
+    email_error: emailError,
+    message: 'Konfirmasi pembayaran ' + oid + ' dibatalkan. Status kembali ke ' + nextStatus + (revokedKey ? ' & lisensi ' + revokedKey + ' dicabut.' : '.')
   };
 }
 

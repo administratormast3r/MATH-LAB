@@ -67,6 +67,43 @@ export function extractGoogleDriveFolderId(urlOrId: string): string {
   return '';
 }
 
+export function isGoogleDriveFolderUrl(url: string): boolean {
+  const raw = String(url || '').trim();
+  if (!raw) return false;
+  return /drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\//i.test(raw);
+}
+
+export function isGoogleDriveFileUrl(url: string): boolean {
+  const raw = String(url || '').trim();
+  if (!raw || !/^https?:\/\//i.test(raw) || isGoogleDriveFolderUrl(raw)) return false;
+  return (
+    /drive\.google\.com\/file\/d\/[A-Za-z0-9_-]{10,}/i.test(raw) ||
+    /drive\.google\.com\/uc\?.*id=[A-Za-z0-9_-]{10,}/i.test(raw) ||
+    /drive\.google\.com\/open\?.*id=[A-Za-z0-9_-]{10,}/i.test(raw)
+  );
+}
+
+export function isDirectServerFileUrl(url: string): boolean {
+  const raw = String(url || '').trim();
+  if (!raw || !/^https?:\/\//i.test(raw)) return false;
+  if (isGoogleDriveFolderUrl(raw)) return false;
+  try {
+    const parsed = new URL(raw);
+    const path = parsed.pathname || '';
+    if (!path || path.endsWith('/')) return false;
+    return /\.(xlsm|xlsx|zip)$/i.test(path);
+  } catch {
+    return false;
+  }
+}
+
+export function parseFileUrlsText(rawText: string): string[] {
+  return String(rawText || '')
+    .split(/[\r\n]+/)
+    .map((line) => line.trim())
+    .filter((line) => /^https?:\/\//i.test(line));
+}
+
 export function generateHostingerUploadSecret(): string {
   const bytes = new Uint8Array(24);
   if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
@@ -223,6 +260,11 @@ if (!is_dir($targetDir) || !is_writable($targetDir)) {
     http_response_code(500);
     echo json_encode(['success' => false, 'message' => 'Folder tujuan di Hostinger tidak memiliki izin tulis.']);
     exit;
+}
+
+// Cegah daftar isi folder (directory listing) agar pembeli tidak bisa melihat file lain
+if (!file_exists($targetDir . DIRECTORY_SEPARATOR . 'index.html') && !file_exists($targetDir . DIRECTORY_SEPARATOR . 'index.php')) {
+    @file_put_contents($targetDir . DIRECTORY_SEPARATOR . 'index.html', '<!doctype html><meta charset="utf-8"><title>403 Forbidden</title>');
 }
 
 $targetPath = $targetDir . DIRECTORY_SEPARATOR . $safeFilename;

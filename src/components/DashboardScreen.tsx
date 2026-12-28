@@ -84,6 +84,7 @@ import {
   loadLocalCachedDashboardData,
   pullDataFromDatabase,
   pushDataToDatabase,
+  cancelOrderConfirmByAdmin,
   rejectOrderByAdmin,
   resendOrderEmail,
   resetConnectionDefaults,
@@ -1157,7 +1158,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     deliveryMode?: 'attach' | 'drive' | 'hostinger',
     deliveryModes?: ('attach' | 'drive' | 'hostinger')[],
     driveModulUrl?: string,
-    hostingerModulUrl?: string
+    hostingerModulUrl?: string,
+    driveModulFiles?: { filename: string; url: string }[],
+    hostingerModulFiles?: { filename: string; url: string }[]
   ) => {
     try {
       const res = await confirmOrderByAdmin(session.mode, gasUrl, {
@@ -1172,6 +1175,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         deliveryModes,
         driveModulUrl,
         hostingerModulUrl,
+        driveModulFiles,
+        hostingerModulFiles,
       });
       showToast(res.message);
       await loadDashboard();
@@ -1191,6 +1196,51 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       await refreshOrders();
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Gagal menolak pembelian.');
+    }
+  };
+
+  const handleCancelOrderConfirm = async (
+    order: PurchaseOrder,
+    catatanAdmin: string,
+    revokeLicense: boolean,
+    notifyBuyer: boolean
+  ) => {
+    try {
+      const res = await cancelOrderConfirmByAdmin(session.mode, gasUrl, {
+        order,
+        adminUsername: session.username,
+        catatan_admin: catatanAdmin,
+        revokeLicense,
+        notifyBuyer,
+      });
+      // Segera perbarui state lokal agar tombol langsung kembali ke "Konfirmasi & Terbitkan Lisensi"
+      setOrders((prev) =>
+        prev.map((o) => (o.order_id === res.order.order_id ? res.order : o))
+      );
+      if (revokeLicense && (res.gasSynced || session.mode === 'demo') && order.license_key) {
+        const revokedUpper = order.license_key.trim().toUpperCase();
+        setLicenses((prev) =>
+          prev.filter((l) => l.license_key.trim().toUpperCase() !== revokedUpper)
+        );
+      }
+
+      if (!res.gasSynced || res.emailSent === false) {
+        setErrorBanner(res.message);
+      } else {
+        showToast(res.message);
+      }
+
+      if (res.gasSynced) {
+        if (revokeLicense) {
+          await loadDashboard();
+        } else {
+          await refreshOrders();
+        }
+      }
+    } catch (err) {
+      setErrorBanner(
+        err instanceof Error ? err.message : 'Gagal membatalkan konfirmasi pembayaran pesanan.'
+      );
     }
   };
 
@@ -2965,6 +3015,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   onConfirmOrderPaymentOnly={handleConfirmOrderPaymentOnly}
                   onConfirmOrder={handleConfirmOrder}
                   onRejectOrder={handleRejectOrder}
+                  onCancelOrderConfirm={handleCancelOrderConfirm}
                   onDeleteOrder={handleDeleteOrder}
                   onResendOrderEmail={handleResendOrderEmail}
                   onOpenDatabaseSettings={tabPerms.database ? () => handleSelectView('database') : undefined}

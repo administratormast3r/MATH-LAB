@@ -311,6 +311,40 @@ async function startLocalServer() {
     return res.json({ success: true, order: orders[idx] });
   });
 
+  app.post('/api/orders/cancel-confirm', (req, res) => {
+    const body = req.body || {};
+    const orderId = String(body.order_id || '').trim();
+    const orders = readStoredOrders();
+    const idx = orders.findIndex((o) => o.order_id === orderId);
+    if (idx < 0) {
+      return res.status(404).json({ success: false, message: 'Pesanan tidak ditemukan.' });
+    }
+    const existing = orders[idx];
+    const hasPaymentProof = Boolean(
+      String(existing.referensi_pembayaran || '').trim() ||
+      String(existing.waktu_bayar || '').trim() ||
+      String(existing.bukti_bayar || '').trim()
+    );
+    const nextStatus =
+      body.next_status === 'Menunggu Pembayaran' || body.next_status === 'Menunggu Konfirmasi Admin'
+        ? body.next_status
+        : hasPaymentProof
+        ? 'Menunggu Konfirmasi Admin'
+        : 'Menunggu Pembayaran';
+    const revokeLicense = Boolean(body.revoke_license);
+    orders[idx] = {
+      ...existing,
+      status: nextStatus,
+      license_key: revokeLicense ? '' : existing.license_key || '',
+      file_modul_url: revokeLicense ? '' : existing.file_modul_url || '',
+      dikonfirmasi_oleh: String(body.dikonfirmasi_oleh || 'Admin').trim(),
+      catatan_admin: String(body.catatan_admin || '').trim(),
+      waktu_konfirmasi: formatNow(),
+    };
+    writeStoredOrders(orders);
+    return res.json({ success: true, order: orders[idx] });
+  });
+
   app.delete('/api/orders', (req, res) => {
     const orderId = String(req.query.order_id || '').trim();
     const orders = readStoredOrders().filter((o) => o.order_id !== orderId);

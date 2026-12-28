@@ -3982,6 +3982,8 @@ export async function confirmOrderByAdmin(
     deliveryModes?: ('attach' | 'drive' | 'hostinger')[];
     driveModulUrl?: string;
     hostingerModulUrl?: string;
+    driveModulFiles?: { filename: string; url: string }[];
+    hostingerModulFiles?: { filename: string; url: string }[];
   }
 ): Promise<{
   success: boolean;
@@ -3992,6 +3994,15 @@ export async function confirmOrderByAdmin(
   emailSent?: boolean;
   emailError?: string;
 }> {
+  const {
+    extractGoogleDriveFolderId,
+    isDirectServerFileUrl,
+    isGoogleDriveFileUrl,
+    parseFileUrlsText,
+    uploadFileToGoogleDrive,
+    uploadFileToHostinger,
+  } = await import('./moduleUploadService');
+
   const orderType = payload.order.order_type || 'new';
   const isRenewalOrAddSlot =
     (orderType === 'renewal' || orderType === 'add_slot') &&
@@ -4000,7 +4011,11 @@ export async function confirmOrderByAdmin(
   const newKey = isRenewalOrAddSlot
     ? String(payload.order.target_license_key || '').trim().toUpperCase()
     : (payload.customLicenseKey || generateLicenseKey(firstCode)).trim().toUpperCase();
-  const fileModulUrl = (payload.fileModulUrl || '').trim();
+  const rawFileModulUrl = (payload.fileModulUrl || '').trim();
+  const safeLegacyFileModulUrl =
+    isGoogleDriveFileUrl(rawFileModulUrl) || isDirectServerFileUrl(rawFileModulUrl)
+      ? rawFileModulUrl
+      : '';
   const clientLabel = payload.order.instansi
     ? `${payload.order.nama_pembeli} (${payload.order.instansi})`
     : payload.order.nama_pembeli;
@@ -4056,48 +4071,139 @@ export async function confirmOrderByAdmin(
   }
 
   const siteCfg = loadSiteConfig();
-  const driveModulUrl = (payload.driveModulUrl || '').trim();
-  const hostingerModulUrl = (payload.hostingerModulUrl || '').trim();
   const selectedModes: ('attach' | 'drive' | 'hostinger')[] =
     Array.isArray(payload.deliveryModes) && payload.deliveryModes.length > 0
       ? Array.from(new Set(payload.deliveryModes))
       : payload.deliveryMode === 'drive' || payload.deliveryMode === 'hostinger' || payload.deliveryMode === 'attach'
       ? [payload.deliveryMode]
-      : payload.attachExcelVba === false && /^https?:\/\//i.test(fileModulUrl)
-      ? [/drive\.google\.com/i.test(fileModulUrl) ? 'drive' : 'hostinger']
+      : payload.attachExcelVba === false && safeLegacyFileModulUrl
+      ? [isGoogleDriveFileUrl(safeLegacyFileModulUrl) ? 'drive' : 'hostinger']
       : ['attach'];
 
   const wantsAttach = selectedModes.includes('attach');
+  const wantsDrive = selectedModes.includes('drive');
+  const wantsHostinger = selectedModes.includes('hostinger');
   const skipAttachment = !wantsAttach;
+
+  let resolvedDriveFiles: { filename: string; url: string }[] = Array.isArray(payload.driveModulFiles)
+    ? payload.driveModulFiles.filter((f) => f && isGoogleDriveFileUrl(f.url))
+    : [];
+  if (wantsDrive && resolvedDriveFiles.length === 0 && payload.driveModulUrl) {
+    resolvedDriveFiles = parseFileUrlsText(payload.driveModulUrl)
+      .filter((u) => isGoogleDriveFileUrl(u))
+      .map((url) => ({ filename: '', url }));
+  }
+
+  let resolvedHostingerFiles: { filename: string; url: string }[] = Array.isArray(payload.hostingerModulFiles)
+    ? payload.hostingerModulFiles.filter((f) => f && isDirectServerFileUrl(f.url))
+    : [];
+  if (wantsHostinger && resolvedHostingerFiles.length === 0 && payload.hostingerModulUrl) {
+    resolvedHostingerFiles = parseFileUrlsText(payload.hostingerModulUrl)
+      .filter((u) => isDirectServerFileUrl(u))
+      .map((url) => ({ filename: '', url }));
+  }
+
+  const needsDriveUpload = wantsDrive && resolvedDriveFiles.length === 0;
+  const needsHostingerUpload = wantsHostinger && resolvedHostingerFiles.length === 0;
+  const shouldBuildExcel =
+    (wantsAttach && payload.attachExcelVba !== false) ||
+    needsDriveUpload ||
+    needsHostingerUpload;
+
+  const builtExcelFiles: OrderExcelAttachment[] = shouldBuildExcel
+    ? await buildPersonalizedOrderExcelAttachments(
+        kodeModul,
+        payload.order.allowed_labs,
+        siteCfg.catalogGroups,
+        gasUrl || getSavedGasUrl(),
+        {
+          licenseKey: newKey,
+          clientName: clientLabel,
+          expiredDate,
+          adminPassword: siteCfg.excelAdminPassword,
+        }
+      )
+    : [];
+
+  if (needsDriveUpload) {
+    const effectiveUploadGas = (gasUrl || getSavedGasUrl() || DEFAULT_GAS_URL).trim();
+    if (!effectiveUploadGas || !/^https:\/\//i.test(effectiveUploadGas)) {
+      throw new Error('URL Google Apps Script belum terhubung untuk mengunggah file pesanan ke Google Drive.');
+    }
+    if (builtExcelFiles.length === 0) {
+      throw new Error('Tidak ada file Excel (.xlsm) yang dapat diunggah ke Google Drive untuk pesanan ini.');
+    }
+    const session = getSavedSession();
+    const configuredFolderId = extractGoogleDriveFolderId(siteCfg.defaultModuleFileBaseUrl);
+    for (const file of builtExcelFiles) {
+      const uploadRes = await uploadFileToGoogleDrive(
+        effectiveUploadGas,
+        session?.username || payload.adminUsername || '',
+        file,
+        configuredFolderId
+      );
+      const fileLink = (uploadRes.directDownloadUrl || uploadRes.fileUrl || '').trim();
+      if (!uploadRes.success || !isGoogleDriveFileUrl(fileLink)) {
+        throw new Error(
+          uploadRes.message ||
+            `Gagal mengunggah file ${file.filename} ke Google Drive Admin (link file langsung tidak tersedia).`
+        );
+      }
+      resolvedDriveFiles.push({
+        filename: uploadRes.filename || file.filename,
+        url: fileLink,
+      });
+    }
+  }
+
+  if (needsHostingerUpload) {
+    const endpoint = String(siteCfg.hostingerUploadEndpointUrl || '').trim();
+    const secret = String(siteCfg.hostingerUploadSecret || '').trim();
+    if (!endpoint || !secret) {
+      throw new Error(
+        'Koneksi Hostinger belum diatur. Buka Pengaturan Lanjutan > Metode & Link Pengiriman untuk memasang aha-upload.php.'
+      );
+    }
+    if (builtExcelFiles.length === 0) {
+      throw new Error('Tidak ada file Excel (.xlsm) yang dapat diunggah ke Hostinger untuk pesanan ini.');
+    }
+    for (const file of builtExcelFiles) {
+      const uploadRes = await uploadFileToHostinger(endpoint, secret, file);
+      const fileLink = String(uploadRes.url || '').trim();
+      if (!uploadRes.success || !isDirectServerFileUrl(fileLink)) {
+        throw new Error(
+          uploadRes.message ||
+            `Gagal mengunggah file ${file.filename} ke Hostinger / server (link file langsung tidak tersedia).`
+        );
+      }
+      resolvedHostingerFiles.push({
+        filename: uploadRes.filename || file.filename,
+        url: fileLink,
+      });
+    }
+  }
+
+  const excelAttachments: OrderExcelAttachment[] =
+    wantsAttach && payload.attachExcelVba !== false ? builtExcelFiles : [];
+
+  const driveModulUrl = resolvedDriveFiles.map((f) => f.url).join('\n');
+  const hostingerModulUrl = resolvedHostingerFiles.map((f) => f.url).join('\n');
   const effectiveDeliveryMode: 'attach' | 'drive' | 'hostinger' = selectedModes.includes('attach')
     ? 'attach'
     : selectedModes.includes('drive')
     ? 'drive'
     : 'hostinger';
-  const primaryFileUrl = driveModulUrl || hostingerModulUrl || fileModulUrl;
-
-  const excelAttachments: OrderExcelAttachment[] =
-    wantsAttach && payload.attachExcelVba !== false
-      ? await buildPersonalizedOrderExcelAttachments(
-          kodeModul,
-          payload.order.allowed_labs,
-          siteCfg.catalogGroups,
-          gasUrl || getSavedGasUrl(),
-          {
-            licenseKey: newKey,
-            clientName: clientLabel,
-            expiredDate,
-            adminPassword: siteCfg.excelAdminPassword,
-          }
-        )
-      : [];
+  const primaryFileUrl =
+    resolvedDriveFiles[0]?.url ||
+    resolvedHostingerFiles[0]?.url ||
+    safeLegacyFileModulUrl;
 
   const now = formatNowTimestamp();
   let confirmedOrder = normalizeOrderRecord({
     ...payload.order,
     status: 'Dikonfirmasi',
     license_key: newKey,
-    file_modul_url: fileModulUrl,
+    file_modul_url: primaryFileUrl,
     kode_modul: kodeModul,
     nama_modul: namaModul,
     dikonfirmasi_oleh: payload.adminUsername,
@@ -4116,7 +4222,7 @@ export async function confirmOrderByAdmin(
       body: JSON.stringify({
         order_id: payload.order.order_id,
         license_key: newKey,
-        file_modul_url: fileModulUrl,
+        file_modul_url: primaryFileUrl,
         dikonfirmasi_oleh: payload.adminUsername,
         catatan_admin: confirmedOrder.catatan_admin,
       }),
@@ -4158,7 +4264,9 @@ export async function confirmOrderByAdmin(
         license_key: newKey,
         file_modul_url: primaryFileUrl,
         drive_modul_url: driveModulUrl,
+        drive_modul_files: resolvedDriveFiles,
         hostinger_modul_url: hostingerModulUrl,
+        hostinger_modul_files: resolvedHostingerFiles,
         expired_date: isRenewalOrAddSlot && !payload.expiredDate ? '' : expiredDate,
         order_type: orderType,
         target_license_key: confirmedOrder.target_license_key || newKey,
@@ -4292,10 +4400,17 @@ export async function resendOrderEmail(
     : order.nama_pembeli;
   const expiredDate = addDaysToToday(order.durasi_hari);
 
+  const { isDirectServerFileUrl, isGoogleDriveFileUrl } = await import('./moduleUploadService');
   const savedFileUrl = String(order.file_modul_url || '').trim();
+  const safeSavedFileUrl =
+    isGoogleDriveFileUrl(savedFileUrl) || isDirectServerFileUrl(savedFileUrl)
+      ? savedFileUrl
+      : '';
   const inferLinkMode =
-    includeExcelAttachments && /^https?:\/\//i.test(savedFileUrl) && siteCfg.defaultExcelDeliveryMode !== 'attach'
-      ? siteCfg.defaultExcelDeliveryMode
+    includeExcelAttachments && safeSavedFileUrl && siteCfg.defaultExcelDeliveryMode !== 'attach'
+      ? isGoogleDriveFileUrl(safeSavedFileUrl)
+        ? 'drive'
+        : 'hostinger'
       : 'attach';
   const resendSkipAttachment = inferLinkMode === 'drive' || inferLinkMode === 'hostinger';
 
@@ -4440,6 +4555,166 @@ export async function rejectOrderByAdmin(
   return {
     success: true,
     order: rejectedOrder,
+    message: msg,
+  };
+}
+
+export async function cancelOrderConfirmByAdmin(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  payload: {
+    order: PurchaseOrder;
+    adminUsername: string;
+    catatan_admin: string;
+    revokeLicense: boolean;
+    notifyBuyer: boolean;
+  }
+): Promise<{
+  success: boolean;
+  order: PurchaseOrder;
+  gasSynced: boolean;
+  emailSent?: boolean;
+  emailError?: string;
+  message: string;
+}> {
+  const hasPaymentProof = Boolean(
+    String(payload.order.referensi_pembayaran || '').trim() ||
+    String(payload.order.waktu_bayar || '').trim() ||
+    String(payload.order.bukti_bayar || '').trim()
+  );
+  const nextStatus: PurchaseOrder['status'] = hasPaymentProof
+    ? 'Menunggu Konfirmasi Admin'
+    : 'Menunggu Pembayaran';
+  const now = formatNowTimestamp();
+  const reason =
+    payload.catatan_admin.trim() ||
+    'Konfirmasi pembayaran dibatalkan oleh admin untuk verifikasi ulang.';
+  const existingKey = String(payload.order.license_key || '').trim().toUpperCase();
+  const shouldRevoke = Boolean(payload.revokeLicense && existingKey);
+
+  if (shouldRevoke && mode === 'demo') {
+    const store = getDemoStore();
+    store.licenses = store.licenses.filter((l) => l.license_key.toUpperCase() !== existingKey);
+    saveDemoStore(store);
+  }
+
+  let revertedOrder = normalizeOrderRecord({
+    ...payload.order,
+    status: nextStatus,
+    license_key: shouldRevoke ? '' : payload.order.license_key,
+    file_modul_url: shouldRevoke ? '' : payload.order.file_modul_url,
+    dikonfirmasi_oleh: payload.adminUsername,
+    catatan_admin: reason,
+    waktu_konfirmasi: now,
+  });
+
+  try {
+    const resp = await fetch('/api/orders/cancel-confirm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        order_id: payload.order.order_id,
+        next_status: nextStatus,
+        revoke_license: shouldRevoke,
+        dikonfirmasi_oleh: payload.adminUsername,
+        catatan_admin: reason,
+      }),
+    });
+    if (resp.ok) {
+      const data = (await resp.json()) as { success?: boolean; order?: Partial<PurchaseOrder> };
+      if (data.success && data.order) {
+        revertedOrder = normalizeOrderRecord({ ...revertedOrder, ...data.order });
+      }
+    }
+  } catch {
+    // Tetap simpan ke cache lokal
+  }
+
+  let gasSynced = mode !== 'gas';
+  let emailSent: boolean | undefined;
+  let emailError: string | undefined;
+  const effectiveGas = resolveEffectiveOrderGasUrl(mode, gasUrl);
+  if (effectiveGas) {
+    const gasRes = await tryGasOrderAction<GasOrderResponseBase & { next_status?: string }>(
+      effectiveGas,
+      {
+        action: 'cancel_confirm_order',
+        spreadsheet_url: getSavedSpreadsheetUrl(),
+        admin_email: OFFICIAL_ADMIN_EMAIL,
+        order_id: revertedOrder.order_id,
+        nama_pembeli: revertedOrder.nama_pembeli,
+        email_pembeli: revertedOrder.email_pembeli,
+        instansi: revertedOrder.instansi,
+        nama_modul: revertedOrder.nama_modul || revertedOrder.paket_nama,
+        total_harga: revertedOrder.total_harga,
+        metode_pembayaran: revertedOrder.metode_pembayaran,
+        referensi_pembayaran: revertedOrder.referensi_pembayaran,
+        waktu_bayar: revertedOrder.waktu_bayar,
+        license_key: existingKey,
+        next_status: nextStatus,
+        revoke_license: shouldRevoke,
+        notify_buyer: Boolean(payload.notifyBuyer),
+        dikonfirmasi_oleh: payload.adminUsername,
+        catatan_admin: reason,
+        waktu_konfirmasi: now,
+      }
+    );
+    if (gasRes.ok) {
+      gasSynced = true;
+      if (
+        gasRes.data.next_status === 'Menunggu Pembayaran' ||
+        gasRes.data.next_status === 'Menunggu Konfirmasi Admin'
+      ) {
+        revertedOrder = normalizeOrderRecord({
+          ...revertedOrder,
+          status: gasRes.data.next_status,
+        });
+      }
+      if (payload.notifyBuyer) {
+        emailSent = typeof gasRes.data.email_sent === 'boolean' ? gasRes.data.email_sent : false;
+        emailError = String(gasRes.data.email_error || '').trim() || undefined;
+      }
+    } else {
+      gasSynced = false;
+      const rawErr = String(gasRes.error || '').trim();
+      const isOutdatedGas = /Parameter action tidak valid|tidak dikenal|unknown/i.test(rawErr);
+      emailError = isOutdatedGas
+        ? 'Skrip Google Apps Script (Code.gs) belum diperbarui. Salin Code.gs terbaru lalu klik Deploy > Manage deployments > Edit > New version.'
+        : rawErr || 'Gagal menghubungi Google Apps Script untuk membatalkan konfirmasi & mengirim email.';
+      if (payload.notifyBuyer) {
+        emailSent = false;
+      }
+    }
+  } else if (payload.notifyBuyer) {
+    emailSent = false;
+    emailError = 'Mode Demo Lokal aktif — email tidak dikirim.';
+  }
+
+  revertedOrder = normalizeOrderRecord({
+    ...revertedOrder,
+    email_sent: emailSent,
+    email_error: emailError,
+  });
+
+  upsertLocalOrder(revertedOrder);
+  const baseMsg = gasSynced
+    ? `Konfirmasi pembayaran ${revertedOrder.order_id} dibatalkan (kembali ke ${revertedOrder.status})${
+        shouldRevoke ? ` & lisensi ${existingKey} dicabut` : ''
+      }.`
+    : `Konfirmasi pembayaran ${revertedOrder.order_id} hanya berubah lokal (belum tersinkron ke Google Sheets): ${emailError || 'Periksa deployment Code.gs.'}`;
+  const msg =
+    gasSynced && payload.notifyBuyer
+      ? emailSent === true
+        ? `${baseMsg} Email pemberitahuan terkirim ke ${revertedOrder.email_pembeli}.`
+        : `${baseMsg} Namun email gagal dikirim${emailError ? `: ${emailError}` : '.'}`
+      : baseMsg;
+
+  return {
+    success: true,
+    order: revertedOrder,
+    gasSynced,
+    emailSent,
+    emailError,
     message: msg,
   };
 }

@@ -14,6 +14,7 @@ import {
   Minus,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldCheck,
   ShoppingBag,
@@ -39,6 +40,10 @@ import { MODULE_CATALOG_GROUPS, getModuleByCode, getModulePrefix } from '../data
 import { addYearsToToday, generateLicenseKey, getSavedSession } from '../services/licenseApi';
 import {
   extractGoogleDriveFolderId,
+  isDirectServerFileUrl,
+  isGoogleDriveFileUrl,
+  isGoogleDriveFolderUrl,
+  parseFileUrlsText,
   uploadFileToGoogleDrive,
   uploadFileToHostinger,
 } from '../services/moduleUploadService';
@@ -64,9 +69,17 @@ interface OrdersManagementViewProps {
     deliveryMode?: 'attach' | 'drive' | 'hostinger',
     deliveryModes?: ('attach' | 'drive' | 'hostinger')[],
     driveModulUrl?: string,
-    hostingerModulUrl?: string
+    hostingerModulUrl?: string,
+    driveModulFiles?: { filename: string; url: string }[],
+    hostingerModulFiles?: { filename: string; url: string }[]
   ) => Promise<void>;
   onRejectOrder: (order: PurchaseOrder, catatanAdmin: string) => Promise<void>;
+  onCancelOrderConfirm?: (
+    order: PurchaseOrder,
+    catatanAdmin: string,
+    revokeLicense: boolean,
+    notifyBuyer: boolean
+  ) => Promise<void>;
   onDeleteOrder: (orderId: string) => Promise<void>;
   onResendOrderEmail?: (order: PurchaseOrder) => Promise<void>;
   onOpenDatabaseSettings?: () => void;
@@ -101,6 +114,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
   onConfirmOrderPaymentOnly,
   onConfirmOrder,
   onRejectOrder,
+  onCancelOrderConfirm,
   onDeleteOrder,
   onResendOrderEmail,
   onOpenDatabaseSettings,
@@ -111,7 +125,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [actionOrder, setActionOrder] = useState<{
     order: PurchaseOrder;
-    type: 'validate' | 'confirm' | 'reject';
+    type: 'validate' | 'confirm' | 'reject' | 'cancel_confirm';
   } | null>(null);
   const [previewProofOrder, setPreviewProofOrder] = useState<PurchaseOrder | null>(null);
   const [adminNote, setAdminNote] = useState('');
@@ -121,11 +135,15 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
   const [fileModulUrl, setFileModulUrl] = useState('');
   const [driveModulUrl, setDriveModulUrl] = useState('');
   const [hostingerModulUrl, setHostingerModulUrl] = useState('');
+  const [driveModulFiles, setDriveModulFiles] = useState<{ filename: string; url: string }[]>([]);
+  const [hostingerModulFiles, setHostingerModulFiles] = useState<{ filename: string; url: string }[]>([]);
   const [sendAttach, setSendAttach] = useState(true);
   const [sendDrive, setSendDrive] = useState(false);
   const [sendHostinger, setSendHostinger] = useState(false);
   const [deliveryValidationError, setDeliveryValidationError] = useState('');
   const [issueImmediatelyOnValidate, setIssueImmediatelyOnValidate] = useState(true);
+  const [revokeLicenseOnCancel, setRevokeLicenseOnCancel] = useState(false);
+  const [notifyBuyerOnCancel, setNotifyBuyerOnCancel] = useState(true);
   const [downloadingXlsmOrderId, setDownloadingXlsmOrderId] = useState<string | null>(null);
   const [uploadingOrderTarget, setUploadingOrderTarget] = useState<'drive' | 'hostinger' | null>(null);
   const [uploadOrderCloudFeedback, setUploadOrderCloudFeedback] = useState<{
@@ -258,7 +276,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
         setUploadOrderCloudFeedback({ ok: false, text: 'Tidak ada modul Excel yang dapat dibuat untuk pesanan ini.' });
         return;
       }
-      const firstFile = built[0];
+
       if (mode === 'drive') {
         if (!gasUrl || !/^https:\/\//i.test(gasUrl)) {
           setUploadOrderCloudFeedback({ ok: false, text: 'URL Google Apps Script belum terhubung di menu Database.' });
@@ -266,26 +284,46 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
         }
         const session = getSavedSession();
         const configuredFolderId = extractGoogleDriveFolderId(siteConfig.defaultModuleFileBaseUrl);
-        const res = await uploadFileToGoogleDrive(
-          gasUrl,
-          session?.username || '',
-          firstFile,
-          configuredFolderId
-        );
-        if (res.success && (res.directDownloadUrl || res.fileUrl)) {
-          const url = res.directDownloadUrl || res.fileUrl || '';
-          setDriveModulUrl(url);
-          setFileModulUrl(url);
+        const uploadedFiles: { filename: string; url: string }[] = [];
+        const failedNames: string[] = [];
+        let lastErr = '';
+
+        for (const file of built) {
+          const res = await uploadFileToGoogleDrive(
+            gasUrl,
+            session?.username || '',
+            file,
+            configuredFolderId
+          );
+          const url = (res.directDownloadUrl || res.fileUrl || '').trim();
+          if (res.success && isGoogleDriveFileUrl(url)) {
+            uploadedFiles.push({
+              filename: res.filename || file.filename,
+              url,
+            });
+          } else {
+            failedNames.push(file.filename);
+            lastErr = res.message || 'Link file langsung Google Drive tidak diterima.';
+          }
+        }
+
+        if (uploadedFiles.length > 0) {
+          setDriveModulFiles(uploadedFiles);
+          setDriveModulUrl(uploadedFiles.map((f) => f.url).join('\n'));
+          setFileModulUrl(uploadedFiles[0].url);
           setSendDrive(true);
           setDeliveryValidationError('');
           setUploadOrderCloudFeedback({
-            ok: true,
-            text: `Berhasil diunggah ke Google Drive (${res.filename || firstFile.filename}). Link Drive otomatis terisi.`,
+            ok: failedNames.length === 0,
+            text:
+              failedNames.length === 0
+                ? `${uploadedFiles.length} file berhasil diunggah ke Google Drive (${uploadedFiles.map((f) => f.filename).join(', ')}). Link langsung ke file otomatis terisi.`
+                : `${uploadedFiles.length} file terunggah ke Google Drive, tetapi gagal untuk: ${failedNames.join(', ')} (${lastErr}).`,
           });
         } else {
           setUploadOrderCloudFeedback({
             ok: false,
-            text: res.message || 'Gagal upload ke Google Drive Admin.',
+            text: lastErr || 'Gagal upload ke Google Drive Admin.',
           });
         }
       } else {
@@ -298,20 +336,41 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
           });
           return;
         }
-        const res = await uploadFileToHostinger(endpoint, secret, firstFile);
-        if (res.success && res.url) {
-          setHostingerModulUrl(res.url);
-          if (!driveModulUrl) setFileModulUrl(res.url);
+        const uploadedFiles: { filename: string; url: string }[] = [];
+        const failedNames: string[] = [];
+        let lastErr = '';
+
+        for (const file of built) {
+          const res = await uploadFileToHostinger(endpoint, secret, file);
+          const url = String(res.url || '').trim();
+          if (res.success && isDirectServerFileUrl(url)) {
+            uploadedFiles.push({
+              filename: res.filename || file.filename,
+              url,
+            });
+          } else {
+            failedNames.push(file.filename);
+            lastErr = res.message || 'Link file langsung Hostinger tidak valid.';
+          }
+        }
+
+        if (uploadedFiles.length > 0) {
+          setHostingerModulFiles(uploadedFiles);
+          setHostingerModulUrl(uploadedFiles.map((f) => f.url).join('\n'));
+          if (!driveModulUrl) setFileModulUrl(uploadedFiles[0].url);
           setSendHostinger(true);
           setDeliveryValidationError('');
           setUploadOrderCloudFeedback({
-            ok: true,
-            text: `Berhasil diunggah ke Hostinger (${res.filename || firstFile.filename}). Link Hostinger otomatis terisi.`,
+            ok: failedNames.length === 0,
+            text:
+              failedNames.length === 0
+                ? `${uploadedFiles.length} file berhasil diunggah ke Hostinger (${uploadedFiles.map((f) => f.filename).join(', ')}). Link langsung ke file otomatis terisi.`
+                : `${uploadedFiles.length} file terunggah ke Hostinger, tetapi gagal untuk: ${failedNames.join(', ')} (${lastErr}).`,
           });
         } else {
           setUploadOrderCloudFeedback({
             ok: false,
-            text: res.message || 'Gagal upload ke Hostinger.',
+            text: lastErr || 'Gagal upload ke Hostinger.',
           });
         }
       }
@@ -349,34 +408,38 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
     setLicenseYears(Math.max(1, yrs));
     setExpiredDate(yrs > 0 ? addYearsToToday(yrs) : '');
     const existingUrl = String(ord.file_modul_url || '').trim();
+    const hasExistingDriveFile = isGoogleDriveFileUrl(existingUrl);
+    const hasExistingServerFile = isDirectServerFileUrl(existingUrl);
     const configuredDefaults: ('attach' | 'drive' | 'hostinger')[] =
       Array.isArray(siteConfig.defaultExcelDeliveryModes) && siteConfig.defaultExcelDeliveryModes.length > 0
         ? siteConfig.defaultExcelDeliveryModes
         : [siteConfig.defaultExcelDeliveryMode || 'attach'];
 
-    if (existingUrl && /^https?:\/\//i.test(existingUrl)) {
-      const isDriveUrl = /drive\.google\.com/i.test(existingUrl);
+    if (hasExistingDriveFile || hasExistingServerFile) {
       setSendAttach(configuredDefaults.includes('attach'));
-      setSendDrive(isDriveUrl || configuredDefaults.includes('drive'));
-      setSendHostinger(!isDriveUrl || configuredDefaults.includes('hostinger'));
+      setSendDrive(hasExistingDriveFile || configuredDefaults.includes('drive'));
+      setSendHostinger(hasExistingServerFile || configuredDefaults.includes('hostinger'));
     } else {
       setSendAttach(configuredDefaults.includes('attach'));
       setSendDrive(configuredDefaults.includes('drive'));
       setSendHostinger(configuredDefaults.includes('hostinger'));
     }
-    setDriveModulUrl(
-      existingUrl && /drive\.google\.com/i.test(existingUrl)
-        ? existingUrl
-        : siteConfig.defaultModuleFileBaseUrl || ''
-    );
-    setHostingerModulUrl(
-      existingUrl && /^https?:\/\//i.test(existingUrl) && !/drive\.google\.com/i.test(existingUrl)
-        ? existingUrl
-        : siteConfig.defaultHostingerBaseUrl || ''
-    );
-    setFileModulUrl(existingUrl);
+    setDriveModulUrl(hasExistingDriveFile ? existingUrl : '');
+    setHostingerModulUrl(hasExistingServerFile ? existingUrl : '');
+    setDriveModulFiles([]);
+    setHostingerModulFiles([]);
+    setFileModulUrl(hasExistingDriveFile || hasExistingServerFile ? existingUrl : '');
     setDeliveryValidationError('');
     setUploadOrderCloudFeedback(null);
+  };
+
+  const handleOpenCancelConfirmModal = (ord: PurchaseOrder) => {
+    const isRenewalOrSlot = ord.order_type === 'renewal' || ord.order_type === 'add_slot';
+    setActionOrder({ order: ord, type: 'cancel_confirm' });
+    setRevokeLicenseOnCancel(ord.status === 'Dikonfirmasi' && Boolean(ord.license_key) && !isRenewalOrSlot);
+    setNotifyBuyerOnCancel(true);
+    setAdminNote('');
+    setDeliveryValidationError('');
   };
 
   const handleExecuteAction = async (e: React.FormEvent) => {
@@ -391,30 +454,70 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
     if (sendDrive) selectedModes.push('drive');
     if (sendHostinger) selectedModes.push('hostinger');
 
-    const cleanDriveUrl = sendDrive ? driveModulUrl.trim() : '';
-    const cleanHostingerUrl = sendHostinger ? hostingerModulUrl.trim() : '';
-    const primaryUrl = cleanDriveUrl || cleanHostingerUrl || fileModulUrl.trim() || undefined;
-    const primaryMode: 'attach' | 'drive' | 'hostinger' = sendAttach
-      ? 'attach'
-      : sendDrive
-      ? 'drive'
-      : 'hostinger';
+    const rawDriveText = sendDrive ? driveModulUrl.trim() : '';
+    const rawHostingerText = sendHostinger ? hostingerModulUrl.trim() : '';
+    const driveLines = rawDriveText ? rawDriveText.split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean) : [];
+    const hostingerLines = rawHostingerText
+      ? rawHostingerText.split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean)
+      : [];
 
     if (isIssuingLicense) {
       if (selectedModes.length === 0) {
         setDeliveryValidationError('Pilih minimal 1 metode pengiriman file (Excel langsung, Google Drive, atau Hostinger).');
         return;
       }
-      if (sendDrive && !/^https?:\/\//i.test(cleanDriveUrl)) {
-        setDeliveryValidationError('Isi Link Download Google Drive Admin yang valid (diawali https://) atau klik Upload Otomatis ke Google Drive.');
-        return;
+      if (sendDrive && driveLines.length > 0) {
+        const parsedDrive = parseFileUrlsText(rawDriveText);
+        if (parsedDrive.length !== driveLines.length) {
+          setDeliveryValidationError('Setiap baris Link Google Drive harus diawali https:// atau biarkan kosong untuk upload otomatis.');
+          return;
+        }
+        const invalidDrive = parsedDrive.find((u) => isGoogleDriveFolderUrl(u) || !isGoogleDriveFileUrl(u));
+        if (invalidDrive) {
+          setDeliveryValidationError(
+            isGoogleDriveFolderUrl(invalidDrive)
+              ? 'Link folder Google Drive ditolak! Pembeli hanya boleh menerima link file (.xlsm) yang dibeli. Kosongkan kolom agar sistem mengunggah file otomatis.'
+              : 'Link Google Drive harus mengarah langsung ke file (/file/d/... atau /uc?id=...), bukan folder atau tautan umum.'
+          );
+          return;
+        }
       }
-      if (sendHostinger && !/^https?:\/\//i.test(cleanHostingerUrl)) {
-        setDeliveryValidationError('Isi Link Download Hostinger yang valid (diawali https://) atau klik Upload Otomatis ke Hostinger.');
-        return;
+      if (sendHostinger && hostingerLines.length > 0) {
+        const parsedHostinger = parseFileUrlsText(rawHostingerText);
+        if (parsedHostinger.length !== hostingerLines.length) {
+          setDeliveryValidationError('Setiap baris Link Hostinger / Server harus diawali https:// atau biarkan kosong untuk upload otomatis.');
+          return;
+        }
+        const invalidHostinger = parsedHostinger.find((u) => !isDirectServerFileUrl(u));
+        if (invalidHostinger) {
+          setDeliveryValidationError(
+            'Link Hostinger / Server tidak boleh berupa folder! Gunakan link langsung ke file (.xlsm / .xlsx / .zip), atau kosongkan kolom agar sistem mengunggah file otomatis.'
+          );
+          return;
+        }
       }
       setDeliveryValidationError('');
     }
+
+    const cleanDriveUrl = sendDrive && driveLines.length > 0 ? parseFileUrlsText(rawDriveText).join('\n') : '';
+    const cleanHostingerUrl =
+      sendHostinger && hostingerLines.length > 0 ? parseFileUrlsText(rawHostingerText).join('\n') : '';
+    const cleanDriveFiles =
+      sendDrive && driveModulFiles.length > 0 && cleanDriveUrl
+        ? driveModulFiles.filter((f) => isGoogleDriveFileUrl(f.url))
+        : undefined;
+    const cleanHostingerFiles =
+      sendHostinger && hostingerModulFiles.length > 0 && cleanHostingerUrl
+        ? hostingerModulFiles.filter((f) => isDirectServerFileUrl(f.url))
+        : undefined;
+    const firstValidDrive = cleanDriveUrl ? parseFileUrlsText(cleanDriveUrl)[0] : '';
+    const firstValidHostinger = cleanHostingerUrl ? parseFileUrlsText(cleanHostingerUrl)[0] : '';
+    const primaryUrl = firstValidDrive || firstValidHostinger || undefined;
+    const primaryMode: 'attach' | 'drive' | 'hostinger' = sendAttach
+      ? 'attach'
+      : sendDrive
+      ? 'drive'
+      : 'hostinger';
 
     setBusyOrderId(actionOrder.order.order_id);
     try {
@@ -430,7 +533,9 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
             primaryMode,
             selectedModes,
             cleanDriveUrl || undefined,
-            cleanHostingerUrl || undefined
+            cleanHostingerUrl || undefined,
+            cleanDriveFiles,
+            cleanHostingerFiles
           );
         } else {
           await onConfirmOrderPaymentOnly(actionOrder.order, adminNote.trim());
@@ -446,8 +551,19 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
           primaryMode,
           selectedModes,
           cleanDriveUrl || undefined,
-          cleanHostingerUrl || undefined
+          cleanHostingerUrl || undefined,
+          cleanDriveFiles,
+          cleanHostingerFiles
         );
+      } else if (actionOrder.type === 'cancel_confirm') {
+        if (onCancelOrderConfirm) {
+          await onCancelOrderConfirm(
+            actionOrder.order,
+            adminNote.trim(),
+            revokeLicenseOnCancel,
+            notifyBuyerOnCancel
+          );
+        }
       } else {
         await onRejectOrder(actionOrder.order, adminNote.trim());
       }
@@ -455,6 +571,8 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
       setAdminNote('');
       setCustomLicenseKey('');
       setFileModulUrl('');
+      setDriveModulFiles([]);
+      setHostingerModulFiles([]);
     } finally {
       setBusyOrderId(null);
     }
@@ -848,6 +966,20 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                     </button>
                   )}
 
+                  {canConfirmOrder &&
+                    onCancelOrderConfirm &&
+                    (ord.status === 'Dikonfirmasi' || ord.status === 'Pembayaran Valid') && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleOpenCancelConfirmModal(ord)}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-700/80 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/50"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span>Batalkan Konfirmasi Pembayaran</span>
+                      </button>
+                    )}
+
                   {canConfirmOrder && needsAdminAction && (
                     <>
                       <button
@@ -932,6 +1064,8 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                   ? 'Konfirmasi Pesanan & Validasi Pembayaran'
                   : actionOrder.type === 'confirm'
                   ? 'Konfirmasi Pesanan & Terbitkan Lisensi'
+                  : actionOrder.type === 'cancel_confirm'
+                  ? 'Batalkan Konfirmasi Pembayaran Pesanan'
                   : 'Tolak Pesanan Pembelian'}
               </h3>
               <p className="mt-1 text-xs text-slate-600 dark:text-emerald-200/80">
@@ -1148,9 +1282,6 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                             onChange={(e) => {
                               setSendDrive(e.target.checked);
                               setDeliveryValidationError('');
-                              if (e.target.checked && !driveModulUrl && siteConfig.defaultModuleFileBaseUrl) {
-                                setDriveModulUrl(siteConfig.defaultModuleFileBaseUrl);
-                              }
                             }}
                             className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded accent-emerald-500"
                           />
@@ -1175,9 +1306,6 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                             onChange={(e) => {
                               setSendHostinger(e.target.checked);
                               setDeliveryValidationError('');
-                              if (e.target.checked && !hostingerModulUrl && siteConfig.defaultHostingerBaseUrl) {
-                                setHostingerModulUrl(siteConfig.defaultHostingerBaseUrl);
-                              }
                             }}
                             className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded accent-emerald-500"
                           />
@@ -1311,38 +1439,44 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                   {sendDrive && (
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                        Link Download Google Drive Admin
+                        Link File Google Drive (Opsional — Khusus File yang Dibeli)
                       </label>
-                      <input
-                        type="url"
-                        required
+                      <textarea
+                        rows={2}
                         value={driveModulUrl}
                         onChange={(e) => {
                           setDriveModulUrl(e.target.value);
+                          setDriveModulFiles([]);
                           setDeliveryValidationError('');
                         }}
-                        placeholder="https://drive.google.com/..."
-                        className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
+                        placeholder="https://drive.google.com/uc?export=download&id=... (1 baris per file)"
+                        className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
                       />
+                      <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/75">
+                        Hanya link file <code className="font-mono">.xlsm</code> yang dikirim ke pembeli (link folder otomatis ditolak). Biarkan kosong agar sistem otomatis mengunggah semua file pesanan saat konfirmasi.
+                      </p>
                     </div>
                   )}
 
                   {sendHostinger && (
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                        Link Download Hostinger / Server Resmi
+                        Link File Hostinger / Server Resmi (Opsional — Khusus File yang Dibeli)
                       </label>
-                      <input
-                        type="url"
-                        required
+                      <textarea
+                        rows={2}
                         value={hostingerModulUrl}
                         onChange={(e) => {
                           setHostingerModulUrl(e.target.value);
+                          setHostingerModulFiles([]);
                           setDeliveryValidationError('');
                         }}
-                        placeholder="https://domainanda.com/modul/nama-file.xlsm"
-                        className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
+                        placeholder="https://domainanda.com/modul/nama-file.xlsm (1 baris per file)"
+                        className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
                       />
+                      <p className="mt-1 text-[11px] text-slate-500 dark:text-emerald-200/75">
+                        Hanya link langsung ke file (<code className="font-mono">.xlsm/.xlsx/.zip</code>), bukan folder. Biarkan kosong agar sistem otomatis mengunggah semua file pesanan saat konfirmasi.
+                      </p>
                     </div>
                   )}
                 </>
@@ -1376,20 +1510,100 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                 </div>
               )}
 
+              {actionOrder.type === 'cancel_confirm' && (() => {
+                const hasProof = Boolean(
+                  String(actionOrder.order.referensi_pembayaran || '').trim() ||
+                  String(actionOrder.order.waktu_bayar || '').trim() ||
+                  String(actionOrder.order.bukti_bayar || '').trim()
+                );
+                const nextStatusLabel = hasProof ? 'Menunggu Konfirmasi Admin' : 'Menunggu Pembayaran';
+                const isRenewalOrSlot =
+                  actionOrder.order.order_type === 'renewal' ||
+                  actionOrder.order.order_type === 'add_slot';
+                return (
+                  <div className="space-y-3">
+                    <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50/90 p-3.5 text-xs text-amber-950 dark:border-amber-700/80 dark:bg-amber-950/50 dark:text-amber-100">
+                      <p className="leading-relaxed">
+                        Konfirmasi pembayaran pesanan <strong>{actionOrder.order.order_id}</strong> akan dibatalkan dan statusnya dikembalikan menjadi <strong>{nextStatusLabel}</strong> agar dapat diverifikasi ulang.
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          'Perlu verifikasi ulang mutasi rekening.',
+                          'Salah klik konfirmasi pada pesanan ini.',
+                          'Bukti transfer / nominal perlu dicek kembali.',
+                          'Pembeli meminta penyesuaian modul atau durasi.',
+                        ].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setAdminNote(preset)}
+                            className="rounded-md border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-medium text-amber-900 transition hover:bg-amber-100 dark:border-amber-700 dark:bg-[#2a1d06] dark:text-amber-200 dark:hover:bg-amber-900/50"
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {actionOrder.order.status === 'Dikonfirmasi' && actionOrder.order.license_key && (
+                      <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50/80 p-3 text-xs dark:border-rose-800/80 dark:bg-rose-950/40">
+                        <input
+                          type="checkbox"
+                          checked={revokeLicenseOnCancel}
+                          onChange={(e) => setRevokeLicenseOnCancel(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 rounded border-rose-400 text-rose-700 focus:ring-rose-600"
+                        />
+                        <span>
+                          <strong className="block text-rose-950 dark:text-rose-100">
+                            Cabut &amp; hapus lisensi yang sudah terbit ({actionOrder.order.license_key})
+                          </strong>
+                          <span className="text-[11px] text-rose-900/80 dark:text-rose-200/75">
+                            {isRenewalOrSlot
+                              ? 'Tidak disarankan dicentang untuk perpanjangan/tambah slot agar lisensi lama pembeli tidak terhapus.'
+                              : 'Disarankan dicentang agar kode lisensi pesanan baru tidak aktif sebelum pembayaran terverifikasi ulang.'}
+                          </span>
+                        </span>
+                      </label>
+                    )}
+
+                    <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-emerald-800 dark:bg-[#031A12]">
+                      <input
+                        type="checkbox"
+                        checked={notifyBuyerOnCancel}
+                        onChange={(e) => setNotifyBuyerOnCancel(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded border-slate-400 text-amber-700 focus:ring-amber-600"
+                      />
+                      <span>
+                        <strong className="block text-slate-900 dark:text-white">
+                          Kirim email pemberitahuan ke pembeli ({actionOrder.order.email_pembeli})
+                        </strong>
+                        <span className="text-[11px] text-slate-600 dark:text-emerald-200/75">
+                          Pembeli akan menerima alasan pembatalan konfirmasi dan tautan cek status pesanan.
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+                );
+              })()}
+
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
                   {actionOrder.type === 'reject'
                     ? 'Alasan Penolakan (Wajib Diisi — Akan Dikirim ke Email Pembeli)'
+                    : actionOrder.type === 'cancel_confirm'
+                    ? 'Alasan Pembatalan Konfirmasi (Wajib Diisi)'
                     : 'Catatan untuk Pembeli (Opsional)'}
                 </label>
                 <textarea
                   rows={3}
-                  required={actionOrder.type === 'reject'}
+                  required={actionOrder.type === 'reject' || actionOrder.type === 'cancel_confirm'}
                   value={adminNote}
                   onChange={(e) => setAdminNote(e.target.value)}
                   placeholder={
                     actionOrder.type === 'reject'
                       ? 'Jelaskan alasan penolakan (mis. nominal transfer tidak sesuai)...'
+                      : actionOrder.type === 'cancel_confirm'
+                      ? 'Jelaskan alasan pembatalan konfirmasi pembayaran...'
                       : 'Pesan untuk pembeli yang ikut tampil di email...'
                   }
                   className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
@@ -1410,6 +1624,8 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                   className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg text-sm font-semibold text-white disabled:opacity-60 ${
                     actionOrder.type === 'reject'
                       ? 'bg-rose-700 hover:bg-rose-800'
+                      : actionOrder.type === 'cancel_confirm'
+                      ? 'bg-amber-700 hover:bg-amber-800'
                       : actionOrder.type === 'validate'
                       ? 'bg-teal-700 hover:bg-teal-800'
                       : 'bg-emerald-900 hover:bg-emerald-800 dark:bg-emerald-700'
@@ -1423,6 +1639,8 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                         : 'Kirim Konfirmasi Valid'
                       : actionOrder.type === 'confirm'
                       ? 'Konfirmasi & Terbitkan Lisensi'
+                      : actionOrder.type === 'cancel_confirm'
+                      ? 'Ya, Batalkan Konfirmasi'
                       : 'Tolak Pesanan'}
                   </span>
                 </button>

@@ -350,12 +350,12 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
           2. Link Base Folder Penyimpanan Modul
         </h3>
         <p className="mt-1 text-xs text-slate-500 dark:text-emerald-200/70">
-          Isi URL folder tujuan agar upload otomatis dan tombol konfirmasi pesanan langsung mengarah ke folder yang benar.
+          URL folder di bawah hanya menjadi <strong>lokasi penyimpanan upload admin</strong> (tidak pernah dikirim ke pembeli). Saat konfirmasi pesanan, pembeli hanya menerima <strong>link langsung file yang dibeli saja</strong>.
         </p>
 
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
-            <label className={labelClass}>Link Base Folder Google Drive Admin</label>
+            <label className={labelClass}>Link Base Folder Google Drive Admin (Penyimpanan)</label>
             <input
               type="url"
               value={draft.defaultModuleFileBaseUrl}
@@ -369,7 +369,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
                 <code className="rounded bg-emerald-100 px-1.5 py-0.5 font-mono font-bold text-emerald-950 dark:bg-emerald-900/70 dark:text-emerald-100">
                   {detectedFolderId}
                 </code>{' '}
-                (Upload otomatis akan langsung masuk ke folder ini).
+                (Pastikan akses folder di Google Drive diatur <strong>Restricted / Terbatas</strong>; sistem hanya membuka akses link pada file yang dibeli).
               </p>
             ) : String(draft.defaultModuleFileBaseUrl || '').trim() ? (
               <p className="mt-1.5 text-[11px] text-amber-700 dark:text-amber-300">
@@ -377,13 +377,13 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
               </p>
             ) : (
               <p className="mt-1.5 text-[11px] text-slate-500 dark:text-emerald-200/60">
-                Tempel link folder Google Drive Anda. Jika kosong, sistem membuat folder baru otomatis saat upload.
+                Tempel link folder Google Drive Anda. Jika kosong, sistem membuat folder privat baru otomatis saat upload.
               </p>
             )}
           </div>
 
           <div>
-            <label className={labelClass}>Link Base Folder Hostinger / Server Lainnya</label>
+            <label className={labelClass}>Link Base Folder Hostinger / Server (Penyimpanan)</label>
             <input
               type="url"
               value={draft.defaultHostingerBaseUrl || ''}
@@ -392,7 +392,7 @@ export const DeliverySettingsView: React.FC<DeliverySettingsViewProps> = ({ onTo
               className={`${inputClass} mt-1.5 font-mono text-xs`}
             />
             <p className="mt-1.5 text-[11px] text-slate-500 dark:text-emerald-200/60">
-              Otomatis terisi saat admin memilih pengiriman via Link Hostinger atau setelah uji koneksi berhasil.
+              Folder server tujuan upload. Link yang dikirim ke email pembeli selalu mengarah langsung ke file <code className="font-mono">.xlsm</code> yang dibeli (bukan folder).
             </p>
           </div>
         </div>
