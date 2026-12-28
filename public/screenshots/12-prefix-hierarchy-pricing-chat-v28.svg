@@ -16,7 +16,7 @@
   <rect x="48" y="148" width="258" height="34" rx="6" fill="#ECFDF5" stroke="#059669"/>
   <text x="60" y="169" fill="#064E3B" font-size="11" font-weight="800">▼ GEO LAB — Prefix: GEO</text>
   <rect x="60" y="190" width="234" height="30" rx="5" fill="#F8FAFC" stroke="#CBD5E1"/>
-  <text x="70" y="209" fill="#0F172A" font-size="10.5" font-weight="700">Transformasi Fungsi → TRN</text>
+  <text x="70" y="209" fill="#0F172A" font-size="10.5" font-weight="700">Pencerminan / Refleksi Fungsi → TRN</text>
   <text x="72" y="236" fill="#475569" font-size="10" font-family="Consolas, monospace">• Sumbu X:  GEO-TRN-01-XXXX</text>
   <text x="72" y="253" fill="#475569" font-size="10" font-family="Consolas, monospace">• Sumbu Y:  GEO-TRN-02-XXXX</text>
   <rect x="60" y="264" width="234" height="30" rx="5" fill="#F8FAFC" stroke="#CBD5E1"/>
@@ -42,7 +42,7 @@
 
   <text x="354" y="158" fill="#064E3B" font-size="11" font-weight="800">Harga Tiap Modul Induk (/Tahun):</text>
   <rect x="354" y="168" width="254" height="42" rx="7" fill="#ECFDF5" stroke="#6EE7B7"/>
-  <text x="366" y="187" fill="#0F172A" font-size="11" font-weight="700">Transformasi Fungsi</text>
+  <text x="366" y="187" fill="#0F172A" font-size="11" font-weight="700">Pencerminan / Refleksi Fungsi</text>
   <text x="366" y="202" fill="#059669" font-size="10.5" font-family="Consolas, monospace" font-weight="700">Rp 100.000 / tahun</text>
   <rect x="354" y="218" width="254" height="42" rx="7" fill="#ECFDF5" stroke="#6EE7B7"/>
   <text x="366" y="237" fill="#0F172A" font-size="11" font-weight="700">Rotasi Fungsi</text>
@@ -73,7 +73,7 @@
   <text x="668" y="170" fill="#FFFFFF" font-size="10.5" font-weight="700">Chat Admin AHA-MathLab</text>
   <rect x="668" y="190" width="168" height="34" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
   <text x="678" y="206" fill="#0F172A" font-size="9.5">Halo admin, cara aktivasi</text>
-  <text x="678" y="218" fill="#0F172A" font-size="9.5">lisensi Transformasi Fungsi?</text>
+  <text x="678" y="218" fill="#0F172A" font-size="9.5">lisensi Pencerminan / Refleksi Fungsi?</text>
   <rect x="720" y="232" width="180" height="34" rx="8" fill="#065F46"/>
   <text x="730" y="248" fill="#FFFFFF" font-size="9.5">Halo! Cukup buka file .xlsm</text>
   <text x="730" y="260" fill="#D1FAE5" font-size="9.5">lalu masukkan kode lisensi.</text>

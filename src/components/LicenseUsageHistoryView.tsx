@@ -346,16 +346,16 @@ export const LicenseUsageHistoryView: React.FC<LicenseUsageHistoryViewProps> = (
       </div>
 
       {/* Daftar Log Lisensi Per Kode Lisensi */}
-      <section className="rounded-xl border border-slate-200 bg-white/95 backdrop-blur-md dark:border-emerald-800/80 dark:bg-[#062117]/95">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4 sm:px-6 dark:border-emerald-800">
+      <section className="rounded-xl border border-emerald-200 bg-white/95 backdrop-blur-md dark:border-emerald-800/80 dark:bg-[#062117]/95">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-200 bg-emerald-50/60 p-4 sm:px-6 dark:border-emerald-800/80 dark:bg-[#073022]/80">
           <div>
             <div className="flex items-center gap-2">
               <History className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              <h2 className="text-base font-bold text-emerald-950 dark:text-white">
                 Log Lisensi — Histori Per Kode Lisensi
               </h2>
             </div>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-emerald-200/70">
+            <p className="mt-0.5 text-xs text-emerald-800/80 dark:text-emerald-200/80">
               Histori dikelompokkan per kode lisensi untuk memantau status{' '}
               <strong>Sudah Digunakan</strong> vs <strong>Belum Digunakan</strong> serta menghapus histori lama (sinkron dengan tab <code>Histori_Penggunaan</code>).
             </p>

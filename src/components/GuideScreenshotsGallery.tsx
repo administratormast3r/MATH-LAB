@@ -60,11 +60,11 @@ const SCREENSHOTS: ScreenshotItem[] = [
   {
     id: 'database-codegs-v210',
     number: 'Gambar 6',
-    title: `Database 10 Tab & Google Apps Script (Code.gs v1.2.0 · App ${APP_VERSION})`,
+    title: `Database 10 Tab & Google Apps Script (Code.gs v1.4.0 · App ${APP_VERSION})`,
     caption:
-      `Skema 10 tab ${APP_VERSION} (+ tab ke-10 Histori_Penggunaan 9 kol, Lisensi 16 kol, Pembelian 30 kol, penanda menu Aksi portal, Log Lisensi & Aktivitas gabungan, Harga/Promo/Bundling, & SpreadsheetApp.flush()) beserta Code.gs v1.2.0.`,
+      `Skema 10 tab ${APP_VERSION} (+ tab ke-10 Histori_Penggunaan 9 kol, Lisensi 16 kol, Pembelian 30 kol, Log_Aktivitas biru langit terpisah dari Log Lisensi emerald, VBA auto-terap, & SpreadsheetApp.flush()) beserta Code.gs v1.4.0.`,
     src: '/screenshots/06-database-codegs-v210.svg',
-    alt: `Tangkapan layar struktur 10 tab spreadsheet dan Code.gs v1.2.0`,
+    alt: `Tangkapan layar struktur 10 tab spreadsheet dan Code.gs v1.4.0`,
   },
   {
     id: 'excel-dashboard-gerbang-v26',
@@ -96,11 +96,11 @@ const SCREENSHOTS: ScreenshotItem[] = [
   {
     id: 'annual-cycle-codegs-v27',
     number: 'Gambar 10',
-    title: 'Siklus Lisensi Tahunan, Password Admin Excel & Code.gs v1.2.0',
+    title: 'Siklus Lisensi Tahunan, Password Admin Excel & Code.gs v1.4.0',
     caption:
       'Opsi masa berlaku di bawah 1 tahun (30/90/180 hari) dihapus — hanya tahunan (1–3 Tahun & Selamanya). Default Password Admin Excel adalah admin123456 dan dapat diubah di menu Pengaturan Umum, disertai auto-unblock makro di Generator Excel VBA serta penghitung pengunjung web real.',
     src: '/screenshots/10-annual-cycle-codegs-v27.svg',
-    alt: 'Tangkapan layar siklus lisensi tahunan, password admin Excel, dan Code.gs v1.2.0',
+    alt: 'Tangkapan layar siklus lisensi tahunan, password admin Excel, dan Code.gs v1.4.0',
   },
   {
     id: 'xlsm-userform-unblock-guide-v28',
@@ -177,11 +177,29 @@ const SCREENSHOTS: ScreenshotItem[] = [
   {
     id: 'aksi-log-gabung-harga-promo-v120',
     number: 'Gambar 19',
-    title: `Tombol Aksi Portal Anti-Terpotong, Log Gabungan & Harga, Promo & Bundling (${APP_VERSION})`,
+    title: 'Tombol Aksi Portal Anti-Terpotong, Log Gabungan & Harga, Promo & Bundling (v1.2.0)',
     caption:
-      `Rilis ${APP_VERSION} (Code.gs v1.2.0): Seluruh tombol lisensi (Grid & Tabel) masuk ke 1 tombol dropdown "Aksi ▾" berbasis portal anti-terpotong, menu Log Lisensi dan Log Aktivitas digabung menjadi 1 halaman "Log Lisensi & Aktivitas", serta pengaturan Harga dipindahkan ke menu "Harga, Promo & Bundling".`,
+      'Rilis v1.2.0 (Code.gs v1.2.0): Seluruh tombol lisensi (Grid & Tabel) masuk ke 1 tombol dropdown "Aksi ▾" berbasis portal anti-terpotong, menu Log Lisensi dan Log Aktivitas digabung menjadi 1 halaman "Log Lisensi & Aktivitas", serta pengaturan Harga dipindahkan ke menu "Harga, Promo & Bundling".',
     src: '/screenshots/19-aksi-log-gabung-harga-promo-v120.svg',
-    alt: `Tangkapan layar tombol Aksi portal anti-terpotong, halaman gabungan Log Lisensi & Aktivitas, dan menu Harga, Promo & Bundling (${APP_VERSION})`,
+    alt: 'Tangkapan layar tombol Aksi portal anti-terpotong, halaman gabungan Log Lisensi & Aktivitas, dan menu Harga, Promo & Bundling (v1.2.0)',
+  },
+  {
+    id: 'email-tabel-clean-url-refleksi-v130',
+    number: 'Gambar 20',
+    title: `Email HTML Bertabel, Clean URL, Konfirmasi 1 Tombol & Refleksi Fungsi (${APP_VERSION})`,
+    caption:
+      'Rilis v1.3.0 (Code.gs v1.3.0): Email HTML bermerek dengan tabel rapi, tombol "Konfirmasi & Terbitkan Lisensi" (tanpa Draft Email Manual), Clean URL (/beranda–/pesan), modul "Pencerminan / Refleksi Fungsi", Cek Kode Promo & Paket Bundling di Harga, identitas chat sebelum sambutan, Versi + ikon Pull/Push di header Admin, tombol "Aksi ▾" Pengguna, judul Pengaturan seragam, dan RBAC diperluas.',
+    src: '/screenshots/20-rilis-v130.svg',
+    alt: 'Tangkapan layar pembaruan AHA MATH LAB v1.3.0 dan Code.gs v1.3.0',
+  },
+  {
+    id: 'rilis-v140',
+    number: 'Gambar 21',
+    title: `Rilis ${APP_VERSION} & Code.gs v1.4.0 — Dark Mode Pesanan, Sidebar Utuh, VBA Auto-Terap & 2 Tabel Log`,
+    caption:
+      `Rilis ${APP_VERSION} (Code.gs v1.4.0): warna status pesanan tegas di mode gelap, seluruh side menu langsung terbuka sejak awal, tombol Generate Code VBA otomatis menerapkan kode ke Excel (.xlsm/.vbs) yang diunduh & dikirim, tombol Mode Admin lebih ringkas (hanya Mode User & Kunci) dengan dialog InfoModeAktif pada lencana Mode Admin (Akses Penuh), serta 2 tabel Log Lisensi (hijau) & Log Aktivitas (biru) tampil terpisah.`,
+    src: '/screenshots/21-rilis-v140.svg',
+    alt: `Tangkapan layar pembaruan AHA MATH LAB ${APP_VERSION} dan Code.gs v1.4.0`,
   },
 ];
 
@@ -198,7 +216,7 @@ export const GuideScreenshotsGallery: React.FC = () => {
               Tangkapan Layar Antarmuka Aplikasi (AHA MATH LAB {APP_VERSION})
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Panduan visual {APP_VERSION}: Tombol Aksi portal anti-terpotong (Grid &amp; Tabel), halaman gabungan Log Lisensi &amp; Aktivitas, menu Harga, Promo &amp; Bundling, serta Database 10 tab &amp; Code.gs v1.2.0.
+              Panduan visual {APP_VERSION}: Warna status pesanan mode gelap, sidebar terbuka penuh, Generate Code VBA auto-terap ke Excel, Mode Admin ringkas &amp; InfoModeAktif, 2 tabel Log terpisah, serta Database 10 tab &amp; Code.gs v1.4.0.
             </p>
           </div>
         </div>

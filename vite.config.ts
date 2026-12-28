@@ -124,14 +124,56 @@ function writeStoredOrders(orders: StoredOrder[]): void {
 function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
   res.statusCode = statusCode;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.end(JSON.stringify(data));
+}
+
+const MAX_JSON_BODY_BYTES = 8 * 1024 * 1024; // 8 MB (cukup untuk bukti bayar base64)
+
+function isPrivateOrBlockedHost(hostname: string): boolean {
+  const h = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    !h ||
+    h === 'localhost' ||
+    h.endsWith('.localhost') ||
+    h.endsWith('.local') ||
+    h === '::1' ||
+    h === '0.0.0.0' ||
+    h === 'metadata.google.internal'
+  ) {
+    return true;
+  }
+  const ipv4Match = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const [a, b] = [Number(ipv4Match[1]), Number(ipv4Match[2])];
+    if (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168)
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function readJsonBody<T = Record<string, unknown>>(req: IncomingMessage): Promise<T> {
   return new Promise((resolve, reject) => {
     let raw = '';
+    let byteLength = 0;
     req.on('data', (chunk) => {
-      raw += String(chunk);
+      const str = String(chunk);
+      byteLength += Buffer.byteLength(str, 'utf8');
+      if (byteLength > MAX_JSON_BODY_BYTES) {
+        req.destroy();
+        reject(new Error('Ukuran payload melebihi batas maksimum 8 MB.'));
+        return;
+      }
+      raw += str;
     });
     req.on('end', () => {
       if (!raw.trim()) {
@@ -165,7 +207,7 @@ function serverConfigPlugin(): Plugin {
     if (rawPath === '/api/server-config') {
       sendJson(res, 200, {
         appName: 'AHA MATH LAB',
-        version: '2.7.0',
+        version: '1.4.0',
         port: Number(process.env.AHA_LOCAL_PORT) || 9510,
         preconnected: Boolean(DEFAULT_GAS_URL),
         gasUrl: DEFAULT_GAS_URL,
@@ -478,15 +520,42 @@ function serverConfigPlugin(): Plugin {
         clean = 'https://' + clean;
       }
 
+      let parsedTarget: URL;
       try {
-        const resp = await fetch(clean, {
+        parsedTarget = new URL(clean);
+      } catch {
+        sendJson(res, 400, { success: false, message: 'Format URL tidak valid.' });
+        return;
+      }
+      if (parsedTarget.protocol !== 'https:' && parsedTarget.protocol !== 'http:') {
+        sendJson(res, 400, { success: false, message: 'Hanya protokol HTTP/HTTPS yang diizinkan.' });
+        return;
+      }
+      if (isPrivateOrBlockedHost(parsedTarget.hostname)) {
+        sendJson(res, 403, {
+          success: false,
+          message: 'Host lokal atau alamat jaringan internal tidak diizinkan.',
+        });
+        return;
+      }
+
+      try {
+        const resp = await fetch(parsedTarget.toString(), {
           method: 'GET',
           redirect: 'follow',
           headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AHA-MATH-LAB/1.9.2',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AHA-MATH-LAB/1.4.0',
           },
         });
-        const resolved = resp.url || clean;
+        const resolved = resp.url || parsedTarget.toString();
+        const resolvedParsed = new URL(resolved);
+        if (isPrivateOrBlockedHost(resolvedParsed.hostname)) {
+          sendJson(res, 403, {
+            success: false,
+            message: 'Redirect menuju host internal diblokir demi keamanan.',
+          });
+          return;
+        }
         const sheetMatch = resolved.match(/\/d\/([a-zA-Z0-9-_]+)/);
         const isGas = resolved.includes('script.google.com') || resolved.includes('/exec');
         const isSheet = resolved.includes('docs.google.com/spreadsheets') || Boolean(sheetMatch);
@@ -561,6 +630,23 @@ export default defineConfig(() => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
+      },
+    },
+    build: {
+      chunkSizeWarningLimit: 1200,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            if (id.includes('xlsx')) return 'vendor-xlsx';
+            if (id.includes('jspdf')) return 'vendor-pdf';
+            if (id.includes('jszip')) return 'vendor-zip';
+            if (id.includes('recharts') || id.includes('d3-')) return 'vendor-charts';
+            if (id.includes('motion') || id.includes('framer-motion')) return 'vendor-motion';
+            if (id.includes('lucide-react')) return 'vendor-icons';
+            return undefined;
+          },
+        },
       },
     },
     preview: {

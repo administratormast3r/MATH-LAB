@@ -52,6 +52,7 @@ import {
 } from '../services/licenseApi';
 import { exportRoleGuideAndDocsPdf } from '../services/pdfExport';
 import {
+  calculateOrderPricingBreakdown,
   type LabId,
   type PurchasePackageId,
   type UserRole,
@@ -262,10 +263,59 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const adminEmail = siteConfig.adminEmail || OFFICIAL_ADMIN_EMAIL;
   const slogan = siteConfig.slogan || OFFICIAL_SLOGAN;
 
-  // Status tampilan toko & halaman navigasi terpisah
+  // Status tampilan toko & halaman navigasi terpisah dengan Clean URL Routing
   type LandingPageTab = 'home' | 'modules' | 'catalog' | 'pricing' | 'ordering' | 'guide';
-  const [landingTab, setLandingTab] = useState<LandingPageTab>('home');
-  const [showPurchaseView, setShowPurchaseView] = useState(false);
+
+  const TAB_TO_PATH: Record<Exclude<LandingPageTab, 'ordering'>, string> = {
+    home: '/beranda',
+    modules: '/modul',
+    catalog: '/katalog',
+    pricing: '/harga',
+    guide: '/panduan',
+  };
+
+  const resolveRouteFromLocation = (): {
+    tab: LandingPageTab;
+    purchaseOpen: boolean;
+    subView: 'buy' | 'status';
+  } => {
+    if (typeof window === 'undefined') {
+      return { tab: 'home', purchaseOpen: false, subView: 'buy' };
+    }
+    const cleanPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+    const params = new URLSearchParams(window.location.search);
+    if (cleanPath === '/pesan') {
+      return {
+        tab: 'home',
+        purchaseOpen: true,
+        subView: params.get('tab') === 'status' ? 'status' : 'buy',
+      };
+    }
+    if (cleanPath === '/katalog') return { tab: 'catalog', purchaseOpen: false, subView: 'buy' };
+    if (cleanPath === '/modul') return { tab: 'modules', purchaseOpen: false, subView: 'buy' };
+    if (cleanPath === '/harga') return { tab: 'pricing', purchaseOpen: false, subView: 'buy' };
+    if (cleanPath === '/panduan') return { tab: 'guide', purchaseOpen: false, subView: 'buy' };
+    return { tab: 'home', purchaseOpen: false, subView: 'buy' };
+  };
+
+  const pushCleanRoute = (path: string, replace = false) => {
+    if (typeof window === 'undefined') return;
+    try {
+      const current = `${window.location.pathname}${window.location.search}`;
+      if (current === path) return;
+      if (replace) {
+        window.history.replaceState({}, '', path);
+      } else {
+        window.history.pushState({}, '', path);
+      }
+    } catch {
+      // abaikan bila lingkungan iframe menolak pushState
+    }
+  };
+
+  const initialRoute = resolveRouteFromLocation();
+  const [landingTab, setLandingTab] = useState<LandingPageTab>(initialRoute.tab);
+  const [showPurchaseView, setShowPurchaseView] = useState(initialRoute.purchaseOpen);
 
   const normalizedLandingTab: LandingPageTab =
     landingTab === 'ordering' ? 'guide' : landingTab;
@@ -277,16 +327,43 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       : normalizedLandingTab;
 
   const navigateLandingTab = (tab: LandingPageTab) => {
+    const safeTab = tab === 'ordering' ? 'guide' : tab;
     setShowPurchaseView(false);
-    setLandingTab(tab === 'ordering' ? 'guide' : tab);
+    setLandingTab(safeTab);
+    pushCleanRoute(TAB_TO_PATH[safeTab]);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const closePurchaseView = () => {
+    setShowPurchaseView(false);
+    pushCleanRoute(TAB_TO_PATH[activeLandingTab]);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const [purchasePreset, setPurchasePreset] = useState<{
     packageId: PurchasePackageId;
     labs?: LabId[];
     moduleCodes?: string[];
     subView: 'buy' | 'status';
-  }>({ packageId: 'satuan_1', moduleCodes: ['AHA111'], subView: 'buy' });
+  }>({ packageId: 'satuan_1', moduleCodes: ['AHA111'], subView: initialRoute.subView });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const cleanPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+    if (cleanPath === '' || cleanPath === '/') {
+      pushCleanRoute('/beranda', true);
+    }
+    const handlePopState = () => {
+      const next = resolveRouteFromLocation();
+      setLandingTab(next.tab);
+      setShowPurchaseView(next.purchaseOpen);
+      if (next.purchaseOpen) {
+        setPurchasePreset((prev) => ({ ...prev, subView: next.subView }));
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
   const [visitorStats, setVisitorStats] = useState<VisitorStats | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatUnreadCount, setChatUnreadCount] = useState(0);
@@ -314,10 +391,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  // Kalkulator estimasi harga tahunan (deklaratif WebMCP)
+  // Kalkulator estimasi harga tahunan (deklaratif WebMCP) & Cek Kode Promo publik
   const [calcYears, setCalcYears] = useState<number>(1);
   const [calcModuleCount, setCalcModuleCount] = useState<number>(1);
   const [calcResult, setCalcResult] = useState<string>('');
+  const [promoCheckInput, setPromoCheckInput] = useState<string>('');
+  const [promoCheckSubmitted, setPromoCheckSubmitted] = useState<string>('');
 
   // Pengaturan Database & GS tersembunyi di dalam modal login admin
   const [showHiddenSettings, setShowHiddenSettings] = useState(false);
@@ -392,13 +471,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     moduleCodes?: string[];
     subView?: 'buy' | 'status';
   }) => {
+    const nextSubView = options?.subView || 'buy';
     setPurchasePreset({
       packageId: options?.packageId || 'satuan_1',
       labs: options?.labs,
       moduleCodes: options?.moduleCodes || ['AHA111'],
-      subView: options?.subView || 'buy',
+      subView: nextSubView,
     });
     setShowPurchaseView(true);
+    pushCleanRoute(nextSubView === 'status' ? '/pesan?tab=status' : '/pesan');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -718,7 +799,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 type="button"
                 onClick={() => {
                   if (showPurchaseView) {
-                    setShowPurchaseView(false);
+                    closePurchaseView();
                   } else {
                     openPurchase({ moduleCodes: ['AHA111'], subView: 'buy' });
                   }
@@ -851,7 +932,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             initialModuleCodes={purchasePreset.moduleCodes}
             initialSubView={purchasePreset.subView}
             backLabel="Kembali ke Beranda"
-            onBackToLogin={() => setShowPurchaseView(false)}
+            onBackToLogin={closePurchaseView}
           />
         ) : activeLandingTab === 'modules' ? (
           <AllModulesDirectoryTab
@@ -1028,9 +1109,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    const total = calculateModuleTotalPrice(calcModuleCount, calcYears);
+                    const baseTotal = calculateModuleTotalPrice(calcModuleCount, calcYears);
+                    const pricing = calculateOrderPricingBreakdown({
+                      baseSubtotal: baseTotal,
+                      moduleCount: calcModuleCount,
+                      bundleTiers: siteConfig.bundleTiers,
+                      promoCodes: siteConfig.promoCodes,
+                      enteredPromoCode: promoCheckSubmitted,
+                    });
                     setCalcResult(
-                      `${calcModuleCount} modul × ${formatRupiah(pricePerYear)} × ${calcYears} tahun = ${formatRupiah(total)}`
+                      `${calcModuleCount} modul × ${formatRupiah(pricePerYear)} × ${calcYears} tahun = ${formatRupiah(pricing.finalTotal)}${
+                        pricing.bundleDiscount > 0 || pricing.promoDiscount > 0
+                          ? ` (hemat ${formatRupiah(pricing.bundleDiscount + pricing.promoDiscount)})`
+                          : ''
+                      }`
                     );
                   }}
                   {...({
@@ -1045,7 +1137,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       Simulasi Biaya Lisensi Tahunan
                     </h3>
                     <p className="mt-1 text-xs text-slate-600 dark:text-emerald-100/75">
-                      Atur jumlah modul dan berapa tahun masa aktif yang ingin dibeli.
+                      Atur jumlah modul, durasi tahun, dan cek kode promo Anda untuk estimasi otomatis termasuk diskon paket bundling.
                     </p>
 
                     <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -1090,45 +1182,203 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                         />
                       </div>
                     </div>
+
+                    {/* Cek Kode Promo Interaktif */}
+                    <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-emerald-800/70 dark:bg-[#031A12]">
+                      <label
+                        htmlFor="pricing-promo-check"
+                        className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-emerald-300"
+                      >
+                        <Tag className="h-3.5 w-3.5" />
+                        <span>Cek Kode Promo</span>
+                      </label>
+                      <div className="mt-2 flex gap-2">
+                        <input
+                          id="pricing-promo-check"
+                          type="text"
+                          value={promoCheckInput}
+                          onChange={(e) => setPromoCheckInput(e.target.value.toUpperCase())}
+                          placeholder="Masukkan kode promo (mis. AHASEKOLAH15)"
+                          className="min-h-[38px] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs uppercase text-slate-900 placeholder:normal-case placeholder:text-slate-400 focus:border-[#064E3B] focus:outline-none dark:border-emerald-800 dark:bg-[#062117] dark:text-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setPromoCheckSubmitted(promoCheckInput.trim().toUpperCase())}
+                          className="min-h-[38px] shrink-0 rounded-lg bg-[#064E3B] px-3.5 text-xs font-semibold text-white hover:bg-[#065F46]"
+                        >
+                          Cek Kode
+                        </button>
+                        {promoCheckSubmitted && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPromoCheckInput('');
+                              setPromoCheckSubmitted('');
+                            }}
+                            className="min-h-[38px] shrink-0 rounded-lg border border-slate-300 px-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-emerald-800 dark:text-emerald-200 dark:hover:bg-emerald-900/50"
+                          >
+                            Reset
+                          </button>
+                        )}
+                      </div>
+                      {(() => {
+                        if (!promoCheckSubmitted) return null;
+                        const check = calculateOrderPricingBreakdown({
+                          baseSubtotal: calculateModuleTotalPrice(calcModuleCount, calcYears),
+                          moduleCount: calcModuleCount,
+                          bundleTiers: siteConfig.bundleTiers,
+                          promoCodes: siteConfig.promoCodes,
+                          enteredPromoCode: promoCheckSubmitted,
+                        });
+                        if (check.promoError) {
+                          return (
+                            <p className="mt-2 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                              {check.promoError}
+                            </p>
+                          );
+                        }
+                        if (check.promoDiscount > 0) {
+                          return (
+                            <p className="mt-2 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                              Kode <strong>{check.appliedPromoCode}</strong> valid ({check.appliedPromoLabel}) — potongan {formatRupiah(check.promoDiscount)}.
+                            </p>
+                          );
+                        }
+                        return null;
+                      })()}
+                    </div>
                   </div>
 
-                  <div className="space-y-3 border-t border-slate-100 pt-4 dark:border-emerald-900/60">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-slate-600 dark:text-emerald-200/80">
-                        Estimasi Total Tagihan:
-                      </span>
-                      <span className="font-mono text-xl font-extrabold tabular-nums text-[#064E3B] dark:text-emerald-300">
-                        {formatRupiah(calculateModuleTotalPrice(calcModuleCount, calcYears))}
-                      </span>
+                  {(() => {
+                    const livePricing = calculateOrderPricingBreakdown({
+                      baseSubtotal: calculateModuleTotalPrice(calcModuleCount, calcYears),
+                      moduleCount: calcModuleCount,
+                      bundleTiers: siteConfig.bundleTiers,
+                      promoCodes: siteConfig.promoCodes,
+                      enteredPromoCode: promoCheckSubmitted,
+                    });
+                    return (
+                      <div className="space-y-3 border-t border-slate-100 pt-4 dark:border-emerald-900/60">
+                        <div className="space-y-1 text-[11px]">
+                          <div className="flex items-center justify-between text-slate-500 dark:text-emerald-200/70">
+                            <span>Subtotal ({calcModuleCount} modul × {calcYears} thn)</span>
+                            <span className="font-mono tabular-nums">{formatRupiah(livePricing.subtotal)}</span>
+                          </div>
+                          {livePricing.bundleDiscount > 0 && (
+                            <div className="flex items-center justify-between font-semibold text-emerald-700 dark:text-emerald-300">
+                              <span>{livePricing.appliedBundleLabel}</span>
+                              <span className="font-mono tabular-nums">-{formatRupiah(livePricing.bundleDiscount)}</span>
+                            </div>
+                          )}
+                          {livePricing.promoDiscount > 0 && (
+                            <div className="flex items-center justify-between font-semibold text-emerald-700 dark:text-emerald-300">
+                              <span>Promo {livePricing.appliedPromoCode}</span>
+                              <span className="font-mono tabular-nums">-{formatRupiah(livePricing.promoDiscount)}</span>
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-slate-600 dark:text-emerald-200/80">
+                            Estimasi Total Tagihan:
+                          </span>
+                          <span className="font-mono text-xl font-extrabold tabular-nums text-[#064E3B] dark:text-emerald-300">
+                            {formatRupiah(livePricing.finalTotal)}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="submit"
+                            className="min-h-[40px] rounded-lg border border-[#064E3B] px-4 py-2 text-xs font-semibold text-[#064E3B] hover:bg-emerald-50 dark:border-emerald-500 dark:text-emerald-300 dark:hover:bg-emerald-900/40"
+                          >
+                            Hitung Ulang
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openPurchase({ moduleCodes: ['AHA111'], subView: 'buy' })}
+                            className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#065F46]"
+                          >
+                            <span>Lanjut ke Formulir Pesanan</span>
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        {calcResult && (
+                          <p className="font-mono text-[11px] font-semibold tabular-nums text-[#064E3B] dark:text-emerald-300">
+                            {calcResult}
+                          </p>
+                        )}
+                        {siteConfig.pricingNote && (
+                          <p className="text-[11px] text-slate-500 dark:text-emerald-200/65">
+                            {siteConfig.pricingNote}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </form>
+              </div>
+
+              {/* Informasi Paket Bundling Otomatis & Tambah Slot Perangkat */}
+              <div className="mt-6 grid gap-4 md:grid-cols-3">
+                {(siteConfig.bundleTiers || []).filter((t) => t.enabled).map((tier) => (
+                  <div
+                    key={tier.id}
+                    className="flex flex-col justify-between rounded-2xl border border-emerald-200 bg-white p-5 dark:border-emerald-800/70 dark:bg-[#062117]"
+                  >
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                        Paket Bundling Otomatis
+                      </p>
+                      <h3 className="mt-1.5 text-sm font-bold text-slate-900 dark:text-white">
+                        {tier.label}
+                      </h3>
+                      <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-emerald-100/80">
+                        Pesan minimal <strong>{tier.minModules} modul</strong> sekaligus dalam satu transaksi untuk mendapatkan diskon otomatis <strong>{tier.discountPercent}%</strong> tanpa kode promo.
+                      </p>
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="submit"
-                        className="min-h-[40px] rounded-lg border border-[#064E3B] px-4 py-2 text-xs font-semibold text-[#064E3B] hover:bg-emerald-50 dark:border-emerald-500 dark:text-emerald-300 dark:hover:bg-emerald-900/40"
-                      >
-                        Hitung Ulang
-                      </button>
+                    <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 dark:border-emerald-900/60">
+                      <span className="font-mono text-lg font-extrabold tabular-nums text-[#064E3B] dark:text-emerald-300">
+                        -{tier.discountPercent}%
+                      </span>
                       <button
                         type="button"
-                        onClick={() => openPurchase({ moduleCodes: ['AHA111'], subView: 'buy' })}
-                        className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#065F46]"
+                        onClick={() => {
+                          setCalcModuleCount(tier.minModules);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="text-xs font-semibold text-[#064E3B] hover:underline dark:text-emerald-300"
                       >
-                        <span>Lanjut ke Formulir Pesanan</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
+                        Simulasikan ({tier.minModules} modul)
                       </button>
                     </div>
-                    {calcResult && (
-                      <p className="font-mono text-[11px] font-semibold tabular-nums text-[#064E3B] dark:text-emerald-300">
-                        {calcResult}
-                      </p>
-                    )}
-                    {siteConfig.pricingNote && (
-                      <p className="text-[11px] text-slate-500 dark:text-emerald-200/65">
-                        {siteConfig.pricingNote}
-                      </p>
-                    )}
                   </div>
-                </form>
+                ))}
+
+                <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/90 p-5 dark:border-emerald-900/70 dark:bg-[#041C14]">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-emerald-300">
+                      Tambah Slot Perangkat
+                    </p>
+                    <h3 className="mt-1.5 text-sm font-bold text-slate-900 dark:text-white">
+                      Kuota Ekstra Fleksibel
+                    </h3>
+                    <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-emerald-100/80">
+                      Setiap lisensi mencakup 2 perangkat aktif. Butuh perangkat tambahan untuk lab sekolah? Tambah slot kapan saja lewat menu <strong>Cek Pesanan</strong>.
+                    </p>
+                  </div>
+                  <div className="mt-4 flex items-center justify-between border-t border-slate-200/80 pt-3 dark:border-emerald-900/60">
+                    <span className="font-mono text-base font-extrabold tabular-nums text-slate-900 dark:text-white">
+                      {formatRupiah(siteConfig.extraSlotPrice || 50000)}
+                      <span className="text-[10px] font-normal text-slate-500 dark:text-emerald-200/70"> / slot</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => openPurchase({ subView: 'status' })}
+                      className="text-xs font-semibold text-[#064E3B] hover:underline dark:text-emerald-300"
+                    >
+                      Buka Portal
+                    </button>
+                  </div>
+                </div>
               </div>
             </section>
           </main>
@@ -1190,10 +1440,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setLandingTab('modules');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
+                    onClick={() => navigateLandingTab('modules')}
                     className="inline-flex min-h-[46px] items-center gap-1.5 px-4 py-3 text-sm font-semibold text-[#064E3B] transition-colors hover:underline dark:text-emerald-300"
                   >
                     <span>Lihat Semua Modul &amp; Sub-Sub</span>

@@ -5,9 +5,40 @@ export interface VersionEntry {
   changes: string[];
 }
 
-export const APP_VERSION = 'v1.2.0';
+export const APP_VERSION = 'v1.4.0';
 
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: 'v1.4.0',
+    date: '2026-12-26',
+    title:
+      'AHA MATH LAB v1.4.0 & Code.gs v1.4.0 — Warna Status Pesanan Mode Gelap, Sidebar Terbuka Penuh, VBA Auto-Terap ke Excel, Mode Admin Ringkas & 2 Tabel Log Terpisah',
+    changes: [
+      'Menajamkan warna kartu status pesanan (Dikonfirmasi emerald, Pembayaran Valid teal, Menunggu Konfirmasi Admin amber, Ditolak rose, Menunggu Pembayaran slate) serta menetralkan teks & border dalam kartu agar kontras optimal pada mode terang maupun mode gelap.',
+      'Menampilkan side menu secara utuh sejak tampilan awal (sidebar terbuka dan grup Pengaturan serta Pengaturan Lanjutan langsung terekspos tanpa tersembunyi/diminimize).',
+      'Menghubungkan tombol "Generate Code VBA (.bas)" di Brankas Modul Lab agar selain mengunduh file .bas juga otomatis menerapkan kode VBA terbaru ke seluruh file Excel (.xlsm / .vbs) yang diunduh maupun dikirim lewat email saat konfirmasi pesanan.',
+      'Menyederhanakan tombol aksi Excel saat Mode Admin (menyembunyikan tombol Mode Admin & Ganti Lisensi sehingga hanya tampil Mode User & Kunci), serta menambahkan popup InfoModeAktif saat lencana Mode Admin (Akses Penuh) diklik untuk menampilkan status mode, hak edit, proteksi sheet, dan status lisensi.',
+      'Memisahkan halaman Log Lisensi & Aktivitas menjadi 2 tabel yang jelas berbeda secara default: Tabel 1 Log Lisensi (tema hijau emerald, Histori_Penggunaan per kode lisensi) dan Tabel 2 Log Aktivitas (tema biru langit, Log_Aktivitas kronologis verifikasi perangkat) dengan tab fokus opsional.',
+      'Memperbarui Code.gs v1.4.0, penanda pengaturan setupDatabase() (Spreadsheet 10 tab & Template_..._v1.4.0.xlsx), tangkapan layar SVG (Gambar 6 & Gambar 21), Buku Panduan, Ekspor PDF, llms.txt, Service Worker, dan README.md.',
+    ],
+  },
+  {
+    version: 'v1.3.0',
+    date: '2026-12-26',
+    title:
+      'AHA MATH LAB v1.3.0 & Code.gs v1.3.0 — Email HTML Bertabel, Clean URL, Konfirmasi & Terbitkan Lisensi 1 Tombol, Pencerminan / Refleksi Fungsi, serta Menu Aksi Pengguna',
+    changes: [
+      'Memperbarui label input bukti transfer menjadi "No. Rekening penerima / Nomor Referensi / Jam Transfer *" dan menyederhanakan notifikasi kirim bukti bayar menjadi "Bukti bayar terkirim. Email konfirmasi dikirim ke [email pembeli].".',
+      'Merancang ulang seluruh email pembeli dan admin di Google Apps Script (Code.gs v1.3.0) menggunakan template HTML bermerek hijau emerald (#064E3B) lengkap dengan tabel rapi, kotak kode lisensi/pesanan, dan footer resmi.',
+      'Menghapus tombol "Draft Email Manual" di halaman Pesanan serta menggabungkan tombol "Konfirmasi Pesanan" dan "Terbitkan Lisensi" menjadi 1 tombol "Konfirmasi & Terbitkan Lisensi".',
+      'Memperbaiki widget Chat Pengunjung agar pengunjung baru tanpa riwayat diarahkan mengisi identitas terlebih dahulu sebelum kalimat pembuka otomatis ditampilkan.',
+      'Menambahkan informasi Paket Bundling otomatis, Tambah Slot Perangkat, dan fitur interaktif "Cek Kode Promo" pada halaman Harga publik.',
+      'Mengaktifkan Clean URL routing untuk seluruh halaman publik (/beranda, /modul, /katalog, /harga, /panduan, /pesan) lengkap dengan aturan .htaccess dan sitemap.xml terbaru.',
+      'Mengubah nama modul induk "Transformasi Fungsi" menjadi "Pencerminan / Refleksi Fungsi" di seluruh antarmuka, kode, generator Excel/VBA, tangkapan layar, PDF, Code.gs, dan dokumentasi (kode kunci AHA111 tetap kompatibel).',
+      'Memindahkan informasi Versi Aplikasi serta ikon Tarik Data & Kirim Data (ikon saja) ke header atas Admin menggantikan kolom pencarian lisensi, dan membersihkannya dari bagian bawah sidebar.',
+      'Menggabungkan tombol aksi pada tabel Pengguna menjadi 1 tombol dropdown "Aksi ▾" berbasis portal anti-terpotong, menyelaraskan seluruh judul halaman Pengaturan dengan nama sidebar, serta memperluas hak akses RBAC untuk semua role.',
+    ],
+  },
   {
     version: 'v1.2.0',
     date: '2026-12-25',

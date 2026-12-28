@@ -40,7 +40,7 @@
   <rect x="300" y="152" width="592" height="212" rx="10" fill="#FFFFFF" stroke="#CBD5E1"/>
   <text x="318" y="176" font-size="12.5" font-weight="800" fill="#0F172A">Sub-Menu: Function Lab</text>
   <rect x="318" y="190" width="556" height="82" rx="8" fill="#ECFDF5" stroke="#6EE7B7"/>
-  <text x="334" y="212" font-size="12" font-weight="800" fill="#064E3B">Transformasi Fungsi (AHA111) — Status: Tersedia</text>
+  <text x="334" y="212" font-size="12" font-weight="800" fill="#064E3B">Pencerminan / Refleksi Fungsi (AHA111) — Status: Tersedia</text>
   <text x="334" y="232" font-size="10.5" fill="#047857">Sub-Sub Topik: Terhadap Sumbu X · Terhadap Sumbu Y · Terhadap Garis x = h · Terhadap Garis y = k</text>
   <rect x="334" y="242" width="128" height="22" rx="5" fill="#064E3B"/>
   <text x="398" y="257" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">+ Tambah Sub-Sub</text>

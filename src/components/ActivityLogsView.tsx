@@ -75,26 +75,26 @@ export const ActivityLogsView: React.FC<ActivityLogsViewProps> = ({
   };
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white/95 backdrop-blur-md transition-colors duration-200 dark:border-emerald-800/80 dark:bg-[#062117]/95">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4 sm:px-6 dark:border-emerald-800">
+    <section className="rounded-xl border border-sky-200 bg-white/95 backdrop-blur-md transition-colors duration-200 dark:border-sky-800/80 dark:bg-[#081F31]/95">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-sky-200 bg-sky-50/60 p-4 sm:px-6 dark:border-sky-800/80 dark:bg-[#0B2942]/80">
         <div>
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">
+          <h2 className="text-base font-bold text-sky-950 dark:text-white">
             Riwayat Log Aktivitas
           </h2>
-          <p className="text-xs text-slate-500 dark:text-emerald-200/70">
-            Catatan setiap permintaan verifikasi lisensi (dibatasi 10 baris per halaman)
+          <p className="text-xs text-sky-800/80 dark:text-sky-200/80">
+            Catatan setiap permintaan verifikasi perangkat &amp; kode lisensi (dibatasi 10 baris per halaman)
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-[#031A12]">
+          <div className="flex items-center gap-1 rounded-lg bg-sky-100/80 p-1 dark:bg-[#061826]">
             <button
               type="button"
               onClick={() => setFilterHasil('ALL')}
               className={`min-h-[36px] rounded-md px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                 filterHasil === 'ALL'
-                  ? 'bg-white text-emerald-950 shadow-xs dark:bg-[#0B3526] dark:text-white'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-emerald-200/70'
+                  ? 'bg-sky-700 text-white shadow-xs dark:bg-sky-600'
+                  : 'text-sky-900 hover:text-sky-950 dark:text-sky-200/80 dark:hover:text-white'
               }`}
             >
               Semua
@@ -104,8 +104,8 @@ export const ActivityLogsView: React.FC<ActivityLogsViewProps> = ({
               onClick={() => setFilterHasil('VALID')}
               className={`min-h-[36px] rounded-md px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                 filterHasil === 'VALID'
-                  ? 'bg-white text-emerald-950 shadow-xs dark:bg-[#0B3526] dark:text-white'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-emerald-200/70'
+                  ? 'bg-sky-700 text-white shadow-xs dark:bg-sky-600'
+                  : 'text-sky-900 hover:text-sky-950 dark:text-sky-200/80 dark:hover:text-white'
               }`}
             >
               Valid
@@ -115,8 +115,8 @@ export const ActivityLogsView: React.FC<ActivityLogsViewProps> = ({
               onClick={() => setFilterHasil('REJECTED')}
               className={`min-h-[36px] rounded-md px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                 filterHasil === 'REJECTED'
-                  ? 'bg-white text-emerald-950 shadow-xs dark:bg-[#0B3526] dark:text-white'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-emerald-200/70'
+                  ? 'bg-sky-700 text-white shadow-xs dark:bg-sky-600'
+                  : 'text-sky-900 hover:text-sky-950 dark:text-sky-200/80 dark:hover:text-white'
               }`}
             >
               Ditolak
@@ -128,7 +128,7 @@ export const ActivityLogsView: React.FC<ActivityLogsViewProps> = ({
               type="button"
               disabled={filteredLogs.length === 0}
               onClick={() => exportActivityLogsReportPdf(filteredLogs)}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200 whitespace-nowrap"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-sky-900 transition-colors hover:bg-sky-100 disabled:opacity-50 dark:border-sky-700 dark:bg-sky-900/40 dark:text-sky-100 whitespace-nowrap"
             >
               <FileDown className="h-3.5 w-3.5" />
               <span>Ekspor PDF</span>
@@ -139,7 +139,7 @@ export const ActivityLogsView: React.FC<ActivityLogsViewProps> = ({
             type="button"
             onClick={onRefresh}
             disabled={loading}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 whitespace-nowrap"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-sky-300 bg-white px-3.5 py-2 text-xs font-semibold text-sky-900 hover:bg-sky-50 disabled:opacity-60 dark:border-sky-800 dark:bg-[#0D304D] dark:text-sky-100 whitespace-nowrap"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
@@ -194,7 +194,7 @@ export const ActivityLogsView: React.FC<ActivityLogsViewProps> = ({
         <>
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 transition-colors duration-200 dark:border-emerald-800 dark:bg-[#031A12]/70 dark:text-emerald-100">
+              <thead className="border-b border-sky-200 bg-sky-100/70 text-xs font-semibold text-sky-950 transition-colors duration-200 dark:border-sky-800/80 dark:bg-[#061826]/90 dark:text-sky-100">
                 <tr>
                   <th className="px-6 py-3">Waktu</th>
                   <th className="px-6 py-3">Kode Lisensi</th>
@@ -204,13 +204,13 @@ export const ActivityLogsView: React.FC<ActivityLogsViewProps> = ({
                   {canClearLogs && <th className="px-6 py-3 text-right">Hapus</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 transition-colors duration-200 dark:divide-emerald-800/70">
+              <tbody className="divide-y divide-sky-100 transition-colors duration-200 dark:divide-sky-900/60">
                 {paginatedLogs.map((log, i) => {
                   const rowKey = `${log.waktu}-${log.license_key}-${log.device_id}-${i}`;
                   return (
                     <tr
                       key={rowKey}
-                      className="transition-colors duration-200 hover:bg-emerald-50/50 dark:hover:bg-emerald-900/30"
+                      className="transition-colors duration-200 hover:bg-sky-50/70 dark:hover:bg-sky-900/30"
                     >
                       <td className="whitespace-nowrap px-6 py-3 font-mono text-xs text-slate-600 tabular-nums dark:text-slate-300">
                         {log.waktu}

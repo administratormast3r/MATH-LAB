@@ -192,11 +192,11 @@ function drawPdfScreenshotCard(
     doc.setFont('courier', 'bold');
     doc.setFontSize(5.5);
     doc.setTextColor(110, 231, 183);
-    doc.text(`Code.gs v1.2.0 (App ${APP_VERSION}) · 10 Tab`, bx + 2, by + 12);
+    doc.text(`Code.gs v1.4.0 (App ${APP_VERSION}) · 10 Tab`, bx + 2, by + 12);
     doc.setTextColor(226, 232, 240);
     doc.setFont('courier', 'normal');
     doc.text('Lisensi(16) Pembelian(30) + Histori_Penggunaan', bx + 2, by + 16.5);
-    doc.text('Template_Kosong_Database_AHA_MATH_LAB_v1.2.0.xlsx', bx + 2, by + 20.5);
+    doc.text('Template_Kosong_Database_AHA_MATH_LAB_v1.4.0.xlsx', bx + 2, by + 20.5);
   } else {
     const labs = [
       'Template.xlsx',
@@ -722,7 +722,7 @@ export function exportRoleGuideAndDocsPdf(
   doc.setFontSize(9);
   doc.setTextColor(51, 65, 85);
   const introLines = doc.splitTextToSize(
-    `AHA MATH LAB — Where Math Comes Alive (${APP_VERSION}) adalah media pembelajaran matematika interaktif sekaligus sistem manajemen lisensi terpusat berbasis Google Sheets & Google Apps Script. Katalog terbaru terdiri dari 4 grup utama (GEO LAB, MATRIX LAB, STAT LAB, dan QUIZ LAB) dengan modul tersedia Transformasi Fungsi dan Rotasi Fungsi seharga Rp 100.000/modul/tahun. Prefix kode lisensi bersifat rahasia khusus Admin dan dapat dikustomisasi bebas. Pembayaran resmi hanya melalui BANK BCA : 7640 7979 11 a/n Dominiscus Ponco Wibowo, dan email resmi pengelola adalah admin@aha-mathlab.com.`,
+    `AHA MATH LAB — Where Math Comes Alive (${APP_VERSION}) adalah media pembelajaran matematika interaktif sekaligus sistem manajemen lisensi terpusat berbasis Google Sheets & Google Apps Script. Katalog terbaru terdiri dari 4 grup utama (GEO LAB, MATRIX LAB, STAT LAB, dan QUIZ LAB) dengan modul tersedia Pencerminan / Refleksi Fungsi dan Rotasi Fungsi seharga Rp 100.000/modul/tahun. Prefix kode lisensi bersifat rahasia khusus Admin dan dapat dikustomisasi bebas. Pembayaran resmi hanya melalui BANK BCA : 7640 7979 11 a/n Dominiscus Ponco Wibowo, dan email resmi pengelola adalah admin@aha-mathlab.com.`,
     maxWidth
   );
   doc.text(introLines, margin, y);
@@ -733,16 +733,16 @@ export function exportRoleGuideAndDocsPdf(
     margin: { left: margin, right: margin },
     head: [['Komponen Sistem', 'Konfigurasi & Keterangan']],
     body: [
-      ['Versi Aplikasi & Code.gs', `Aplikasi ${APP_VERSION} · Google Apps Script Code.gs v1.2.0`],
+      ['Versi Aplikasi & Code.gs', `Aplikasi ${APP_VERSION} · Google Apps Script Code.gs v1.4.0`],
       ['Pembuat & Pengembang', 'Dominicus Ponco Wibowo, S.Pd & Antonius Seno Pratomo, S.Kom'],
-      ['Harga & Durasi', 'Rp 100.000 / modul / tahun (opsi durasi tahun dapat diatur admin)'],
+      ['Harga, Promo & Bundling', 'Rp 100.000 / modul / tahun + info Paket Bundling & Cek Kode Promo di halaman /harga'],
       ['Metode Pembayaran', 'Bank BCA 7640 7979 11 a/n Dominiscus Ponco Wibowo (aktif default) + opsi Mandiri, BRI, BNI, QRIS, DANA, GoPay, OVO & kustom'],
-      ['Email Resmi Admin', 'admin@aha-mathlab.com & poncow@aha-mathlab.com (pemberitahuan pesanan + lampiran bukti bayar)'],
-      ['Format Kode Order', 'ORD.AHA-<YYYYMMDD><8_HURUF_ACAK> disertai bukti pemesanan PDF & email'],
-      ['Halaman Publik Pengunjung', 'Beranda, Informasi Semua Modul, Katalog, Harga, & Cara Pesan & Panduan (terpadu + tangkapan layar)'],
+      ['Email Resmi Admin', 'admin@aha-mathlab.com & poncow@aha-mathlab.com (template email HTML bermerek dengan tabel rapi)'],
+      ['Format Kode Order', 'ORD.AHA-<YYYYMMDD><8_HURUF_ACAK> disertai bukti pemesanan PDF & email HTML bertabel'],
+      ['Halaman Publik Clean URL', '/beranda, /modul, /katalog, /harga (bundling + cek promo), /panduan, & /pesan'],
       ['Halaman Info Footer', 'Tentang, Profil, Kontak, Privasi, & Ketentuan (semua dapat diedit admin)'],
       ['Kebijakan Prefix Lisensi', 'Rahasia khusus Admin & diverifikasi ketat terhadap kode modul Excel yang dibuka'],
-      ['Pengiriman Modul', 'Konfirmasi Pesanan (validasi bayar) + Terbitkan Lisensi (email kode + lampiran Excel VBA)'],
+      ['Pengiriman Modul', '1 tombol terpadu: Konfirmasi & Terbitkan Lisensi (validasi bayar + terbit kode + email HTML + lampiran .xlsm)'],
       ['Skema Database 10 Tab', 'Lisensi (16), Pembelian (30), Log_Aktivitas, Admin, Pengaturan, Referensi_Kode_Modul (9), Prefix_Lisensi, Metode_Pembayaran, Chat_Pesan (12), Histori_Penggunaan (9)'],
       ['Keamanan Excel VBA', 'Validasi harian 1 hari (hari berikutnya wajib online ulang), verifikasi prefix modul ketat, anti-tamper hash, sembunyi rumus, auto-relock Save, cegah salin sheet'],
       ['Spreadsheet URL', spreadsheetUrl || DEFAULT_SPREADSHEET_URL],
@@ -778,7 +778,7 @@ export function exportRoleGuideAndDocsPdf(
       ['Menu Pengguna & Hak Akses', yn(sa.tabs.users), yn(ad.tabs.users)],
       ['Menu Pengaturan (Tampilan, Harga/Promo/Bundling, Bayar, Pengingat, Modul)', yn(sa.tabs.appearance), yn(ad.tabs.appearance)],
       ['Menu Modul Lab (Katalog 4 Lab + Upload Excel Kustom)', yn(sa.tabs.scripts), yn(ad.tabs.scripts)],
-      [`Menu Database 10 Tab & Code.gs v1.2.0`, yn(sa.tabs.database), yn(ad.tabs.database)],
+      [`Menu Database 10 Tab & Code.gs v1.4.0`, yn(sa.tabs.database), yn(ad.tabs.database)],
       ['Menu Buku Panduan, Tentang Aplikasi & Tangkapan Layar', yn(sa.tabs.guide), yn(ad.tabs.guide)],
       ['Tambah / Bulk Generator & Import 50 Lisensi', yn(sa.actions.can_add_license), yn(ad.actions.can_add_license)],
       ['Edit Data, Modul LAB Aktif & Siklus Tahunan', yn(sa.actions.can_edit_license), yn(ad.actions.can_edit_license)],
@@ -786,7 +786,13 @@ export function exportRoleGuideAndDocsPdf(
       ['Reset Slot Perangkat (1/2/Semua)', yn(sa.actions.can_reset_slot), yn(ad.actions.can_reset_slot)],
       ['Hapus Lisensi', yn(sa.actions.can_delete_license), yn(ad.actions.can_delete_license)],
       ['Aksi Massal (Bulk CRUD & Bulk Print)', yn(sa.actions.can_bulk_action), yn(ad.actions.can_bulk_action)],
-      ['Konfirmasi Pesanan & Terbitkan Lisensi + Excel VBA', yn(sa.actions.can_confirm_order), yn(ad.actions.can_confirm_order)],
+      ['Konfirmasi & Terbitkan Lisensi + Excel VBA', yn(sa.actions.can_confirm_order), yn(ad.actions.can_confirm_order)],
+      ['Tolak Pesanan', yn(sa.actions.can_reject_order ?? false), yn(ad.actions.can_reject_order ?? false)],
+      ['Hapus Pesanan', yn(sa.actions.can_delete_order ?? false), yn(ad.actions.can_delete_order ?? false)],
+      ['Kirim Ulang Email Pesanan', yn(sa.actions.can_resend_order_email ?? false), yn(ad.actions.can_resend_order_email ?? false)],
+      ['Tarik / Kirim Data (Sync Database di Header)', yn(sa.actions.can_sync_database ?? false), yn(ad.actions.can_sync_database ?? false)],
+      ['Lihat Ringkasan Statistik Dashboard', yn(sa.actions.can_view_overview ?? true), yn(ad.actions.can_view_overview ?? true)],
+      ['Reset Password Pengguna', yn(sa.actions.can_reset_password_user ?? false), yn(ad.actions.can_reset_password_user ?? false)],
       ['Balas & Sudahi Chat Pengunjung (Ucapan Terima Kasih)', yn(sa.actions.can_reply_chat), yn(ad.actions.can_reply_chat)],
       ['Hapus Riwayat Chat Pengunjung', yn(sa.actions.can_delete_chat), yn(ad.actions.can_delete_chat)],
       ['Kelola Brand, Teks Hero, Password Excel & Logo/Media', yn(sa.actions.can_manage_branding_media), yn(ad.actions.can_manage_branding_media)],
@@ -845,17 +851,17 @@ export function exportRoleGuideAndDocsPdf(
     {
       v: 'bulk',
       title: 'Gambar 3: Pesanan (Konfirmasi & Terbitkan Lisensi)',
-      cap: 'Dua tahap aksi admin: Konfirmasi Pesanan (validasi bayar) & Terbitkan Lisensi sekaligus kirim lampiran Excel VBA.',
+      cap: '1 tombol terpadu Konfirmasi & Terbitkan Lisensi, tanpa Draft Email Manual, serta email HTML bertabel rapi.',
     },
     {
       v: 'users',
-      title: 'Gambar 4: Menu Harga, Promo & Bundling serta Pembayaran',
-      cap: 'Pengaturan Harga dipindahkan ke menu Harga, Promo & Bundling, terpisah dari Tampilan & Toko dan Metode Pembayaran.',
+      title: 'Gambar 4: Harga + Promo/Bundling & Aksi Pengguna',
+      cap: 'Halaman /harga dilengkapi Paket Bundling & Cek Kode Promo; tabel Pengguna memakai 1 tombol Aksi berbasis portal.',
     },
     {
       v: 'database',
-      title: `Gambar 5: Database 10 Tab & Code.gs v1.2.0`,
-      cap: `Lisensi (16), Pembelian (30), Chat_Pesan (12), Histori_Penggunaan (9), & Template_..._v1.2.0.xlsx.`,
+      title: `Gambar 5: Database 10 Tab & Code.gs v1.4.0`,
+      cap: `Lisensi (16), Pembelian (30), Chat_Pesan (12), Histori_Penggunaan (9), & Template_..._v1.4.0.xlsx.`,
     },
     {
       v: 'lab',
@@ -883,15 +889,15 @@ export function exportRoleGuideAndDocsPdf(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
   doc.setTextColor(15, 23, 42);
-  doc.text(`4. Panduan Operasional ${APP_VERSION} (Code.gs v1.2.0)`, margin, y2);
+  doc.text(`4. Panduan Operasional ${APP_VERSION} (Code.gs v1.4.0)`, margin, y2);
   y2 += 5;
 
   const steps = [
-    '• Tombol "Aksi" Portal Anti-Terpotong: Seluruh tombol lisensi (Grid & Tabel) dirangkum ke dalam 1 tombol Aksi berbasis portal yang selalu utuh di viewport.',
-    '• Halaman Gabungan Log Lisensi & Aktivitas: Menu Log Lisensi dan Log Aktivitas digabung menjadi 1 halaman dengan tab rapi dan tombol Hapus pada setiap baris.',
-    '• Menu Harga, Promo & Bundling: Pengaturan Harga, Opsi Tahun, Harga Per Modul Induk, dan Paket Lisensi kini menyatu dengan Kode Promo, Paket Bundel & +Slot.',
-    '• Judul Menu Utuh & Sheet Excel Sesuai Modul/Prefix: Seluruh judul menu tampil penuh dan tab Excel otomatis mengikuti Modul Induk, Sub-Sub Modul & Prefix.',
-    `• Update Google Apps Script (Code.gs v1.2.0) & Spreadsheet 10 Tab: Salin Code.gs v1.2.0, jalankan setupDatabase() (SpreadsheetApp.flush()), lalu Deploy > New Version.`,
+    '• Warna Status Pesanan (Mode Terang & Gelap): Dikonfirmasi (emerald), Pembayaran Valid (teal), Menunggu Konfirmasi Admin (amber), Ditolak (rose), dan Menunggu Pembayaran (slate) tampil kontras.',
+    '• Sidebar Terbuka Penuh Awal: Side menu utama beserta seluruh submenu (Pengaturan & Pengaturan Lanjutan) langsung terlihat terbuka pada tampilan awal tanpa tersembunyi/diminimize.',
+    '• Generate Code VBA Auto-Terap ke Excel: Menekan Generate Code VBA (.bas) langsung mengunduh file .bas sekaligus menerapkannya ke Excel (.xlsm / .vbs) yang diunduh dan dikirim via email.',
+    '• Excel Mode Admin Ringkas & 2 Tabel Log Terpisah: Di Mode Admin hanya tampil Mode User & Kunci, klik Mode Admin (Akses Penuh) membuka InfoModeAktif. Log Lisensi (hijau) & Log Aktivitas (biru) dipisah jelas.',
+    `• Update Google Apps Script (Code.gs v1.4.0) & Spreadsheet 10 Tab: Salin Code.gs v1.4.0, jalankan setupDatabase() (SpreadsheetApp.flush()), lalu Deploy > New Version.`,
   ];
 
   doc.setFont('helvetica', 'normal');

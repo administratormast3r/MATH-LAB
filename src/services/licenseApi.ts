@@ -42,6 +42,14 @@ import {
   DEFAULT_EXCEL_ADMIN_PASSWORD,
   loadSiteConfig,
 } from './siteConfig';
+import {
+  enqueueSyncTask,
+  getSyncMeta,
+  hydrateLocalIndexedDb,
+  readSnapshot,
+  setSyncMeta,
+  writeSnapshot,
+} from './localIndexedDb';
 
 export const ADMIN_NOTIFY_EMAILS = [
   'admin@aha-mathlab.com',
@@ -138,6 +146,9 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
       can_clear_logs: true,
       can_test_api: true,
       can_confirm_order: true,
+      can_reject_order: true,
+      can_delete_order: true,
+      can_resend_order_email: true,
       can_manage_prefixes: true,
       can_download_sheets: true,
       can_manage_catalog: true,
@@ -151,7 +162,10 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
       can_reply_chat: true,
       can_delete_chat: true,
       can_manage_database: true,
+      can_sync_database: true,
+      can_view_overview: true,
       can_manage_users: true,
+      can_reset_password_user: true,
     },
   },
   Admin: {
@@ -178,6 +192,9 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
       can_clear_logs: true,
       can_test_api: true,
       can_confirm_order: true,
+      can_reject_order: true,
+      can_delete_order: false,
+      can_resend_order_email: true,
       can_manage_prefixes: false,
       can_download_sheets: false,
       can_manage_catalog: false,
@@ -191,7 +208,10 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
       can_reply_chat: true,
       can_delete_chat: false,
       can_manage_database: false,
+      can_sync_database: false,
+      can_view_overview: true,
       can_manage_users: false,
+      can_reset_password_user: false,
     },
   },
 };
@@ -229,6 +249,10 @@ export function sanitizeRolePermissions(input?: Partial<RolePermissionsMap> | nu
       can_clear_logs: incoming?.actions?.can_clear_logs ?? def.actions.can_clear_logs,
       can_test_api: incoming?.actions?.can_test_api ?? def.actions.can_test_api,
       can_confirm_order: incoming?.actions?.can_confirm_order ?? def.actions.can_confirm_order,
+      can_reject_order: incoming?.actions?.can_reject_order ?? def.actions.can_reject_order,
+      can_delete_order: incoming?.actions?.can_delete_order ?? def.actions.can_delete_order,
+      can_resend_order_email:
+        incoming?.actions?.can_resend_order_email ?? def.actions.can_resend_order_email,
       can_manage_prefixes: incoming?.actions?.can_manage_prefixes ?? def.actions.can_manage_prefixes,
       can_download_sheets: incoming?.actions?.can_download_sheets ?? def.actions.can_download_sheets,
       can_manage_catalog: incoming?.actions?.can_manage_catalog ?? def.actions.can_manage_catalog,
@@ -248,9 +272,16 @@ export function sanitizeRolePermissions(input?: Partial<RolePermissionsMap> | nu
       can_delete_chat: incoming?.actions?.can_delete_chat ?? def.actions.can_delete_chat,
       can_manage_database:
         incoming?.actions?.can_manage_database ?? def.actions.can_manage_database,
+      can_sync_database: incoming?.actions?.can_sync_database ?? def.actions.can_sync_database,
+      can_view_overview: incoming?.actions?.can_view_overview ?? def.actions.can_view_overview,
       can_manage_users: incoming?.actions?.can_manage_users ?? def.actions.can_manage_users,
+      can_reset_password_user:
+        incoming?.actions?.can_reset_password_user ?? def.actions.can_reset_password_user,
     };
     if (role === 'Super Admin') {
+      actions.can_reject_order = true;
+      actions.can_delete_order = true;
+      actions.can_resend_order_email = true;
       actions.can_manage_prefixes = true;
       actions.can_manage_catalog = true;
       actions.can_manage_payments = true;
@@ -261,7 +292,10 @@ export function sanitizeRolePermissions(input?: Partial<RolePermissionsMap> | nu
       actions.can_manage_reminders = true;
       actions.can_manage_chat_settings = true;
       actions.can_manage_database = true;
+      actions.can_sync_database = true;
+      actions.can_view_overview = true;
       actions.can_manage_users = true;
+      actions.can_reset_password_user = true;
     }
     return { tabs, actions };
   };
@@ -274,6 +308,8 @@ export function sanitizeRolePermissions(input?: Partial<RolePermissionsMap> | nu
 
 export function getSavedRolePermissions(): RolePermissionsMap {
   try {
+    const cached = readSnapshot<Partial<RolePermissionsMap>>('role_permissions');
+    if (cached) return sanitizeRolePermissions(cached);
     const raw = localStorage.getItem(STORAGE_KEYS.ROLE_PERMISSIONS);
     if (!raw) return sanitizeRolePermissions(DEFAULT_ROLE_PERMISSIONS);
     return sanitizeRolePermissions(JSON.parse(raw) as Partial<RolePermissionsMap>);
@@ -284,7 +320,12 @@ export function getSavedRolePermissions(): RolePermissionsMap {
 
 export function saveRolePermissionsLocal(perms: Partial<RolePermissionsMap>): RolePermissionsMap {
   const clean = sanitizeRolePermissions(perms);
-  localStorage.setItem(STORAGE_KEYS.ROLE_PERMISSIONS, JSON.stringify(clean));
+  writeSnapshot('role_permissions', clean);
+  try {
+    localStorage.setItem(STORAGE_KEYS.ROLE_PERMISSIONS, JSON.stringify(clean));
+  } catch {
+    // Abaikan jika quota localStorage penuh — sudah aman di IndexedDB
+  }
   return clean;
 }
 
@@ -309,12 +350,17 @@ export function isExplicitDemoMode(): boolean {
 }
 
 export function getLastSyncTimestamp(): string {
-  return localStorage.getItem(STORAGE_KEYS.LAST_SYNC_AT) || '';
+  return getSyncMeta('lastSyncedAt') || localStorage.getItem(STORAGE_KEYS.LAST_SYNC_AT) || '';
 }
 
 export function saveLastSyncTimestamp(ts?: string): string {
   const val = ts || formatNowTimestamp();
-  localStorage.setItem(STORAGE_KEYS.LAST_SYNC_AT, val);
+  setSyncMeta('lastSyncedAt', val);
+  try {
+    localStorage.setItem(STORAGE_KEYS.LAST_SYNC_AT, val);
+  } catch {
+    // Abaikan
+  }
   return val;
 }
 
@@ -593,7 +639,7 @@ function seedDemoData(): {
       last_seen: `${today} 09:05:11`,
       allowed_labs: ['FUNCTION_LAB'],
       kode_modul: 'AHA111',
-      nama_modul: 'GEO LAB → Function Lab → Transformasi Fungsi',
+      nama_modul: 'GEO LAB → Function Lab → Pencerminan / Refleksi Fungsi',
       max_slots: 3,
       extra_slots: [],
       email_klien: 'lab.matematika@sman1nusantara.sch.id',
@@ -629,7 +675,7 @@ function seedDemoData(): {
       last_seen: '',
       allowed_labs: ['FUNCTION_LAB'],
       kode_modul: 'AHA111',
-      nama_modul: 'GEO LAB → Function Lab → Transformasi Fungsi',
+      nama_modul: 'GEO LAB → Function Lab → Pencerminan / Refleksi Fungsi',
       max_slots: 2,
       extra_slots: [],
     },
@@ -761,11 +807,7 @@ function seedDemoData(): {
     role_permissions: sanitizeRolePermissions(DEFAULT_ROLE_PERMISSIONS),
   };
 
-  localStorage.setItem(STORAGE_KEYS.DEMO_LICENSES, JSON.stringify(licenses));
-  localStorage.setItem(STORAGE_KEYS.DEMO_LOGS, JSON.stringify(logs));
-  localStorage.setItem(STORAGE_KEYS.DEMO_USAGE_HISTORY, JSON.stringify(usageHistory));
-  localStorage.setItem(STORAGE_KEYS.DEMO_USERS, JSON.stringify(users));
-  localStorage.setItem(STORAGE_KEYS.DEMO_SETTINGS, JSON.stringify(settings));
+  saveDemoStore({ licenses, logs, usageHistory, users, settings });
   return { licenses, logs, usageHistory, users, settings };
 }
 
@@ -775,6 +817,22 @@ export function resetDemoDatabase() {
 
 function getDemoStore() {
   try {
+    const idbLicenses = readSnapshot<Partial<LicenseItem>[]>('licenses');
+    const idbLogs = readSnapshot<ActivityLog[]>('logs');
+    const idbHist = readSnapshot<LicenseUsageHistoryEntry[]>('usageHistory');
+    const idbUsers = readSnapshot<DemoUserRecord[]>('users');
+    const idbSettings = readSnapshot<AppSettings>('settings');
+
+    if (idbLicenses && idbLogs && idbUsers && idbSettings) {
+      return {
+        licenses: idbLicenses.map(normalizeLicenseItemRecord),
+        logs: idbLogs,
+        usageHistory: Array.isArray(idbHist) ? idbHist : [],
+        users: idbUsers,
+        settings: idbSettings,
+      };
+    }
+
     const rawL = localStorage.getItem(STORAGE_KEYS.DEMO_LICENSES);
     const rawLogs = localStorage.getItem(STORAGE_KEYS.DEMO_LOGS);
     const rawHist = localStorage.getItem(STORAGE_KEYS.DEMO_USAGE_HISTORY);
@@ -783,13 +841,19 @@ function getDemoStore() {
     if (!rawL || !rawLogs || !rawUsers || !rawSettings) return seedDemoData();
     const parsedLicenses = (JSON.parse(rawL) as Partial<LicenseItem>[]).map(normalizeLicenseItemRecord);
     const parsedUsageHistory = rawHist ? (JSON.parse(rawHist) as LicenseUsageHistoryEntry[]) : [];
-    return {
+    const hydratedStore = {
       licenses: parsedLicenses,
       logs: JSON.parse(rawLogs) as ActivityLog[],
       usageHistory: parsedUsageHistory,
       users: JSON.parse(rawUsers) as DemoUserRecord[],
       settings: JSON.parse(rawSettings) as AppSettings,
     };
+    writeSnapshot('licenses', hydratedStore.licenses);
+    writeSnapshot('logs', hydratedStore.logs);
+    writeSnapshot('usageHistory', hydratedStore.usageHistory);
+    writeSnapshot('users', hydratedStore.users);
+    writeSnapshot('settings', hydratedStore.settings);
+    return hydratedStore;
   } catch {
     return seedDemoData();
   }
@@ -802,13 +866,93 @@ function saveDemoStore(data: {
   users: DemoUserRecord[];
   settings: AppSettings;
 }): void {
-  localStorage.setItem(STORAGE_KEYS.DEMO_LICENSES, JSON.stringify(data.licenses));
-  localStorage.setItem(STORAGE_KEYS.DEMO_LOGS, JSON.stringify(data.logs.slice(0, 200)));
-  if (data.usageHistory) {
-    localStorage.setItem(STORAGE_KEYS.DEMO_USAGE_HISTORY, JSON.stringify(data.usageHistory.slice(0, 300)));
+  const slicedLogs = data.logs.slice(0, 500);
+  const slicedHist = data.usageHistory ? data.usageHistory.slice(0, 1000) : undefined;
+
+  writeSnapshot('licenses', data.licenses);
+  writeSnapshot('logs', slicedLogs);
+  if (slicedHist) {
+    writeSnapshot('usageHistory', slicedHist);
   }
-  localStorage.setItem(STORAGE_KEYS.DEMO_USERS, JSON.stringify(data.users));
-  localStorage.setItem(STORAGE_KEYS.DEMO_SETTINGS, JSON.stringify(data.settings));
+  writeSnapshot('users', data.users);
+  writeSnapshot('settings', data.settings);
+
+  // Mirror ringan ke localStorage sebagai cadangan sinkron (aman jika kuota penuh)
+  try {
+    localStorage.setItem(STORAGE_KEYS.DEMO_LICENSES, JSON.stringify(data.licenses));
+    localStorage.setItem(STORAGE_KEYS.DEMO_LOGS, JSON.stringify(slicedLogs.slice(0, 200)));
+    if (slicedHist) {
+      localStorage.setItem(STORAGE_KEYS.DEMO_USAGE_HISTORY, JSON.stringify(slicedHist.slice(0, 300)));
+    }
+    localStorage.setItem(STORAGE_KEYS.DEMO_USERS, JSON.stringify(data.users));
+    localStorage.setItem(STORAGE_KEYS.DEMO_SETTINGS, JSON.stringify(data.settings));
+  } catch {
+    // Abaikan QuotaExceededError karena seluruh data sudah tersimpan di IndexedDB
+  }
+}
+
+/**
+ * Baca snapshot lokal langsung dari IndexedDB untuk render instan saat aplikasi dibuka
+ * maupun saat bekerja offline sebelum koneksi Google Sheets tersedia.
+ */
+export async function loadLocalCachedDashboardData(
+  actorRole: UserRole
+): Promise<{ dashboard: DashboardData; orders: PurchaseOrder[] } | null> {
+  await hydrateLocalIndexedDb();
+  const licenses = readSnapshot<Partial<LicenseItem>[]>('licenses');
+  const logs = readSnapshot<ActivityLog[]>('logs');
+  const usageHistory = readSnapshot<LicenseUsageHistoryEntry[]>('usageHistory');
+  const users = readSnapshot<DemoUserRecord[]>('users');
+  const settings = readSnapshot<AppSettings>('settings');
+  const cachedOrders = readSnapshot<Partial<PurchaseOrder>[]>('orders');
+
+  if (!licenses && !logs && !cachedOrders) return null;
+
+  const rolePermissions = settings?.role_permissions
+    ? sanitizeRolePermissions(settings.role_permissions)
+    : getSavedRolePermissions();
+
+  return {
+    dashboard: {
+      licenses: (licenses || []).map(normalizeLicenseItemRecord),
+      logs: logs || [],
+      usageHistory: usageHistory || [],
+      users:
+        actorRole === 'Super Admin' && Array.isArray(users)
+          ? users.map(({ username, role }) => ({ username, role }))
+          : [],
+      settings: {
+        default_validity_days: settings?.default_validity_days ?? '365',
+        spreadsheet_url: settings?.spreadsheet_url || getSavedSpreadsheetUrl(),
+        role_permissions: rolePermissions,
+      },
+    },
+    orders: Array.isArray(cachedOrders) ? cachedOrders.map(normalizeOrderRecord) : [],
+  };
+}
+
+export function saveDashboardSnapshotToIndexedDb(snapshot: {
+  licenses: LicenseItem[];
+  logs: ActivityLog[];
+  usageHistory?: LicenseUsageHistoryEntry[];
+  orders?: PurchaseOrder[];
+  settings?: AppSettings;
+}): void {
+  writeSnapshot('licenses', snapshot.licenses);
+  writeSnapshot('logs', snapshot.logs.slice(0, 500));
+  if (snapshot.usageHistory) {
+    writeSnapshot('usageHistory', snapshot.usageHistory.slice(0, 1000));
+  }
+  if (snapshot.orders) {
+    writeSnapshot('orders', snapshot.orders);
+  }
+  if (snapshot.settings) {
+    writeSnapshot('settings', snapshot.settings);
+  }
+}
+
+export function enqueueBackgroundPushSync(): void {
+  enqueueSyncTask('push_snapshot', 'push_snapshot');
 }
 
 export function normalizeInputUrl(raw: string): string {
@@ -901,7 +1045,7 @@ export async function resolveShortlinkUrl(inputUrl: string): Promise<{
   };
 }
 
-async function postToGas<T>(gasUrl: string, payload: Record<string, unknown>): Promise<T> {
+export async function postToGas<T>(gasUrl: string, payload: Record<string, unknown>): Promise<T> {
   let targetUrl = normalizeInputUrl(gasUrl);
   if (!targetUrl) {
     throw new Error('URL Web App Google Apps Script tidak valid. Pastikan diawali https://');
@@ -1405,26 +1549,42 @@ export async function pushDataToDatabase(
   const settingsToPush = snapshot?.settings ?? store.settings;
   const rolePerms = settingsToPush.role_permissions || getSavedRolePermissions();
 
-  const res = await postToGas<{
+  let res: {
     success: boolean;
     status?: string;
     message?: string;
-  }>(targetGas, {
-    action: 'sync_push',
-    actor_username: snapshot?.actorUsername || '',
-    spreadsheet_url: targetSheet,
-    replace_licenses: Boolean(snapshot?.replaceLicenses),
-    replace_usage_history: Boolean(snapshot?.replaceUsageHistory),
-    licenses: serializedLicenses,
-    logs: serializedLogs,
-    usage_history: serializedUsageHistory,
-    users: serializedUsers,
-    settings: {
-      default_validity_days: settingsToPush.default_validity_days ?? '365',
+  };
+  try {
+    res = await postToGas<{
+      success: boolean;
+      status?: string;
+      message?: string;
+    }>(targetGas, {
+      action: 'sync_push',
+      actor_username: snapshot?.actorUsername || '',
       spreadsheet_url: targetSheet,
-      role_permissions: JSON.stringify(rolePerms),
-    },
-  });
+      replace_licenses: Boolean(snapshot?.replaceLicenses),
+      replace_usage_history: Boolean(snapshot?.replaceUsageHistory),
+      licenses: serializedLicenses,
+      logs: serializedLogs,
+      usage_history: serializedUsageHistory,
+      users: serializedUsers,
+      settings: {
+        default_validity_days: settingsToPush.default_validity_days ?? '365',
+        spreadsheet_url: targetSheet,
+        role_permissions: JSON.stringify(rolePerms),
+      },
+    });
+  } catch (err) {
+    // Simpan snapshot di IndexedDB dan masukkan antrian sinkronisasi otomatis saat kembali online
+    writeSnapshot('licenses', licensesToPush);
+    writeSnapshot('logs', logsToPush.slice(0, 500));
+    if (snapshot?.usageHistory) {
+      writeSnapshot('usageHistory', snapshot.usageHistory.slice(0, 1000));
+    }
+    enqueueSyncTask('push_snapshot', 'push_snapshot');
+    throw err;
+  }
 
   if (!res.success) {
     // Fallback jika Code.gs versi lama belum memiliki action sync_push
@@ -1438,7 +1598,7 @@ export async function pushDataToDatabase(
         success: true,
         syncedAt,
         message:
-          'Struktur database diselaraskan. Perbarui & Deploy Code.gs v1.2.0 agar fitur sync_push penuh aktif.',
+          'Struktur database diselaraskan. Perbarui & Deploy Code.gs v1.4.0 agar fitur sync_push penuh aktif.',
       };
     }
     throw new Error(res.message || 'Gagal mengirim data ke database Google Sheets.');
@@ -2991,7 +3151,7 @@ export function downloadEmptyExcelDatabaseTemplate(): void {
       DEFAULT_ROLE_PERMISSIONS
     ),
   });
-  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v1.2.0.xlsx');
+  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v1.4.0.xlsx');
 }
 
 function readLocalChatRowsForBackup(): string[][] {
@@ -3140,7 +3300,7 @@ export function exportFullDatabaseToExcel(payload: {
     ),
     chatRows: readLocalChatRowsForBackup(),
   });
-  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v1.2.0_${formatTodayDate()}.xlsx`);
+  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v1.4.0_${formatTodayDate()}.xlsx`);
 }
 
 export function downloadEmptyCsvTemplate(): void {
@@ -3264,17 +3424,28 @@ function normalizeOrderRecord(raw: Partial<PurchaseOrder>): PurchaseOrder {
 
 function getLocalOrders(): PurchaseOrder[] {
   try {
+    const cached = readSnapshot<Partial<PurchaseOrder>[]>('orders');
+    if (Array.isArray(cached)) {
+      return cached.map(normalizeOrderRecord);
+    }
     const raw = localStorage.getItem(STORAGE_KEYS.ORDERS);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as Partial<PurchaseOrder>[];
-    return Array.isArray(parsed) ? parsed.map(normalizeOrderRecord) : [];
+    const normalized = Array.isArray(parsed) ? parsed.map(normalizeOrderRecord) : [];
+    writeSnapshot('orders', normalized);
+    return normalized;
   } catch {
     return [];
   }
 }
 
 function saveLocalOrders(orders: PurchaseOrder[]): void {
-  localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(orders));
+  writeSnapshot('orders', orders);
+  try {
+    localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(orders));
+  } catch {
+    // Abaikan jika kuota localStorage penuh — sudah tersimpan di IndexedDB
+  }
 }
 
 function upsertLocalOrder(order: PurchaseOrder): PurchaseOrder[] {
@@ -3536,7 +3707,7 @@ export async function createPurchaseOrder(
       adminNotifyError = String(gasRes.data.admin_notify_error || '').trim();
       if (!emailSent && !emailError) {
         emailError =
-          'Email tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.2.0 sudah di-deploy dan izin MailApp disetujui (jalankan setupDatabase).';
+          'Email tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.4.0 sudah di-deploy dan izin MailApp disetujui (jalankan setupDatabase).';
       }
     } else {
       emailError = gasRes.error;
@@ -3664,7 +3835,7 @@ export async function submitOrderPayment(
       adminNotifyError = String(gasRes.data.admin_notify_error || '').trim();
       if (!emailSent && !emailError) {
         emailError =
-          'Email konfirmasi tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.2.0 sudah di-deploy dan izin MailApp disetujui.';
+          'Email konfirmasi tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.4.0 sudah di-deploy dan izin MailApp disetujui.';
       }
     } else {
       emailError = gasRes.error;
@@ -3685,7 +3856,7 @@ export async function submitOrderPayment(
     emailError: emailError || undefined,
     adminNotified,
     message: emailSent
-      ? `Bukti bayar terkirim. Email konfirmasi dikirim ke ${updatedOrder.email_pembeli} dan pemberitahuan + lampiran bukti bayar dikirim ke ${ADMIN_NOTIFY_EMAILS.join(' & ')}.`
+      ? `Bukti bayar terkirim. Email konfirmasi dikirim ke ${updatedOrder.email_pembeli}.`
       : `Konfirmasi pembayaran & bukti bayar tersimpan di sistem, namun notifikasi email belum terkirim (${emailError}).`,
   };
 }
@@ -3773,7 +3944,7 @@ export async function confirmOrderPaymentOnlyByAdmin(
       emailSent = Boolean(gasRes.data.email_sent);
       emailError = String(gasRes.data.email_error || '').trim();
       if (!emailSent && !emailError) {
-        emailError = 'Email validasi tidak terkirim. Pastikan Code.gs v1.2.0 di-deploy & MailApp diizinkan.';
+        emailError = 'Email validasi tidak terkirim. Pastikan Code.gs v1.4.0 di-deploy & MailApp diizinkan.';
       }
     } else {
       emailError = gasRes.error;
@@ -3807,6 +3978,7 @@ export async function confirmOrderByAdmin(
     fileModulUrl?: string;
     expiredDate?: string;
     attachExcelVba?: boolean;
+    deliveryMode?: 'attach' | 'drive' | 'hostinger';
   }
 ): Promise<{
   success: boolean;
@@ -3881,8 +4053,18 @@ export async function confirmOrderByAdmin(
   }
 
   const siteCfg = loadSiteConfig();
+  const effectiveDeliveryMode: 'attach' | 'drive' | 'hostinger' =
+    payload.deliveryMode === 'drive' || payload.deliveryMode === 'hostinger' || payload.deliveryMode === 'attach'
+      ? payload.deliveryMode
+      : payload.attachExcelVba === false && /^https?:\/\//i.test(fileModulUrl)
+      ? /drive\.google\.com/i.test(fileModulUrl)
+        ? 'drive'
+        : 'hostinger'
+      : 'attach';
+  const skipAttachment = effectiveDeliveryMode === 'drive' || effectiveDeliveryMode === 'hostinger';
+
   const excelAttachments: OrderExcelAttachment[] =
-    payload.attachExcelVba !== false
+    !skipAttachment && payload.attachExcelVba !== false
       ? await buildPersonalizedOrderExcelAttachments(
           kodeModul,
           payload.order.allowed_labs,
@@ -3972,6 +4154,8 @@ export async function confirmOrderByAdmin(
         catatan_admin: confirmedOrder.catatan_admin,
         waktu_dibuat: confirmedOrder.waktu_dibuat,
         waktu_konfirmasi: confirmedOrder.waktu_konfirmasi,
+        delivery_mode: effectiveDeliveryMode,
+        skip_excel_attachment: skipAttachment,
         excel_attachments: excelAttachments,
       }
     );
@@ -3979,7 +4163,7 @@ export async function confirmOrderByAdmin(
       emailSent = Boolean(gasRes.data.email_sent);
       emailError = String(gasRes.data.email_error || '').trim();
       if (!emailSent && !emailError) {
-        emailError = 'Email lisensi tidak terkirim. Pastikan Code.gs v1.2.0 sudah di-deploy & MailApp diizinkan.';
+        emailError = 'Email lisensi tidak terkirim. Pastikan Code.gs v1.4.0 sudah di-deploy & MailApp diizinkan.';
       }
     } else {
       emailError = gasRes.error;
@@ -4047,7 +4231,7 @@ export async function testGasEmailDelivery(
         res?.message ||
         (ok
           ? `Email uji berhasil dikirim ke ${recipient}.`
-          : `Gagal mengirim email uji: ${res?.error || 'Pastikan Code.gs v1.2.0 sudah di-deploy dan izin MailApp disetujui.'}`),
+          : `Gagal mengirim email uji: ${res?.error || 'Pastikan Code.gs v1.4.0 sudah di-deploy dan izin MailApp disetujui.'}`),
     };
   } catch (err) {
     return {
@@ -4092,8 +4276,15 @@ export async function resendOrderEmail(
     : order.nama_pembeli;
   const expiredDate = addDaysToToday(order.durasi_hari);
 
+  const savedFileUrl = String(order.file_modul_url || '').trim();
+  const inferLinkMode =
+    includeExcelAttachments && /^https?:\/\//i.test(savedFileUrl) && siteCfg.defaultExcelDeliveryMode !== 'attach'
+      ? siteCfg.defaultExcelDeliveryMode
+      : 'attach';
+  const resendSkipAttachment = inferLinkMode === 'drive' || inferLinkMode === 'hostinger';
+
   let excelAttachments: OrderExcelAttachment[] = [];
-  if (includeExcelAttachments && order.status === 'Dikonfirmasi' && order.license_key) {
+  if (!resendSkipAttachment && includeExcelAttachments && order.status === 'Dikonfirmasi' && order.license_key) {
     excelAttachments = await buildPersonalizedOrderExcelAttachments(
       order.kode_modul || 'AHA111',
       order.allowed_labs,
@@ -4118,6 +4309,8 @@ export async function resendOrderEmail(
     ...order,
     allowed_labs: serializeAllowedLabs(order.allowed_labs),
     expired_date: expiredDate,
+    delivery_mode: inferLinkMode,
+    skip_excel_attachment: resendSkipAttachment,
     excel_attachments: excelAttachments,
   });
 
@@ -4142,7 +4335,7 @@ export async function resendOrderEmail(
     emailError: emailError || undefined,
     message: emailSent
       ? `Email untuk ${order.order_id} berhasil dikirim ulang ke ${order.email_pembeli}.`
-      : `Gagal mengirim ulang email: ${emailError || 'Periksa izin MailApp dan deploy ulang Code.gs v1.2.0.'}`,
+      : `Gagal mengirim ulang email: ${emailError || 'Periksa izin MailApp dan deploy ulang Code.gs v1.4.0.'}`,
   };
 }
 

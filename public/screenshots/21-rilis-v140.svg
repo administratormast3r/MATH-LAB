@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" font-family="Inter,Segoe UI,Arial,sans-serif">
+  <rect width="960" height="540" fill="#0B1F18"/>
+  <!-- Header Banner -->
+  <rect x="28" y="20" width="904" height="66" rx="14" fill="#064E3B" stroke="#10B981" stroke-width="1.5"/>
+  <text x="50" y="48" font-size="16.5" font-weight="800" fill="#FFFFFF">AHA MATH LAB v1.4.0 &amp; Code.gs v1.4.0 — Pembaruan Utama</text>
+  <text x="50" y="70" font-size="11" fill="#A7F3D0">Dark Mode Pesanan · Sidebar Terbuka Penuh · VBA Auto-Terap ke Excel · Mode Admin Ringkas · 2 Tabel Log Terpisah</text>
+  <rect x="780" y="34" width="134" height="32" rx="8" fill="#F5B02D"/>
+  <text x="847" y="55" text-anchor="middle" font-size="11.5" font-weight="800" fill="#022C22">RILIS v1.4.0</text>
+
+  <!-- Card 1: Pesanan Dark Mode -->
+  <rect x="28" y="102" width="290" height="200" rx="12" fill="#062117" stroke="#059669" stroke-width="1.2"/>
+  <text x="44" y="126" font-size="12" font-weight="800" fill="#34D399">1. Warna Status Pesanan (Dark Mode)</text>
+  <rect x="44" y="140" width="258" height="26" rx="5" fill="#062E22" stroke="#34D399" stroke-width="1"/>
+  <rect x="44" y="140" width="5" height="26" rx="2" fill="#34D399"/>
+  <text x="58" y="157" font-size="10" font-weight="700" fill="#ECFDF5">Dikonfirmasi — Hijau Emerald (#062E22)</text>
+
+  <rect x="44" y="172" width="258" height="26" rx="5" fill="#072B33" stroke="#2DD4BF" stroke-width="1"/>
+  <rect x="44" y="172" width="5" height="26" rx="2" fill="#2DD4BF"/>
+  <text x="58" y="189" font-size="10" font-weight="700" fill="#F0FDFA">Pembayaran Valid — Teal (#072B33)</text>
+
+  <rect x="44" y="204" width="258" height="26" rx="5" fill="#2F2107" stroke="#FBBF24" stroke-width="1"/>
+  <rect x="44" y="204" width="5" height="26" rx="2" fill="#FBBF24"/>
+  <text x="58" y="221" font-size="10" font-weight="700" fill="#FFFBEB">Menunggu Konfirmasi — Amber (#2F2107)</text>
+
+  <rect x="44" y="236" width="258" height="26" rx="5" fill="#31101B" stroke="#FB7185" stroke-width="1"/>
+  <rect x="44" y="236" width="5" height="26" rx="2" fill="#FB7185"/>
+  <text x="58" y="253" font-size="10" font-weight="700" fill="#FFF1F2">Ditolak — Rose (#31101B)</text>
+
+  <rect x="44" y="268" width="258" height="24" rx="5" fill="#17202E" stroke="#94A3B8" stroke-width="1"/>
+  <rect x="44" y="268" width="5" height="24" rx="2" fill="#94A3B8"/>
+  <text x="58" y="284" font-size="10" font-weight="700" fill="#F1F5F9">Menunggu Bayar — Slate (#17202E)</text>
+
+  <!-- Card 2: Sidebar Terbuka Penuh -->
+  <rect x="335" y="102" width="290" height="200" rx="12" fill="#062117" stroke="#059669" stroke-width="1.2"/>
+  <text x="351" y="126" font-size="12" font-weight="800" fill="#34D399">2. Side Menu Terbuka Utuh Awal</text>
+  <rect x="351" y="140" width="258" height="148" rx="8" fill="#031A12" stroke="#065F46"/>
+  <text x="366" y="160" font-size="10" font-weight="700" fill="#6EE7B7">▾ Pengaturan (Langsung Terbuka)</text>
+  <text x="380" y="177" font-size="9.5" fill="#E2E8F0">• Tampilan &amp; Toko · Modul &amp; Prefix</text>
+  <text x="380" y="193" font-size="9.5" fill="#E2E8F0">• Harga, Promo &amp; Bundling · Pengingat</text>
+  <text x="366" y="218" font-size="10" font-weight="700" fill="#6EE7B7">▾ Pengaturan Lanjutan (Langsung Terbuka)</text>
+  <text x="380" y="235" font-size="9.5" fill="#E2E8F0">• Pengguna &amp; Hak Akses (RBAC)</text>
+  <text x="380" y="251" font-size="9.5" fill="#E2E8F0">• Database &amp; Code.gs v1.4.0</text>
+  <text x="380" y="267" font-size="9.5" fill="#E2E8F0">• Panduan &amp; Dokumentasi</text>
+
+  <!-- Card 3: Generate Code VBA Auto-Terap -->
+  <rect x="642" y="102" width="290" height="200" rx="12" fill="#062117" stroke="#0284C7" stroke-width="1.2"/>
+  <text x="658" y="126" font-size="12" font-weight="800" fill="#38BDF8">3. Generate Code VBA Auto-Terap</text>
+  <rect x="658" y="142" width="258" height="36" rx="7" fill="#0C4A6E" stroke="#38BDF8"/>
+  <text x="787" y="164" text-anchor="middle" font-size="11" font-weight="800" fill="#FFFFFF">Generate Code VBA (.bas) + Terapkan</text>
+  <text x="658" y="198" font-size="10" fill="#E0F2FE">Saat tombol diklik:</text>
+  <text x="658" y="216" font-size="9.8" fill="#A7F3D0">✓ Unduh file kode VBA (.bas) terbaru</text>
+  <text x="658" y="234" font-size="9.8" fill="#A7F3D0">✓ Otomatis tersimpan &amp; masuk ke:</text>
+  <text x="670" y="251" font-size="9.3" fill="#CBD5E1">• Download Excel (.xlsm) &amp; Mode Admin</text>
+  <text x="670" y="267" font-size="9.3" fill="#CBD5E1">• Generator Excel VBA (.vbs)</text>
+  <text x="670" y="283" font-size="9.3" fill="#CBD5E1">• Lampiran .xlsm email konfirmasi pesanan</text>
+
+  <!-- Card 4: Excel Mode Admin Ringkas & InfoModeAktif -->
+  <rect x="28" y="318" width="442" height="196" rx="12" fill="#062117" stroke="#F59E0B" stroke-width="1.2"/>
+  <text x="46" y="344" font-size="12.2" font-weight="800" fill="#FCD34D">4. Excel VBA Mode Admin Ringkas &amp; InfoModeAktif</text>
+  <text x="46" y="366" font-size="10" fill="#E2E8F0">Saat Mode Admin aktif (Mode Admin &amp; Ganti Lisensi disembunyikan):</text>
+  <rect x="46" y="378" width="196" height="30" rx="6" fill="#064E3B" stroke="#10B981"/>
+  <text x="144" y="397" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">Mode User</text>
+  <rect x="254" y="378" width="196" height="30" rx="6" fill="#B91C1C"/>
+  <text x="352" y="397" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">Kunci</text>
+
+  <rect x="128" y="420" width="242" height="24" rx="12" fill="#F5B02D"/>
+  <text x="249" y="436" text-anchor="middle" font-size="9.5" font-weight="800" fill="#0F172A">MODE ADMIN (AKSES PENUH) — Klik = InfoModeAktif</text>
+
+  <rect x="46" y="454" width="404" height="44" rx="6" fill="#031A12" stroke="#475569"/>
+  <text x="58" y="472" font-size="9.5" fill="#FDE68A">Popup Status Mode Aktif: Mode Digunakan · Hak Edit Terbuka Penuh</text>
+  <text x="58" y="488" font-size="9.5" fill="#CBD5E1">Proteksi Sheet · Status Lisensi · Pengguna · Versi v1.4.0</text>
+
+  <!-- Card 5: 2 Tabel Log Terpisah -->
+  <rect x="488" y="318" width="444" height="196" rx="12" fill="#062117" stroke="#059669" stroke-width="1.2"/>
+  <text x="506" y="344" font-size="12.2" font-weight="800" fill="#34D399">5. Pemisahan Jelas 2 Tabel Log (Default Terpisah)</text>
+
+  <rect x="506" y="358" width="408" height="66" rx="8" fill="#062E22" stroke="#10B981"/>
+  <rect x="506" y="358" width="6" height="66" rx="2" fill="#34D399"/>
+  <text x="522" y="378" font-size="10.8" font-weight="800" fill="#ECFDF5">TABEL 1 — LOG LISENSI (Tema Hijau Emerald)</text>
+  <text x="522" y="396" font-size="9.5" fill="#A7F3D0">Rekap penggunaan per kode lisensi · Sudah/Belum Digunakan</text>
+  <text x="522" y="412" font-size="9" font-family="Consolas,monospace" fill="#6EE7B7">Google Sheets Tab: Histori_Penggunaan (9 kolom)</text>
+
+  <rect x="506" y="434" width="408" height="66" rx="8" fill="#0B253A" stroke="#38BDF8"/>
+  <rect x="506" y="434" width="6" height="66" rx="2" fill="#38BDF8"/>
+  <text x="522" y="454" font-size="10.8" font-weight="800" fill="#F0F9FF">TABEL 2 — LOG AKTIVITAS (Tema Biru Langit)</text>
+  <text x="522" y="472" font-size="9.5" fill="#BAE6FD">Riwayat kronologis verifikasi &amp; akses perangkat (VALID / Ditolak)</text>
+  <text x="522" y="488" font-size="9" font-family="Consolas,monospace" fill="#7DD3FC">Google Sheets Tab: Log_Aktivitas (5 kolom)</text>
+</svg>

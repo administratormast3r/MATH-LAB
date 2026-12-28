@@ -65,7 +65,7 @@ export interface CatalogGroupNode {
  * Hierarki resmi Katalog Modul AHA MATH LAB (v1.1.0)
  * Hanya 4 judul utama: GEO LAB, MATRIX LAB, STAT LAB, dan QUIZ LAB.
  * Format kode lisensi: AHA<L1><L2><L3>-<RANDOM>
- * Contoh: AHA111-XXXX-XXXX = GEO LAB (1) -> Function Lab (1) -> Transformasi Fungsi (1)
+ * Contoh: AHA111-XXXX-XXXX = GEO LAB (1) -> Function Lab (1) -> Pencerminan / Refleksi Fungsi (1)
  */
 export const MODULE_CATALOG_GROUPS: CatalogGroupNode[] = [
   {
@@ -84,7 +84,7 @@ export const MODULE_CATALOG_GROUPS: CatalogGroupNode[] = [
         code: '11',
         name: 'Function Lab',
         description:
-          'Eksplorasi interaktif transformasi fungsi, grafik kuadrat, komposisi, invers, eksponen, logaritma, rotasi, dilatasi, dan translasi.',
+          'Eksplorasi interaktif pencerminan / refleksi fungsi, grafik kuadrat, komposisi, invers, eksponen, logaritma, rotasi, dilatasi, dan translasi.',
         status: 'available',
         pricePerYear: PRICE_PER_MODULE_PER_YEAR,
         labMapping: ['FUNCTION_LAB'],
@@ -92,7 +92,7 @@ export const MODULE_CATALOG_GROUPS: CatalogGroupNode[] = [
           {
             code: 'AHA111',
             id: 'transformasi-fungsi',
-            name: 'Transformasi Fungsi',
+            name: 'Pencerminan / Refleksi Fungsi',
             groupCode: '1',
             groupName: 'GEO LAB',
             categoryCode: '1',
@@ -108,7 +108,7 @@ export const MODULE_CATALOG_GROUPS: CatalogGroupNode[] = [
               { id: 'garis-yk', label: 'Terhadap Garis y = k' },
             ],
             labMapping: ['FUNCTION_LAB'],
-            legacyLabel: 'GEO LAB → Function Lab → Transformasi Fungsi',
+            legacyLabel: 'GEO LAB → Function Lab → Pencerminan / Refleksi Fungsi',
           },
           {
             code: 'AHA112',
@@ -595,7 +595,7 @@ export function formatModuleLabel(codeOrKey?: string | null, fallbackName?: stri
   if (fallbackName) {
     return fallbackName;
   }
-  return 'AHA111 · GEO LAB → Function Lab → Transformasi Fungsi';
+  return 'AHA111 · GEO LAB → Function Lab → Pencerminan / Refleksi Fungsi';
 }
 
 /**
@@ -685,7 +685,7 @@ function slugToken(input: string): string {
 
 /**
  * Singkatan kategori agar nama sheet tetap ringkas dan seragam.
- * Contoh: Function Lab -> FUNC, Plane Geometry -> PLANE, Transformasi Fungsi -> TRANSFORMASI-FUNGSI
+ * Contoh: Function Lab -> FUNC, Plane Geometry -> PLANE, Pencerminan / Refleksi Fungsi -> PENCERMINAN-REFLEKSI-FUNGSI
  */
 function categoryShortToken(categoryName: string): string {
   const lower = categoryName.toLowerCase();
@@ -704,8 +704,8 @@ function categoryShortToken(categoryName: string): string {
 /**
  * Nama kanonik untuk file sheet (.xlsx), modul VBA (.bas), dan judul internal.
  * Contoh output:
- * - AHA_GEO-LAB_FUNC_TRANSFORMASI-FUNGSI
- * - AHA_GEO-LAB_FUNC_TRANSFORMASI-FUNGSI_SUMBU-X
+ * - AHA_GEO-LAB_FUNC_PENCERMINAN-REFLEKSI-FUNGSI
+ * - AHA_GEO-LAB_FUNC_PENCERMINAN-REFLEKSI-FUNGSI_SUMBU-X
  * - AHA_GEO-LAB_FUNC_ROTASI-FUNGSI_SUDUT-90DEG
  */
 export function getCanonicalSheetName(
@@ -740,8 +740,10 @@ export function getExcelSafeTabName(canonicalName: string): string {
   const compact = sanitized
     .replace(/AHA_GEO-LAB_FUNC_/g, 'AHA_FUNC_')
     .replace(/-LAB_/g, '_')
-    .replace(/TRANSFORMASI-FUNGSI_/g, 'TRANSF_')
-    .replace(/TRANSFORMASI-FUNGSI/g, 'TRANSF-FUNGSI')
+    .replace(/PENCERMINAN-REFLEKSI-FUNGSI_/g, 'REFL_')
+    .replace(/PENCERMINAN-REFLEKSI-FUNGSI/g, 'REFL-FUNGSI')
+    .replace(/TRANSFORMASI-FUNGSI_/g, 'REFL_')
+    .replace(/TRANSFORMASI-FUNGSI/g, 'REFL-FUNGSI')
     .replace(/KOMPOSISI-FUNGSI/g, 'KOMP-FUNGSI')
     .replace(/EKSPONEN-DAN-LOGARITMA/g, 'EKSP-LOG')
     .replace(/DILATASI-FUNGSI/g, 'DILAT-FUNGSI')

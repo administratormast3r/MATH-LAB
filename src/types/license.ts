@@ -114,6 +114,9 @@ export interface RoleActionPermissions {
   can_clear_logs: boolean;
   can_test_api: boolean;
   can_confirm_order: boolean;
+  can_reject_order?: boolean;
+  can_delete_order?: boolean;
+  can_resend_order_email?: boolean;
   can_manage_prefixes: boolean;
   can_download_sheets: boolean;
   can_manage_catalog: boolean;
@@ -127,7 +130,10 @@ export interface RoleActionPermissions {
   can_reply_chat: boolean;
   can_delete_chat: boolean;
   can_manage_database: boolean;
+  can_sync_database?: boolean;
+  can_view_overview?: boolean;
   can_manage_users: boolean;
+  can_reset_password_user?: boolean;
 }
 
 export interface RoleAccessConfig {

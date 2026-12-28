@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aha-math-lab-shell-v1.2.0';
+const CACHE_NAME = 'aha-math-lab-shell-v1.4.0';
 const APP_SHELL = [
   '/',
   '/index.html',

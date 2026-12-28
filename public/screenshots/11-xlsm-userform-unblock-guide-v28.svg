@@ -19,7 +19,7 @@
   <rect x="52" y="132" width="40" height="40" rx="8" fill="#FFFFFF"/>
   <text x="72" y="157" text-anchor="middle" fill="#064E3B" font-size="11" font-weight="800">AHA</text>
   <text x="106" y="148" fill="#F5B02D" font-size="16" font-weight="800">AHA MATH LAB</text>
-  <text x="106" y="167" fill="#D1FAE5" font-size="11">Where Math Comes Alive · Transformasi Fungsi</text>
+  <text x="106" y="167" fill="#D1FAE5" font-size="11">Where Math Comes Alive · Pencerminan / Refleksi Fungsi</text>
 
   <!-- 2-Tab Bar -->
   <rect x="54" y="198" width="218" height="36" rx="6" fill="#059669"/>

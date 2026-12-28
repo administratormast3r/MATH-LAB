@@ -7,7 +7,7 @@ import { APP_VERSION } from './versionHistory';
  * ============================================================================
  */
 
-export const CODE_GS_VERSION = '1.2.0';
+export const CODE_GS_VERSION = '1.4.0';
 const FALLBACK_SPREADSHEET_URL = 'https://s.id/db-mathlab';
 const FALLBACK_SPREADSHEET_ID = '1Zed4Fee_XTN7DS8Z0yVetfq-nKbLUixY6595IxwBIsk';
 
@@ -31,6 +31,7 @@ export const APPSSCRIPT_JSON_MANIFEST = JSON.stringify(
     },
     oauthScopes: [
       'https://www.googleapis.com/auth/spreadsheets',
+      'https://www.googleapis.com/auth/drive',
       'https://www.googleapis.com/auth/script.external_request',
       'https://www.googleapis.com/auth/script.send_mail',
       'https://www.googleapis.com/auth/userinfo.email',
@@ -50,12 +51,27 @@ export function buildCodeGsScript(spreadsheetUrl?: string): string {
  * @version ${CODE_GS_VERSION} (App ${APP_VERSION})
  *
  * Riwayat Versi Code.gs:
- * - v1.2.0 (Sync App ${APP_VERSION}):
- *   - Sinkronisasi rilis AHA MATH LAB v1.2.0: penanda konfigurasi menu Aksi portal
- *     anti-terpotong pada Grid & Tabel lisensi, halaman gabungan Log Lisensi &
- *     Aktivitas, serta konsolidasi Harga ke dalam menu Harga, Promo & Bundling.
+ * - v1.4.0 (Sync App ${APP_VERSION}):
+ *   - Sinkronisasi rilis AHA MATH LAB v1.4.0: warna status pesanan mode gelap,
+ *     sidebar & seluruh submenu terbuka pada tampilan awal, tombol Generate Code
+ *     VBA otomatis menerapkan kode ke Excel (.xlsm/.vbs) yang diunduh & dikirim,
+ *     tombol Excel Mode Admin lebih ringkas (tanpa Mode Admin & Ganti Lisensi)
+ *     dengan popup InfoModeAktif pada lencana Mode Admin (Akses Penuh), serta
+ *     pemisahan jelas 2 tabel Log Lisensi (emerald) & Log Aktivitas (biru langit).
+ * - v1.3.0 (Sync App v1.3.0):
+ *   - Desain baru seluruh email pembeli & admin menggunakan template HTML responsif
+ *     bertabel rapi (header emerald, kotak sorotan lisensi/tagihan, tabel rincian
+ *     bergaris & belang, callout instruksi, serta footer resmi).
+ *   - Sinkronisasi rilis AHA MATH LAB v1.3.0: rename modul induk AHA111 menjadi
+ *     "Pencerminan / Refleksi Fungsi", penggabungan tombol Konfirmasi & Terbitkan
+ *     Lisensi, Clean URL Routing (/beranda, /katalog, /modul, /harga, /panduan,
+ *     /pesan), menu Aksi portal pada tabel Pengguna, perluasan hak akses RBAC,
+ *     versi & ikon Pull/Push di header admin, serta validasi identitas awal Chat.
  *   - Seluruh mutasi dan setupDatabase() tetap memanggil SpreadsheetApp.flush()
  *     untuk menjamin konsistensi database Google Sheets 10 tab.
+ * - v1.2.0:
+ *   - Tombol Aksi portal anti-terpotong (Grid & Tabel lisensi), halaman gabungan
+ *     Log Lisensi & Aktivitas, serta konsolidasi Harga ke menu Harga, Promo & Bundling.
  * - v1.1.0:
  *   - Rilis bersih backend Google Apps Script AHA MATH LAB (10 tab Google Sheets:
  *     Lisensi 16 kol, Pembelian 30 kol, Log_Aktivitas, Pengaturan, Users,
@@ -259,7 +275,7 @@ var DEFAULT_PAYMENT_METHOD_ROWS_ = [
 ];
 
 var MODULE_REFERENCE_ROWS_ = [
-  ['AHA111', 'GEO LAB', 'Function Lab', 'Transformasi Fungsi', 'Tersedia', '100000', 'Terhadap Sumbu X; Terhadap Sumbu Y; Terhadap Garis x = h; Terhadap Garis y = k', 'FUNCTION_LAB', 'Ya (Dijual)'],
+  ['AHA111', 'GEO LAB', 'Function Lab', 'Pencerminan / Refleksi Fungsi', 'Tersedia', '100000', 'Terhadap Sumbu X; Terhadap Sumbu Y; Terhadap Garis x = h; Terhadap Garis y = k', 'FUNCTION_LAB', 'Ya (Dijual)'],
   ['AHA112', 'GEO LAB', 'Function Lab', 'Fungsi Kuadrat', 'Dalam Proses Pengembangan', '100000', '', 'FUNCTION_LAB', 'Tidak'],
   ['AHA113', 'GEO LAB', 'Function Lab', 'Komposisi Fungsi (f∘g)', 'Dalam Proses Pengembangan', '100000', '', 'FUNCTION_LAB', 'Tidak'],
   ['AHA114', 'GEO LAB', 'Function Lab', 'Fungsi Invers', 'Dalam Proses Pengembangan', '100000', '', 'FUNCTION_LAB', 'Tidak'],
@@ -563,6 +579,18 @@ function setupDatabase(params) {
   upsertSetting_(settingsSheet, 'license_action_menu_portal', 'true');
   upsertSetting_(settingsSheet, 'unified_logs_page', 'true');
   upsertSetting_(settingsSheet, 'pricing_promo_bundle_menu', 'true');
+  upsertSetting_(settingsSheet, 'branded_html_emails', 'true');
+  upsertSetting_(settingsSheet, 'merged_order_confirm_issue', 'true');
+  upsertSetting_(settingsSheet, 'clean_url_routing', 'true');
+  upsertSetting_(settingsSheet, 'users_action_menu_portal', 'true');
+  upsertSetting_(settingsSheet, 'module_refleksi_fungsi', 'true');
+  upsertSetting_(settingsSheet, 'header_version_sync_icons', 'true');
+  upsertSetting_(settingsSheet, 'chat_identity_gate_first', 'true');
+  upsertSetting_(settingsSheet, 'orders_status_dark_palette', 'true');
+  upsertSetting_(settingsSheet, 'sidebar_expanded_default', 'true');
+  upsertSetting_(settingsSheet, 'vba_auto_apply_excel', 'true');
+  upsertSetting_(settingsSheet, 'excel_admin_mode_info_dialog', 'true');
+  upsertSetting_(settingsSheet, 'separate_license_activity_tables', 'true');
   upsertSetting_(settingsSheet, 'vba_formula_hidden', 'true');
   upsertSetting_(settingsSheet, 'vba_anti_copy_move', 'true');
   upsertSetting_(settingsSheet, 'self_service_renewal_enabled', 'true');
@@ -877,6 +905,12 @@ function handleRequest_(params) {
         break;
       case 'install_expiry_trigger':
         result = handleInstallExpiryTrigger_(params);
+        break;
+      case 'ensure_drive_module_folder':
+        result = handleEnsureDriveModuleFolder_(params);
+        break;
+      case 'upload_module_to_drive':
+        result = handleUploadModuleToDrive_(params);
         break;
       case 'setup_database':
         result = setupDatabase(params);
@@ -1356,6 +1390,7 @@ function handleGetDashboard_(params) {
       parsedSiteCfg = JSON.parse(rawSiteCfg);
       if (!isAdminActor && parsedSiteCfg && typeof parsedSiteCfg === 'object') {
         delete parsedSiteCfg.excelAdminPassword;
+        delete parsedSiteCfg.hostingerUploadSecret;
         if (parsedSiteCfg.expiryReminder && typeof parsedSiteCfg.expiryReminder === 'object') {
           delete parsedSiteCfg.expiryReminder.waApiToken;
         }
@@ -2574,6 +2609,78 @@ function buildFallbackExcelBlobGas_(licenseKey, clientName, expiredDate, moduleC
   return Utilities.newBlob(xml, 'application/vnd.ms-excel', 'AHA_MATH_LAB_' + safeCode + '.xls');
 }
 
+function buildBrandedEmailHtml_(opts) {
+  var subtitle = String(opts.subtitle || BRAND_SLOGAN);
+  var badge = String(opts.badge || '');
+  var greeting = String(opts.greeting || '');
+  var introHtml = String(opts.introHtml || '');
+  var highlightHtml = String(opts.highlightHtml || '');
+  var rows = Array.isArray(opts.rows) ? opts.rows : [];
+  var calloutHtml = String(opts.calloutHtml || '');
+  var noteHtml = String(opts.noteHtml || '');
+  var ctaLabel = String(opts.ctaLabel || '');
+  var ctaUrl = String(opts.ctaUrl || '');
+
+  var tableHtml = '';
+  if (rows.length > 0) {
+    tableHtml =
+      '<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="width:100%;border-collapse:collapse;border:1px solid #d1fae5;border-radius:10px;overflow:hidden;margin:18px 0;font-size:13px;">';
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (!r || r.length < 2) continue;
+      var bg = i % 2 === 0 ? '#f8fafc' : '#ffffff';
+      var isBorderBottom = i < rows.length - 1 ? 'border-bottom:1px solid #e2e8f0;' : '';
+      var valStyle = r[2] === 'mono'
+        ? 'font-family:Consolas,Menlo,monospace;font-weight:700;color:#064e3b;letter-spacing:0.3px;'
+        : r[2] === 'total'
+          ? 'font-family:Consolas,Menlo,monospace;font-size:15px;font-weight:800;color:#064e3b;'
+          : 'font-weight:600;color:#0f172a;';
+      tableHtml +=
+        '<tr style="background:' + bg + ';">' +
+          '<td style="padding:10px 14px;width:40%;color:#475569;vertical-align:top;' + isBorderBottom + '">' + escapeHtml_(r[0]) + '</td>' +
+          '<td style="padding:10px 14px;width:60%;vertical-align:top;' + isBorderBottom + valStyle + '">' + escapeHtml_(r[1]) + '</td>' +
+        '</tr>';
+    }
+    tableHtml += '</table>';
+  }
+
+  var ctaBlock = '';
+  if (ctaLabel && ctaUrl && /^https?:\\/\\//i.test(ctaUrl)) {
+    ctaBlock =
+      '<div style="text-align:center;margin:20px 0 8px;">' +
+        '<a href="' + escapeHtml_(ctaUrl) + '" style="display:inline-block;background:#064e3b;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:12px 24px;border-radius:8px;">' + escapeHtml_(ctaLabel) + '</a>' +
+      '</div>';
+  }
+
+  return (
+    '<div style="background:#f0f6f3;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;color:#0f172a;">' +
+      '<div style="max-width:620px;margin:0 auto;background:#ffffff;border:1px solid #d1fae5;border-radius:14px;overflow:hidden;box-shadow:0 2px 10px rgba(6,78,59,0.06);">' +
+        '<div style="background:#064e3b;padding:22px 26px;color:#ffffff;">' +
+          (badge
+            ? '<span style="display:inline-block;background:rgba(255,255,255,0.16);color:#ecfdf5;font-size:10px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;padding:4px 10px;border-radius:999px;margin-bottom:8px;">' + escapeHtml_(badge) + '</span>'
+            : '') +
+          '<h2 style="margin:0;font-size:21px;line-height:1.25;letter-spacing:0.2px;">' + BRAND_NAME + '</h2>' +
+          '<p style="margin:5px 0 0;font-size:12px;color:#d1fae5;">' + escapeHtml_(subtitle) + '</p>' +
+        '</div>' +
+        '<div style="padding:26px;font-size:14px;line-height:1.65;color:#1e293b;">' +
+          (greeting ? '<p style="margin:0 0 12px;font-size:15px;">' + greeting + '</p>' : '') +
+          (introHtml ? '<div style="margin:0 0 14px;">' + introHtml + '</div>' : '') +
+          highlightHtml +
+          tableHtml +
+          calloutHtml +
+          ctaBlock +
+          noteHtml +
+        '</div>' +
+        '<div style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:16px 26px;font-size:11px;line-height:1.6;color:#64748b;text-align:center;">' +
+          '<p style="margin:0;"><strong>' + BRAND_NAME + '</strong> · ' + BRAND_SLOGAN + '</p>' +
+          '<p style="margin:3px 0 0;">Email resmi: <a href="mailto:' + ADMIN_EMAIL + '" style="color:#065f46;text-decoration:none;font-weight:600;">' + ADMIN_EMAIL + '</a> · <a href="https://aha-mathlab.com" style="color:#065f46;text-decoration:none;font-weight:600;">aha-mathlab.com</a></p>' +
+          '<p style="margin:4px 0 0;color:#94a3b8;">Mohon simpan email ini sebagai arsip transaksi resmi Anda.</p>' +
+        '</div>' +
+      '</div>' +
+    '</div>'
+  );
+}
+
 function sendEmailSafe_(toEmail, subject, htmlBody, plainBody, attachments) {
   var cleanTo = '';
   if (Array.isArray(toEmail)) {
@@ -3028,8 +3135,9 @@ function handleGetSiteConfig_(params) {
   }
   var isAdminActor = isAuthorizedAdminUser_(params && params.actor_username);
   if (cfg && typeof cfg === 'object' && !isAdminActor) {
-    // Jangan pernah ekspos password admin Excel atau API token WhatsApp gateway ke publik
+    // Jangan pernah ekspos password admin Excel, token Hostinger uploader, atau API token WhatsApp gateway ke publik
     delete cfg.excelAdminPassword;
+    delete cfg.hostingerUploadSecret;
     if (cfg.expiryReminder && typeof cfg.expiryReminder === 'object') {
       delete cfg.expiryReminder.waApiToken;
     }
@@ -3357,31 +3465,31 @@ function handleCreateOrder_(params) {
   sheet.getRange(lastRow, 1, 1, 30).setNumberFormat('@');
   SpreadsheetApp.flush();
 
-  var emailHtml =
-    '<div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;border:1px solid #d1fae5;border-radius:12px;overflow:hidden;">' +
-      '<div style="background:#064e3b;color:#ffffff;padding:20px 24px;">' +
-        '<h2 style="margin:0;font-size:20px;">' + BRAND_NAME + '</h2>' +
-        '<p style="margin:4px 0 0;font-size:12px;opacity:0.85;">' + BRAND_SLOGAN + ' · Bukti Hasil Pemesanan Resmi</p>' +
-      '</div>' +
-      '<div style="padding:24px;color:#0f172a;font-size:14px;line-height:1.6;">' +
-        '<p>Halo <strong>' + escapeHtml_(buyerName) + '</strong>,</p>' +
-        '<p>Pesanan Anda berhasil dicatat. Berikut adalah <strong>Bukti Hasil Pemesanan Resmi</strong> Anda:</p>' +
-        '<table style="width:100%;border-collapse:collapse;background:#f8fafc;border-radius:8px;margin:16px 0;font-size:13px;">' +
-          '<tr><td style="padding:8px 12px;color:#475569;border-bottom:1px solid #e2e8f0;">Nomor Pesanan</td><td style="padding:8px 12px;font-weight:bold;font-family:monospace;border-bottom:1px solid #e2e8f0;">' + escapeHtml_(oid) + '</td></tr>' +
-          '<tr><td style="padding:8px 12px;color:#475569;border-bottom:1px solid #e2e8f0;">Tanggal Pemesanan</td><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">' + escapeHtml_(nowStr) + '</td></tr>' +
-          '<tr><td style="padding:8px 12px;color:#475569;border-bottom:1px solid #e2e8f0;">Pemesan</td><td style="padding:8px 12px;font-weight:bold;border-bottom:1px solid #e2e8f0;">' + escapeHtml_(buyerName) + (instansi ? ' (' + escapeHtml_(instansi) + ')' : '') + '</td></tr>' +
-          '<tr><td style="padding:8px 12px;color:#475569;border-bottom:1px solid #e2e8f0;">Modul &amp; Paket</td><td style="padding:8px 12px;font-weight:bold;border-bottom:1px solid #e2e8f0;">' + escapeHtml_(namaModul || 'Modul AHA MATH LAB') + '</td></tr>' +
-          '<tr><td style="padding:8px 12px;color:#475569;border-bottom:1px solid #e2e8f0;">Metode Pembayaran</td><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">' + escapeHtml_(metodePembayaran) + '</td></tr>' +
-          '<tr><td style="padding:8px 12px;color:#475569;">Total Tagihan</td><td style="padding:8px 12px;font-weight:bold;color:#064e3b;font-size:15px;">' + escapeHtml_(formatRupiahGas_(totalHarga)) + '</td></tr>' +
-        '</table>' +
-        '<div style="background:#ecfdf5;border:1px solid #6ee7b7;border-radius:8px;padding:14px 16px;margin:16px 0;">' +
-          '<p style="margin:0 0 4px;font-weight:bold;color:#065f46;">Instruksi Pembayaran (' + escapeHtml_(metodePembayaran) + ')</p>' +
-          '<p style="margin:0;font-size:14px;font-family:monospace;"><strong>' + escapeHtml_(paymentTargetNo) + '</strong> a/n ' + escapeHtml_(paymentTargetName) + '</p>' +
-        '</div>' +
-        '<p>Setelah melakukan transfer, silakan kembali ke aplikasi AHA MATH LAB pada langkah Konfirmasi Pembayaran menggunakan Order ID <strong>' + escapeHtml_(oid) + '</strong> dan <strong>upload bukti bayar</strong> Anda.</p>' +
-        '<p style="font-size:12px;color:#64748b;margin-top:24px;">Butuh bantuan? Hubungi <strong>' + ADMIN_EMAIL + '</strong>.</p>' +
-      '</div>' +
-    '</div>';
+  var emailHtml = buildBrandedEmailHtml_({
+    badge: 'Bukti Hasil Pemesanan',
+    subtitle: BRAND_SLOGAN + ' · Pemesanan Resmi',
+    greeting: 'Halo <strong>' + escapeHtml_(buyerName) + '</strong>,',
+    introHtml: '<p style="margin:0;">Terima kasih telah memesan modul di <strong>' + BRAND_NAME + '</strong>. Pesanan Anda telah kami catat dengan rincian berikut:</p>',
+    rows: [
+      ['Nomor Pesanan (Order ID)', oid, 'mono'],
+      ['Tanggal Pemesanan', nowStr],
+      ['Nama Pemesan', buyerName + (instansi ? ' (' + instansi + ')' : '')],
+      ['Email Pembeli', buyerEmail],
+      ['No. WhatsApp', buyerWa || '-'],
+      ['Modul & Paket', namaModul || 'Modul AHA MATH LAB'],
+      ['Metode Pembayaran', metodePembayaran],
+      ['Total Tagihan', formatRupiahGas_(totalHarga), 'total']
+    ],
+    calloutHtml:
+      '<div style="background:#ecfdf5;border:1px solid #6ee7b7;border-radius:10px;padding:16px 18px;margin:18px 0;">' +
+        '<p style="margin:0 0 6px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:#065f46;">Instruksi Pembayaran · ' + escapeHtml_(metodePembayaran) + '</p>' +
+        '<p style="margin:0;font-family:Consolas,Menlo,monospace;font-size:16px;font-weight:800;color:#064e3b;">' + escapeHtml_(paymentTargetNo) + '</p>' +
+        '<p style="margin:4px 0 0;font-size:12px;color:#047857;">a/n <strong>' + escapeHtml_(paymentTargetName) + '</strong></p>' +
+      '</div>',
+    noteHtml: '<p style="margin:12px 0 0;font-size:13px;color:#334155;">Setelah menyelesaikan transfer, silakan kembali ke menu <strong>Cek Pesanan</strong> menggunakan Order ID <strong>' + escapeHtml_(oid) + '</strong> untuk mengisi rincian transfer dan mengunggah bukti pembayaran.</p>',
+    ctaLabel: 'Konfirmasi Pembayaran',
+    ctaUrl: 'https://aha-mathlab.com/pesan?tab=status'
+  });
 
   var buyerEmailRes = sendEmailSafe_(
     buyerEmail,
@@ -3390,15 +3498,21 @@ function handleCreateOrder_(params) {
     'Bukti Hasil Pemesanan ' + oid + ' atas nama ' + buyerName + ' (' + formatRupiahGas_(totalHarga) + ') untuk ' + namaModul + '. Silakan transfer melalui ' + metodePembayaran + ' (' + paymentTargetNo + ' a/n ' + paymentTargetName + ') lalu upload bukti bayar Anda.'
   );
 
-  var adminNewHtml =
-    '<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;border:1px solid #d1fae5;border-radius:10px;">' +
-      '<h3 style="margin-top:0;color:#064e3b;">Pesanan Baru Masuk — ' + escapeHtml_(oid) + '</h3>' +
-      '<p>Pembeli: <strong>' + escapeHtml_(buyerName) + '</strong> (' + escapeHtml_(buyerEmail) + ' / WA: ' + escapeHtml_(buyerWa || '-') + ')</p>' +
-      (instansi ? '<p>Sekolah / Instansi: <strong>' + escapeHtml_(instansi) + '</strong></p>' : '') +
-      '<p>Modul: <strong>' + escapeHtml_(namaModul) + '</strong></p>' +
-      '<p>Total Tagihan: <strong>' + escapeHtml_(formatRupiahGas_(totalHarga)) + '</strong> (' + escapeHtml_(metodePembayaran) + ')</p>' +
-      '<p>Waktu Dibuat: ' + escapeHtml_(nowStr) + '</p>' +
-    '</div>';
+  var adminNewHtml = buildBrandedEmailHtml_({
+    badge: 'Notifikasi Admin',
+    subtitle: 'Pesanan Baru Masuk',
+    introHtml: '<p style="margin:0;">Pesanan baru telah masuk melalui website <strong>' + BRAND_NAME + '</strong>:</p>',
+    rows: [
+      ['Order ID', oid, 'mono'],
+      ['Pembeli', buyerName],
+      ['Email / WA', buyerEmail + ' / ' + (buyerWa || '-')],
+      ['Sekolah / Instansi', instansi || '-'],
+      ['Modul', namaModul || 'Modul AHA MATH LAB'],
+      ['Metode Pembayaran', metodePembayaran],
+      ['Total Tagihan', formatRupiahGas_(totalHarga), 'total'],
+      ['Waktu Dibuat', nowStr]
+    ]
+  });
 
   var adminEmailRes = sendEmailToAdmins_(
     params,
@@ -3510,26 +3624,26 @@ function handleSubmitPayment_(params) {
   var kodeModul = String(params.kode_modul || rowData[21] || '');
   var namaModul = String(params.nama_modul || rowData[22] || rowData[6] || '');
 
-  var buyerHtml =
-    '<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #d1fae5;border-radius:12px;overflow:hidden;">' +
-      '<div style="background:#064e3b;color:#ffffff;padding:20px 24px;">' +
-        '<h2 style="margin:0;font-size:20px;">' + BRAND_NAME + '</h2>' +
-        '<p style="margin:4px 0 0;font-size:12px;opacity:0.85;">Konfirmasi Pembayaran Diterima</p>' +
-      '</div>' +
-      '<div style="padding:24px;color:#0f172a;font-size:14px;line-height:1.6;">' +
-        '<p>Halo <strong>' + escapeHtml_(buyerName) + '</strong>,</p>' +
-        '<p>Konfirmasi pembayaran beserta bukti bayar untuk pesanan <strong>' + escapeHtml_(oid) + '</strong> telah kami terima dan diteruskan kepada tim admin untuk diverifikasi.</p>' +
-        '<ul>' +
-          '<li>Modul: <strong>' + escapeHtml_(namaModul || kodeModul) + '</strong></li>' +
-          '<li>Nominal: <strong>' + escapeHtml_(formatRupiahGas_(totalHarga)) + '</strong></li>' +
-          '<li>Metode: <strong>' + escapeHtml_(metode) + '</strong></li>' +
-          '<li>Pengirim: <strong>' + escapeHtml_(senderName || '-') + '</strong></li>' +
-          '<li>Referensi: <strong>' + escapeHtml_(refCode || '-') + '</strong></li>' +
-        '</ul>' +
-        '<p>Setelah admin mengonfirmasi pesanan &amp; menerbitkan lisensi, kode lisensi aktif beserta file Excel VBA (.xlsm) akan langsung dikirim ke email ini.</p>' +
-        '<p style="font-size:12px;color:#64748b;margin-top:20px;">Email resmi: <strong>' + ADMIN_EMAIL + '</strong></p>' +
-      '</div>' +
-    '</div>';
+  var buyerHtml = buildBrandedEmailHtml_({
+    badge: 'Bukti Bayar Diterima',
+    subtitle: 'Menunggu Verifikasi Admin',
+    greeting: 'Halo <strong>' + escapeHtml_(buyerName) + '</strong>,',
+    introHtml: '<p style="margin:0;">Terima kasih! Konfirmasi pembayaran beserta bukti bayar Anda untuk pesanan <strong>' + escapeHtml_(oid) + '</strong> telah kami terima dan sedang dalam proses verifikasi oleh tim admin.</p>',
+    rows: [
+      ['Order ID', oid, 'mono'],
+      ['Modul', namaModul || kodeModul],
+      ['Nominal Transfer', formatRupiahGas_(totalHarga), 'total'],
+      ['Metode Pembayaran', metode],
+      ['Nama Pengirim', senderName || '-'],
+      ['Rek. Penerima / Ref / Jam', refCode || '-'],
+      ['Status Saat Ini', 'Menunggu Konfirmasi Admin']
+    ],
+    calloutHtml:
+      '<div style="background:#f0fdf4;border:1px solid #86efac;border-radius:10px;padding:14px 16px;margin:16px 0;">' +
+        '<p style="margin:0;font-size:12px;font-weight:700;color:#065f46;">Tahap Selanjutnya</p>' +
+        '<p style="margin:4px 0 0;font-size:13px;color:#064e3b;">Setelah admin memverifikasi pembayaran, kode lisensi aktif beserta file Excel VBA (<strong>.xlsm</strong>) akan langsung dikirim ke email ini.</p>' +
+      '</div>'
+  });
 
   var buyerEmailRes = sendEmailSafe_(
     buyerEmail,
@@ -3538,18 +3652,23 @@ function handleSubmitPayment_(params) {
     'Bukti pembayaran untuk order ' + oid + ' telah diterima dan sedang diverifikasi admin.'
   );
 
-  var adminHtml =
-    '<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;border:1px solid #e2e8f0;border-radius:10px;">' +
-      '<h3 style="margin-top:0;color:#064e3b;">Bukti Pembayaran Masuk — ' + escapeHtml_(oid) + '</h3>' +
-      '<p>Pembeli: <strong>' + escapeHtml_(buyerName) + '</strong> (' + escapeHtml_(buyerEmail) + ' / WA: ' + escapeHtml_(buyerWa || '-') + ')</p>' +
-      (instansi ? '<p>Sekolah / Instansi: <strong>' + escapeHtml_(instansi) + '</strong></p>' : '') +
-      '<p>Modul: <strong>' + escapeHtml_(namaModul || kodeModul) + '</strong></p>' +
-      '<p>Nominal: <strong>' + escapeHtml_(formatRupiahGas_(totalHarga)) + '</strong> · Metode: <strong>' + escapeHtml_(metode) + '</strong></p>' +
-      '<p>Pengirim: <strong>' + escapeHtml_(senderName || '-') + '</strong> · Ref: <strong>' + escapeHtml_(refCode || '-') + '</strong></p>' +
-      '<p>Waktu Kirim: ' + escapeHtml_(nowStr) + '</p>' +
-      '<p>' + (proofBlob ? 'File bukti bayar terlampir pada email ini.' : 'Catatan: Tidak ada lampiran gambar base64 valid pada unggahan ini.') + '</p>' +
-      '<p>Silakan buka dashboard admin AHA MATH LAB untuk melakukan <strong>Konfirmasi Pesanan</strong> lalu <strong>Terbitkan Lisensi</strong>.</p>' +
-    '</div>';
+  var adminHtml = buildBrandedEmailHtml_({
+    badge: 'Verifikasi Pembayaran',
+    subtitle: 'Bukti Bayar Masuk dari Pembeli',
+    introHtml: '<p style="margin:0;">Bukti pembayaran baru telah diunggah dan memerlukan konfirmasi admin:</p>',
+    rows: [
+      ['Order ID', oid, 'mono'],
+      ['Pembeli', buyerName + (instansi ? ' (' + instansi + ')' : '')],
+      ['Email / WA', buyerEmail + ' / ' + (buyerWa || '-')],
+      ['Modul', namaModul || kodeModul],
+      ['Nominal', formatRupiahGas_(totalHarga), 'total'],
+      ['Metode', metode],
+      ['Pengirim', senderName || '-'],
+      ['Rek. Penerima / Ref / Jam', refCode || '-'],
+      ['Waktu Kirim', nowStr]
+    ],
+    noteHtml: '<p style="margin:12px 0 0;font-size:13px;color:#334155;">' + (proofBlob ? 'Lampiran file bukti bayar disertakan pada email ini.' : 'Catatan: Tidak ada lampiran gambar base64 valid pada unggahan ini.') + ' Silakan buka dashboard admin untuk klik <strong>Konfirmasi &amp; Terbitkan Lisensi</strong>.</p>'
+  });
 
   var adminEmailRes = sendEmailToAdmins_(
     params,
@@ -3600,23 +3719,26 @@ function handleConfirmOrderPayment_(params) {
   var namaModul = String(params.nama_modul || rowData[22] || rowData[6] || 'Modul AHA MATH LAB');
   var totalHarga = Number(params.total_harga || rowData[9] || 0);
 
-  var validHtml =
-    '<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #d1fae5;border-radius:12px;overflow:hidden;">' +
-      '<div style="background:#064e3b;color:#ffffff;padding:20px 24px;">' +
-        '<h2 style="margin:0;font-size:20px;">' + BRAND_NAME + '</h2>' +
-        '<p style="margin:4px 0 0;font-size:12px;opacity:0.85;">Konfirmasi Pemesanan &amp; Pembayaran Valid</p>' +
-      '</div>' +
-      '<div style="padding:24px;color:#0f172a;font-size:14px;line-height:1.6;">' +
-        '<p>Halo <strong>' + escapeHtml_(buyerName) + '</strong>,</p>' +
-        '<p>Kabar baik! Pemesanan <strong>' + escapeHtml_(oid) + '</strong> dan bukti pembayaran Anda sebesar <strong>' + escapeHtml_(formatRupiahGas_(totalHarga)) + '</strong> untuk modul <strong>' + escapeHtml_(namaModul) + '</strong> telah diverifikasi <strong>VALID</strong> oleh admin (' + escapeHtml_(adminActor) + ').</p>' +
-        '<div style="background:#ecfdf5;border:1px solid #6ee7b7;border-radius:8px;padding:14px 16px;margin:16px 0;">' +
-          '<p style="margin:0;color:#065f46;font-weight:bold;">Langkah Berikutnya</p>' +
-          '<p style="margin:4px 0 0;font-size:13px;color:#064e3b;">Admin sedang menyiapkan kode aktivasi lisensi beserta file Excel VBA (.xlsm) untuk modul pesanan Anda dan akan mengirimkannya ke email ini.</p>' +
-        '</div>' +
-        (adminNote ? '<p style="font-size:13px;color:#334155;">Catatan Admin: ' + escapeHtml_(adminNote) + '</p>' : '') +
-        '<p style="font-size:12px;color:#64748b;margin-top:20px;">Salam hangat,<br/><strong>' + BRAND_NAME + '</strong> (' + ADMIN_EMAIL + ')</p>' +
-      '</div>' +
-    '</div>';
+  var validHtml = buildBrandedEmailHtml_({
+    badge: 'Pembayaran Valid',
+    subtitle: 'Pesanan Telah Diverifikasi Admin',
+    greeting: 'Halo <strong>' + escapeHtml_(buyerName) + '</strong>,',
+    introHtml: '<p style="margin:0;">Kabar baik! Pembayaran untuk pesanan Anda telah diverifikasi dan dinyatakan <strong>VALID</strong> oleh admin.</p>',
+    rows: [
+      ['Order ID', oid, 'mono'],
+      ['Modul', namaModul],
+      ['Total Pembayaran', formatRupiahGas_(totalHarga), 'total'],
+      ['Status', 'Pembayaran Valid'],
+      ['Diverifikasi Oleh', adminActor],
+      ['Waktu Verifikasi', nowStr]
+    ],
+    calloutHtml:
+      '<div style="background:#ecfdf5;border:1px solid #6ee7b7;border-radius:10px;padding:15px 18px;margin:16px 0;">' +
+        '<p style="margin:0;color:#065f46;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.4px;">Langkah Berikutnya</p>' +
+        '<p style="margin:4px 0 0;font-size:13px;color:#064e3b;">Admin sedang menyiapkan kode aktivasi lisensi beserta file Excel VBA (<strong>.xlsm</strong>) untuk modul pesanan Anda dan akan segera mengirimkannya ke email ini.</p>' +
+      '</div>',
+    noteHtml: adminNote ? '<p style="margin:12px 0 0;font-size:13px;color:#334155;"><strong>Catatan Admin:</strong> ' + escapeHtml_(adminNote) + '</p>' : ''
+  });
 
   var buyerEmailRes = sendEmailSafe_(
     buyerEmail,
@@ -3718,16 +3840,36 @@ function handleConfirmOrder_(params) {
 
   var finalFileUrl = safeFileUrl || String(rowData[24] || '').trim();
   var hasFileLink = /^https?:\\/\\//i.test(finalFileUrl);
+  var deliveryMode = String(params.delivery_mode || '').trim().toLowerCase();
+  var skipAttachFlag = String(params.skip_excel_attachment || '').toLowerCase() === 'true' ||
+    deliveryMode === 'drive' ||
+    deliveryMode === 'hostinger';
 
-  var excelAttachments = parseExcelAttachments_(params.excel_attachments);
-  if (excelAttachments.length === 0) {
+  var excelAttachments = skipAttachFlag ? [] : parseExcelAttachments_(params.excel_attachments);
+  if (!skipAttachFlag && excelAttachments.length === 0) {
     var clientLabel = instansi ? (buyerName + ' (' + instansi + ')') : buyerName;
     excelAttachments.push(
       buildFallbackExcelBlobGas_(licenseKey, clientLabel, expiredDate, kodeModul, namaModul)
     );
   }
 
-  var fileSectionHtml = hasFileLink
+  var isDriveMode = deliveryMode === 'drive';
+  var isHostingerMode = deliveryMode === 'hostinger';
+  var downloadBtnLabel = isDriveMode
+    ? 'Download Excel (.xlsm) via Google Drive'
+    : isHostingerMode
+    ? 'Download Excel (.xlsm) dari Server Resmi'
+    : 'Download Tautan Modul';
+
+  var fileSectionHtml = hasFileLink && skipAttachFlag
+    ? '<div style="background:#f0fdf4;border:1px solid #86efac;border-radius:10px;padding:16px;text-align:center;margin:16px 0;">' +
+        '<p style="margin:0 0 6px;font-size:13px;font-weight:bold;color:#065f46;">' +
+          (isDriveMode ? 'Link Download File Excel VBA (.xlsm) — Google Drive' : 'Link Download File Excel VBA (.xlsm) — Hostinger / Server Resmi') +
+        '</p>' +
+        '<p style="margin:0 0 12px;font-size:12px;color:#064e3b;">File dikirim melalui tautan resmi agar aman dan tidak terblokir filter email. Klik tombol di bawah untuk mengunduh file Excel VBA (.xlsm), lalu masukkan kode lisensi Anda.</p>' +
+        '<a href="' + escapeHtml_(finalFileUrl) + '" style="display:inline-block;background:#064e3b;color:#ffffff;text-decoration:none;font-weight:bold;padding:11px 22px;border-radius:8px;font-size:13px;">' + downloadBtnLabel + '</a>' +
+      '</div>'
+    : hasFileLink
     ? '<div style="background:#f0fdf4;border:1px solid #86efac;border-radius:10px;padding:16px;text-align:center;margin:16px 0;">' +
         '<p style="margin:0 0 8px;font-size:13px;font-weight:bold;color:#065f46;">File Excel VBA (.xlsm) Terlampir (' + excelAttachments.length + ' file) &amp; Link Tambahan</p>' +
         '<a href="' + escapeHtml_(finalFileUrl) + '" style="display:inline-block;background:#064e3b;color:#ffffff;text-decoration:none;font-weight:bold;padding:10px 20px;border-radius:8px;font-size:13px;">Download Tautan Modul</a>' +
@@ -3737,31 +3879,41 @@ function handleConfirmOrder_(params) {
         '<p style="margin:4px 0 0;font-size:12px;color:#064e3b;">Silakan unduh lampiran file Excel (.xlsm) pada email ini, klik Enable Content saat membuka di Excel, lalu masukkan kode lisensi di bawah.</p>' +
       '</div>';
 
-  var keyHtml =
-    '<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #d1fae5;border-radius:12px;overflow:hidden;">' +
-      '<div style="background:#064e3b;color:#ffffff;padding:20px 24px;">' +
-        '<h2 style="margin:0;font-size:20px;">' + BRAND_NAME + '</h2>' +
-        '<p style="margin:4px 0 0;font-size:12px;opacity:0.85;">' + (orderType === 'new' ? 'Lisensi &amp; File Excel VBA (.xlsm) Siap Digunakan' : 'Pembaruan Lisensi &amp; Kuota Perangkat Berhasil') + '</p>' +
-      '</div>' +
-      '<div style="padding:24px;color:#0f172a;font-size:14px;line-height:1.6;">' +
-        '<p>Halo <strong>' + escapeHtml_(buyerName) + '</strong>,</p>' +
-        '<p>Pesanan <strong>' + escapeHtml_(oid) + '</strong> telah resmi dikonfirmasi! Rincian lisensi aktif (kuota <strong>' + updatedMaxSlots + ' perangkat</strong>) tersedia di bawah ini:</p>' +
-        '<div style="background:#ecfdf5;border:2px solid #059669;border-radius:10px;padding:18px;text-align:center;margin:18px 0;">' +
-          '<p style="margin:0 0 6px;font-size:12px;color:#065f46;font-weight:bold;">KODE LISENSI · ' + escapeHtml_(namaModul) + '</p>' +
-          '<p style="margin:0;font-size:22px;font-family:monospace;font-weight:bold;letter-spacing:2px;color:#064e3b;">' + escapeHtml_(licenseKey) + '</p>' +
-          '<p style="margin:6px 0 0;font-size:11px;color:#065f46;">Kuota: Maks. ' + updatedMaxSlots + ' perangkat · Berlaku s/d: ' + escapeHtml_(expiredDate || 'Selamanya') + '</p>' +
-        '</div>' +
-        fileSectionHtml +
-        (adminNote ? '<p style="font-size:13px;color:#334155;">Catatan Admin: ' + escapeHtml_(adminNote) + '</p>' : '') +
-        '<p style="font-size:12px;color:#64748b;margin-top:24px;">Simpan email ini dengan baik. Hubungi <strong>' + ADMIN_EMAIL + '</strong> jika memerlukan bantuan aktivasi atau unduhan modul.</p>' +
-      '</div>' +
-    '</div>';
+  var deliverySummaryLabel = skipAttachFlag
+    ? (isDriveMode ? 'Tautan Google Drive Resmi (Aman dari blokir email)' : 'Tautan Hostinger / Server Resmi (Aman dari blokir email)')
+    : excelAttachments.length + ' file Excel VBA (.xlsm) terlampir';
+
+  var keyHtml = buildBrandedEmailHtml_({
+    badge: orderType === 'new' ? 'Lisensi Aktif' : 'Pembaruan Lisensi',
+    subtitle: orderType === 'new' ? 'Kode Lisensi & File Excel VBA (.xlsm) Siap Digunakan' : 'Pembaruan Masa Aktif & Kuota Perangkat Berhasil',
+    greeting: 'Halo <strong>' + escapeHtml_(buyerName) + '</strong>,',
+    introHtml: '<p style="margin:0;">Pesanan <strong>' + escapeHtml_(oid) + '</strong> telah resmi dikonfirmasi. Berikut adalah kode lisensi aktif beserta rincian lengkap pembelian Anda:</p>',
+    highlightHtml:
+      '<div style="background:#ecfdf5;border:2px solid #059669;border-radius:12px;padding:18px;text-align:center;margin:18px 0;">' +
+        '<p style="margin:0 0 6px;font-size:11px;color:#065f46;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;">Kode Lisensi Resmi Anda</p>' +
+        '<p style="margin:0;font-size:23px;font-family:Consolas,Menlo,monospace;font-weight:800;letter-spacing:2px;color:#064e3b;">' + escapeHtml_(licenseKey) + '</p>' +
+        '<p style="margin:8px 0 0;font-size:12px;color:#047857;">Kuota: <strong>' + updatedMaxSlots + ' perangkat aktif</strong> · Berlaku s/d: <strong>' + escapeHtml_(expiredDate || 'Selamanya') + '</strong></p>' +
+      '</div>',
+    rows: [
+      ['Order ID', oid, 'mono'],
+      ['Nama Pemesan', buyerName + (instansi ? ' (' + instansi + ')' : '')],
+      ['Modul Aktif', namaModul],
+      ['Kode Lisensi', licenseKey, 'mono'],
+      ['Kuota Perangkat', updatedMaxSlots + ' Perangkat Aktif'],
+      ['Masa Berlaku', expiredDate || 'Selamanya'],
+      ['Pengiriman File', deliverySummaryLabel]
+    ],
+    calloutHtml: fileSectionHtml,
+    noteHtml: adminNote ? '<p style="margin:12px 0 0;font-size:13px;color:#334155;"><strong>Catatan Admin:</strong> ' + escapeHtml_(adminNote) + '</p>' : '',
+    ctaLabel: hasFileLink ? downloadBtnLabel : 'Buka Panduan Aktivasi',
+    ctaUrl: hasFileLink ? finalFileUrl : 'https://aha-mathlab.com/panduan'
+  });
 
   var buyerEmailRes = sendEmailSafe_(
     buyerEmail,
     '[AHA MATH LAB] Kode Lisensi & File Excel VBA (.xlsm) Anda - ' + oid,
     keyHtml,
-    'Pesanan ' + oid + ' selesai diproses. Kode lisensi (maks. ' + updatedMaxSlots + ' perangkat) untuk ' + namaModul + ': ' + licenseKey + ' (Berlaku s/d: ' + (expiredDate || 'Selamanya') + ').',
+    'Pesanan ' + oid + ' selesai diproses. Kode lisensi (maks. ' + updatedMaxSlots + ' perangkat) untuk ' + namaModul + ': ' + licenseKey + ' (Berlaku s/d: ' + (expiredDate || 'Selamanya') + ').' + (hasFileLink ? ' Link Download: ' + finalFileUrl : ''),
     excelAttachments
   );
 
@@ -3990,16 +4142,20 @@ function sendReminderEmailForRow_(ss, lisensiSheet, rowIdx, customMessage, recip
     ? String(customMessage)
     : formatReminderTemplate_(remCfg.emailTemplate, info);
   var subject = formatReminderTemplate_(remCfg.emailSubject, info);
-  var html =
-    '<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #fde68a;border-radius:12px;overflow:hidden;">' +
-      '<div style="background:#064e3b;color:#ffffff;padding:18px 22px;">' +
-        '<h2 style="margin:0;font-size:18px;">' + BRAND_NAME + ' · Pengingat Masa Aktif Lisensi</h2>' +
-      '</div>' +
-      '<div style="padding:22px;color:#0f172a;font-size:14px;line-height:1.6;">' +
-        '<p style="white-space:pre-line;">' + escapeHtml_(bodyMessage) + '</p>' +
-        '<p style="font-size:12px;color:#64748b;margin-top:18px;">Kode Lisensi: <strong style="font-family:monospace;">' + escapeHtml_(info.licKey) + '</strong> · Berlaku s.d. <strong>' + escapeHtml_(info.expDate) + '</strong><br/>Butuh bantuan? Hubungi <strong>' + ADMIN_EMAIL + '</strong>.</p>' +
-      '</div>' +
-    '</div>';
+  var html = buildBrandedEmailHtml_({
+    badge: 'Pengingat Masa Aktif',
+    subtitle: 'Notifikasi Perpanjangan Lisensi ' + BRAND_NAME,
+    introHtml: '<p style="margin:0;white-space:pre-line;">' + escapeHtml_(bodyMessage) + '</p>',
+    rows: [
+      ['Nama Klien', info.clientName || '-'],
+      ['Modul', info.moduleName || 'Modul AHA MATH LAB'],
+      ['Kode Lisensi', info.licKey, 'mono'],
+      ['Berlaku s.d.', info.expDate || '-'],
+      ['Status Masa Aktif', info.statusMasa || '-']
+    ],
+    ctaLabel: 'Perpanjang Lisensi Sekarang',
+    ctaUrl: 'https://aha-mathlab.com/pesan?tab=status'
+  });
   var res = sendEmailSafe_(
     toEmail,
     subject,
@@ -4158,6 +4314,150 @@ function handleTestEmail_(params) {
   return testEmailSetup(target);
 }
 
+/**
+ * Jalankan fungsi ini SATU KALI di editor Apps Script (pilih authorizeDriveAccess lalu klik Run)
+ * untuk menyetujui izin Google Drive agar fitur upload otomatis file .xlsm aktif.
+ */
+function authorizeDriveAccess() {
+  var rootName = DriveApp.getRootFolder().getName();
+  var folder = getOrCreateModuleDriveFolder_('AHA_MATH_LAB_Modul_Excel', '');
+  Logger.log('Izin Google Drive aktif. Root: ' + rootName + ' | Folder modul: ' + folder.getUrl());
+  return {
+    success: true,
+    folderId: folder.getId(),
+    folderUrl: folder.getUrl(),
+    message: 'Izin Google Drive berhasil diaktifkan!'
+  };
+}
+
+function extractDriveFolderIdGas_(rawVal) {
+  var s = String(rawVal || '').trim();
+  if (!s) return '';
+  var mFolder = s.match(/\\/folders\\/([A-Za-z0-9_-]{15,})/i);
+  if (mFolder && mFolder[1]) return mFolder[1];
+  var mQuery = s.match(/[?&]id=([A-Za-z0-9_-]{15,})/i);
+  if (mQuery && mQuery[1]) return mQuery[1];
+  if (/^[A-Za-z0-9_-]{20,}$/.test(s) && s.indexOf('http') === -1) return s;
+  return '';
+}
+
+function getOrCreateModuleDriveFolder_(folderNameRaw, folderIdRaw) {
+  var resolvedId = extractDriveFolderIdGas_(folderIdRaw);
+  if (resolvedId) {
+    try {
+      var existingById = DriveApp.getFolderById(resolvedId);
+      try {
+        existingById.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      } catch (shareExistingErr) {
+        // Tetap gunakan folder meskipun sharing dibatasi kebijakan akun
+      }
+      return existingById;
+    } catch (byIdErr) {
+      var byIdMsg = byIdErr && byIdErr.message ? byIdErr.message : String(byIdErr);
+      if (/permission|auth\\/drive|authorization/i.test(byIdMsg)) {
+        throw byIdErr;
+      }
+      // Lanjut fallback cari/buat berdasarkan nama jika ID tidak ditemukan
+    }
+  }
+
+  var safeName = String(folderNameRaw || 'AHA_MATH_LAB_Modul_Excel')
+    .replace(/[\\\\\\/:*?"<>|]+/g, '_')
+    .trim();
+  if (!safeName) safeName = 'AHA_MATH_LAB_Modul_Excel';
+
+  var folders = DriveApp.getFoldersByName(safeName);
+  var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(safeName);
+  try {
+    folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (shareErr) {
+    // Beberapa akun Google Workspace membatasi sharing otomatis; folder tetap dikembalikan
+  }
+  return folder;
+}
+
+function handleEnsureDriveModuleFolder_(params) {
+  if (!isAuthorizedAdminUser_(params && params.actor_username)) {
+    return { success: false, message: 'Akses ditolak. Hanya admin yang dapat membuat folder Google Drive.' };
+  }
+  try {
+    var folderName = String((params && params.folder_name) || 'AHA_MATH_LAB_Modul_Excel').trim();
+    var reqFolderId = String((params && (params.folder_id || params.folder_url)) || '').trim();
+    var folder = getOrCreateModuleDriveFolder_(folderName, reqFolderId);
+    return {
+      success: true,
+      folderId: folder.getId(),
+      folderName: folder.getName(),
+      folderUrl: folder.getUrl(),
+      message: 'Folder Google Drive siap digunakan: ' + folder.getName()
+    };
+  } catch (err) {
+    return {
+      success: false,
+      message: 'Gagal mengakses Google Drive (' + (err && err.message ? err.message : String(err)) + '). Pastikan Code.gs terbaru sudah disalin, izin Drive disetujui saat Run/Deploy, lalu Deploy > New Version.'
+    };
+  }
+}
+
+function handleUploadModuleToDrive_(params) {
+  if (!isAuthorizedAdminUser_(params && params.actor_username)) {
+    return { success: false, message: 'Akses ditolak. Hanya admin yang dapat mengunggah file ke Google Drive.' };
+  }
+  try {
+    var rawName = String((params && params.filename) || '').trim();
+    var safeName = rawName.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/\\.{2,}/g, '.');
+    if (!safeName || safeName.indexOf('..') !== -1 || !/\\.(xlsm|xlsx|zip)$/i.test(safeName)) {
+      return { success: false, message: 'Nama atau ekstensi file tidak diizinkan. Hanya mendukung .xlsm, .xlsx, atau .zip.' };
+    }
+    var base64Data = String((params && params.base64) || '').trim();
+    if (!base64Data) {
+      return { success: false, message: 'Data file (base64) kosong.' };
+    }
+    var mimeType = String((params && params.mimeType) || 'application/vnd.ms-excel.sheet.macroEnabled.12').trim();
+
+    var reqFolderId = String((params && (params.folder_id || params.folder_url)) || '').trim();
+    var folder = getOrCreateModuleDriveFolder_(
+      String((params && params.folder_name) || 'AHA_MATH_LAB_Modul_Excel'),
+      reqFolderId
+    );
+
+    var existingFiles = folder.getFilesByName(safeName);
+    while (existingFiles.hasNext()) {
+      try {
+        existingFiles.next().setTrashed(true);
+      } catch (trashErr) {
+        break;
+      }
+    }
+
+    var decodedBytes = Utilities.base64Decode(base64Data);
+    var blob = Utilities.newBlob(decodedBytes, mimeType, safeName);
+    var file = folder.createFile(blob);
+    try {
+      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    } catch (fShareErr) {
+      // Tetap lanjut jika kebijakan domain membatasi sharing publik
+    }
+
+    var fileId = file.getId();
+    return {
+      success: true,
+      folderId: folder.getId(),
+      folderUrl: folder.getUrl(),
+      fileId: fileId,
+      filename: safeName,
+      fileUrl: file.getUrl(),
+      directDownloadUrl: 'https://drive.google.com/uc?export=download&id=' + fileId,
+      message: 'Berhasil mengunggah ' + safeName + ' ke Google Drive Admin.'
+    };
+  } catch (err) {
+    return {
+      success: false,
+      message: 'Gagal upload ke Google Drive (' + (err && err.message ? err.message : String(err)) + '). Pastikan Code.gs terbaru sudah disalin & di-deploy ulang dengan izin Drive.'
+    };
+  }
+}
+
 function handleResendOrderEmail_(params) {
   var oid = String((params && params.order_id) || '').trim();
   if (!oid) {
@@ -4198,24 +4498,23 @@ function handleResendOrderEmail_(params) {
   var paymentTargetNo = String(params.payment_target_number || '7640 7979 11');
   var paymentTargetName = String(params.payment_target_name || 'Dominiscus Ponco Wibowo');
 
-  var resendOrderHtml =
-    '<div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;border:1px solid #d1fae5;border-radius:12px;overflow:hidden;">' +
-      '<div style="background:#064e3b;color:#ffffff;padding:20px 24px;">' +
-        '<h2 style="margin:0;font-size:20px;">' + BRAND_NAME + '</h2>' +
-        '<p style="margin:4px 0 0;font-size:12px;opacity:0.85;">' + BRAND_SLOGAN + ' · Salinan Bukti Hasil Pemesanan</p>' +
-      '</div>' +
-      '<div style="padding:24px;color:#0f172a;font-size:14px;line-height:1.6;">' +
-        '<p>Halo <strong>' + escapeHtml_(buyerName) + '</strong>,</p>' +
-        '<p>Berikut salinan <strong>Bukti Hasil Pemesanan Resmi</strong> Anda (ID: <strong>' + escapeHtml_(oid) + '</strong>):</p>' +
-        '<ul>' +
-          '<li>Tanggal Pemesanan: <strong>' + escapeHtml_(nowStr) + '</strong></li>' +
-          '<li>Modul: <strong>' + escapeHtml_(namaModul) + '</strong></li>' +
-          '<li>Total Tagihan: <strong>' + escapeHtml_(formatRupiahGas_(totalHarga)) + '</strong> (' + escapeHtml_(metodePembayaran) + ')</li>' +
-          '<li>Tujuan Transfer: <strong>' + escapeHtml_(paymentTargetNo) + '</strong> a/n ' + escapeHtml_(paymentTargetName) + '</li>' +
-        '</ul>' +
-        '<p>Silakan lanjutkan unggah bukti pembayaran melalui menu Cek Status Pesanan menggunakan Order ID <strong>' + escapeHtml_(oid) + '</strong>.</p>' +
-      '</div>' +
-    '</div>';
+  var resendOrderHtml = buildBrandedEmailHtml_({
+    badge: 'Salinan Pesanan',
+    subtitle: BRAND_SLOGAN + ' · Bukti Hasil Pemesanan',
+    greeting: 'Halo <strong>' + escapeHtml_(buyerName) + '</strong>,',
+    introHtml: '<p style="margin:0;">Berikut adalah salinan <strong>Bukti Hasil Pemesanan Resmi</strong> Anda:</p>',
+    rows: [
+      ['Order ID', oid, 'mono'],
+      ['Tanggal Pemesanan', nowStr],
+      ['Modul', namaModul],
+      ['Metode Pembayaran', metodePembayaran],
+      ['Total Tagihan', formatRupiahGas_(totalHarga), 'total'],
+      ['Tujuan Transfer', paymentTargetNo + ' a/n ' + paymentTargetName, 'mono']
+    ],
+    noteHtml: '<p style="margin:12px 0 0;font-size:13px;color:#334155;">Silakan lanjutkan unggah bukti pembayaran melalui menu <strong>Cek Pesanan</strong> menggunakan Order ID <strong>' + escapeHtml_(oid) + '</strong>.</p>',
+    ctaLabel: 'Buka Menu Cek Pesanan',
+    ctaUrl: 'https://aha-mathlab.com/pesan?tab=status'
+  });
 
   var buyerRes = sendEmailSafe_(
     buyerEmail,

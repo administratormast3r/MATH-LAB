@@ -80,12 +80,14 @@ import {
   getSavedRolePermissions,
   getSavedSpreadsheetUrl,
   isLabEnabledForLicense,
+  loadLocalCachedDashboardData,
   pullDataFromDatabase,
   pushDataToDatabase,
   rejectOrderByAdmin,
   resendOrderEmail,
   resetConnectionDefaults,
   resetLicenseSlot,
+  saveDashboardSnapshotToIndexedDb,
   saveGasUrl,
   saveRolePermissionsLocal,
   saveRolePermissionsSettings,
@@ -100,6 +102,8 @@ import {
   updateAppUserRole,
   updateLicense,
 } from '../services/licenseApi';
+import { flushSyncQueue, setLocalSyncState } from '../services/localIndexedDb';
+import { syncAppliedVbaManifestToSheets } from '../services/appliedVbaStore';
 import { APP_VERSION } from '../data/versionHistory';
 import { SELLABLE_MODULES, getModuleByCode } from '../data/productCatalog';
 import {
@@ -123,11 +127,10 @@ import {
   type UserRole,
   type UserSession,
 } from '../types/license';
-import { UnifiedLogsView } from './UnifiedLogsView';
+import type { SettingsTabId } from './SiteAppearanceSettingsView';
 import { AddLicenseModal } from './AddLicenseModal';
 import { BrandLogo } from './BrandLogo';
 import { BulkAddLicenseModal } from './BulkAddLicenseModal';
-import { DatabaseSettingsView } from './DatabaseSettingsView';
 import { DeviceHistoryModal } from './DeviceHistoryModal';
 import { EditLicenseModal } from './EditLicenseModal';
 import {
@@ -139,20 +142,40 @@ import { LicenseCard } from './LicenseCard';
 import { LicenseExcelDownloadModal } from './LicenseExcelDownloadModal';
 import { LicenseLogModal } from './LicenseLogModal';
 import { LicenseTableView } from './LicenseTableView';
-import { OrdersManagementView } from './OrdersManagementView';
 import { PaginationBar } from './PaginationBar';
-import { RoleGuideAndAboutView } from './RoleGuideAndAboutView';
 import {
   getAccentPalette,
-  getSavedSidebarHidden,
   saveSidebarHidden,
   useSiteConfig,
 } from '../services/siteConfig';
-import { SalesOverviewView } from './SalesOverviewView';
-import { ScriptsVaultView } from './ScriptsVaultView';
-import { SiteAppearanceSettingsView, type SettingsTabId } from './SiteAppearanceSettingsView';
-import { UsersManagementView } from './UsersManagementView';
-import { AdminChatInboxView } from './AdminChatInboxView';
+
+const SalesOverviewView = React.lazy(() =>
+  import('./SalesOverviewView').then((m) => ({ default: m.SalesOverviewView }))
+);
+const OrdersManagementView = React.lazy(() =>
+  import('./OrdersManagementView').then((m) => ({ default: m.OrdersManagementView }))
+);
+const UnifiedLogsView = React.lazy(() =>
+  import('./UnifiedLogsView').then((m) => ({ default: m.UnifiedLogsView }))
+);
+const UsersManagementView = React.lazy(() =>
+  import('./UsersManagementView').then((m) => ({ default: m.UsersManagementView }))
+);
+const ScriptsVaultView = React.lazy(() =>
+  import('./ScriptsVaultView').then((m) => ({ default: m.ScriptsVaultView }))
+);
+const SiteAppearanceSettingsView = React.lazy(() =>
+  import('./SiteAppearanceSettingsView').then((m) => ({ default: m.SiteAppearanceSettingsView }))
+);
+const DatabaseSettingsView = React.lazy(() =>
+  import('./DatabaseSettingsView').then((m) => ({ default: m.DatabaseSettingsView }))
+);
+const AdminChatInboxView = React.lazy(() =>
+  import('./AdminChatInboxView').then((m) => ({ default: m.AdminChatInboxView }))
+);
+const RoleGuideAndAboutView = React.lazy(() =>
+  import('./RoleGuideAndAboutView').then((m) => ({ default: m.RoleGuideAndAboutView }))
+);
 import {
   getLocalUnreadAdminCount,
   subscribeChatUpdates,
@@ -186,9 +209,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [activeTab, setActiveTab] = useState<DashboardView>('overview');
   const [appearanceTab, setAppearanceTab] = useState<SettingsTabId>('umum');
   const [settingsMenuExpanded, setSettingsMenuExpanded] = useState<boolean>(true);
-  const [advancedMenuExpanded, setAdvancedMenuExpanded] = useState<boolean>(false);
+  const [advancedMenuExpanded, setAdvancedMenuExpanded] = useState<boolean>(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [sidebarHidden, setSidebarHidden] = useState<boolean>(() => getSavedSidebarHidden());
+  const [sidebarHidden, setSidebarHidden] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<LicenseViewMode>('grid');
   const [licensePage, setLicensePage] = useState(1);
   const [unreadChatCount, setUnreadChatCount] = useState<number>(() => getLocalUnreadAdminCount());
@@ -363,33 +386,93 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       if (data.settings.spreadsheet_url) {
         setSpreadsheetUrl(data.settings.spreadsheet_url);
       }
+      saveDashboardSnapshotToIndexedDb({
+        licenses: data.licenses,
+        logs: data.logs,
+        usageHistory: data.usageHistory || [],
+        orders: fetchedOrders,
+        settings: data.settings,
+      });
       setLastSyncAt(getLastSyncTimestamp());
       setDbStatus(session.mode === 'gas' ? 'connected' : 'demo');
+      setLocalSyncState({ phase: session.mode === 'gas' ? 'synced' : 'idle', lastError: '' });
     } catch (err) {
       setDbStatus(session.mode === 'gas' ? 'error' : 'demo');
-      setErrorBanner(err instanceof Error ? err.message : 'Gagal memuat data dashboard.');
+      const errMsg = err instanceof Error ? err.message : 'Gagal memuat data dashboard.';
+      setLocalSyncState({
+        phase: typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error',
+        lastError: errMsg,
+      });
+      setErrorBanner(errMsg);
     } finally {
       setLoading(false);
     }
   }, [session.mode, session.username, session.role, gasUrl]);
 
+  // Hidrasi instan dari IndexedDB sebelum permintaan jaringan selesai agar cepat & tahan offline
+  useEffect(() => {
+    let active = true;
+    void loadLocalCachedDashboardData(session.role).then((cached) => {
+      if (!active || !cached) return;
+      if (cached.dashboard.licenses.length > 0 || cached.orders.length > 0) {
+        setLicenses((prev) => (prev.length === 0 ? cached.dashboard.licenses : prev));
+        setLogs((prev) => (prev.length === 0 ? cached.dashboard.logs : prev));
+        setUsageHistory((prev) => (prev.length === 0 ? cached.dashboard.usageHistory || [] : prev));
+        if (cached.orders.length > 0) {
+          setOrders((prev) => (prev.length === 0 ? cached.orders : prev));
+        }
+        if (session.role === 'Super Admin' && cached.dashboard.users.length > 0) {
+          setUsers((prev) => (prev.length === 0 ? cached.dashboard.users : prev));
+        }
+        if (cached.dashboard.settings.role_permissions) {
+          setRolePermissions(cached.dashboard.settings.role_permissions);
+        }
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [session.role]);
+
   useEffect(() => {
     loadDashboard();
   }, [loadDashboard]);
 
-  // Tarik pembaruan otomatis dari database setiap 1 menit saat mode server aktif
-  // Catatan: seluruh operasi CRUD & pengaturan sudah menulis langsung ke Google Sheets saat aksi dilakukan,
-  // sehingga sinkronisasi berkala hanya menarik (pull) data terbaru agar penghapusan/ubah data tidak tertimpa cache lama.
+  // Sinkronisasi latar belakang otomatis (IndexedDB <-> Google Sheets):
+  // - Menjalankan antrian perubahan lokal tertunda (push) lebih dulu agar data offline aman
+  // - Lalu menarik pembaruan terbaru dari Google Sheets dan menyimpannya kembali ke IndexedDB
+  // - Berjalan berkala tiap 1 menit, saat koneksi kembali online, dan saat tab kembali aktif
   useEffect(() => {
     if (session.mode !== 'gas' || !gasUrl.trim()) return;
 
-    const timer = window.setInterval(async () => {
+    const runBackgroundSync = async () => {
       if (autoSyncLockRef.current) return;
       if (Date.now() - lastMutationAtRef.current < 8000) return;
-      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setLocalSyncState({ phase: 'offline' });
+        return;
+      }
 
       autoSyncLockRef.current = true;
       try {
+        // 1. Kirim ulang antrian lokal tertunda di IndexedDB terlebih dahulu
+        await flushSyncQueue(async (task) => {
+          if (task.kind === 'push_snapshot') {
+            await pushDataToDatabase(gasUrl, spreadsheetUrl, {
+              licenses: latestLicensesRef.current,
+              logs: latestLogsRef.current,
+              usageHistory: latestUsageHistoryRef.current,
+              users: latestUsersRef.current,
+              settings: latestSettingsRef.current,
+              actorUsername: session.username,
+            });
+          } else if (task.kind === 'sync_vba_manifest') {
+            const res = await syncAppliedVbaManifestToSheets(gasUrl);
+            if (!res.success) throw new Error(res.message);
+          }
+        });
+
+        // 2. Tarik data terbaru dari Google Sheets & simpan snapshot terbaru ke IndexedDB
         const [fresh, freshOrders] = await Promise.all([
           fetchDashboardData('gas', gasUrl, session.username, session.role),
           fetchOrders('gas', gasUrl).catch(() => null),
@@ -408,16 +491,44 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         if (fresh.settings.role_permissions) {
           setRolePermissions(saveRolePermissionsLocal(fresh.settings.role_permissions));
         }
+        saveDashboardSnapshotToIndexedDb({
+          licenses: fresh.licenses,
+          logs: fresh.logs,
+          usageHistory: fresh.usageHistory || [],
+          orders: freshOrders || undefined,
+          settings: fresh.settings,
+        });
         setDbStatus('connected');
         setLastSyncAt(getLastSyncTimestamp());
+        setLocalSyncState({ phase: 'synced', lastError: '' });
       } catch {
         // Tarik data latar belakang gagal diam-diam agar tidak mengganggu aktivitas user
       } finally {
         autoSyncLockRef.current = false;
       }
+    };
+
+    const timer = window.setInterval(() => {
+      void runBackgroundSync();
     }, AUTO_SYNC_INTERVAL_MS);
 
-    return () => window.clearInterval(timer);
+    const handleOnline = () => {
+      void runBackgroundSync();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void runBackgroundSync();
+      }
+    };
+
+    window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [session.mode, session.username, session.role, gasUrl, spreadsheetUrl]);
 
   useEffect(() => {
@@ -1038,7 +1149,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     customLicenseKey?: string,
     fileModulUrl?: string,
     expiredDate?: string,
-    attachExcelVba: boolean = true
+    attachExcelVba: boolean = true,
+    deliveryMode?: 'attach' | 'drive' | 'hostinger'
   ) => {
     try {
       const res = await confirmOrderByAdmin(session.mode, gasUrl, {
@@ -1049,6 +1161,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         fileModulUrl,
         expiredDate,
         attachExcelVba,
+        deliveryMode,
       });
       showToast(res.message);
       await loadDashboard();
@@ -1275,7 +1388,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     [orders]
   );
 
-  const canSeeOverview = session.role === 'Super Admin' || tabPerms.licenses || tabPerms.orders;
+  const canSeeOverview =
+    session.role === 'Super Admin' ||
+    ((tabPerms.licenses || tabPerms.orders) && actionPerms.can_view_overview !== false);
   const canSeeAppearance = session.role === 'Super Admin' || Boolean(tabPerms.appearance);
   const canManageBrandingMedia =
     session.role === 'Super Admin' ||
@@ -1307,9 +1422,17 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const canManageDatabase =
     session.role === 'Super Admin' ||
     (Boolean(tabPerms.database) && actionPerms.can_manage_database !== false);
+  const canSyncDatabase =
+    session.role === 'Super Admin' ||
+    actionPerms.can_sync_database === true ||
+    canManageDatabase;
   const canManageUsers =
     session.role === 'Super Admin' ||
     (Boolean(tabPerms.users) && actionPerms.can_manage_users !== false);
+  const canResetPasswordUser =
+    session.role === 'Super Admin' ||
+    (Boolean(tabPerms.users) &&
+      (actionPerms.can_reset_password_user === true || canManageUsers));
   const canSeeTampilanToko =
     canSeeAppearance &&
     (canManageBrandingMedia ||
@@ -1364,47 +1487,47 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   const appearanceMetaMap: Record<SettingsTabId, { title: string; subtitle: string }> = {
     umum: {
-      title: 'Pengaturan · Umum & Brand',
-      subtitle: 'Atur nama brand, slogan, email resmi, tema warna, password admin Excel, dan teks footer toko',
+      title: 'Tampilan & Toko',
+      subtitle: 'Atur brand, slogan, logo & gambar, tampilan katalog, halaman info, pengaturan chat, dan dashboard admin',
     },
     media: {
-      title: 'Pengaturan · Logo & Gambar',
+      title: 'Tampilan & Toko',
       subtitle: 'Upload logo, gambar showcase beranda, dan latar belakang aplikasi',
     },
     katalog: {
-      title: 'Pengaturan · Tampilan & Tema Katalog',
+      title: 'Tampilan & Toko',
       subtitle: 'Atur judul, label kartu modul, watermark belum rilis, dan visibilitas katalog di toko',
     },
     modul: {
-      title: 'Pengaturan · Modul & Sub-Sub',
-      subtitle: 'Kelola judul LAB, kategori, modul aktif, dan sub-sub topik yang dijual',
+      title: 'Modul & Prefix',
+      subtitle: 'Kelola judul LAB, kategori, modul aktif, sub-sub topik, dan prefix lisensi rahasia admin',
     },
     promo: {
-      title: 'Pengaturan · Harga, Promo & Bundling',
+      title: 'Harga, Promo & Bundling',
       subtitle: 'Atur harga per modul & durasi tahunan, paket lisensi, kode promo diskon, paket bundel otomatis, validator promo, dan tarif tambah slot perangkat',
     },
     pesan: {
-      title: 'Pengaturan · Metode Pembayaran & Pilihan Tampil di Toko',
+      title: 'Metode Pembayaran & Pesan',
       subtitle: 'Kelola rekening / QRIS / E-Wallet yang tampil di toko, kalimat pengiriman, dan langkah cara pesan',
     },
     info: {
-      title: 'Pengaturan · Halaman Info',
+      title: 'Tampilan & Toko',
       subtitle: 'Edit isi Tentang, Profil, Kontak, Privasi, dan Ketentuan di footer',
     },
     chat: {
-      title: 'Pengaturan · Chat & Pembuka Otomatis',
+      title: 'Tampilan & Toko',
       subtitle: 'Atur nama admin chat (Mas AHA), kalimat pembuka otomatis, dan ucapan terima kasih sudahi chat',
     },
     prefix: {
-      title: 'Pengaturan · Prefix Lisensi (Admin)',
+      title: 'Modul & Prefix',
       subtitle: 'Atur hierarki nomor prefix lisensi rahasia (Modul Utama → Modul Induk → Sub Modul)',
     },
     pengingat: {
-      title: 'Pengaturan · Pengingat Otomatis WA & Email',
+      title: 'Pengingat WA & Email',
       subtitle: 'Jadwalkan pengingat masa aktif lisensi otomatis via WhatsApp Gateway dan Email sebelum expired',
     },
     dashboard: {
-      title: 'Pengaturan · Dashboard Admin',
+      title: 'Tampilan & Toko',
       subtitle: 'Atur tampilan tema warna, layout, dan kartu dashboard admin',
     },
   };
@@ -1530,7 +1653,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     appearance: appearanceMetaMap[appearanceTab] || appearanceMetaMap.umum,
     database: {
       title: 'Pengaturan · Database',
-      subtitle: 'Koneksi Google Sheets 10 tab, Code.gs v1.2.0, sinkronisasi, dan konfigurasi',
+      subtitle: 'Koneksi Google Sheets 10 tab, Code.gs v1.4.0, sinkronisasi, dan konfigurasi',
     },
     chat: {
       title: 'Chat Pengunjung AHA-MathLab',
@@ -1867,35 +1990,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               )}
             </nav>
 
-            <div className="shrink-0 space-y-2.5 border-t border-emerald-800/40 p-4">
-              <div className="flex items-center justify-between px-1 text-[10px] font-mono text-emerald-300/65">
-                <span>{APP_VERSION}</span>
-                {canManageDatabase && (
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      disabled={syncBusy !== null}
-                      onClick={() => void handlePushToDatabase()}
-                      title="Kirim Data ke Google Sheets (Push)"
-                      aria-label="Kirim Data ke Google Sheets"
-                      className="rounded-md p-1 text-emerald-300 transition-colors hover:bg-emerald-900/60 hover:text-white disabled:opacity-50"
-                    >
-                      <UploadCloud className={`h-3.5 w-3.5 ${syncBusy === 'push' ? 'animate-pulse' : ''}`} />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={syncBusy !== null}
-                      onClick={() => void handlePullFromDatabase()}
-                      title="Tarik Data dari Google Sheets (Pull)"
-                      aria-label="Tarik Data dari Google Sheets"
-                      className="rounded-md p-1 text-emerald-300 transition-colors hover:bg-emerald-900/60 hover:text-white disabled:opacity-50"
-                    >
-                      <DownloadCloud className={`h-3.5 w-3.5 ${syncBusy === 'pull' ? 'animate-pulse' : ''}`} />
-                    </button>
-                  </div>
-                )}
-              </div>
-
+            <div className="shrink-0 border-t border-emerald-800/40 p-4">
               <button
                 type="button"
                 onClick={onLogout}
@@ -2151,57 +2246,45 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   </div>
                 </div>
 
-                {/* Kanan: Search Cepat + Status Koneksi + Tema + PWA + Menu Akun */}
+                {/* Kanan: Versi Aplikasi + Tarik/Kirim Data + Status Koneksi + Tema + Menu Akun */}
                 <div className="flex shrink-0 items-center gap-2">
-                  {tabPerms.licenses && siteConfig.dashboardShowHeaderSearch && (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        setActiveTab('licenses');
-                      }}
-                      className="relative hidden xl:block"
-                    >
-                      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                      <input
-                        type="search"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Cari lisensi / klien..."
-                        className="h-9 w-52 rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs text-slate-900 caret-emerald-700 placeholder:text-slate-400 focus:border-emerald-700 focus:bg-white focus:text-slate-900 focus:outline-none dark:border-emerald-800 dark:bg-[#031A12] dark:text-white dark:caret-emerald-300 dark:placeholder:text-emerald-200/40 dark:focus:bg-[#041F15] dark:focus:text-white"
-                      />
-                    </form>
-                  )}
+                  <span
+                    className="hidden h-[34px] items-center rounded-lg border border-emerald-200 bg-emerald-50/90 px-2.5 font-mono text-[11px] font-bold text-emerald-900 sm:inline-flex dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-200"
+                    title={`Versi Aplikasi AHA MATH LAB ${APP_VERSION}`}
+                  >
+                    {APP_VERSION}
+                  </span>
 
-                  <div>{renderDbConnectionBadge()}</div>
-
-                  {canManageDatabase && (
-                    <div className="hidden items-center gap-1 sm:flex lg:hidden">
-                      <button
-                        type="button"
-                        disabled={syncBusy !== null}
-                        onClick={() => void handlePushToDatabase()}
-                        title="Kirim Data ke Database (Push)"
-                        aria-label="Kirim Data ke Database"
-                        className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
-                      >
-                        <UploadCloud
-                          className={`h-4 w-4 ${syncBusy === 'push' ? 'animate-pulse text-emerald-700' : ''}`}
-                        />
-                      </button>
+                  {canSyncDatabase && (
+                    <div className="flex items-center gap-1">
                       <button
                         type="button"
                         disabled={syncBusy !== null}
                         onClick={() => void handlePullFromDatabase()}
-                        title="Tarik Data dari Database (Pull)"
-                        aria-label="Tarik Data dari Database"
-                        className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
+                        title="Tarik Data dari Google Sheets (Pull)"
+                        aria-label="Tarik Data dari Google Sheets"
+                        className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-800 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/60"
                       >
                         <DownloadCloud
                           className={`h-4 w-4 ${syncBusy === 'pull' ? 'animate-pulse text-emerald-700' : ''}`}
                         />
                       </button>
+                      <button
+                        type="button"
+                        disabled={syncBusy !== null}
+                        onClick={() => void handlePushToDatabase()}
+                        title="Kirim Data ke Google Sheets (Push)"
+                        aria-label="Kirim Data ke Google Sheets"
+                        className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-800 disabled:opacity-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/60"
+                      >
+                        <UploadCloud
+                          className={`h-4 w-4 ${syncBusy === 'push' ? 'animate-pulse text-emerald-700' : ''}`}
+                        />
+                      </button>
                     </div>
                   )}
+
+                  <div>{renderDbConnectionBadge()}</div>
 
                   <button
                     type="button"
@@ -2351,23 +2434,32 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
               {/* Tab 0: Ringkasan Penjualan (Landing Default Seller Dashboard) */}
               {activeTab === 'overview' && canSeeOverview && (
-                <SalesOverviewView
-                  orders={orders}
-                  licenses={licenses}
-                  logs={logs}
-                  theme={theme}
-                  loading={loading}
-                  canViewOrders={tabPerms.orders}
-                  canViewLicenses={tabPerms.licenses}
-                  canAddLicense={actionPerms.can_add_license}
-                  canExportPdf={actionPerms.can_export_pdf}
-                  onOpenOrders={() => setActiveTab('orders')}
-                  onOpenLicenses={() => setActiveTab('licenses')}
-                  onAddLicense={() => setShowAddModal(true)}
-                  onOpenBulk={() => setShowBulkModal(true)}
-                  onExportPdf={() => exportLicensesReportPdf(licenses)}
-                  siteConfig={siteConfig}
-                />
+                <React.Suspense
+                  fallback={
+                    <div className="flex min-h-[220px] items-center justify-center rounded-xl border border-slate-200 bg-white/80 p-8 text-xs font-medium text-slate-600 dark:border-emerald-800/70 dark:bg-[#062117]/80 dark:text-emerald-200/80">
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin text-emerald-700 dark:text-emerald-400" />
+                      Memuat ringkasan penjualan...
+                    </div>
+                  }
+                >
+                  <SalesOverviewView
+                    orders={orders}
+                    licenses={licenses}
+                    logs={logs}
+                    theme={theme}
+                    loading={loading}
+                    canViewOrders={tabPerms.orders}
+                    canViewLicenses={tabPerms.licenses}
+                    canAddLicense={actionPerms.can_add_license}
+                    canExportPdf={actionPerms.can_export_pdf}
+                    onOpenOrders={() => setActiveTab('orders')}
+                    onOpenLicenses={() => setActiveTab('licenses')}
+                    onAddLicense={() => setShowAddModal(true)}
+                    onOpenBulk={() => setShowBulkModal(true)}
+                    onExportPdf={() => exportLicensesReportPdf(licenses)}
+                    siteConfig={siteConfig}
+                  />
+                </React.Suspense>
               )}
 
               {/* Tab 1: Daftar Lisensi & Produk */}
@@ -2810,78 +2902,100 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               </section>
             )}
 
-            {/* Tab 1B: Manajemen Pembelian & Konfirmasi Admin */}
-            {activeTab === 'orders' && tabPerms.orders && (
-              <OrdersManagementView
-                orders={orders}
-                gasUrl={gasUrl}
-                loading={loading}
-                canConfirmOrder={actionPerms.can_confirm_order}
-                onRefresh={refreshOrders}
-                onConfirmOrderPaymentOnly={handleConfirmOrderPaymentOnly}
-                onConfirmOrder={handleConfirmOrder}
-                onRejectOrder={handleRejectOrder}
-                onDeleteOrder={handleDeleteOrder}
-                onResendOrderEmail={handleResendOrderEmail}
-                onOpenDatabaseSettings={tabPerms.database ? () => handleSelectView('database') : undefined}
-              />
-            )}
-
-            {/* Tab 2: Log Lisensi & Aktivitas (Gabungan 1 Halaman) */}
-            {(activeTab === 'logs' || activeTab === 'license_usage') &&
-              (session.role === 'Super Admin' || tabPerms.logs || tabPerms.license_usage) && (
-                <UnifiedLogsView
-                  licenses={licenses}
-                  logs={logs}
-                  usageHistory={usageHistory}
+            {/* Tab 1B..6 dimuat lazy agar ukuran bundle awal tetap ringan */}
+            <React.Suspense
+              fallback={
+                <div className="flex min-h-[240px] items-center justify-center rounded-xl border border-slate-200 bg-white/80 p-8 text-xs font-medium text-slate-600 dark:border-emerald-800/70 dark:bg-[#062117]/80 dark:text-emerald-200/80">
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin text-emerald-700 dark:text-emerald-400" />
+                  Memuat halaman...
+                </div>
+              }
+            >
+              {/* Tab 1B: Manajemen Pembelian & Konfirmasi Admin */}
+              {activeTab === 'orders' && tabPerms.orders && (
+                <OrdersManagementView
+                  orders={orders}
+                  gasUrl={gasUrl}
                   loading={loading}
-                  canViewUsage={session.role === 'Super Admin' || Boolean(tabPerms.license_usage)}
-                  canViewActivity={session.role === 'Super Admin' || Boolean(tabPerms.logs)}
-                  canExportPdf={actionPerms.can_export_pdf}
-                  canClearLogs={session.role === 'Super Admin' || actionPerms.can_clear_logs !== false}
-                  initialTab={activeTab === 'logs' ? 'usage' : 'usage'}
-                  onRefresh={loadDashboard}
-                  onClearAllLogs={handleClearAllLogs}
-                  onDeleteLog={handleDeleteLog}
-                  onDeleteHistoryEntry={handleDeleteUsageHistoryEntry}
-                  onDeleteHistoryByKey={handleDeleteUsageHistoryByKey}
-                  onClearAllHistory={handleClearAllUsageHistory}
+                  canConfirmOrder={actionPerms.can_confirm_order}
+                  canRejectOrder={
+                    session.role === 'Super Admin' ||
+                    actionPerms.can_reject_order !== false
+                  }
+                  canDeleteOrder={
+                    session.role === 'Super Admin' ||
+                    Boolean(actionPerms.can_delete_order)
+                  }
+                  canResendEmail={
+                    session.role === 'Super Admin' ||
+                    actionPerms.can_resend_order_email !== false
+                  }
+                  onRefresh={refreshOrders}
+                  onConfirmOrderPaymentOnly={handleConfirmOrderPaymentOnly}
+                  onConfirmOrder={handleConfirmOrder}
+                  onRejectOrder={handleRejectOrder}
+                  onDeleteOrder={handleDeleteOrder}
+                  onResendOrderEmail={handleResendOrderEmail}
+                  onOpenDatabaseSettings={tabPerms.database ? () => handleSelectView('database') : undefined}
                 />
               )}
 
-            {/* Tab 3: Menu Pengguna & Pengaturan Hak Akses Setiap Role */}
-            {activeTab === 'users' && tabPerms.users && (
-              <UsersManagementView
-                users={users}
-                currentUsername={session.username}
-                rolePermissions={rolePermissions}
-                canManageUsers={canManageUsers}
-                onSaveRolePermissions={handleSaveRolePermissions}
-                onAddUser={handleAddUser}
-                onUpdateRole={handleUpdateUserRole}
-                onUpdateUser={handleUpdateUser}
-                onResetPassword={handleResetUserPassword}
-                onLoginAsUser={handleLoginAsUser}
-                onGoToLogin={onLogout}
-                onDeleteUser={handleDeleteUser}
-              />
-            )}
+              {/* Tab 2: Log Lisensi & Aktivitas (Gabungan 1 Halaman) */}
+              {(activeTab === 'logs' || activeTab === 'license_usage') &&
+                (session.role === 'Super Admin' || tabPerms.logs || tabPerms.license_usage) && (
+                  <UnifiedLogsView
+                    licenses={licenses}
+                    logs={logs}
+                    usageHistory={usageHistory}
+                    loading={loading}
+                    canViewUsage={session.role === 'Super Admin' || Boolean(tabPerms.license_usage)}
+                    canViewActivity={session.role === 'Super Admin' || Boolean(tabPerms.logs)}
+                    canExportPdf={actionPerms.can_export_pdf}
+                    canClearLogs={session.role === 'Super Admin' || actionPerms.can_clear_logs !== false}
+                    initialTab="both"
+                    onRefresh={loadDashboard}
+                    onClearAllLogs={handleClearAllLogs}
+                    onDeleteLog={handleDeleteLog}
+                    onDeleteHistoryEntry={handleDeleteUsageHistoryEntry}
+                    onDeleteHistoryByKey={handleDeleteUsageHistoryByKey}
+                    onClearAllHistory={handleClearAllUsageHistory}
+                  />
+                )}
 
-            {/* Tab 4: Menu Modul Lab (Modul Induk -> Excel VBA) */}
-            {activeTab === 'scripts' && tabPerms.scripts && (
-              <ScriptsVaultView
-                gasUrl={gasUrl}
-                canDownloadSheets={session.role === 'Super Admin' || actionPerms.can_download_sheets}
-                currentUserInfo={{
-                  name: session.username,
-                  username: session.username,
-                  role: session.role,
-                }}
-              />
-            )}
+              {/* Tab 3: Menu Pengguna & Pengaturan Hak Akses Setiap Role */}
+              {activeTab === 'users' && tabPerms.users && (
+                <UsersManagementView
+                  users={users}
+                  currentUsername={session.username}
+                  rolePermissions={rolePermissions}
+                  canManageUsers={canManageUsers}
+                  canResetPassword={canResetPasswordUser}
+                  onSaveRolePermissions={handleSaveRolePermissions}
+                  onAddUser={handleAddUser}
+                  onUpdateRole={handleUpdateUserRole}
+                  onUpdateUser={handleUpdateUser}
+                  onResetPassword={handleResetUserPassword}
+                  onLoginAsUser={handleLoginAsUser}
+                  onGoToLogin={onLogout}
+                  onDeleteUser={handleDeleteUser}
+                />
+              )}
 
-            {/* Tab 4B: Pengaturan Tampilan, Promo/Bundel, Metode Bayar, Chat, Pengingat & Prefix Admin */}
-            {activeTab === 'appearance' && canSeeSettingsGroup && (
+              {/* Tab 4: Menu Modul Lab (Modul Induk -> Excel VBA) */}
+              {activeTab === 'scripts' && tabPerms.scripts && (
+                <ScriptsVaultView
+                  gasUrl={gasUrl}
+                  canDownloadSheets={session.role === 'Super Admin' || actionPerms.can_download_sheets}
+                  currentUserInfo={{
+                    name: session.username,
+                    username: session.username,
+                    role: session.role,
+                  }}
+                />
+              )}
+
+              {/* Tab 4B: Pengaturan Tampilan, Promo/Bundel, Metode Bayar, Chat, Pengingat & Prefix Admin */}
+              {activeTab === 'appearance' && canSeeSettingsGroup && (
                 <SiteAppearanceSettingsView
                   initialTab={appearanceTab}
                   showTabBar={true}
@@ -2912,52 +3026,55 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   canManagePromoBundle={canManagePromoBundle}
                   canManageReminders={canManageReminders}
                   canManageChatSettings={canManageChatSettings}
+                  pageTitle={appearanceMetaMap[appearanceTab]?.title}
+                  pageSubtitle={appearanceMetaMap[appearanceTab]?.subtitle}
                 />
               )}
 
-            {/* Tab 5: Pengaturan Database, Code.gs & Masa Berlaku */}
-            {activeTab === 'database' && tabPerms.database && (
-              <DatabaseSettingsView
-                mode={session.mode}
-                gasUrl={gasUrl}
-                spreadsheetUrl={spreadsheetUrl}
-                defaultValidityDays={settings.default_validity_days}
-                licenses={licenses}
-                logs={logs}
-                usageHistory={usageHistory}
-                users={users}
-                rolePermissions={rolePermissions}
-                canManageDatabase={canManageDatabase}
-                dbConnected={dbStatus === 'connected'}
-                onSaveConnection={handleSaveConnection}
-                onResetDefaults={handleResetConnectionDefaults}
-                onSyncDatabase={handleSyncDatabase}
-                onSaveValidityDays={handleSaveValidityDays}
-                onDemoReset={() => {
-                  showToast('Data demo lokal direset.');
-                  loadDashboard();
-                }}
-              />
-            )}
+              {/* Tab 5: Pengaturan Database, Code.gs & Masa Berlaku */}
+              {activeTab === 'database' && tabPerms.database && (
+                <DatabaseSettingsView
+                  mode={session.mode}
+                  gasUrl={gasUrl}
+                  spreadsheetUrl={spreadsheetUrl}
+                  defaultValidityDays={settings.default_validity_days}
+                  licenses={licenses}
+                  logs={logs}
+                  usageHistory={usageHistory}
+                  users={users}
+                  rolePermissions={rolePermissions}
+                  canManageDatabase={canManageDatabase}
+                  dbConnected={dbStatus === 'connected'}
+                  onSaveConnection={handleSaveConnection}
+                  onResetDefaults={handleResetConnectionDefaults}
+                  onSyncDatabase={handleSyncDatabase}
+                  onSaveValidityDays={handleSaveValidityDays}
+                  onDemoReset={() => {
+                    showToast('Data demo lokal direset.');
+                    loadDashboard();
+                  }}
+                />
+              )}
 
-            {/* Chat Pengunjung ke Admin */}
-            {activeTab === 'chat' && (session.role === 'Super Admin' || Boolean(tabPerms.chat)) && (
-              <AdminChatInboxView
-                session={session}
-                canReplyChat={session.role === 'Super Admin' || actionPerms.can_reply_chat !== false}
-                canDeleteChat={session.role === 'Super Admin' || actionPerms.can_delete_chat !== false}
-                onToast={(_type, text) => showToast(text)}
-              />
-            )}
+              {/* Chat Pengunjung ke Admin */}
+              {activeTab === 'chat' && (session.role === 'Super Admin' || Boolean(tabPerms.chat)) && (
+                <AdminChatInboxView
+                  session={session}
+                  canReplyChat={session.role === 'Super Admin' || actionPerms.can_reply_chat !== false}
+                  canDeleteChat={session.role === 'Super Admin' || actionPerms.can_delete_chat !== false}
+                  onToast={(_type, text) => showToast(text)}
+                />
+              )}
 
-            {/* Tab 6: Buku Panduan Setiap Role & Tentang AHA MATH LAB */}
-            {activeTab === 'guide' && tabPerms.guide && (
-              <RoleGuideAndAboutView
-                rolePermissions={rolePermissions}
-                spreadsheetUrl={spreadsheetUrl}
-                gasUrl={gasUrl}
-              />
-            )}
+              {/* Tab 6: Buku Panduan Setiap Role & Tentang AHA MATH LAB */}
+              {activeTab === 'guide' && tabPerms.guide && (
+                <RoleGuideAndAboutView
+                  rolePermissions={rolePermissions}
+                  spreadsheetUrl={spreadsheetUrl}
+                  gasUrl={gasUrl}
+                />
+              )}
+            </React.Suspense>
           </main>
           </div>
         </div>

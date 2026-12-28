@@ -16,6 +16,7 @@ import {
   MODULE_CATALOG_GROUPS,
   type CatalogGroupNode,
 } from '../data/productCatalog';
+import { removeSnapshot, writeSnapshot } from './localIndexedDb';
 
 export type AccentThemeId = 'emerald' | 'teal' | 'forest' | 'slate' | 'indigo';
 
@@ -234,6 +235,10 @@ export interface SiteConfig {
   modulePrefixes: Record<string, string>;
   subTopicPrefixes: Record<string, string>;
   defaultModuleFileBaseUrl: string;
+  defaultHostingerBaseUrl: string;
+  defaultExcelDeliveryMode: 'attach' | 'drive' | 'hostinger';
+  hostingerUploadEndpointUrl: string;
+  hostingerUploadSecret: string;
   excelAdminPassword: string;
 
   // Pengaturan pengingat otomatis masa aktif lisensi (WhatsApp & Email)
@@ -397,7 +402,7 @@ export const DEFAULT_ORDER_STEPS: OrderStepItem[] = [
   {
     title: '01. Pilih Modul & Durasi Tahun',
     description:
-      'Pilih modul yang tersedia dari katalog (GEO LAB → Function Lab → Transformasi Fungsi atau Rotasi Fungsi) beserta masa aktif lisensi per tahun.',
+      'Pilih modul yang tersedia dari katalog (GEO LAB → Function Lab → Pencerminan / Refleksi Fungsi atau Rotasi Fungsi) beserta masa aktif lisensi per tahun.',
   },
   {
     title: '02. Isi Data & Terima Email Pesanan',
@@ -422,7 +427,7 @@ export const DEFAULT_INFO_PAGES: InfoPagesConfig = {
     body: [
       'AHA MATH LAB adalah Media Pembelajaran Matematika Interaktif berbasis Excel VBA yang menghadirkan pengalaman belajar visual: pengguna memasukkan data, mencoba berbagai kemungkinan, mengamati perubahan grafik secara langsung, dan menemukan sendiri konsep matematikanya.',
       'Platform web ini berfungsi ganda sebagai etalase resmi pemesanan modul bagi guru, siswa, sekolah, dan tim MGMP, sekaligus konsol manajemen lisensi, verifikasi pembayaran, arsip sheet modul, serta administrasi hak akses bagi pengelola.',
-      'Versi Aplikasi Saat Ini: v1.2.0 (terintegrasi dengan Google Apps Script Code.gs v1.2.0 dan database Google Sheets 10 tab).',
+      'Versi Aplikasi Saat Ini: v1.4.0 (terintegrasi dengan Google Apps Script Code.gs v1.4.0 dan database Google Sheets 10 tab).',
       'Tim Pengembang:\n• Dominicus Ponco Wibowo, S.Pd\n• Antonius Seno Pratomo, S.Kom',
     ].join('\n\n'),
   },
@@ -432,7 +437,7 @@ export const DEFAULT_INFO_PAGES: InfoPagesConfig = {
     body: [
       'AHA MATH LAB adalah Media Pembelajaran Matematika Interaktif berbasis Excel VBA yang dirancang untuk guru, siswa, laboratorium sekolah, dan tim MGMP.',
       'Kami tidak hanya menghadirkan alat hitung matematika, tetapi pengalaman belajar yang hidup: pengguna memasukkan data, mencoba berbagai kemungkinan, mengamati setiap perubahan secara langsung, dan menemukan sendiri konsep matematikanya.',
-      'Katalog utama kami mencakup 4 laboratorium: GEO LAB, MATRIX LAB, STAT LAB, dan QUIZ LAB. Saat ini modul Function Lab (Transformasi Fungsi dan Rotasi Fungsi) telah tersedia untuk digunakan, sementara modul lainnya sedang dalam proses pengembangan.',
+      'Katalog utama kami mencakup 4 laboratorium: GEO LAB, MATRIX LAB, STAT LAB, dan QUIZ LAB. Saat ini modul Function Lab (Pencerminan / Refleksi Fungsi dan Rotasi Fungsi) telah tersedia untuk digunakan, sementara modul lainnya sedang dalam proses pengembangan.',
       'Tim Pengembang:\n• Dominicus Ponco Wibowo, S.Pd\n• Antonius Seno Pratomo, S.Kom',
     ].join('\n\n'),
   },
@@ -533,6 +538,10 @@ export function getDefaultSiteConfig(): SiteConfig {
     modulePrefixes: getDefaultModulePrefixMap(),
     subTopicPrefixes: getDefaultSubTopicPrefixMap(),
     defaultModuleFileBaseUrl: '',
+    defaultHostingerBaseUrl: '',
+    defaultExcelDeliveryMode: 'attach',
+    hostingerUploadEndpointUrl: '',
+    hostingerUploadSecret: '',
     excelAdminPassword: DEFAULT_EXCEL_ADMIN_PASSWORD,
     expiryReminder: { ...DEFAULT_EXPIRY_REMINDER },
     chatSettings: { ...DEFAULT_CHAT_SETTINGS },
@@ -773,6 +782,14 @@ export function loadSiteConfig(): SiteConfig {
       moduleSegmentPrefixes: mergedModuleSegmentPrefixes,
       modulePrefixes: mergedPrefixes,
       subTopicPrefixes: mergedSubTopicPrefixes,
+      defaultModuleFileBaseUrl: String(parsed.defaultModuleFileBaseUrl || '').trim(),
+      defaultHostingerBaseUrl: String(parsed.defaultHostingerBaseUrl || '').trim(),
+      defaultExcelDeliveryMode:
+        parsed.defaultExcelDeliveryMode === 'drive' || parsed.defaultExcelDeliveryMode === 'hostinger'
+          ? parsed.defaultExcelDeliveryMode
+          : 'attach',
+      hostingerUploadEndpointUrl: String(parsed.hostingerUploadEndpointUrl || '').trim(),
+      hostingerUploadSecret: String(parsed.hostingerUploadSecret || '').trim(),
       excelAdminPassword:
         String(parsed.excelAdminPassword || '').trim() || DEFAULT_EXCEL_ADMIN_PASSWORD,
       expiryReminder: {
@@ -980,9 +997,19 @@ export async function fetchSiteConfigFromSpreadsheet(
           }
         : existing.expiryReminder,
     };
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(mergedRaw));
+    writeSnapshot('site_config', mergedRaw);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(mergedRaw));
+    } catch {
+      // Abaikan jika kuota localStorage penuh — tersimpan di IndexedDB
+    }
     const normalized = loadSiteConfig();
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+    writeSnapshot('site_config', normalized);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+    } catch {
+      // Abaikan
+    }
     window.dispatchEvent(new CustomEvent(UPDATE_EVENT));
     return { loaded: true, config: normalized };
   } catch {
@@ -1004,7 +1031,12 @@ export function saveSiteConfig(config: SiteConfig): { ok: boolean; error?: strin
         ),
       },
     };
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalizedConfig));
+    writeSnapshot('site_config', normalizedConfig);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalizedConfig));
+    } catch {
+      // Data tetap tersimpan aman di IndexedDB walau kuota localStorage penuh
+    }
     window.dispatchEvent(new CustomEvent(UPDATE_EVENT));
     return { ok: true };
   } catch (err) {
@@ -1021,6 +1053,7 @@ export function saveSiteConfig(config: SiteConfig): { ok: boolean; error?: strin
 
 export function resetSiteConfig(): SiteConfig {
   const defaults = getDefaultSiteConfig();
+  removeSnapshot('site_config');
   try {
     window.localStorage.removeItem(STORAGE_KEY);
     window.dispatchEvent(new CustomEvent(UPDATE_EVENT));

@@ -4,9 +4,9 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  CloudUpload,
   Copy,
   Download,
-  ExternalLink,
   FileImage,
   KeyRound,
   Loader2,
@@ -29,13 +29,19 @@ import {
   type PurchaseOrder,
 } from '../types/license';
 import {
+  buildPersonalizedOrderExcelAttachments,
   downloadCombinedLicenseWorkbookVbsBuilder,
   downloadCombinedLicenseWorkbookXlsm,
   getActiveEntriesForLicense,
   type LicenseWorkbookMeta,
 } from '../data/catalogSheetGenerator';
 import { MODULE_CATALOG_GROUPS, getModuleByCode, getModulePrefix } from '../data/productCatalog';
-import { addYearsToToday, generateLicenseKey } from '../services/licenseApi';
+import { addYearsToToday, generateLicenseKey, getSavedSession } from '../services/licenseApi';
+import {
+  extractGoogleDriveFolderId,
+  uploadFileToGoogleDrive,
+  uploadFileToHostinger,
+} from '../services/moduleUploadService';
 import { useSiteConfig } from '../services/siteConfig';
 
 interface OrdersManagementViewProps {
@@ -43,6 +49,9 @@ interface OrdersManagementViewProps {
   gasUrl: string;
   loading: boolean;
   canConfirmOrder: boolean;
+  canRejectOrder?: boolean;
+  canDeleteOrder?: boolean;
+  canResendEmail?: boolean;
   onRefresh: () => Promise<void>;
   onConfirmOrderPaymentOnly: (order: PurchaseOrder, catatanAdmin: string) => Promise<void>;
   onConfirmOrder: (
@@ -51,7 +60,8 @@ interface OrdersManagementViewProps {
     customLicenseKey?: string,
     fileModulUrl?: string,
     expiredDate?: string,
-    attachExcelVba?: boolean
+    attachExcelVba?: boolean,
+    deliveryMode?: 'attach' | 'drive' | 'hostinger'
   ) => Promise<void>;
   onRejectOrder: (order: PurchaseOrder, catatanAdmin: string) => Promise<void>;
   onDeleteOrder: (orderId: string) => Promise<void>;
@@ -81,6 +91,9 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
   gasUrl,
   loading,
   canConfirmOrder,
+  canRejectOrder = canConfirmOrder,
+  canDeleteOrder = true,
+  canResendEmail = canConfirmOrder,
   onRefresh,
   onConfirmOrderPaymentOnly,
   onConfirmOrder,
@@ -104,8 +117,14 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
   const [expiredDate, setExpiredDate] = useState('');
   const [fileModulUrl, setFileModulUrl] = useState('');
   const [attachExcelVba, setAttachExcelVba] = useState(true);
+  const [deliveryMode, setDeliveryMode] = useState<'attach' | 'drive' | 'hostinger'>('attach');
   const [issueImmediatelyOnValidate, setIssueImmediatelyOnValidate] = useState(true);
   const [downloadingXlsmOrderId, setDownloadingXlsmOrderId] = useState<string | null>(null);
+  const [uploadingOrderCloud, setUploadingOrderCloud] = useState(false);
+  const [uploadOrderCloudFeedback, setUploadOrderCloudFeedback] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -127,30 +146,6 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
       ),
     [orders]
   );
-
-  const buildOrderMailtoHref = (ord: PurchaseOrder): string => {
-    const modul = ord.nama_modul || ord.paket_nama || ord.kode_modul || 'Modul AHA MATH LAB';
-    const subject =
-      ord.status === 'Dikonfirmasi' && ord.license_key
-        ? `[AHA MATH LAB] Kode Lisensi & File Modul Anda - ${ord.order_id}`
-        : `[AHA MATH LAB] Informasi Pesanan ${ord.order_id}`;
-    const bodyLines = [
-      `Halo ${ord.nama_pembeli},`,
-      '',
-      `Berikut informasi pesanan AHA MATH LAB Anda (${ord.order_id}):`,
-      `- Modul: ${modul}`,
-      `- Status: ${ord.status}`,
-      `- Total: ${formatRupiah(ord.total_harga)} (${ord.metode_pembayaran})`,
-    ];
-    if (ord.license_key) {
-      bodyLines.push(`- Kode Lisensi (maks. 2 perangkat): ${ord.license_key}`);
-    }
-    if (ord.file_modul_url) {
-      bodyLines.push(`- Link Modul: ${ord.file_modul_url}`);
-    }
-    bodyLines.push('', 'Salam hangat,', 'AHA MATH LAB (admin@aha-mathlab.com)');
-    return `mailto:${encodeURIComponent(ord.email_pembeli)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyLines.join('\n'))}`;
-  };
 
   const counts = useMemo(() => {
     return {
@@ -230,31 +225,91 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
     }
   };
 
-  const handleOpenValidateModal = (ord: PurchaseOrder) => {
-    const firstCode = (ord.kode_modul || 'AHA111').split(',')[0].trim();
-    const prefix = getModulePrefix(firstCode, siteConfig.modulePrefixes);
-    const daysNum = Number(ord.durasi_hari);
-    const yrs =
-      Number.isFinite(daysNum) && daysNum > 0
-        ? Math.max(1, Math.min(20, Math.round(daysNum / 365) || 1))
-        : 0;
-    const isRenewal = (ord.order_type === 'renewal' || ord.order_type === 'add_slot') && Boolean(ord.target_license_key);
-    setActionOrder({ order: ord, type: 'validate' });
-    setIssueImmediatelyOnValidate(true);
-    setCustomLicenseKey(
-      isRenewal
-        ? String(ord.target_license_key || '').toUpperCase()
-        : ord.license_key || generateLicenseKey(firstCode, prefix)
-    );
-    setLicenseYears(Math.max(1, yrs));
-    setExpiredDate(yrs > 0 ? addYearsToToday(yrs) : '');
-    setFileModulUrl(ord.file_modul_url || siteConfig.defaultModuleFileBaseUrl || '');
-    setAttachExcelVba(true);
-    setAdminNote(
-      isRenewal
-        ? `Pembayaran VALID. Perpanjangan / penambahan slot perangkat pada lisensi ${ord.target_license_key} langsung diaktifkan.`
-        : 'Pemesanan dan bukti pembayaran Anda telah dikonfirmasi VALID. Kode lisensi serta file Excel VBA (.xlsm) langsung dikirim ke email Anda.'
-    );
+  const handleAutoUploadOrderFile = async (
+    ord: PurchaseOrder,
+    mode: 'drive' | 'hostinger',
+    overrideKey?: string,
+    overrideExp?: string
+  ) => {
+    setUploadingOrderCloud(true);
+    setUploadOrderCloudFeedback(null);
+    try {
+      const meta: LicenseWorkbookMeta = {
+        licenseKey: overrideKey || ord.license_key || '',
+        clientName: ord.instansi ? `${ord.nama_pembeli} (${ord.instansi})` : ord.nama_pembeli,
+        expiredDate: overrideExp || addYearsToToday(Math.max(1, Math.round(Number(ord.durasi_hari) / 365) || 1)),
+        adminPassword: siteConfig.excelAdminPassword,
+      };
+      const built = await buildPersonalizedOrderExcelAttachments(
+        ord.kode_modul,
+        ord.allowed_labs,
+        liveGroups,
+        gasUrl,
+        meta
+      );
+      if (built.length === 0) {
+        setUploadOrderCloudFeedback({ ok: false, text: 'Tidak ada modul Excel yang dapat dibuat untuk pesanan ini.' });
+        return;
+      }
+      const firstFile = built[0];
+      if (mode === 'drive') {
+        if (!gasUrl || !/^https:\/\//i.test(gasUrl)) {
+          setUploadOrderCloudFeedback({ ok: false, text: 'URL Google Apps Script belum terhubung di menu Database.' });
+          return;
+        }
+        const session = getSavedSession();
+        const configuredFolderId = extractGoogleDriveFolderId(siteConfig.defaultModuleFileBaseUrl);
+        const res = await uploadFileToGoogleDrive(
+          gasUrl,
+          session?.username || '',
+          firstFile,
+          configuredFolderId
+        );
+        if (res.success && (res.directDownloadUrl || res.fileUrl)) {
+          const url = res.directDownloadUrl || res.fileUrl || '';
+          setFileModulUrl(url);
+          setUploadOrderCloudFeedback({
+            ok: true,
+            text: `Berhasil diunggah ke Google Drive (${res.filename || firstFile.filename}). Link otomatis terisi.`,
+          });
+        } else {
+          setUploadOrderCloudFeedback({
+            ok: false,
+            text: res.message || 'Gagal upload ke Google Drive Admin.',
+          });
+        }
+      } else {
+        const endpoint = String(siteConfig.hostingerUploadEndpointUrl || '').trim();
+        const secret = String(siteConfig.hostingerUploadSecret || '').trim();
+        if (!endpoint || !secret) {
+          setUploadOrderCloudFeedback({
+            ok: false,
+            text: 'Koneksi Hostinger belum diatur. Buka Modul & Prefix > tab Prefix Lisensi (Admin) untuk memasang aha-upload.php.',
+          });
+          return;
+        }
+        const res = await uploadFileToHostinger(endpoint, secret, firstFile);
+        if (res.success && res.url) {
+          setFileModulUrl(res.url);
+          setUploadOrderCloudFeedback({
+            ok: true,
+            text: `Berhasil diunggah ke Hostinger (${res.filename || firstFile.filename}). Link otomatis terisi.`,
+          });
+        } else {
+          setUploadOrderCloudFeedback({
+            ok: false,
+            text: res.message || 'Gagal upload ke Hostinger.',
+          });
+        }
+      }
+    } catch (err) {
+      setUploadOrderCloudFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setUploadingOrderCloud(false);
+    }
   };
 
   const handleOpenIssueLicenseModal = (ord: PurchaseOrder) => {
@@ -267,18 +322,36 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
         : 0;
     const isRenewal = (ord.order_type === 'renewal' || ord.order_type === 'add_slot') && Boolean(ord.target_license_key);
     setActionOrder({ order: ord, type: 'confirm' });
+    setIssueImmediatelyOnValidate(true);
     setAdminNote(
       isRenewal
-        ? `Perpanjangan / penambahan slot perangkat pada lisensi ${ord.target_license_key} berhasil diproses.`
-        : 'Lisensi resmi aktif dan file Excel VBA (.xlsm) telah dibuat serta dikirim ke email pembeli.'
+        ? `Pembayaran VALID. Perpanjangan / penambahan slot perangkat pada lisensi ${ord.target_license_key} berhasil diaktifkan.`
+        : 'Pemesanan dan bukti pembayaran Anda telah dikonfirmasi VALID. Kode lisensi serta file Excel VBA (.xlsm) dikirim ke email Anda.'
     );
     setCustomLicenseKey(
-      isRenewal ? String(ord.target_license_key || '').toUpperCase() : generateLicenseKey(firstCode, prefix)
+      isRenewal
+        ? String(ord.target_license_key || '').toUpperCase()
+        : ord.license_key || generateLicenseKey(firstCode, prefix)
     );
     setLicenseYears(Math.max(1, yrs));
     setExpiredDate(yrs > 0 ? addYearsToToday(yrs) : '');
-    setFileModulUrl(ord.file_modul_url || siteConfig.defaultModuleFileBaseUrl || '');
-    setAttachExcelVba(true);
+    const defaultMode: 'attach' | 'drive' | 'hostinger' =
+      ord.file_modul_url && /^https?:\/\//i.test(ord.file_modul_url)
+        ? /drive\.google\.com/i.test(ord.file_modul_url)
+          ? 'drive'
+          : 'hostinger'
+        : siteConfig.defaultExcelDeliveryMode || 'attach';
+    setDeliveryMode(defaultMode);
+    setFileModulUrl(
+      ord.file_modul_url ||
+        (defaultMode === 'hostinger'
+          ? siteConfig.defaultHostingerBaseUrl || ''
+          : defaultMode === 'drive'
+          ? siteConfig.defaultModuleFileBaseUrl || ''
+          : '')
+    );
+    setAttachExcelVba(defaultMode === 'attach');
+    setUploadOrderCloudFeedback(null);
   };
 
   const handleExecuteAction = async (e: React.FormEvent) => {
@@ -294,7 +367,8 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
             customLicenseKey.trim().toUpperCase() || undefined,
             fileModulUrl.trim() || undefined,
             expiredDate.trim() || undefined,
-            true
+            deliveryMode === 'attach',
+            deliveryMode
           );
         } else {
           await onConfirmOrderPaymentOnly(actionOrder.order, adminNote.trim());
@@ -306,7 +380,8 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
           customLicenseKey.trim().toUpperCase() || undefined,
           fileModulUrl.trim() || undefined,
           expiredDate.trim() || undefined,
-          attachExcelVba
+          deliveryMode === 'attach' ? attachExcelVba : false,
+          deliveryMode
         );
       } else {
         await onRejectOrder(actionOrder.order, adminNote.trim());
@@ -361,6 +436,22 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
     );
   };
 
+  const getOrderCardToneClass = (status: OrderStatus): string => {
+    if (status === 'Dikonfirmasi') {
+      return 'border-emerald-200 border-l-4 border-l-emerald-600 bg-emerald-50/90 dark:border-emerald-700/75 dark:border-l-emerald-400 dark:bg-[#062E22]/95';
+    }
+    if (status === 'Pembayaran Valid') {
+      return 'border-teal-200 border-l-4 border-l-teal-600 bg-teal-50/90 dark:border-teal-700/75 dark:border-l-teal-400 dark:bg-[#072B33]/95';
+    }
+    if (status === 'Menunggu Konfirmasi Admin') {
+      return 'border-amber-300 border-l-4 border-l-amber-500 bg-amber-50/90 dark:border-amber-700/75 dark:border-l-amber-400 dark:bg-[#2F2107]/95';
+    }
+    if (status === 'Ditolak') {
+      return 'border-rose-200 border-l-4 border-l-rose-600 bg-rose-50/90 dark:border-rose-800/80 dark:border-l-rose-400 dark:bg-[#31101B]/95';
+    }
+    return 'border-slate-300 border-l-4 border-l-slate-400 bg-slate-50/95 dark:border-slate-600/80 dark:border-l-slate-400 dark:bg-[#17202E]/95';
+  };
+
   return (
     <section className="space-y-4">
       <div className="rounded-xl border border-slate-200 bg-white/95 p-5 backdrop-blur-md dark:border-emerald-900/60 dark:bg-[#062117]/95">
@@ -374,7 +465,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                 Konfirmasi Pesanan &amp; Penerbitan Lisensi Excel VBA
               </h2>
               <p className="text-xs text-slate-500 dark:text-emerald-200/75">
-                Klik <strong>Konfirmasi Pesanan</strong> untuk memvalidasi pembayaran sekaligus langsung mengirim lisensi &amp; file Excel VBA (<strong>.xlsm</strong>) ke pembeli, atau lakukan 2 tahap dengan <strong>Terbitkan Lisensi</strong>.
+                Klik <strong>Konfirmasi &amp; Terbitkan Lisensi</strong> untuk memvalidasi pembayaran sekaligus menerbitkan kode lisensi &amp; mengirim file Excel VBA (<strong>.xlsm</strong>) ke email pembeli.
               </p>
             </div>
           </div>
@@ -479,9 +570,9 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
             return (
               <article
                 key={ord.order_id}
-                className="rounded-xl border border-slate-200 bg-white/95 p-5 backdrop-blur-md transition-colors dark:border-emerald-900/60 dark:bg-[#062117]/95"
+                className={`rounded-xl border p-5 backdrop-blur-md transition-colors ${getOrderCardToneClass(ord.status)}`}
               >
-                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4 dark:border-emerald-900/50">
+                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-black/10 pb-4 dark:border-white/10">
                   <div>
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="font-mono font-bold text-slate-900 dark:text-white">
@@ -490,7 +581,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                       <span aria-hidden="true">·</span>
                       {renderStatus(ord.status)}
                       <span aria-hidden="true">·</span>
-                      <span className="font-mono text-slate-500 tabular-nums dark:text-emerald-200/70">
+                      <span className="font-mono text-slate-500 tabular-nums dark:text-slate-300">
                         Dibuat {ord.waktu_dibuat}
                       </span>
                     </div>
@@ -498,13 +589,13 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                       {ord.nama_pembeli}
                       {ord.instansi ? ` (${ord.instansi})` : ''}
                     </h3>
-                    <p className="mt-0.5 text-xs text-slate-600 dark:text-emerald-100/80">
+                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-200/90">
                       {ord.email_pembeli} · WA: <span className="font-mono">{ord.no_whatsapp}</span>
                     </p>
                   </div>
 
                   <div className="text-right">
-                    <p className="text-xs font-semibold text-slate-500 dark:text-emerald-200/70">
+                    <p className="text-xs font-semibold text-slate-500 dark:text-slate-300">
                       {ord.order_type === 'renewal'
                         ? '[Perpanjang] '
                         : ord.order_type === 'add_slot'
@@ -512,7 +603,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                         : ''}
                       {ord.paket_nama} ({formatOrderDurationLabel(ord.durasi_hari)})
                     </p>
-                    <p className="mt-0.5 font-mono text-lg font-bold tabular-nums text-emerald-900 dark:text-emerald-300">
+                    <p className="mt-0.5 font-mono text-lg font-bold tabular-nums text-emerald-900 dark:text-white">
                       {formatRupiah(ord.total_harga)}
                     </p>
                     {(ord.promo_code || (ord.discount_amount && ord.discount_amount > 0)) && (
@@ -521,7 +612,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                         {formatRupiah(ord.discount_amount || 0)}
                       </p>
                     )}
-                    <p className="text-[11px] font-medium text-slate-500 dark:text-emerald-200/70">
+                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-300">
                       {ord.metode_pembayaran}
                       {ord.extra_slots && ord.extra_slots > 0
                         ? ` · +${ord.extra_slots} Slot Perangkat`
@@ -532,11 +623,11 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
 
                 <div className="mt-4 grid gap-4 text-xs sm:grid-cols-3">
                   <div>
-                    <p className="font-semibold text-slate-500 dark:text-emerald-200/70">
+                    <p className="font-semibold text-slate-500 dark:text-slate-300">
                       Modul &amp; Prefix Lisensi
                     </p>
                     {ord.kode_modul || ord.nama_modul ? (
-                      <div className="mt-1 space-y-1 text-slate-800 dark:text-emerald-100">
+                      <div className="mt-1 space-y-1 text-slate-800 dark:text-slate-100">
                         <p className="font-semibold leading-snug">
                           {ord.nama_modul || getModuleByCode(ord.kode_modul || '')?.name || '-'}
                         </p>
@@ -547,17 +638,17 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                         )}
                       </div>
                     ) : null}
-                    <p className="mt-1 font-mono text-[11px] leading-relaxed text-slate-600 dark:text-emerald-200/75">
+                    <p className="mt-1 font-mono text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
                       LAB: {ord.allowed_labs.join(', ') || 'Semua'}
                     </p>
                   </div>
 
                   <div>
-                    <p className="font-semibold text-slate-500 dark:text-emerald-200/70">
+                    <p className="font-semibold text-slate-500 dark:text-slate-300">
                       Detail Pembayaran Pengguna
                     </p>
                     {ord.nama_pengirim || ord.referensi_pembayaran || ord.bukti_bayar ? (
-                      <div className="mt-1 space-y-1 text-slate-800 dark:text-emerald-100">
+                      <div className="mt-1 space-y-1 text-slate-800 dark:text-slate-100">
                         <p>
                           Pengirim: <strong>{ord.nama_pengirim || '-'}</strong>
                         </p>
@@ -565,7 +656,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                           Ref: <strong>{ord.referensi_pembayaran || '-'}</strong>
                         </p>
                         {ord.waktu_bayar && (
-                          <p className="font-mono text-[11px] text-slate-500 tabular-nums dark:text-emerald-200/70">
+                          <p className="font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-300">
                             Dikirim: {ord.waktu_bayar}
                           </p>
                         )}
@@ -573,7 +664,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                           <button
                             type="button"
                             onClick={() => setPreviewProofOrder(ord)}
-                            className="mt-1.5 inline-flex items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-200 dark:hover:bg-emerald-800/60"
+                            className="mt-1.5 inline-flex items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-white/20 dark:bg-white/10 dark:text-white dark:hover:bg-white/20"
                           >
                             <FileImage className="h-3.5 w-3.5" />
                             <span>Lihat Bukti Bayar</span>
@@ -581,20 +672,20 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                         )}
                       </div>
                     ) : (
-                      <p className="mt-1 text-slate-400 dark:text-emerald-300/50">
+                      <p className="mt-1 text-slate-400 dark:text-slate-300/70">
                         Belum mengirim bukti pembayaran
                       </p>
                     )}
                   </div>
 
                   <div>
-                    <p className="font-semibold text-slate-500 dark:text-emerald-200/70">
+                    <p className="font-semibold text-slate-500 dark:text-slate-300">
                       Status Lisensi &amp; Verifikasi Admin
                     </p>
                     {ord.license_key ? (
                       <div className="mt-1 flex items-center gap-2">
                         <KeyRound className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-300" />
-                        <code className="font-mono font-bold text-emerald-900 dark:text-emerald-200">
+                        <code className="font-mono font-bold text-emerald-900 dark:text-white">
                           {ord.license_key}
                         </code>
                         <button
@@ -611,14 +702,14 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                         </button>
                       </div>
                     ) : (
-                      <p className="mt-1 text-slate-600 dark:text-emerald-100/75">
+                      <p className="mt-1 text-slate-600 dark:text-slate-200/85">
                         {ord.dikonfirmasi_oleh
                           ? `${ord.dikonfirmasi_oleh} · ${ord.waktu_konfirmasi}`
                           : 'Menunggu tindakan Admin'}
                       </p>
                     )}
                     {ord.catatan_admin && (
-                      <p className="mt-1 text-[11px] text-slate-600 dark:text-emerald-200/80">
+                      <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
                         Catatan: {ord.catatan_admin}
                       </p>
                     )}
@@ -637,12 +728,12 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                 </div>
 
                 {ord.catatan_pembeli && (
-                  <p className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 dark:border-emerald-900/50 dark:bg-emerald-950/60 dark:text-emerald-100">
+                  <p className="mt-3 rounded-lg border border-black/10 bg-white/70 px-3 py-2 text-xs text-slate-700 dark:border-white/10 dark:bg-black/25 dark:text-slate-100">
                     <strong>Catatan Pembeli:</strong> {ord.catatan_pembeli}
                   </p>
                 )}
 
-                <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3 dark:border-emerald-900/40">
+                <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-black/10 pt-3 dark:border-white/10">
                   {ord.status === 'Dikonfirmasi' && ord.license_key && (
                     <>
                       <button
@@ -673,7 +764,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                     </>
                   )}
 
-                  {canConfirmOrder && onResendOrderEmail && ord.email_pembeli && (
+                  {canResendEmail && onResendOrderEmail && ord.email_pembeli && (
                     <button
                       type="button"
                       disabled={isBusy}
@@ -692,30 +783,8 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                     </button>
                   )}
 
-                  {canConfirmOrder && ord.email_pembeli && (
-                    <a
-                      href={buildOrderMailtoHref(ord)}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100 dark:hover:bg-emerald-900/50"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      <span>Draft Email Manual</span>
-                    </a>
-                  )}
-
                   {canConfirmOrder && needsAdminAction && (
                     <>
-                      {ord.status !== 'Pembayaran Valid' && (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleOpenValidateModal(ord)}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-teal-500 bg-teal-50 px-3.5 py-2 text-xs font-semibold text-teal-900 hover:bg-teal-100 disabled:opacity-50 dark:border-teal-600 dark:bg-teal-950/60 dark:text-teal-200"
-                        >
-                          <ShieldCheck className="h-4 w-4" />
-                          <span>Konfirmasi Pesanan</span>
-                        </button>
-                      )}
-
                       <button
                         type="button"
                         disabled={isBusy}
@@ -723,25 +792,28 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-900 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 dark:bg-emerald-700 dark:hover:bg-emerald-600"
                       >
                         <KeyRound className="h-4 w-4" />
-                        <span>Terbitkan Lisensi</span>
+                        <span>Konfirmasi &amp; Terbitkan Lisensi</span>
                       </button>
 
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => {
-                          setActionOrder({ order: ord, type: 'reject' });
-                          setAdminNote('');
-                        }}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100 disabled:opacity-50 dark:border-rose-900/60 dark:bg-rose-950/60 dark:text-rose-200"
-                      >
-                        <XCircle className="h-4 w-4" />
-                        <span>Tolak</span>
-                      </button>
+                      {canRejectOrder && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setActionOrder({ order: ord, type: 'reject' });
+                            setAdminNote('');
+                          }}
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100 disabled:opacity-50 dark:border-rose-900/60 dark:bg-rose-950/60 dark:text-rose-200"
+                        >
+                          <XCircle className="h-4 w-4" />
+                          <span>Tolak</span>
+                        </button>
+                      )}
                     </>
                   )}
 
-                  {confirmDeleteId !== ord.order_id ? (
+                  {canDeleteOrder &&
+                    (confirmDeleteId !== ord.order_id ? (
                     <button
                       type="button"
                       disabled={isBusy}
@@ -778,7 +850,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                         Batal
                       </button>
                     </div>
-                  )}
+                  ))}
                 </div>
               </article>
             );
@@ -794,7 +866,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                 {actionOrder.type === 'validate'
                   ? 'Konfirmasi Pesanan & Validasi Pembayaran'
                   : actionOrder.type === 'confirm'
-                  ? 'Terbitkan Lisensi & Buat File Excel VBA'
+                  ? 'Konfirmasi Pesanan & Terbitkan Lisensi'
                   : 'Tolak Pesanan Pembelian'}
               </h3>
               <p className="mt-1 text-xs text-slate-600 dark:text-emerald-200/80">
@@ -965,24 +1037,121 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 dark:border-emerald-800 dark:bg-emerald-950/60">
-                    <label className="flex cursor-pointer items-start gap-2.5 text-xs">
-                      <input
-                        type="checkbox"
-                        checked={attachExcelVba}
-                        onChange={(e) => setAttachExcelVba(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 rounded border-emerald-300 text-emerald-800 focus:ring-emerald-700"
-                      />
-                      <span>
-                        <strong className="block text-emerald-950 dark:text-emerald-100">
-                          Buat &amp; lampirkan file Excel VBA (.xlsm) ke email pembeli
-                        </strong>
-                        <span className="text-[11px] text-emerald-800/80 dark:text-emerald-200/75">
-                          Workbook .xlsm otomatis berisi kode VBA, lisensi, &amp; nama pembeli untuk setiap lab yang dipesan.
+                  <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 dark:border-emerald-800 dark:bg-emerald-950/60">
+                    <div>
+                      <p className="text-xs font-bold text-emerald-950 dark:text-emerald-100">
+                        Metode Pengiriman File Excel (.xlsm) ke Email Pembeli
+                      </p>
+                      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeliveryMode('attach');
+                            setAttachExcelVba(true);
+                          }}
+                          className={`rounded-lg border px-2.5 py-2 text-left text-[11px] font-semibold transition ${
+                            deliveryMode === 'attach'
+                              ? 'border-emerald-700 bg-emerald-800 text-white shadow-sm'
+                              : 'border-emerald-200 bg-white text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-200'
+                          }`}
+                        >
+                          <span className="block">Lampiran .xlsm</span>
+                          <span className={`block text-[10px] font-normal ${deliveryMode === 'attach' ? 'text-emerald-100' : 'text-slate-500 dark:text-emerald-300/70'}`}>
+                            Kirim langsung di email
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeliveryMode('drive');
+                            setAttachExcelVba(false);
+                            if (!fileModulUrl || (siteConfig.defaultHostingerBaseUrl && fileModulUrl === siteConfig.defaultHostingerBaseUrl)) {
+                              setFileModulUrl(siteConfig.defaultModuleFileBaseUrl || '');
+                            }
+                          }}
+                          className={`rounded-lg border px-2.5 py-2 text-left text-[11px] font-semibold transition ${
+                            deliveryMode === 'drive'
+                              ? 'border-emerald-700 bg-emerald-800 text-white shadow-sm'
+                              : 'border-emerald-200 bg-white text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-200'
+                          }`}
+                        >
+                          <span className="block">Google Drive Admin</span>
+                          <span className={`block text-[10px] font-normal ${deliveryMode === 'drive' ? 'text-emerald-100' : 'text-slate-500 dark:text-emerald-300/70'}`}>
+                            Aman dari blokir Gmail
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeliveryMode('hostinger');
+                            setAttachExcelVba(false);
+                            if (!fileModulUrl || (siteConfig.defaultModuleFileBaseUrl && fileModulUrl === siteConfig.defaultModuleFileBaseUrl)) {
+                              setFileModulUrl(siteConfig.defaultHostingerBaseUrl || '');
+                            }
+                          }}
+                          className={`rounded-lg border px-2.5 py-2 text-left text-[11px] font-semibold transition ${
+                            deliveryMode === 'hostinger'
+                              ? 'border-emerald-700 bg-emerald-800 text-white shadow-sm'
+                              : 'border-emerald-200 bg-white text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-200'
+                          }`}
+                        >
+                          <span className="block">Hostinger / Server</span>
+                          <span className={`block text-[10px] font-normal ${deliveryMode === 'hostinger' ? 'text-emerald-100' : 'text-slate-500 dark:text-emerald-300/70'}`}>
+                            Hosting milik sendiri
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {deliveryMode === 'attach' ? (
+                      <label className="flex cursor-pointer items-start gap-2 text-xs">
+                        <input
+                          type="checkbox"
+                          checked={attachExcelVba}
+                          onChange={(e) => setAttachExcelVba(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 rounded border-emerald-300 text-emerald-800 focus:ring-emerald-700"
+                        />
+                        <span className="text-[11px] text-emerald-900 dark:text-emerald-100">
+                          Workbook .xlsm otomatis dibuat &amp; dilampirkan langsung ke email pembeli.
                         </span>
-                      </span>
-                    </label>
+                      </label>
+                    ) : (
+                      <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+                        {deliveryMode === 'drive'
+                          ? 'Mode Google Drive aktif: file .xlsm TIDAK dilampirkan di email. Klik Download Excel (.xlsm) di bawah, unggah ke Google Drive (atur akses "Siapa saja yang memiliki link"), lalu tempel tautannya di kolom link.'
+                          : 'Mode Hostinger aktif: file .xlsm TIDAK dilampirkan di email. Klik Download Excel (.xlsm) di bawah, unggah ke File Manager Hostinger (mis. public_html/modul/), lalu tempel URL unduhannya di kolom link.'}
+                      </p>
+                    )}
+
                     <div className="flex flex-wrap items-center gap-2">
+                      {(deliveryMode === 'drive' || deliveryMode === 'hostinger') && (
+                        <button
+                          type="button"
+                          disabled={uploadingOrderCloud}
+                          onClick={() =>
+                            void handleAutoUploadOrderFile(
+                              actionOrder.order,
+                              deliveryMode,
+                              customLicenseKey.trim().toUpperCase(),
+                              expiredDate
+                            )
+                          }
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
+                        >
+                          {uploadingOrderCloud ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <CloudUpload className="h-3.5 w-3.5" />
+                          )}
+                          <span>
+                            {uploadingOrderCloud
+                              ? 'Mengunggah...'
+                              : deliveryMode === 'drive'
+                              ? 'Upload Otomatis ke Google Drive'
+                              : 'Upload Otomatis ke Hostinger'}
+                          </span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={downloadingXlsmOrderId === actionOrder.order.order_id}
@@ -1021,17 +1190,37 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                         <span>Generator Excel VBA</span>
                       </button>
                     </div>
+                    {uploadOrderCloudFeedback && (
+                      <p
+                        className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${
+                          uploadOrderCloudFeedback.ok
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200'
+                            : 'border-red-300 bg-red-50 text-red-900 dark:border-red-700 dark:bg-red-950/60 dark:text-red-200'
+                        }`}
+                      >
+                        {uploadOrderCloudFeedback.text}
+                      </p>
+                    )}
                   </div>
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                      Link Download File Modul Tambahan (Opsional)
+                      {deliveryMode === 'drive'
+                        ? 'Link Download Google Drive Admin (Wajib untuk Mode Drive)'
+                        : deliveryMode === 'hostinger'
+                        ? 'Link Download Hostinger / Server Lainnya (Wajib untuk Mode Hostinger)'
+                        : 'Link Download File Modul Tambahan (Opsional)'}
                     </label>
                     <input
                       type="url"
+                      required={deliveryMode === 'drive' || deliveryMode === 'hostinger'}
                       value={fileModulUrl}
                       onChange={(e) => setFileModulUrl(e.target.value)}
-                      placeholder="https://drive.google.com/..."
+                      placeholder={
+                        deliveryMode === 'hostinger'
+                          ? 'https://domainanda.com/modul-excel/nama-file.xlsm'
+                          : 'https://drive.google.com/...'
+                      }
                       className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-emerald-700 focus:outline-none dark:border-emerald-800 dark:bg-emerald-950 dark:text-white"
                     />
                   </div>
@@ -1084,7 +1273,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                         ? 'Konfirmasi & Kirim .XLSM'
                         : 'Kirim Konfirmasi Valid'
                       : actionOrder.type === 'confirm'
-                      ? 'Terbitkan Lisensi & Kirim'
+                      ? 'Konfirmasi & Terbitkan Lisensi'
                       : 'Tolak Pesanan'}
                   </span>
                 </button>

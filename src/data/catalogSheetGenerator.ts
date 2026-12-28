@@ -16,9 +16,15 @@ import {
   fetchAhaLogoPngBytes,
   triggerUint8ArrayDownload,
 } from './vbaProjectBuilder';
-import { AHA_LOGO_EXCEL_JPG_BASE64, AHA_LOGO_EXCEL_PNG_BASE64 } from './ahaLogoBase64';
+import { AHA_LOGO_EXCEL_JPG_BASE64 } from './ahaLogoBase64';
 import { APP_VERSION } from './versionHistory';
 import { getCustomModuleWorkbook } from '../services/customModuleTemplates';
+import {
+  getAppliedVba,
+  patchAppliedVbaConstants,
+  saveAppliedVba,
+  type AppliedVbaRecord,
+} from '../services/appliedVbaStore';
 import {
   buildSubTopicPrefixKey,
   cleanAhaDigitSegment,
@@ -45,7 +51,7 @@ export interface CatalogSheetEntry {
   moduleName: string;
   prefixCode?: string; // Prefix hasil pengaturan Modul & Prefix (mis. AHA111 / AHAGTX)
   subTopicLabel?: string;
-  canonicalName: string; // e.g. AHA_GEO-LAB_FUNC_TRANSFORMASI-FUNGSI
+  canonicalName: string; // e.g. AHA_GEO-LAB_FUNC_PENCERMINAN-REFLEKSI-FUNGSI
   excelTabName: string; // guaranteed <= 31 chars & mencerminkan prefix + modul/sub modul
   status: CatalogItemStatus;
   primaryLabId: string;
@@ -130,7 +136,8 @@ function buildPrefixAwareExcelTabName(
     .replace(/^-|-$/g, '');
 
   const compactLabel = cleanedLabel
-    .replace(/TRANSFORMASI-FUNGSI/g, 'TRANSF')
+    .replace(/PENCERMINAN-REFLEKSI-FUNGSI/g, 'REFL')
+    .replace(/TRANSFORMASI-FUNGSI/g, 'REFL')
     .replace(/KOMPOSISI-FUNGSI/g, 'KOMP-F')
     .replace(/EKSPONEN-DAN-LOGARITMA/g, 'EKSP-LOG')
     .replace(/DILATASI-FUNGSI/g, 'DILAT')
@@ -662,8 +669,11 @@ function buildWorkbookFromCustomUpload(
     ['LAST_CHECK', ''],
     ['GAS_URL', (gasUrl || '').trim()],
     ['SUB_TABS', subTabsSpec],
-    ['CUSTOM_TEMPLATE', 'YES'],
+    ['OFFLINE_GRACE_DAYS', '1'],
+    ['ANTI_TAMPER_HASH', ''],
     ['APP_VERSION', APP_VERSION],
+    ['PREFIX_CODE', parentEntry.prefixCode || parentEntry.moduleCode],
+    ['CUSTOM_TEMPLATE', 'YES'],
   ];
   const wsCtrl = XLSX.utils.aoa_to_sheet(ctrlRows);
   wsCtrl['!cols'] = [{ wch: 22 }, { wch: 64 }];
@@ -694,89 +704,7 @@ function assignUniqueTabNames(entries: CatalogSheetEntry[]): {
   });
 }
 
-function toVbaStringLines(varName: string, text: string): string {
-  const clean = text.replace(/\r/g, '');
-  const out: string[] = [];
-  for (let i = 0; i < clean.length; i += 360) {
-    const chunk = clean.slice(i, i + 360).replace(/"/g, '""');
-    out.push(`    ${varName} = ${varName} & "${chunk}"`);
-  }
-  return out.join('\n');
-}
 
-const INTERACTIVE_GATE_HTA_TEMPLATE = [
-  '<!DOCTYPE html><html><head>',
-  '<meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>',
-  '<meta http-equiv="X-UA-Compatible" content="IE=10"/>',
-  '<title>AHA MATH LAB - Gerbang Akses</title>',
-  '<HTA:APPLICATION ID="oAha" APPLICATIONNAME="AHA MATH LAB" BORDER="dialog" BORDERSTYLE="normal" CAPTION="yes" CONTEXTMENU="no" MAXIMIZEBUTTON="no" MINIMIZEBUTTON="no" SCROLL="no" SELECTION="no" SHOWINTASKBAR="yes" SINGLEINSTANCE="yes" SYSMENU="yes" WINDOWSTATE="normal"/>',
-  '<style>',
-  '*{box-sizing:border-box;margin:0;padding:0}',
-  'html,body{background:#ecfdf5;font-family:Segoe UI,Tahoma,Arial,sans-serif;color:#0f172a;overflow:hidden}',
-  '#appCard{width:100%;background:#f0fdf4}',
-  '.hero{background:linear-gradient(135deg,#022c22 0%,#064e3b 55%,#047857 100%);padding:14px 18px;border-bottom:3px solid #f59e0b;color:#fff}',
-  '.ht{width:100%;border-collapse:collapse}.hl{width:60px;vertical-align:middle}.htx{vertical-align:middle;padding-left:10px}',
-  '.logo{width:54px;height:54px;border-radius:12px;background:#fff;border:2px solid #f59e0b;text-align:center;padding:3px;overflow:hidden}',
-  '.br{font-size:17px;font-weight:800;line-height:1.15}.bg{color:#fbbf24}.bw{color:#fff}',
-  '.vp{display:inline-block;margin-left:6px;padding:1px 7px;font-size:10px;font-weight:700;border-radius:10px;background:rgba(255,255,255,.16);border:1px solid rgba(251,191,36,.45);color:#fef3c7}',
-  '.sl{font-size:11px;color:#a7f3d0;margin-top:2px;font-weight:600}.ml{font-size:11.5px;color:#fff;margin-top:3px;font-weight:700}',
-  '.bd{padding:14px 18px 16px}.mb{margin-bottom:11px;font-size:10.5px;color:#065f46;background:#d1fae5;border:1px solid #6ee7b7;border-radius:7px;padding:6px 10px;font-weight:600}',
-  '.tb{width:100%;border-collapse:separate;border-spacing:8px 0;margin:0 -8px 11px}.tc{width:50%}',
-  '.tbtn{width:100%;padding:9px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid #cbd5e1;background:#fff;color:#334155;font-family:inherit}',
-  '.tlic{background:#059669;border-color:#047857;color:#fff}.tadm{background:#064e3b;border-color:#022c22;color:#fbbf24}',
-  '.card{background:#fff;border:1.5px solid #a7f3d0;border-radius:10px;padding:13px 14px 14px;box-shadow:0 3px 10px rgba(6,78,59,.08)}.cadm{border-color:#fcd34d}',
-  '.badge{display:inline-block;font-size:10px;font-weight:800;padding:2px 8px;border-radius:5px;margin-bottom:6px}',
-  '.blic{background:#ecfdf5;color:#047857;border:1px solid #6ee7b7}.badm{background:#fffbeb;color:#b45309;border:1px solid #fcd34d}',
-  '.dsc{font-size:11.5px;color:#475569;line-height:1.38;margin-bottom:9px}',
-  '.lbl{font-size:10.5px;font-weight:700;color:#334155;text-transform:uppercase;margin-bottom:4px;display:block}',
-  '.ir{width:100%;border-collapse:collapse;margin-bottom:7px}',
-  '.in{width:100%;height:35px;padding:5px 10px;border:1.5px solid #94a3b8;border-radius:7px;font-size:13px;color:#0f172a;background:#f8fafc;font-family:inherit}',
-  '.inlic{font-family:Consolas,monospace;font-weight:700;text-transform:uppercase}',
-  '.in:focus{outline:none;border-color:#059669;background:#fff}',
-  '.bm{height:35px;padding:0 10px;margin-left:6px;border-radius:7px;border:1px solid #cbd5e1;background:#f1f5f9;color:#1e293b;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;font-family:inherit}',
-  '.bm:hover{background:#e2e8f0}',
-  '.htx2{font-size:10.5px;color:#64748b;line-height:1.35}',
-  '.err{display:none;margin-bottom:10px;padding:8px 10px;border-radius:7px;background:#fef2f2;border:1px solid #fca5a5;color:#b91c1c;font-size:11px;font-weight:600;line-height:1.35}',
-  '.ab{width:100%;border-collapse:collapse;margin-top:12px}',
-  '.bp{width:100%;height:37px;border:none;border-radius:8px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit}',
-  '.bpl{background:#059669;color:#fff}.bpl:hover{background:#047857}.bpa{background:#064e3b;color:#fbbf24}.bpa:hover{background:#022c22}',
-  '.bc{width:100%;height:37px;border:1.5px solid #cbd5e1;border-radius:8px;background:#fff;color:#475569;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}',
-  '.bc:hover{background:#f1f5f9}.fh{margin-top:9px;font-size:10.5px;color:#475569;text-align:center}',
-  '</style></head><body><div id="appCard"><div class="hero"><table class="ht"><tr><td class="hl"><div class="logo">',
-  `<img src="data:image/png;base64,${AHA_LOGO_EXCEL_PNG_BASE64}" width="44" height="44" alt="AHA MathLab" style="display:block;width:44px;height:44px;border:0"/>`,
-  '</div></td><td class="htx"><div class="br"><span class="bg">AHA</span> <span class="bw">MATH LAB</span><span class="vp">__AHA_VER__</span></div>',
-  '<div class="sl">__AHA_SLOGAN__</div><div class="ml">Modul: __AHA_MOD__</div></td></tr></table></div>',
-  '<div class="bd"><div class="mb">Perangkat: <span style="font-family:Consolas,monospace">__AHA_DEV__</span> &nbsp;|&nbsp; Status: Terkunci</div>',
-  '<table class="tb"><tr><td class="tc"><button type="button" id="bTL" class="tbtn tlic" onclick="sw(\'LICENSE\')">Aktivasi Lisensi</button></td>',
-  '<td class="tc"><button type="button" id="bTA" class="tbtn" onclick="sw(\'ADMIN\')">Login Admin</button></td></tr></table>',
-  '<div id="errBox" class="err"></div><div id="pCard" class="card">',
-  '<div id="pLic"><span class="badge blic">MODE PENGGUNA LISENSI</span><div class="dsc">Masukkan Kode Lisensi resmi untuk membuka Dashboard &amp; sheet Sub Modul.</div>',
-  '<label class="lbl" for="tLic">Kode Lisensi</label><table class="ir"><tr><td><input type="text" id="tLic" class="in inlic" placeholder="Contoh: AHA111-XXXX-XXXX"/></td>',
-  '<td style="width:1%"><button type="button" class="bm" onclick="pClip()">Tempel</button></td><td style="width:1%"><button type="button" class="bm" onclick="cLic()">Hapus</button></td></tr></table>',
-  '<div class="htx2">Lisensi diverifikasi online dan otomatis terikat pada perangkat ini.</div></div>',
-  '<div id="pAdm" style="display:none"><span class="badge badm">MODE ADMINISTRATOR (AKSES PENUH)</span><div class="dsc">Masukkan Password Admin Excel untuk membuka akses penuh mengubah desain, rumus &amp; seluruh sheet.</div>',
-  '<label class="lbl" for="tPM">Password Admin Excel</label><table class="ir"><tr><td><input type="password" id="tPM" class="in" placeholder="Masukkan password admin..." onkeyup="sy(\'m\')"/>',
-  '<input type="text" id="tPP" class="in" style="display:none" placeholder="Masukkan password admin..." onkeyup="sy(\'p\')"/></td>',
-  '<td style="width:1%"><button type="button" id="bTP" class="bm" onclick="tPwd()">Tampilkan</button></td></tr></table></div></div>',
-  '<table class="ab"><tr><td style="width:65%;padding-right:8px"><button type="button" id="bSub" class="bp bpl" onclick="subG()">Aktifkan &amp; Buka Workbook -&gt;</button></td>',
-  '<td style="width:35%"><button type="button" class="bc" onclick="canG()">Batal</button></td></tr></table>',
-  '<div class="fh">Tekan <b>Enter</b> untuk lanjut &nbsp;|&nbsp; <b>Esc</b> untuk batal</div></div></div>',
-  '<script type="text/javascript">',
-  'var RP="__AHA_RES__",CT="__AHA_TAB__",IL="__AHA_LIC__",IE="__AHA_ERR__",PV=false;',
-  'function rs(){try{var c=document.getElementById("appCard"),w=510,h=Math.max(410,(c?c.offsetHeight:420)+46);if(screen&&screen.availHeight&&h>screen.availHeight-48)h=screen.availHeight-48;window.resizeTo(w,h);if(screen&&screen.availWidth)window.moveTo(Math.max(12,Math.floor((screen.availWidth-w)/2)),Math.max(12,Math.floor((screen.availHeight-h)/2)));}catch(e){}}',
-  'function sE(m){var b=document.getElementById("errBox");if(!b)return;if(m){b.innerText=m;b.style.display="block";}else{b.innerText="";b.style.display="none";}rs();}',
-  'function sy(f){var m=document.getElementById("tPM"),p=document.getElementById("tPP");if(f==="m")p.value=m.value;else m.value=p.value;}',
-  'function tPwd(){var m=document.getElementById("tPM"),p=document.getElementById("tPP"),b=document.getElementById("bTP");PV=!PV;if(PV){p.value=m.value;m.style.display="none";p.style.display="block";b.innerText="Sembunyikan";p.focus();}else{m.value=p.value;p.style.display="none";m.style.display="block";b.innerText="Tampilkan";m.focus();}}',
-  'function pClip(){try{var c=window.clipboardData?window.clipboardData.getData("Text"):"";if(c){var e=document.getElementById("tLic");e.value=String(c).replace(/^\\s+|\\s+$/g,"").toUpperCase();sE("");e.focus();}}catch(x){}}',
-  'function cLic(){var e=document.getElementById("tLic");e.value="";sE("");e.focus();}',
-  'function sw(t){CT=t==="ADMIN"?"ADMIN":"LICENSE";var bl=document.getElementById("bTL"),ba=document.getElementById("bTA"),cd=document.getElementById("pCard"),pl=document.getElementById("pLic"),pa=document.getElementById("pAdm"),bs=document.getElementById("bSub");if(CT==="ADMIN"){bl.className="tbtn";ba.className="tbtn tadm";cd.className="card cadm";pl.style.display="none";pa.style.display="block";bs.className="bp bpa";bs.innerHTML="Masuk Mode Admin Penuh -&gt;";try{(PV?document.getElementById("tPP"):document.getElementById("tPM")).focus();}catch(e){}}else{bl.className="tbtn tlic";ba.className="tbtn";cd.className="card";pa.style.display="none";pl.style.display="block";bs.className="bp bpl";bs.innerHTML="Aktifkan &amp; Buka Workbook -&gt;";try{document.getElementById("tLic").focus();}catch(e){}}rs();}',
-  'function wr(p){try{var f=new ActiveXObject("Scripting.FileSystemObject"),ts=f.CreateTextFile(RP,true,false);ts.Write(p);ts.Close();}catch(e){}window.close();}',
-  'function subG(){var v="";if(CT==="ADMIN"){sy(PV?"p":"m");v=String(document.getElementById("tPM").value||"").replace(/^\\s+|\\s+$/g,"");if(!v){sE("Silakan masukkan Password Admin terlebih dahulu.");return;}document.getElementById("bSub").disabled=true;wr("ADMIN|"+v);}else{v=String(document.getElementById("tLic").value||"").replace(/^\\s+|\\s+$/g,"").toUpperCase();if(!v){sE("Silakan masukkan Kode Lisensi terlebih dahulu.");return;}document.getElementById("bSub").disabled=true;wr("LICENSE|"+v);}}',
-  'function canG(){wr("CANCEL|");}',
-  'document.onkeydown=function(ev){var e=ev||window.event,k=e?(e.keyCode||e.which):0;if(k===13){subG();return false;}if(k===27){canG();return false;}return true;};',
-  'window.onload=function(){document.getElementById("tLic").value=IL||"";sw(CT);if(IE)sE(IE);else rs();try{window.focus();}catch(e){}};',
-  '</script></body></html>',
-].join('');
 
 function compactVbaLines(rawVba: string, preserveHeaderLines = 0): string {
   return rawVba
@@ -787,161 +715,11 @@ function compactVbaLines(rawVba: string, preserveHeaderLines = 0): string {
 }
 
 function buildHtmlGatePopupVbaBlock(): string {
-  return `Private Function HtmlEsc(ByVal s As String) As String
-    Dim r As String
-    r = Replace(s, "&", "&amp;")
-    r = Replace(r, "<", "&lt;")
-    r = Replace(r, ">", "&gt;")
-    r = Replace(r, """", "&quot;")
-    r = Replace(r, "'", "&#39;")
-    HtmlEsc = r
-End Function
-
-Private Function JsEsc(ByVal s As String) As String
-    Dim r As String
-    r = Replace(s, "\\", "\\\\")
-    r = Replace(r, """", "\\""")
-    r = Replace(r, "'", "\\'")
-    r = Replace(r, vbCrLf, "\\n")
-    r = Replace(r, vbCr, "\\n")
-    r = Replace(r, vbLf, "\\n")
-    r = Replace(r, "<", "\\x3C")
-    r = Replace(r, ">", "\\x3E")
-    JsEsc = r
-End Function
-
-Private Function BuildInteractiveHtmlGate(ByVal initialTab As String, ByVal prefillLic As String, ByVal errMsg As String, ByVal resPath As String) As String
-    Dim h As String
-${toVbaStringLines('h', INTERACTIVE_GATE_HTA_TEMPLATE)}
-    h = Replace(h, "__AHA_TAB__", JsEsc(initialTab))
-    h = Replace(h, "__AHA_LIC__", JsEsc(prefillLic))
-    h = Replace(h, "__AHA_ERR__", JsEsc(errMsg))
-    h = Replace(h, "__AHA_RES__", JsEsc(resPath))
-    h = Replace(h, "__AHA_MOD__", HtmlEsc(AHA_MOD_TITLE))
-    h = Replace(h, "__AHA_DEV__", HtmlEsc(GetDeviceId()))
-    h = Replace(h, "__AHA_VER__", HtmlEsc(AHA_APP_VERSION))
-    h = Replace(h, "__AHA_SLOGAN__", HtmlEsc(AHA_SLOGAN))
-    BuildInteractiveHtmlGate = h
-End Function
-
-Public Function TryShowModernHtmlPopup(ByVal initialTab As String, Optional ByVal prefillLic As String = "") As Boolean
-    On Error GoTo ErrFallback
-    Dim fso As Object, sh As Object
-    Dim tmpDir As String, htaPath As String, resPath As String
-    Dim ts As Object, htmlText As String
-    Dim curTab As String, curLic As String, curErr As String
-    Dim respText As String, sepPos As Long, actMode As String, actVal As String
-    Dim wsCtrl As Worksheet
-
-    Set fso = CreateObject("Scripting.FileSystemObject")
-    Set sh = CreateObject("WScript.Shell")
-    If fso Is Nothing Or sh Is Nothing Then GoTo ErrFallback
-
-    tmpDir = Environ$("TEMP")
-    If tmpDir = "" Then tmpDir = fso.GetSpecialFolder(2)
-    If Right$(tmpDir, 1) <> "\\" Then tmpDir = tmpDir & "\\"
-
-    curTab = UCase$(Trim$(initialTab))
-    If curTab <> "ADMIN" Then curTab = "LICENSE"
-
-    curLic = Trim$(prefillLic)
-    If curLic = "" Then
-        On Error Resume Next
-        Set wsCtrl = GetControlSheet()
-        If Not wsCtrl Is Nothing Then curLic = Trim$(CStr(wsCtrl.Range("B5").Value))
-        Err.Clear
-        On Error GoTo ErrFallback
-    End If
-    If curLic = "" Then curLic = AHA_DEFAULT_LICENSE_KEY
-    curErr = ""
-
-    Do
-        htaPath = tmpDir & "aha_mathlab_gate.hta"
-        resPath = tmpDir & "aha_mathlab_gate_res.txt"
-        On Error Resume Next
-        If fso.FileExists(resPath) Then fso.DeleteFile resPath, True
-        If fso.FileExists(htaPath) Then fso.DeleteFile htaPath, True
-        Err.Clear
-        On Error GoTo ErrFallback
-
-        htmlText = BuildInteractiveHtmlGate(curTab, curLic, curErr, resPath)
-        Set ts = fso.CreateTextFile(htaPath, True, False)
-        ts.Write htmlText
-        ts.Close
-        Set ts = Nothing
-
-        sh.Run "mshta.exe """ & htaPath & """", 1, True
-
-        If Not fso.FileExists(resPath) Then
-            On Error Resume Next
-            If fso.FileExists(htaPath) Then fso.DeleteFile htaPath, True
-            Err.Clear
-            TryShowModernHtmlPopup = True
-            Exit Function
-        End If
-
-        If fso.GetFile(resPath).Size > 0 Then
-            Set ts = fso.OpenTextFile(resPath, 1, False)
-            respText = ts.ReadAll
-            ts.Close
-            Set ts = Nothing
-        Else
-            respText = ""
-        End If
-
-        On Error Resume Next
-        If fso.FileExists(resPath) Then fso.DeleteFile resPath, True
-        If fso.FileExists(htaPath) Then fso.DeleteFile htaPath, True
-        Err.Clear
-        On Error GoTo ErrFallback
-
-        sepPos = InStr(1, respText, "|")
-        If sepPos > 0 Then
-            actMode = UCase$(Trim$(Left$(respText, sepPos - 1)))
-            actVal = Trim$(Mid$(respText, sepPos + 1))
-        Else
-            actMode = "CANCEL"
-            actVal = ""
-        End If
-
-        If actMode = "CANCEL" Or actMode = "" Then
-            TryShowModernHtmlPopup = True
-            Exit Function
-        ElseIf actMode = "ADMIN" Then
-            curTab = "ADMIN"
-            If actVal = "" Then
-                curErr = "Silakan masukkan Password Admin terlebih dahulu."
-            ElseIf CekPasswordAdmin(actVal) Then
-                Call TerapkanAksesAdminPenuh(True)
-                TryShowModernHtmlPopup = True
-                Exit Function
-            Else
-                curErr = "Password Admin tidak sesuai. Periksa Password Admin Excel pada menu Pengaturan."
-            End If
-        ElseIf actMode = "LICENSE" Then
-            curTab = "LICENSE"
-            curLic = actVal
-            If actVal = "" Then
-                curErr = "Silakan masukkan Kode Lisensi terlebih dahulu."
-            ElseIf VerifikasiLisensiKey(actVal, True, False) Then
-                TryShowModernHtmlPopup = True
-                Exit Function
-            Else
-                curErr = gLastVerifyErr
-                If curErr = "" Then curErr = "Kode Lisensi tidak valid atau gagal diverifikasi. Periksa kembali atau pindah ke tab Login Admin."
-            End If
-        Else
-            TryShowModernHtmlPopup = True
-            Exit Function
-        End If
-    Loop
-
-ErrFallback:
-    On Error Resume Next
-    If Not fso Is Nothing Then
-        If htaPath <> "" And fso.FileExists(htaPath) Then fso.DeleteFile htaPath, True
-        If resPath <> "" And fso.FileExists(resPath) Then fso.DeleteFile resPath, True
-    End If
+  // Sengaja tidak membuat file .hta / memanggil WScript.Shell / mshta.exe
+  // maupun menyematkan ActiveX Designer binary UserForm di vbaProject.bin
+  // agar file Excel (.xlsm) bebas peringatan antivirus Gmail/Google dan
+  // bebas error Type Information di semua versi Microsoft Excel.
+  return `Public Function TryShowModernHtmlPopup(ByVal initialTab As String, Optional ByVal prefillLic As String = "") As Boolean
     TryShowModernHtmlPopup = False
 End Function`;
 }
@@ -1404,10 +1182,10 @@ Public Sub TryAutoVerifyOrGate()
                 Call TerapkanModePenggunaLisensi
                 Exit Sub
             ElseIf offReason <> "" Then
-                MsgBox offReason, vbExclamation, "AHA MATH LAB - Verifikasi Diperlukan"
+                gLastVerifyErr = offReason
             End If
         ElseIf gLastVerifyErr <> "" And devSaved = curDev Then
-            MsgBox gLastVerifyErr & vbCrLf & "Workbook dikunci. Silakan perpanjang atau masukkan lisensi aktif.", vbExclamation, "AHA MATH LAB"
+            ' Status error akan ditampilkan langsung secara inline pada panel Lisensi di sheet Gerbang_Akses
         End If
     End If
 
@@ -1537,7 +1315,6 @@ Public Const AHA_APP_VERSION As String = "${APP_VERSION}"
 Public Const AHA_ADMIN_EMAIL As String = "${escapeVbaString(OFFICIAL_ADMIN_EMAIL)}"
 Public Const AHA_SLOGAN As String = "${escapeVbaString(OFFICIAL_SLOGAN)}"
 Public Const AHA_PROTECT_PASSWORD As String = "${safeAdminPwd}"
-Public Const AHA_SUPER_PASSWORD As String = "super123"
 Public Const AHA_DIRECT_ADMIN_MODE As Boolean = ${isDirectAdmin ? 'True' : 'False'}
 Public Const AHA_IS_CUSTOM_TEMPLATE As Boolean = ${isCustomTemplate ? 'True' : 'False'}
 
@@ -1567,18 +1344,29 @@ Public gSessionAccessMode As String
 Public gGateInitialTab As String
 Public gLastVerifyErr As String
 Public gLastVerifyStatus As String
+Public gShowAdminPwd As Boolean
+Public gGateActivePanel As String
 Private gClockNextTime As Double
 Private gClockRunning As Boolean
+Private gCaretNextTime As Double
+Private gCaretRunning As Boolean
+Private gCaretOn As Boolean
 ${splitGateToCompanionModule ? '' : 'Private mAW As Worksheet, mAM As String, mAT As String, mAP As String'}
 
 Public Function GetDeviceId() As String
     On Error Resume Next
-    Dim fso As Object, drv As Object, res As String
-    Set fso = CreateObject("Scripting.FileSystemObject")
-    Set drv = fso.GetDrive("C:")
-    res = "WIN-" & Hex(Abs(drv.SerialNumber)) & "-" & Environ$("COMPUTERNAME")
-    If Len(res) < 6 Then res = "WIN-" & Environ$("COMPUTERNAME")
-    GetDeviceId = res
+    Dim compName As String, userName As String, procInfo As String, rawSeed As String
+    Dim h As Long, i As Long
+    compName = UCase$(Trim$(Environ$("COMPUTERNAME")))
+    userName = UCase$(Trim$(Environ$("USERNAME")))
+    procInfo = UCase$(Trim$(Environ$("PROCESSOR_IDENTIFIER")))
+    rawSeed = compName & "|" & userName & "|" & Left$(procInfo, 24)
+    h = 5381
+    For i = 1 To Len(rawSeed)
+        h = ((h * 33) Xor Asc(Mid$(rawSeed, i, 1))) And &H7FFFFFFF
+    Next i
+    If compName = "" Then compName = "DEVICE"
+    GetDeviceId = "WIN-" & Hex$(h) & "-" & compName
 End Function
 
 Public Function GetControlSheet() As Worksheet
@@ -1625,10 +1413,24 @@ End Function
 
 Public Function GetSubTabsSpec() As String
     On Error Resume Next
-    Dim wsCtrl As Worksheet, v As String
+    Dim wsCtrl As Worksheet, v As String, r As Long, lastR As Long
     Set wsCtrl = GetControlSheet()
-    v = Trim$(CStr(wsCtrl.Range("B12").Value))
-    If v = "" Then v = AHA_DEFAULT_SUB_TABS
+    v = ""
+    If Not wsCtrl Is Nothing Then
+        If UCase$(Trim$(CStr(wsCtrl.Range("A12").Value))) = "SUB_TABS" Then
+            v = Trim$(CStr(wsCtrl.Range("B12").Value))
+        Else
+            lastR = wsCtrl.Cells(wsCtrl.Rows.Count, 1).End(-4162).Row
+            If lastR > 40 Then lastR = 40
+            For r = 2 To lastR
+                If UCase$(Trim$(CStr(wsCtrl.Cells(r, 1).Value))) = "SUB_TABS" Then
+                    v = Trim$(CStr(wsCtrl.Cells(r, 2).Value))
+                    Exit For
+                End If
+            Next r
+        End If
+    End If
+    If v = "" Or InStr(1, v, "|") = 0 Then v = AHA_DEFAULT_SUB_TABS
     GetSubTabsSpec = v
 End Function
 
@@ -1805,7 +1607,7 @@ End Sub
 
 Private Sub EnsureLogoOnSheet(ByVal ws As Worksheet, ByVal leftPos As Double, ByVal topPos As Double, ByVal widthVal As Double, ByVal heightVal As Double)
     On Error Resume Next
-    Dim logoShp As Shape, wsGate As Worksheet, tmpLogo As String, fso As Object, shp As Shape
+    Dim logoShp As Shape, wsGate As Worksheet, shp As Shape
     Set logoShp = ws.Shapes("AHA_MATH_LAB_Logo")
     If logoShp Is Nothing Then
         Set wsGate = ThisWorkbook.Worksheets(AHA_GATE_SHEET)
@@ -1817,16 +1619,6 @@ Private Sub EnsureLogoOnSheet(ByVal ws As Worksheet, ByVal leftPos As Double, By
                 Set logoShp = ws.Shapes(ws.Shapes.Count)
                 logoShp.Name = "AHA_MATH_LAB_Logo"
             End If
-        End If
-    End If
-    If logoShp Is Nothing Then
-        Set fso = CreateObject("Scripting.FileSystemObject")
-        tmpLogo = Environ$("TEMP") & "\\aha_mathlab_logo.jpg"
-        If Not fso.FileExists(tmpLogo) Then tmpLogo = Environ$("TEMP") & "\\aha_mathlab_logo.png"
-        If fso.FileExists(tmpLogo) Then
-            Err.Clear
-            Set logoShp = ws.Shapes.AddPicture(tmpLogo, AHA_MSO_FALSE, AHA_MSO_TRUE, leftPos, topPos, widthVal, heightVal)
-            If Not logoShp Is Nothing Then logoShp.Name = "AHA_MATH_LAB_Logo"
         End If
     End If
     If Not logoShp Is Nothing Then
@@ -1846,12 +1638,277 @@ Private Sub EnsureLogoOnSheet(ByVal ws As Worksheet, ByVal leftPos As Double, By
     End If
 End Sub
 
+Private Sub SetGateShapeVisible(ByVal ws As Worksheet, ByVal shpName As String, ByVal isVis As Boolean)
+    On Error Resume Next
+    Dim shp As Shape
+    Set shp = ws.Shapes(shpName)
+    If Not shp Is Nothing Then
+        shp.Visible = IIf(isVis, AHA_MSO_TRUE, AHA_MSO_FALSE)
+    End If
+End Sub
+
+Private Sub CalibrateGateColumns(ByVal wsGate As Worksheet)
+    On Error Resume Next
+    Dim k As Long, curW As Double, targetColW As Double
+    ' Kalibrasi Kolom A agar tepi kiri Kolom B tepat di X = 24 pt (selaras Hero Banner)
+    wsGate.Columns("A").ColumnWidth = 4
+    For k = 1 To 3
+        If wsGate.Columns("B").Left > 0 Then
+            targetColW = wsGate.Columns("A").ColumnWidth * (24# / wsGate.Columns("B").Left)
+            If targetColW < 2 Then targetColW = 2
+            If targetColW > 10 Then targetColW = 10
+            wsGate.Columns("A").ColumnWidth = targetColW
+        End If
+    Next k
+    ' Kalibrasi Kolom B:J agar total lebar tepat 912 pt (selaras kanan kiri Hero Banner: 24..936 pt)
+    wsGate.Columns("B:J").ColumnWidth = 17.5
+    For k = 1 To 3
+        curW = wsGate.Range("B1:J1").Width
+        If curW > 0 Then
+            targetColW = wsGate.Columns("B").ColumnWidth * (912# / curW)
+            If targetColW < 10 Then targetColW = 10
+            If targetColW > 30 Then targetColW = 30
+            wsGate.Columns("B:J").ColumnWidth = targetColW
+        End If
+    Next k
+End Sub
+
+Private Sub LayoutGatePanelButtons(ByVal wsGate As Worksheet, ByVal panelMode As String)
+    On Error Resume Next
+    Dim areaRight As Double, btnTop As Double, btnLeft As Double, btnH As Double
+    Dim availW As Double, gap As Double
+    Dim wAct As Double, wClr As Double, wCls As Double
+    Dim wOk As Double, wEye As Double
+    Dim shpCaret As Shape, rInp As Range
+
+    areaRight = wsGate.Range("B1:J1").Left + wsGate.Range("B1:J1").Width - 8
+    If panelMode = "LICENSE" Then
+        Set rInp = wsGate.Range("B15:E15")
+        btnTop = wsGate.Range("F15").Top + 1
+        btnH = wsGate.Range("F15").Height - 2
+        If btnH < 24 Then btnH = 28
+        btnLeft = wsGate.Range("F15").Left + 8
+        availW = areaRight - btnLeft
+        gap = 8
+        wClr = 88
+        wCls = 104
+        wAct = availW - wClr - wCls - (gap * 2)
+        If wAct < 150 Then wAct = 150
+        wsGate.Shapes("BTN_PNL_LIC_ACT").Left = btnLeft: wsGate.Shapes("BTN_PNL_LIC_ACT").Top = btnTop: wsGate.Shapes("BTN_PNL_LIC_ACT").Width = wAct: wsGate.Shapes("BTN_PNL_LIC_ACT").Height = btnH
+        wsGate.Shapes("BTN_PNL_LIC_CLR").Left = btnLeft + wAct + gap: wsGate.Shapes("BTN_PNL_LIC_CLR").Top = btnTop: wsGate.Shapes("BTN_PNL_LIC_CLR").Width = wClr: wsGate.Shapes("BTN_PNL_LIC_CLR").Height = btnH
+        wsGate.Shapes("BTN_PNL_LIC_CLS").Left = btnLeft + wAct + gap + wClr + gap: wsGate.Shapes("BTN_PNL_LIC_CLS").Top = btnTop: wsGate.Shapes("BTN_PNL_LIC_CLS").Width = wCls: wsGate.Shapes("BTN_PNL_LIC_CLS").Height = btnH
+        Set shpCaret = wsGate.Shapes("TXT_PNL_LIC_CARET")
+        If Not shpCaret Is Nothing Then
+            shpCaret.Left = rInp.Left + 8
+            shpCaret.Top = rInp.Top + 3
+            shpCaret.Width = 10
+            shpCaret.Height = rInp.Height - 6
+        End If
+    ElseIf panelMode = "ADMIN" Then
+        Set rInp = wsGate.Range("B20:E20")
+        btnTop = wsGate.Range("F20").Top + 1
+        btnH = wsGate.Range("F20").Height - 2
+        If btnH < 24 Then btnH = 28
+        btnLeft = wsGate.Range("F20").Left + 8
+        availW = areaRight - btnLeft
+        gap = 6
+        wEye = 68
+        wClr = 78
+        wCls = 96
+        wOk = availW - wEye - wClr - wCls - (gap * 3)
+        If wOk < 130 Then wOk = 130
+        wsGate.Shapes("BTN_PNL_ADM_OK").Left = btnLeft: wsGate.Shapes("BTN_PNL_ADM_OK").Top = btnTop: wsGate.Shapes("BTN_PNL_ADM_OK").Width = wOk: wsGate.Shapes("BTN_PNL_ADM_OK").Height = btnH
+        wsGate.Shapes("BTN_PNL_ADM_EYE").Left = btnLeft + wOk + gap: wsGate.Shapes("BTN_PNL_ADM_EYE").Top = btnTop: wsGate.Shapes("BTN_PNL_ADM_EYE").Width = wEye: wsGate.Shapes("BTN_PNL_ADM_EYE").Height = btnH
+        wsGate.Shapes("BTN_PNL_ADM_CLR").Left = btnLeft + wOk + gap + wEye + gap: wsGate.Shapes("BTN_PNL_ADM_CLR").Top = btnTop: wsGate.Shapes("BTN_PNL_ADM_CLR").Width = wClr: wsGate.Shapes("BTN_PNL_ADM_CLR").Height = btnH
+        wsGate.Shapes("BTN_PNL_ADM_CLS").Left = btnLeft + wOk + gap + wEye + gap + wClr + gap: wsGate.Shapes("BTN_PNL_ADM_CLS").Top = btnTop: wsGate.Shapes("BTN_PNL_ADM_CLS").Width = wCls: wsGate.Shapes("BTN_PNL_ADM_CLS").Height = btnH
+        Set shpCaret = wsGate.Shapes("TXT_PNL_ADM_CARET")
+        If Not shpCaret Is Nothing Then
+            shpCaret.Left = rInp.Left + 8
+            shpCaret.Top = rInp.Top + 3
+            shpCaret.Width = 10
+            shpCaret.Height = rInp.Height - 6
+        End If
+    End If
+End Sub
+
+Private Sub RepositionGateLowerSection(ByVal wsGate As Worksheet)
+    On Error Resume Next
+    Dim headTop As Double, cardsTop As Double, ftrTop As Double
+    headTop = wsGate.Range("B23").Top
+    wsGate.Shapes("TXT_GATE_HEAD").Top = headTop
+
+    cardsTop = wsGate.Range("B24").Top + 4
+    wsGate.Shapes("CARD_GATE_BOX").Top = cardsTop
+    wsGate.Shapes("HDR_GATE_TOP").Top = cardsTop
+    wsGate.Shapes("TXT_GATE_HDR").Top = cardsTop + 2
+    wsGate.Shapes("CARD_GATE_LIC").Top = cardsTop + 34
+    wsGate.Shapes("BADGE_GATE_LIC").Top = cardsTop + 43
+    wsGate.Shapes("TXT_GATE_LIC_KEY").Top = cardsTop + 43
+    wsGate.Shapes("TXT_GATE_LIC_TTL").Top = cardsTop + 40
+    wsGate.Shapes("TXT_GATE_LIC_DSC").Top = cardsTop + 59
+    wsGate.Shapes("BTN_GATE_LICENSE").Top = cardsTop + 88
+    wsGate.Shapes("CARD_GATE_ADM").Top = cardsTop + 34
+    wsGate.Shapes("BADGE_GATE_ADM").Top = cardsTop + 43
+    wsGate.Shapes("TXT_GATE_ADM_KEY").Top = cardsTop + 43
+    wsGate.Shapes("TXT_GATE_ADM_TTL").Top = cardsTop + 40
+    wsGate.Shapes("TXT_GATE_ADM_DSC").Top = cardsTop + 59
+    wsGate.Shapes("BTN_GATE_ADMIN").Top = cardsTop + 88
+
+    ftrTop = wsGate.Range("B33").Top + 2
+    wsGate.Shapes("CARD_GATE_FTR").Top = ftrTop
+    wsGate.Shapes("TXT_GATE_DATE").Top = ftrTop + 2
+    wsGate.Shapes("BADGE_GATE_MODE").Top = ftrTop + 3
+    wsGate.Shapes("TXT_GATE_VER").Top = ftrTop + 2
+End Sub
+
+Public Sub HentikanKursorGate()
+    On Error Resume Next
+    gCaretRunning = False
+    gCaretOn = False
+    If gCaretNextTime > 0 Then
+        Application.OnTime EarliestTime:=gCaretNextTime, Procedure:="UpdateKursorGate", Schedule:=False
+        gCaretNextTime = 0
+    End If
+    Dim wsGate As Worksheet
+    Set wsGate = ThisWorkbook.Worksheets(AHA_GATE_SHEET)
+    If Not wsGate Is Nothing Then
+        Call SetGateShapeVisible(wsGate, "TXT_PNL_LIC_CARET", False)
+        Call SetGateShapeVisible(wsGate, "TXT_PNL_ADM_CARET", False)
+    End If
+End Sub
+
+Public Sub UpdateKursorGate()
+    On Error Resume Next
+    Dim wsGate As Worksheet, activeCaret As String, otherCaret As String, valStr As String
+    If Not gCaretRunning Then Exit Sub
+    Set wsGate = ThisWorkbook.Worksheets(AHA_GATE_SHEET)
+    If wsGate Is Nothing Or wsGate.Visible <> AHA_XL_VISIBLE Then
+        Call HentikanKursorGate
+        Exit Sub
+    End If
+    If gGateActivePanel = "LICENSE" Then
+        activeCaret = "TXT_PNL_LIC_CARET"
+        otherCaret = "TXT_PNL_ADM_CARET"
+        valStr = Trim$(CStr(wsGate.Range("B15").Value))
+    ElseIf gGateActivePanel = "ADMIN" Then
+        activeCaret = "TXT_PNL_ADM_CARET"
+        otherCaret = "TXT_PNL_LIC_CARET"
+        valStr = Trim$(CStr(wsGate.Range("B20").Value))
+    Else
+        Call HentikanKursorGate
+        Exit Sub
+    End If
+    Call SetGateShapeVisible(wsGate, otherCaret, False)
+    If valStr <> "" Then
+        Call SetGateShapeVisible(wsGate, activeCaret, False)
+    Else
+        gCaretOn = Not gCaretOn
+        Call SetGateShapeVisible(wsGate, activeCaret, gCaretOn)
+    End If
+    gCaretNextTime = Now + TimeValue("00:00:01")
+    Application.OnTime EarliestTime:=gCaretNextTime, Procedure:="UpdateKursorGate", Schedule:=True
+End Sub
+
+Public Sub MulaiKursorGate()
+    On Error Resume Next
+    Call HentikanKursorGate
+    If gGateActivePanel <> "LICENSE" And gGateActivePanel <> "ADMIN" Then Exit Sub
+    gCaretRunning = True
+    gCaretOn = False
+    Call UpdateKursorGate
+End Sub
+
+Private Sub AturPanelGerbang(ByVal panelMode As String)
+    On Error Resume Next
+    Dim wsGate As Worksheet, showLic As Boolean, showAdm As Boolean
+    Dim rPwd As Range, modeKey As String
+    Dim pwdMaskFmt As String
+    pwdMaskFmt = "[Black]""********"";[Black]""********"";[Black]""********"";[Black]""********"""
+
+    Set wsGate = GetOrCreateGateSheet()
+    If wsGate Is Nothing Then Exit Sub
+
+    modeKey = UCase$(Trim$(panelMode))
+    If modeKey <> "LICENSE" And modeKey <> "ADMIN" Then modeKey = "NONE"
+    showLic = (modeKey = "LICENSE")
+    showAdm = (modeKey = "ADMIN")
+    gGateActivePanel = modeKey
+
+    wsGate.Unprotect Password:=AHA_PROTECT_PASSWORD
+    wsGate.Visible = AHA_XL_VISIBLE
+    wsGate.Activate
+    ActiveWindow.DisplayGridlines = False
+    wsGate.DisplayPageBreaks = False
+    ActiveWindow.Zoom = 82
+
+    ' Tampilkan atau sembunyikan baris panel input (di atas judul Gerbang Akses)
+    wsGate.Rows("13:17").Hidden = Not showLic
+    wsGate.Rows("18:22").Hidden = Not showAdm
+
+    If showLic Then
+        Application.DisplayFormulaBar = True
+        Call LayoutGatePanelButtons(wsGate, "LICENSE")
+    End If
+
+    If showAdm Then
+        gShowAdminPwd = False
+        Set rPwd = wsGate.Range("B20:E20")
+        rPwd.Value = ""
+        rPwd.Font.Color = RGB(255, 255, 255)
+        rPwd.FormulaHidden = True
+        rPwd.NumberFormat = pwdMaskFmt
+        ' Sembunyikan formula bar saat mode input password agar ketikan tidak terlihat
+        Application.DisplayFormulaBar = False
+        Call LayoutGatePanelButtons(wsGate, "ADMIN")
+        Call SetShapeTextStyled(wsGate.Shapes("BTN_PNL_ADM_EYE"), "Lihat", 8.8, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
+    Else
+        Application.DisplayFormulaBar = True
+    End If
+
+    Call SetGateShapeVisible(wsGate, "BTN_PNL_LIC_ACT", showLic)
+    Call SetGateShapeVisible(wsGate, "BTN_PNL_LIC_CLR", showLic)
+    Call SetGateShapeVisible(wsGate, "BTN_PNL_LIC_CLS", showLic)
+
+    Call SetGateShapeVisible(wsGate, "BTN_PNL_ADM_OK", showAdm)
+    Call SetGateShapeVisible(wsGate, "BTN_PNL_ADM_EYE", showAdm)
+    Call SetGateShapeVisible(wsGate, "BTN_PNL_ADM_CLR", showAdm)
+    Call SetGateShapeVisible(wsGate, "BTN_PNL_ADM_CLS", showAdm)
+
+    ' Sembunyikan kursor sementara saat transisi; UpdateKursorGate akan menyalakannya untuk panel aktif
+    Call SetGateShapeVisible(wsGate, "TXT_PNL_LIC_CARET", False)
+    Call SetGateShapeVisible(wsGate, "TXT_PNL_ADM_CARET", False)
+
+    Call RepositionGateLowerSection(wsGate)
+
+    wsGate.Protect Password:=AHA_PROTECT_PASSWORD, DrawingObjects:=True, Contents:=True, Scenarios:=True, UserInterfaceOnly:=True
+    wsGate.EnableSelection = AHA_XL_UNLOCKED_CELLS
+
+    If showLic Then
+        wsGate.Range("B15").Select
+        Call MulaiKursorGate
+    ElseIf showAdm Then
+        wsGate.Range("B20").Select
+        Call MulaiKursorGate
+    Else
+        Call HentikanKursorGate
+        wsGate.Range("A1").Select
+    End If
+    ActiveWindow.ScrollRow = 1
+    ActiveWindow.ScrollColumn = 1
+End Sub
+
 Public Sub BangunGerbangAkses()
     On Error Resume Next
     Dim wsGate As Worksheet, shp As Shape
+    Dim rLicHdr As Range, rLicLbl As Range, rLicInp As Range, rLicStat As Range
+    Dim rAdmHdr As Range, rAdmLbl As Range, rAdmInp As Range, rAdmStat As Range
     Dim clientVal As String, licKeyVal As String, expVal As String
     Dim statusVal As String, modeLabel As String, devVal As String
     Dim heroRgb As Long, canvasRgb As Long, borderRgb As Long
+    Dim headTop As Double, cardsTop As Double, ftrTop As Double
+    Dim pwdMaskFmt As String
+    pwdMaskFmt = "[Black]""********"";[Black]""********"";[Black]""********"";[Black]""********"""
+
     Set wsGate = GetOrCreateGateSheet()
     If wsGate Is Nothing Then Exit Sub
 
@@ -1860,76 +1917,339 @@ Public Sub BangunGerbangAkses()
     borderRgb = GetThemeColor(0, 4)
     Call GetSessionDisplayInfo(clientVal, licKeyVal, expVal, statusVal, modeLabel, devVal)
 
+    Call HentikanKursorGate
     wsGate.Unprotect Password:=AHA_PROTECT_PASSWORD
     wsGate.Visible = AHA_XL_VISIBLE
     wsGate.Tab.Color = heroRgb
     wsGate.Activate
     ActiveWindow.DisplayGridlines = False
+    wsGate.DisplayPageBreaks = False
+    ActiveWindow.Zoom = 82
+    wsGate.Rows("1:45").Hidden = False
     wsGate.Range("A1:Z80").ClearContents
+    wsGate.Range("A1:Z80").UnMerge
+    wsGate.Range("A1:Z80").Borders.LineStyle = 0
     wsGate.Range("A1:Z80").Interior.Color = canvasRgb
     wsGate.Range("A1:Z80").Font.Color = canvasRgb
+    wsGate.Range("A1:Z80").Locked = True
     Call ClearManagedShapes(wsGate)
+
+    ' Kalibrasi kolom B:J agar tepat X=24..936 pt (lebar 912 pt) sama persis dengan Hero Banner & Kartu
+    Call CalibrateGateColumns(wsGate)
+
+    ' Hero (1..11) + Gap (12) + Panel Lisensi Tersembunyi (13..17) + Panel Admin Tersembunyi (18..22)
+    ' + Judul Gerbang Akses (23) + Kartu Dual Akses (24..31) + Gap (32) + Footer (33)
+    wsGate.Rows("1:11").RowHeight = 20
+    wsGate.Rows(12).RowHeight = 8
+
+    ' Baris Panel Input Lisensi (DI ATAS judul, tersembunyi di awal)
+    wsGate.Rows(13).RowHeight = 24
+    wsGate.Rows(14).RowHeight = 17
+    wsGate.Rows(15).RowHeight = 32
+    wsGate.Rows(16).RowHeight = 20
+    wsGate.Rows(17).RowHeight = 8
+
+    ' Baris Panel Login Admin (DI ATAS judul, tersembunyi di awal)
+    wsGate.Rows(18).RowHeight = 24
+    wsGate.Rows(19).RowHeight = 17
+    wsGate.Rows(20).RowHeight = 32
+    wsGate.Rows(21).RowHeight = 20
+    wsGate.Rows(22).RowHeight = 8
+
+    wsGate.Rows(23).RowHeight = 28
+    wsGate.Rows("24:31").RowHeight = 18
+    wsGate.Rows(32).RowHeight = 8
+    wsGate.Rows(33).RowHeight = 30
 
     ' Hero banner hijau emerald sesuai website AHA MathLab
     Call DrawSharedHeroBanner(wsGate, clientVal, licKeyVal, expVal, "TERKUNCI (WAJIB AKTIVASI)", devVal, False, 0)
 
-    ' Banner Panduan Unblock Makro (3 Langkah Visual)
-    Call AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "CARD_UNBLOCK_WARN", 24, 218, 912, 42, True, RGB(255, 247, 237), True, RGB(245, 158, 11), 1.4, 0.04, "")
-    Call AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "BADGE_UNBLOCK_ICON", 34, 226, 74, 26, True, RGB(217, 119, 6), False, 0, 0, 0.2, "")
-    Set shp = AddVisualPanel(wsGate, "TXT_UNBLOCK_TAG", 34, 226, 74, 26, False, 0, False, 0, 0)
-    Call SetShapeTextStyled(shp, "ANTI BLOKIR", 7.2, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
-    Set shp = AddVisualPanel(wsGate, "TXT_UNBLOCK_WARN", 116, 220, 810, 38, False, 0, False, 0, 0)
-    Call SetShapeTextStyled(shp, "PANDUAN BUKA BLOKIR MAKRO:  (1) Tutup Excel jika muncul 'Macro has been blocked'   ->   (2) Klik kanan file .xlsm > Properties > centang [v] Unblock > OK   ->   (3) Buka ulang file & klik 'Enable Content'.", 8.2, True, False, RGB(146, 64, 14), AHA_XL_LEFT, AHA_XL_CENTER)
+    ' --- PANEL TERSEMBUNYI 1: AKTIVASI KODE LISENSI (Baris 13..17, tepat di atas judul) ---
+    wsGate.Range("B13:J17").Interior.Color = RGB(240, 253, 244)
+    wsGate.Range("B13:J17").BorderAround LineStyle:=1, Weight:=2, Color:=RGB(16, 185, 129)
 
-    ' Judul besar Gerbang Akses
-    Set shp = AddVisualPanel(wsGate, "TXT_GATE_HEAD", 24, 264, 912, 30, False, 0, False, 0, 0)
-    Call SetShapeTextStyled(shp, "GERBANG AKSES  -  " & UCase$(AHA_MOD_TITLE), 16, True, False, RGB(6, 78, 59), AHA_XL_CENTER, AHA_XL_CENTER)
+    Set rLicHdr = wsGate.Range("B13:J13")
+    rLicHdr.Merge: rLicHdr.WrapText = False
+    rLicHdr.Interior.Color = RGB(5, 150, 105)
+    rLicHdr.Font.Name = "Segoe UI": rLicHdr.Font.Size = 9.5: rLicHdr.Font.Bold = True: rLicHdr.Font.Color = RGB(255, 255, 255)
+    rLicHdr.HorizontalAlignment = AHA_XL_LEFT: rLicHdr.VerticalAlignment = AHA_XL_CENTER
+    rLicHdr.Value = "   AKTIVASI KODE LISENSI  |  Ketik / tempel kode di kotak putih lalu klik 'Aktifkan & Buka Workbook'"
 
-    ' Wadah putih utama Gerbang Akses
-    Call AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "CARD_GATE_BOX", 24, 300, 912, 210, True, RGB(255, 255, 255), True, borderRgb, 1.5, 0.03, "")
-    Call AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "HDR_GATE_TOP", 24, 300, 912, 34, True, RGB(3, 56, 42), False, 0, 0, 0.04, "")
-    Set shp = AddVisualPanel(wsGate, "TXT_GATE_HDR", 40, 304, 880, 26, False, 0, False, 0, 0)
-    Call SetShapeTextStyled(shp, "Pilih metode untuk membuka workbook  |  Pastikan Anda telah klik 'Enable Content / Macros' di bar atas Excel", 9.5, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
+    Set rLicLbl = wsGate.Range("B14:J14")
+    rLicLbl.Merge: rLicLbl.WrapText = False
+    rLicLbl.Font.Name = "Segoe UI": rLicLbl.Font.Size = 8.5: rLicLbl.Font.Bold = True: rLicLbl.Font.Color = RGB(6, 78, 59)
+    rLicLbl.HorizontalAlignment = AHA_XL_LEFT: rLicLbl.VerticalAlignment = AHA_XL_CENTER
+    rLicLbl.Value = "  KODE LISENSI (Siap diketik / tempel Ctrl+V langsung pada kotak putih di bawah):"
 
-    ' Kartu Kiri: Pengguna Lisensi
-    Call AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "CARD_GATE_LIC", 44, 346, 424, 150, True, RGB(240, 253, 244), True, RGB(16, 185, 129), 1.6, 0.05, "")
-    Set shp = AddVisualShape(wsGate, AHA_MSO_OVAL, "BADGE_GATE_LIC", 62, 362, 38, 38, True, RGB(5, 150, 105), False, 0, 0, 0, "")
+    Set rLicInp = wsGate.Range("B15:E15")
+    rLicInp.Merge
+    rLicInp.Interior.Color = RGB(255, 255, 255)
+    rLicInp.Font.Name = "Consolas": rLicInp.Font.Size = 12: rLicInp.Font.Bold = True: rLicInp.Font.Color = RGB(6, 78, 59)
+    rLicInp.HorizontalAlignment = AHA_XL_CENTER: rLicInp.VerticalAlignment = AHA_XL_CENTER
+    rLicInp.Borders.LineStyle = 1: rLicInp.Borders.Color = RGB(5, 150, 105): rLicInp.Borders.Weight = 3
+    rLicInp.Locked = False
+    If licKeyVal <> "" And licKeyVal <> "-" And Left$(licKeyVal, 1) <> "(" Then
+        rLicInp.Value = UCase$(licKeyVal)
+    Else
+        rLicInp.Value = ""
+    End If
+
+    Set shp = AddVisualPanel(wsGate, "TXT_PNL_LIC_CARET", rLicInp.Left + 8, rLicInp.Top + 3, 10, rLicInp.Height - 6, False, 0, False, 0, 0)
+    shp.TextFrame2.MarginLeft = 0: shp.TextFrame2.MarginRight = 0: shp.TextFrame2.MarginTop = 0: shp.TextFrame2.MarginBottom = 0: shp.TextFrame2.WordWrap = AHA_MSO_FALSE
+    Call SetShapeTextStyled(shp, "|", 14, True, False, RGB(5, 150, 105), AHA_XL_CENTER, AHA_XL_CENTER)
+    shp.Visible = AHA_MSO_FALSE
+
+    Call AddDashboardActionButton(wsGate, "BTN_PNL_LIC_ACT", wsGate.Range("F15").Left + 8, rLicInp.Top + 1, 200, rLicInp.Height - 2, "Aktifkan & Buka Workbook", "AktifkanDariKotakGate", "", RGB(5, 150, 105))
+    Call AddDashboardActionButton(wsGate, "BTN_PNL_LIC_CLR", wsGate.Range("F15").Left + 216, rLicInp.Top + 1, 88, rLicInp.Height - 2, "Bersihkan", "BersihkanKotakGate", "", RGB(100, 116, 139))
+    Call AddDashboardActionButton(wsGate, "BTN_PNL_LIC_CLS", wsGate.Range("F15").Left + 312, rLicInp.Top + 1, 104, rLicInp.Height - 2, "Sembunyikan", "SembunyikanSemuaPanelGate", "", RGB(148, 163, 184))
+    Call LayoutGatePanelButtons(wsGate, "LICENSE")
+
+    Set rLicStat = wsGate.Range("B16:J16")
+    rLicStat.Merge: rLicStat.WrapText = False
+    rLicStat.Font.Name = "Segoe UI": rLicStat.Font.Size = 8.8: rLicStat.Font.Bold = True: rLicStat.Font.Color = RGB(5, 150, 105)
+    rLicStat.HorizontalAlignment = AHA_XL_LEFT: rLicStat.VerticalAlignment = AHA_XL_CENTER
+    rLicStat.Value = "  Status: Siap diverifikasi. Tempel kode lisensi di kotak putih lalu klik 'Aktifkan & Buka Workbook'."
+
+    ' --- PANEL TERSEMBUNYI 2: LOGIN ADMINISTRATOR (Baris 18..22, tepat di atas judul) ---
+    wsGate.Range("B18:J22").Interior.Color = RGB(255, 251, 235)
+    wsGate.Range("B18:J22").BorderAround LineStyle:=1, Weight:=2, Color:=RGB(245, 158, 11)
+
+    Set rAdmHdr = wsGate.Range("B18:J18")
+    rAdmHdr.Merge: rAdmHdr.WrapText = False
+    rAdmHdr.Interior.Color = RGB(6, 78, 59)
+    rAdmHdr.Font.Name = "Segoe UI": rAdmHdr.Font.Size = 9.5: rAdmHdr.Font.Bold = True: rAdmHdr.Font.Color = RGB(245, 176, 45)
+    rAdmHdr.HorizontalAlignment = AHA_XL_LEFT: rAdmHdr.VerticalAlignment = AHA_XL_CENTER
+    rAdmHdr.Value = "   LOGIN ADMINISTRATOR  |  Masukkan Password Admin untuk membuka akses penuh seluruh sheet"
+
+    Set rAdmLbl = wsGate.Range("B19:J19")
+    rAdmLbl.Merge: rAdmLbl.WrapText = False
+    rAdmLbl.Font.Name = "Segoe UI": rAdmLbl.Font.Size = 8.5: rAdmLbl.Font.Bold = True: rAdmLbl.Font.Color = RGB(146, 64, 14)
+    rAdmLbl.HorizontalAlignment = AHA_XL_LEFT: rAdmLbl.VerticalAlignment = AHA_XL_CENTER
+    rAdmLbl.Value = "  PASSWORD ADMIN (Disembunyikan saat mengetik & jadi ******** setelah Enter; klik 'Lihat' untuk melihat):"
+
+    Set rAdmInp = wsGate.Range("B20:E20")
+    rAdmInp.Merge
+    rAdmInp.Interior.Color = RGB(255, 255, 255)
+    rAdmInp.Font.Name = "Consolas": rAdmInp.Font.Size = 12: rAdmInp.Font.Bold = True: rAdmInp.Font.Color = RGB(255, 255, 255)
+    rAdmInp.HorizontalAlignment = AHA_XL_CENTER: rAdmInp.VerticalAlignment = AHA_XL_CENTER
+    rAdmInp.Borders.LineStyle = 1: rAdmInp.Borders.Color = RGB(217, 119, 6): rAdmInp.Borders.Weight = 3
+    rAdmInp.Locked = False
+    rAdmInp.FormulaHidden = True
+    rAdmInp.NumberFormat = pwdMaskFmt
+    rAdmInp.Value = ""
+
+    Set shp = AddVisualPanel(wsGate, "TXT_PNL_ADM_CARET", rAdmInp.Left + 8, rAdmInp.Top + 3, 10, rAdmInp.Height - 6, False, 0, False, 0, 0)
+    shp.TextFrame2.MarginLeft = 0: shp.TextFrame2.MarginRight = 0: shp.TextFrame2.MarginTop = 0: shp.TextFrame2.MarginBottom = 0: shp.TextFrame2.WordWrap = AHA_MSO_FALSE
+    Call SetShapeTextStyled(shp, "|", 14, True, False, RGB(217, 119, 6), AHA_XL_CENTER, AHA_XL_CENTER)
+    shp.Visible = AHA_MSO_FALSE
+
+    Call AddDashboardActionButton(wsGate, "BTN_PNL_ADM_OK", wsGate.Range("F20").Left + 8, rAdmInp.Top + 1, 160, rAdmInp.Height - 2, "Masuk Mode Admin", "AktifkanDariPanelAdmin", "", RGB(6, 78, 59))
+    Call AddDashboardActionButton(wsGate, "BTN_PNL_ADM_EYE", wsGate.Range("F20").Left + 174, rAdmInp.Top + 1, 68, rAdmInp.Height - 2, "Lihat", "ToggleLihatPasswordGate", "", RGB(217, 119, 6))
+    Call AddDashboardActionButton(wsGate, "BTN_PNL_ADM_CLR", wsGate.Range("F20").Left + 248, rAdmInp.Top + 1, 78, rAdmInp.Height - 2, "Bersihkan", "BersihkanPanelAdmin", "", RGB(100, 116, 139))
+    Call AddDashboardActionButton(wsGate, "BTN_PNL_ADM_CLS", wsGate.Range("F20").Left + 332, rAdmInp.Top + 1, 96, rAdmInp.Height - 2, "Sembunyikan", "SembunyikanSemuaPanelGate", "", RGB(148, 163, 184))
+    Call LayoutGatePanelButtons(wsGate, "ADMIN")
+
+    Set rAdmStat = wsGate.Range("B21:J21")
+    rAdmStat.Merge: rAdmStat.WrapText = False
+    rAdmStat.Font.Name = "Segoe UI": rAdmStat.Font.Size = 8.8: rAdmStat.Font.Bold = True: rAdmStat.Font.Color = RGB(146, 64, 14)
+    rAdmStat.HorizontalAlignment = AHA_XL_LEFT: rAdmStat.VerticalAlignment = AHA_XL_CENTER
+    rAdmStat.Value = "  Status: Masukkan Password Admin (menu Pengaturan atau password aplikasi web)."
+
+    ' Judul Gerbang Akses tepat di Baris 23 (di bawah panel input tersembunyi)
+    headTop = wsGate.Range("B23").Top
+    Set shp = AddVisualPanel(wsGate, "TXT_GATE_HEAD", 24, headTop, 912, 26, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, "GERBANG AKSES  -  " & UCase$(AHA_MOD_TITLE), 14.5, True, False, RGB(6, 78, 59), AHA_XL_CENTER, AHA_XL_CENTER)
+
+    ' Wadah Kartu Dual Akses (Rows 24..31)
+    cardsTop = wsGate.Range("B24").Top + 4
+    Call AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "CARD_GATE_BOX", 24, cardsTop, 912, 136, True, RGB(255, 255, 255), True, borderRgb, 1.4, 0.03, "")
+    Call AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "HDR_GATE_TOP", 24, cardsTop, 912, 26, True, RGB(3, 56, 42), False, 0, 0, 0.04, "")
+    Set shp = AddVisualPanel(wsGate, "TXT_GATE_HDR", 38, cardsTop + 2, 884, 22, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, "Pilih Metode Akses  |  Panel input muncul di atas judul tanpa jendela pop-up", 8.8, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
+
+    ' Kartu Kiri: Pengguna Lisensi (membuka panel baris 13..17)
+    Call AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "CARD_GATE_LIC", 42, cardsTop + 34, 428, 92, True, RGB(240, 253, 244), True, RGB(16, 185, 129), 1.5, 0.05, "")
+    Call AddVisualShape(wsGate, AHA_MSO_OVAL, "BADGE_GATE_LIC", 56, cardsTop + 43, 38, 38, True, RGB(5, 150, 105), False, 0, 0, 0, "")
+    Set shp = AddVisualPanel(wsGate, "TXT_GATE_LIC_KEY", 53, cardsTop + 43, 44, 38, False, 0, False, 0, 0)
+    shp.TextFrame2.MarginLeft = 0: shp.TextFrame2.MarginRight = 0: shp.TextFrame2.WordWrap = AHA_MSO_FALSE
     Call SetShapeTextStyled(shp, "KEY", 8.5, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
-    Set shp = AddVisualPanel(wsGate, "TXT_GATE_LIC_TTL", 112, 360, 340, 22, False, 0, False, 0, 0)
-    Call SetShapeTextStyled(shp, "Pengguna Lisensi", 12, True, False, RGB(6, 78, 59), AHA_XL_LEFT, AHA_XL_CENTER)
-    Set shp = AddVisualPanel(wsGate, "TXT_GATE_LIC_DSC", 112, 384, 340, 42, False, 0, False, 0, 0)
-    Call SetShapeTextStyled(shp, "Masukkan kode lisensi resmi Anda untuk mengakses Dashboard dan seluruh sheet Sub Judul (mode terproteksi).", 8.5, False, False, RGB(51, 65, 85), AHA_XL_LEFT, AHA_XL_TOP)
-    Call AddDashboardActionButton(wsGate, "BTN_GATE_LICENSE", 62, 442, 388, 36, "Masukkan Kode Lisensi", "ProsesAktivasiLisensi", "", RGB(5, 150, 105))
+    Set shp = AddVisualPanel(wsGate, "TXT_GATE_LIC_TTL", 104, cardsTop + 40, 350, 20, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, "Pengguna Lisensi", 11.5, True, False, RGB(6, 78, 59), AHA_XL_LEFT, AHA_XL_CENTER)
+    Set shp = AddVisualPanel(wsGate, "TXT_GATE_LIC_DSC", 104, cardsTop + 59, 350, 26, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, "Klik tombol di bawah untuk membuka kotak input Kode Lisensi langsung di atas judul.", 8.2, False, False, RGB(51, 65, 85), AHA_XL_LEFT, AHA_XL_TOP)
+    Call AddDashboardActionButton(wsGate, "BTN_GATE_LICENSE", 56, cardsTop + 88, 398, 28, "Masukkan Kode Lisensi", "TampilkanPanelLisensi", "", RGB(5, 150, 105))
 
-    ' Kartu Kanan: Login Admin
-    Call AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "CARD_GATE_ADM", 484, 346, 424, 150, True, RGB(255, 251, 235), True, RGB(245, 158, 11), 1.6, 0.05, "")
-    Set shp = AddVisualShape(wsGate, AHA_MSO_OVAL, "BADGE_GATE_ADM", 502, 362, 38, 38, True, RGB(6, 78, 59), False, 0, 0, 0, "")
+    ' Kartu Kanan: Login Administrator (membuka panel baris 18..22)
+    Call AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "CARD_GATE_ADM", 486, cardsTop + 34, 428, 92, True, RGB(255, 251, 235), True, RGB(245, 158, 11), 1.5, 0.05, "")
+    Call AddVisualShape(wsGate, AHA_MSO_OVAL, "BADGE_GATE_ADM", 500, cardsTop + 43, 38, 38, True, RGB(6, 78, 59), False, 0, 0, 0, "")
+    Set shp = AddVisualPanel(wsGate, "TXT_GATE_ADM_KEY", 497, cardsTop + 43, 44, 38, False, 0, False, 0, 0)
+    shp.TextFrame2.MarginLeft = 0: shp.TextFrame2.MarginRight = 0: shp.TextFrame2.WordWrap = AHA_MSO_FALSE
     Call SetShapeTextStyled(shp, "ADM", 8.5, True, False, RGB(245, 176, 45), AHA_XL_CENTER, AHA_XL_CENTER)
-    Set shp = AddVisualPanel(wsGate, "TXT_GATE_ADM_TTL", 552, 360, 340, 22, False, 0, False, 0, 0)
-    Call SetShapeTextStyled(shp, "Login Administrator", 12, True, False, RGB(15, 23, 42), AHA_XL_LEFT, AHA_XL_CENTER)
-    Set shp = AddVisualPanel(wsGate, "TXT_GATE_ADM_DSC", 552, 384, 340, 42, False, 0, False, 0, 0)
-    Call SetShapeTextStyled(shp, "Tidak memiliki lisensi? Masuk dengan kata sandi Admin untuk membuka akses penuh mengubah seluruh Excel.", 8.5, False, False, RGB(51, 65, 85), AHA_XL_LEFT, AHA_XL_TOP)
-    Call AddDashboardActionButton(wsGate, "BTN_GATE_ADMIN", 502, 442, 388, 36, "Login Admin (Password)", "BukaModeEditAdmin", "", RGB(6, 78, 59))
+    Set shp = AddVisualPanel(wsGate, "TXT_GATE_ADM_TTL", 548, cardsTop + 40, 350, 20, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, "Login Administrator", 11.5, True, False, RGB(15, 23, 42), AHA_XL_LEFT, AHA_XL_CENTER)
+    Set shp = AddVisualPanel(wsGate, "TXT_GATE_ADM_DSC", 548, cardsTop + 59, 350, 26, False, 0, False, 0, 0)
+    Call SetShapeTextStyled(shp, "Klik tombol di bawah untuk membuka kotak Password Admin langsung di atas judul.", 8.2, False, False, RGB(51, 65, 85), AHA_XL_LEFT, AHA_XL_TOP)
+    Call AddDashboardActionButton(wsGate, "BTN_GATE_ADMIN", 500, cardsTop + 88, 398, 28, "Login Admin (Password)", "TampilkanPanelAdmin", "", RGB(6, 78, 59))
 
-    ' Footer bar Gerbang Akses
-    Call AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "CARD_GATE_FTR", 24, 522, 912, 28, True, RGB(209, 250, 229), True, borderRgb, 1.2, 0.25, "")
-    Set shp = AddVisualPanel(wsGate, "TXT_GATE_DATE", 36, 525, 240, 22, False, 0, False, 0, 0)
+    ' Footer bar Gerbang Akses (otomatis mengikuti posisi baris 33)
+    ftrTop = wsGate.Range("B33").Top + 2
+    Call AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "CARD_GATE_FTR", 24, ftrTop, 912, 26, True, RGB(209, 250, 229), True, borderRgb, 1.2, 0.25, "")
+    Set shp = AddVisualPanel(wsGate, "TXT_GATE_DATE", 36, ftrTop + 2, 240, 22, False, 0, False, 0, 0)
     Call SetShapeTextStyled(shp, FormatTanggalIndo(Now), 8.5, True, False, RGB(6, 78, 59), AHA_XL_LEFT, AHA_XL_CENTER)
-    Set shp = AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "BADGE_GATE_MODE", 365, 526, 230, 20, True, RGB(100, 116, 139), False, 0, 0, 0.35, "")
+    Set shp = AddVisualShape(wsGate, AHA_MSO_ROUND_RECT, "BADGE_GATE_MODE", 365, ftrTop + 3, 230, 20, True, RGB(100, 116, 139), False, 0, 0, 0.35, "")
     Call SetShapeTextStyled(shp, "TERKUNCI (AKTIVASI)", 8, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
-    Set shp = AddVisualPanel(wsGate, "TXT_GATE_VER", 670, 525, 250, 22, False, 0, False, 0, 0)
+    Set shp = AddVisualPanel(wsGate, "TXT_GATE_VER", 670, ftrTop + 2, 250, 22, False, 0, False, 0, 0)
     Call SetShapeTextStyled(shp, "AHA MATH LAB " & AHA_APP_VERSION, 8.5, True, False, RGB(6, 78, 59), AHA_XL_RIGHT, AHA_XL_CENTER)
 
-    wsGate.Range("A1").Select
+    ' Sembunyikan kedua panel input secara default hingga user menekan tombol di kartu
+    Call AturPanelGerbang("NONE")
+End Sub
+
+Public Sub TampilkanPanelLisensi()
+    Call AturPanelGerbang("LICENSE")
+    Call SetGateInlineStatus("  Status: Tempel Kode Lisensi Anda di kotak putih lalu klik 'Aktifkan & Buka Workbook'.", False)
+End Sub
+
+Public Sub TampilkanPanelAdmin()
+    Call AturPanelGerbang("ADMIN")
+    Call SetGateAdminStatus("  Status: Ketik Password Admin di kotak putih lalu klik 'Masuk Mode Admin'.", False)
+End Sub
+
+Public Sub SembunyikanSemuaPanelGate()
+    Call HentikanKursorGate
+    Call AturPanelGerbang("NONE")
+End Sub
+
+Private Sub SetGateInlineStatus(ByVal msg As String, Optional ByVal isErr As Boolean = False)
+    On Error Resume Next
+    Dim wsGate As Worksheet, rStat As Range
+    Set wsGate = GetOrCreateGateSheet()
+    If wsGate Is Nothing Then Exit Sub
+    Set rStat = wsGate.Range("B16")
+    rStat.Font.Color = IIf(isErr, RGB(185, 28, 28), RGB(5, 150, 105))
+    rStat.Value = msg
+End Sub
+
+Private Sub SetGateAdminStatus(ByVal msg As String, Optional ByVal isErr As Boolean = False)
+    On Error Resume Next
+    Dim wsGate As Worksheet, rStat As Range
+    Set wsGate = GetOrCreateGateSheet()
+    If wsGate Is Nothing Then Exit Sub
+    Set rStat = wsGate.Range("B21")
+    rStat.Font.Color = IIf(isErr, RGB(185, 28, 28), RGB(146, 64, 14))
+    rStat.Value = msg
+End Sub
+
+Public Sub BersihkanKotakGate()
+    On Error Resume Next
+    Dim wsGate As Worksheet
+    Set wsGate = GetOrCreateGateSheet()
+    If wsGate Is Nothing Then Exit Sub
+    wsGate.Range("B15").Value = ""
+    Call SetGateInlineStatus("  Status: Kotak dibersihkan. Tempel Kode Lisensi Anda lalu klik 'Aktifkan & Buka Workbook'.", False)
+    wsGate.Range("B15").Select
     ActiveWindow.ScrollRow = 1
     ActiveWindow.ScrollColumn = 1
+    Call MulaiKursorGate
+End Sub
+
+Public Sub AktifkanDariKotakGate()
+    On Error Resume Next
+    Dim wsGate As Worksheet, candKey As String
+    Set wsGate = GetOrCreateGateSheet()
+    If wsGate Is Nothing Then Exit Sub
+    candKey = UCase$(Trim$(CStr(wsGate.Range("B15").Value)))
+    If candKey = "" Then
+        Call SetGateInlineStatus("  Gagal: Isi atau tempel Kode Lisensi di kotak putih terlebih dahulu.", True)
+        wsGate.Range("B15").Select
+        Call MulaiKursorGate
+        Exit Sub
+    End If
+    Call HentikanKursorGate
+    wsGate.Range("B15").Value = candKey
+    Call SetGateInlineStatus("  Memverifikasi lisensi " & candKey & " ke server...", False)
+    DoEvents
+    If Not VerifikasiLisensiKey(candKey, False, False) Then
+        If gLastVerifyErr <> "" Then
+            Call SetGateInlineStatus("  Gagal: " & Left$(gLastVerifyErr, 150), True)
+        Else
+            Call SetGateInlineStatus("  Gagal: Lisensi tidak valid atau terblokir. Periksa kembali kode Anda.", True)
+        End If
+        wsGate.Range("B15").Select
+    End If
+End Sub
+
+Public Sub ToggleLihatPasswordGate()
+    On Error Resume Next
+    Dim wsGate As Worksheet, rPwd As Range, pwdMaskFmt As String
+    pwdMaskFmt = "[Black]""********"";[Black]""********"";[Black]""********"";[Black]""********"""
+    Set wsGate = GetOrCreateGateSheet()
+    If wsGate Is Nothing Then Exit Sub
+    gShowAdminPwd = Not gShowAdminPwd
+    wsGate.Unprotect Password:=AHA_PROTECT_PASSWORD
+    Set rPwd = wsGate.Range("B20:E20")
+    If gShowAdminPwd Then
+        rPwd.Font.Color = RGB(15, 23, 42)
+        rPwd.FormulaHidden = False
+        rPwd.NumberFormat = "@"
+        Application.DisplayFormulaBar = True
+        Call SetShapeTextStyled(wsGate.Shapes("BTN_PNL_ADM_EYE"), "Tutup", 8.8, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
+    Else
+        rPwd.Font.Color = RGB(255, 255, 255)
+        rPwd.FormulaHidden = True
+        rPwd.NumberFormat = pwdMaskFmt
+        Application.DisplayFormulaBar = False
+        Call SetShapeTextStyled(wsGate.Shapes("BTN_PNL_ADM_EYE"), "Lihat", 8.8, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
+    End If
     wsGate.Protect Password:=AHA_PROTECT_PASSWORD, DrawingObjects:=True, Contents:=True, Scenarios:=True, UserInterfaceOnly:=True
     wsGate.EnableSelection = AHA_XL_UNLOCKED_CELLS
+    wsGate.Range("B20").Select
+End Sub
+
+Public Sub BersihkanPanelAdmin()
+    On Error Resume Next
+    Dim wsGate As Worksheet
+    Set wsGate = GetOrCreateGateSheet()
+    If wsGate Is Nothing Then Exit Sub
+    wsGate.Range("B20").Value = ""
+    Call SetGateAdminStatus("  Status: Kotak password dibersihkan. Ketik Password Admin lalu klik 'Masuk Mode Admin'.", False)
+    wsGate.Range("B20").Select
+    Call MulaiKursorGate
+End Sub
+
+Public Sub AktifkanDariPanelAdmin()
+    On Error Resume Next
+    Dim wsGate As Worksheet, pwd As String
+    Set wsGate = GetOrCreateGateSheet()
+    If wsGate Is Nothing Then Exit Sub
+    pwd = Trim$(CStr(wsGate.Range("B20").Value))
+    If pwd = "" Then
+        Call SetGateAdminStatus("  Gagal: Isi Password Admin terlebih dahulu di kotak putih.", True)
+        wsGate.Range("B20").Select
+        Call MulaiKursorGate
+        Exit Sub
+    End If
+    Call HentikanKursorGate
+    Call SetGateAdminStatus("  Memverifikasi Password Admin...", False)
+    DoEvents
+    If Not CekPasswordAdmin(pwd) Then
+        wsGate.Range("B20").Value = ""
+        Call SetGateAdminStatus("  Gagal: Password Admin tidak sesuai. Periksa pengaturan aplikasi web.", True)
+        wsGate.Range("B20").Select
+        Call MulaiKursorGate
+        Exit Sub
+    End If
+    ' Bersihkan password dari sheet sebelum masuk Mode Admin agar tidak tersimpan di file
+    wsGate.Range("B20").Value = ""
+    gShowAdminPwd = False
+    Call TerapkanAksesAdminPenuh(False)
 End Sub
 
 Public Sub KunciGerbangWorkbook()
     On Error Resume Next
     Call HentikanJamDigital
+    Call HentikanKursorGate
+    Application.DisplayFormulaBar = True
     Dim wsGate As Worksheet, ws As Worksheet
     ThisWorkbook.Unprotect Password:=AHA_PROTECT_PASSWORD
     Set wsGate = GetOrCreateGateSheet()
@@ -1937,6 +2257,10 @@ Public Sub KunciGerbangWorkbook()
         wsGate.Visible = AHA_XL_VISIBLE
         wsGate.Activate
         ActiveWindow.DisplayGridlines = False
+        wsGate.DisplayPageBreaks = False
+        ActiveWindow.Zoom = 82
+        ActiveWindow.ScrollRow = 1
+        ActiveWindow.ScrollColumn = 1
     End If
     For Each ws In ThisWorkbook.Worksheets
         If ws.Name <> AHA_GATE_SHEET Then
@@ -1951,22 +2275,11 @@ End Sub
 Public Sub KunciDanTampilkanGerbang()
     Call BangunGerbangAkses
     Call KunciGerbangWorkbook
-    MsgBox "Workbook berhasil dikunci kembali. Masukkan Kode Lisensi atau Login Admin untuk membuka.", vbInformation, "AHA MATH LAB"
 End Sub
 
 Private Function TryShowStyledUserForm(Optional ByVal initialTab As String = "HOME") As Boolean
-    On Error Resume Next
-    Dim frm As Object
-    gGateInitialTab = UCase$(Trim$(initialTab))
-    If gGateInitialTab = "" Then gGateInitialTab = "HOME"
-    Err.Clear
-    Set frm = VBA.UserForms.Add("frmGerbangAkses")
-    If Err.Number <> 0 Or frm Is Nothing Then
-        TryShowStyledUserForm = False
-        Exit Function
-    End If
-    frm.Show
-    TryShowStyledUserForm = True
+    ' Dinonaktifkan sepenuhnya: seluruh aktivasi & login dilakukan via panel tersembunyi di dalam sheet (tanpa pop-up)
+    TryShowStyledUserForm = False
 End Function
 
 ${splitGateToCompanionModule ? '' : buildSecurityProtectionVbaBlock()}
@@ -1975,73 +2288,46 @@ ${splitGateToCompanionModule ? '' : buildHtmlGatePopupVbaBlock()}
 
 Public Sub GerbangAksesWorkbook()
     On Error Resume Next
-    Dim wsCtrl As Worksheet, defaultHint As String, userEntry As String
+    Dim wsGate As Worksheet
     If AHA_DIRECT_ADMIN_MODE Then
         Call MasukModeAdminLangsung
         Exit Sub
     End If
     If gSessionAccessMode = "ADMIN" Or gSessionAccessMode = "LICENSE" Then Exit Sub
 
-    If TryShowStyledUserForm("HOME") Then
-        If gSessionAccessMode = "" Then Call KunciGerbangWorkbook
-        Exit Sub
-    End If
-
-    If TryShowModernHtmlPopup("LICENSE") Then
-        If gSessionAccessMode = "" Then Call KunciGerbangWorkbook
-        Exit Sub
-    End If
-
-    Set wsCtrl = GetControlSheet()
-    defaultHint = Trim$(CStr(wsCtrl.Range("B5").Value))
-    If defaultHint = "" Then defaultHint = AHA_DEFAULT_LICENSE_KEY
-
-    userEntry = InputBox( _
-        "AHA MATH LAB - GERBANG AKSES" & vbCrLf & _
-        "Modul: " & AHA_MOD_TITLE & vbCrLf & vbCrLf & _
-        "-> Masukkan KODE LISENSI untuk membuka workbook," & vbCrLf & _
-        "-> Atau ketik ADMIN untuk login Administrator:", _
-        "Selamat Datang - AHA MATH LAB", _
-        defaultHint)
-
-    userEntry = Trim$(userEntry)
-    If userEntry = "" Then
-        Call KunciGerbangWorkbook
-        Exit Sub
-    End If
-
-    If UCase$(userEntry) = "ADMIN" Then
-        Call BukaModeEditAdmin
-    Else
-        If Not VerifikasiLisensiKey(userEntry, True) Then
-            Call KunciGerbangWorkbook
+    Set wsGate = GetOrCreateGateSheet()
+    If Not wsGate Is Nothing Then
+        wsGate.Visible = AHA_XL_VISIBLE
+        wsGate.Activate
+        ActiveWindow.DisplayGridlines = False
+        wsGate.DisplayPageBreaks = False
+        ActiveWindow.Zoom = 82
+        If gLastVerifyErr <> "" Then
+            Call AturPanelGerbang("LICENSE")
+            Call SetGateInlineStatus(" Gagal: " & Left$(gLastVerifyErr, 150), True)
+        Else
+            Call AturPanelGerbang("NONE")
         End If
     End If
 End Sub
 
+Public Sub GantiLisensi()
+    On Error Resume Next
+    Dim wsGate As Worksheet
+    Set wsGate = GetOrCreateGateSheet()
+    If wsGate Is Nothing Then Exit Sub
+    If wsGate.Visible <> AHA_XL_VISIBLE Then
+        Call BangunGerbangAkses
+        Set wsGate = GetOrCreateGateSheet()
+    End If
+    wsGate.Visible = AHA_XL_VISIBLE
+    wsGate.Activate
+    Call AturPanelGerbang("LICENSE")
+    Call SetGateInlineStatus(" Status: Tempel Kode Lisensi baru Anda di kotak putih lalu klik 'Aktifkan & Buka Workbook'.", False)
+End Sub
+
 Public Sub ProsesAktivasiLisensi()
-    Dim wsCtrl As Worksheet, defaultHint As String, enteredKey As String
-    If TryShowStyledUserForm("LICENSE") Then
-        If gSessionAccessMode = "" Then Call KunciGerbangWorkbook
-        Exit Sub
-    End If
-    If TryShowModernHtmlPopup("LICENSE") Then
-        If gSessionAccessMode = "" Then Call KunciGerbangWorkbook
-        Exit Sub
-    End If
-    Set wsCtrl = GetControlSheet()
-    defaultHint = Trim$(CStr(wsCtrl.Range("B5").Value))
-    If defaultHint = "" Then defaultHint = AHA_DEFAULT_LICENSE_KEY
-
-    enteredKey = Trim$(InputBox( _
-        "Masukkan KODE LISENSI AHA MATH LAB untuk membuka workbook:" & vbCrLf & AHA_MOD_TITLE, _
-        "Aktivasi Kode Lisensi", _
-        defaultHint))
-    If enteredKey = "" Then Exit Sub
-
-    If Not VerifikasiLisensiKey(enteredKey, True) Then
-        Call KunciGerbangWorkbook
-    End If
+    Call GantiLisensi
 End Sub
 
 Public Sub KembaliKeDashboard()
@@ -2104,7 +2390,7 @@ End Sub
 ${dynamicSubNavMacros}
 
 Public Sub JalankanVerifikasiLisensi()
-    Call ProsesAktivasiLisensi
+    Call GantiLisensi
 End Sub
 
 Public Sub RefreshDashboardWithProtection()
@@ -2179,13 +2465,39 @@ End Sub
 Public Sub InfoPenggunaLisensi()
     Dim clientVal As String, licKeyVal As String, expVal As String, statusVal As String, modeLabel As String, devVal As String
     Call GetSessionDisplayInfo(clientVal, licKeyVal, expVal, statusVal, modeLabel, devVal)
-    MsgBox "INFORMASI PENGGUNA & LISENSI" & vbCrLf & vbCrLf & _
+    MsgBox "INFORMASI & STATUS LISENSI" & vbCrLf & vbCrLf & _
+           "Modul       : " & AHA_MOD_TITLE & " (" & AHA_MODULE_CODE & ")" & vbCrLf & _
            "Pengguna    : " & clientVal & vbCrLf & _
            "Lisensi     : " & licKeyVal & vbCrLf & _
            "Masa Aktif  : " & expVal & vbCrLf & _
            "Perangkat   : " & devVal & vbCrLf & _
            "Mode Akses  : " & modeLabel & vbCrLf & _
-           "Status      : " & statusVal, vbInformation, "AHA MATH LAB"
+           "Status      : " & statusVal & vbCrLf & _
+           "Versi       : " & AHA_APP_VERSION, vbInformation, "AHA MATH LAB - Status Lisensi"
+End Sub
+
+Public Sub InfoModeAktif()
+    Dim clientVal As String, licKeyVal As String, expVal As String, statusVal As String, modeLabel As String, devVal As String
+    Dim editState As String, sheetState As String
+    Call GetSessionDisplayInfo(clientVal, licKeyVal, expVal, statusVal, modeLabel, devVal)
+    If gAdminEditMode Or gSessionAccessMode = "ADMIN" Then
+        editState = "Terbuka Penuh (Bebas ubah rumus, desain & sheet)"
+        sheetState = "Seluruh sheet & Dashboard tidak terproteksi"
+    ElseIf gSessionAccessMode = "LICENSE" Then
+        editState = "Terbatas (Hanya area input yang dibuka Admin)"
+        sheetState = "Rumus & struktur workbook terlindungi"
+    Else
+        editState = "Terkunci (Menunggu aktivasi lisensi/admin)"
+        sheetState = "Hanya halaman gerbang akses"
+    End If
+    MsgBox "STATUS MODE AKTIF WORKBOOK" & vbCrLf & vbCrLf & _
+           "Mode Digunakan : " & modeLabel & vbCrLf & _
+           "Modul          : " & AHA_MOD_TITLE & " (" & AHA_MODULE_CODE & ")" & vbCrLf & _
+           "Pengguna       : " & clientVal & vbCrLf & _
+           "Hak Edit       : " & editState & vbCrLf & _
+           "Proteksi Sheet : " & sheetState & vbCrLf & _
+           "Status Lisensi : " & statusVal & " (" & licKeyVal & ")" & vbCrLf & _
+           "Versi          : " & AHA_APP_VERSION, vbInformation, "AHA MATH LAB - Status Mode"
 End Sub
 
 Private Sub DrawSharedHeroBanner(ByVal ws As Worksheet, ByVal clientVal As String, ByVal licKeyVal As String, ByVal expVal As String, ByVal statusVal As String, ByVal devVal As String, ByVal showBackBtn As Boolean, ByVal themeIdx As Long)
@@ -2430,6 +2742,8 @@ Public Sub BangunDashboardInteraktif()
     Err.Clear
     wsDash.Activate
     ActiveWindow.DisplayGridlines = False
+    wsDash.DisplayPageBreaks = False
+    ActiveWindow.Zoom = 88
     wsDash.Range("A1:Z90").ClearContents
     wsDash.Range("A1:Z90").Interior.Color = canvasRgb
     wsDash.Range("A1:Z90").Font.Color = canvasRgb
@@ -2511,14 +2825,17 @@ Public Sub BangunDashboardInteraktif()
         End If
     Next idxMatch
 
-    ' --- 4. BAR 4 TOMBOL AKSI UTAMA ---
+    ' --- 4. BAR TOMBOL AKSI UTAMA (Admin: Mode User & Kunci | Pengguna Lisensi: Ganti Lisensi & Kunci) ---
     actTop = drawerTop + drawerH + 16
-    actBtnW = 216
     actGap = 16
-    Call AddDashboardActionButton(wsDash, "BTN_ACT_VERIFY", 24, actTop, actBtnW, 30, "Cek Lisensi", "JalankanVerifikasiLisensi", "", RGB(5, 150, 105))
-    Call AddDashboardActionButton(wsDash, "BTN_ACT_ADMIN", 24 + (actBtnW + actGap), actTop, actBtnW, 30, "Mode Admin", "BukaModeEditAdmin", "", RGB(217, 119, 6))
-    Call AddDashboardActionButton(wsDash, "BTN_ACT_USER", 24 + 2 * (actBtnW + actGap), actTop, actBtnW, 30, "Mode User", "KunciSheetModeUser", "", RGB(6, 78, 59))
-    Call AddDashboardActionButton(wsDash, "BTN_ACT_LOCK", 24 + 3 * (actBtnW + actGap), actTop, actBtnW, 30, "Kunci", "KunciDanTampilkanGerbang", "", RGB(185, 28, 28))
+    actBtnW = 448
+    If gAdminEditMode Or gSessionAccessMode = "ADMIN" Then
+        Call AddDashboardActionButton(wsDash, "BTN_ACT_USER", 24, actTop, actBtnW, 30, "Mode User", "KunciSheetModeUser", "", RGB(6, 78, 59))
+        Call AddDashboardActionButton(wsDash, "BTN_ACT_LOCK", 24 + (actBtnW + actGap), actTop, actBtnW, 30, "Kunci", "KunciDanTampilkanGerbang", "", RGB(185, 28, 28))
+    Else
+        Call AddDashboardActionButton(wsDash, "BTN_ACT_VERIFY", 24, actTop, actBtnW, 30, "Ganti Lisensi", "GantiLisensi", "", RGB(5, 150, 105))
+        Call AddDashboardActionButton(wsDash, "BTN_ACT_LOCK", 24 + (actBtnW + actGap), actTop, actBtnW, 30, "Kunci", "KunciDanTampilkanGerbang", "", RGB(185, 28, 28))
+    End If
 
     ' --- 5. FOOTER TANGGAL | BADGE MODE | JAM DIGITAL ---
     footerTop = actTop + 42
@@ -2527,7 +2844,7 @@ Public Sub BangunDashboardInteraktif()
     Set shp = AddVisualPanel(wsDash, "TXT_FOOTER_DATE", 40, footerTop + 3, 250, 24, False, 0, False, 0, 0)
     Call SetShapeTextStyled(shp, FormatTanggalIndo(Now), 9, True, False, heroRgb, AHA_XL_LEFT, AHA_XL_CENTER)
 
-    Set shp = AddVisualShape(wsDash, AHA_MSO_ROUND_RECT, "BADGE_FOOTER_MODE", 365, footerTop + 4, 230, 22, True, IIf(gAdminEditMode Or gSessionAccessMode = "ADMIN", RGB(245, 176, 45), IIf(gSessionAccessMode = "LICENSE", RGB(5, 150, 105), RGB(100, 116, 139))), False, 0, 0, 0.35, "BukaModeEditAdmin")
+    Set shp = AddVisualShape(wsDash, AHA_MSO_ROUND_RECT, "BADGE_FOOTER_MODE", 365, footerTop + 4, 230, 22, True, IIf(gAdminEditMode Or gSessionAccessMode = "ADMIN", RGB(245, 176, 45), IIf(gSessionAccessMode = "LICENSE", RGB(5, 150, 105), RGB(100, 116, 139))), False, 0, 0, 0.35, IIf(gAdminEditMode Or gSessionAccessMode = "ADMIN", "InfoModeAktif", IIf(gSessionAccessMode = "LICENSE", "InfoPenggunaLisensi", "BukaModeEditAdmin")))
     Call SetShapeTextStyled(shp, modeLabel, 8.5, True, False, IIf(gAdminEditMode Or gSessionAccessMode = "ADMIN", RGB(15, 23, 42), RGB(255, 255, 255)), AHA_XL_CENTER, AHA_XL_CENTER)
 
     Set shp = AddVisualPanel(wsDash, "TXT_FOOTER_CLOCK", 670, footerTop + 3, 250, 24, False, 0, False, 0, 0)
@@ -2643,6 +2960,7 @@ Public Function VerifikasiLisensiKey(ByVal candidateKey As String, Optional ByVa
         On Error Resume Next
         Set wsGate = ThisWorkbook.Worksheets(AHA_GATE_SHEET)
         If Not wsGate Is Nothing Then wsGate.Visible = AHA_XL_VERY_HIDDEN
+        Application.DisplayFormulaBar = True
         On Error GoTo ErrNet
 
         Call TerapkanModePenggunaLisensi
@@ -2714,7 +3032,7 @@ Public Function CekPasswordAdmin(ByVal pwd As String, Optional ByVal uname As St
     Dim p As String, u As String, gasUrl As String, http As Object, body As String, res As String
     p = Trim$(pwd)
     If p = "" Then Exit Function
-    If p = AHA_PROTECT_PASSWORD Or p = AHA_SUPER_PASSWORD Or p = "admin123456" Then
+    If p = AHA_PROTECT_PASSWORD Then
         CekPasswordAdmin = True
         Exit Function
     End If
@@ -2730,7 +3048,7 @@ Public Function CekPasswordAdmin(ByVal pwd As String, Optional ByVal uname As St
             body = "{""action"":""login"",""username"":""" & Replace(u, """", "") & """,""password"":""" & Replace(p, """", "") & """}"
             http.Send body
             res = LCase$(CStr(http.responseText))
-            If InStr(res, """success"":true") > 0 Or InStr(res, "true") > 0 Then
+            If InStr(res, """success"":true") > 0 Then
                 CekPasswordAdmin = True
                 Exit Function
             End If
@@ -2747,6 +3065,7 @@ Public Sub TerapkanAksesAdminPenuh(ByVal showMsg As Boolean)
     gSessionAccessMode = "ADMIN"
 
     On Error Resume Next
+    Application.DisplayFormulaBar = True
     ThisWorkbook.Unprotect Password:=AHA_PROTECT_PASSWORD
 
     Set wsDash = ThisWorkbook.Worksheets(AHA_DASHBOARD_SHEET)
@@ -2786,25 +3105,17 @@ Public Sub MasukModeAdminLangsung()
 End Sub
 
 Public Sub BukaModeEditAdmin()
-    Dim pwd As String
-    If TryShowStyledUserForm("ADMIN") Then
-        Exit Sub
+    On Error Resume Next
+    Dim wsGate As Worksheet
+    Set wsGate = GetOrCreateGateSheet()
+    If wsGate Is Nothing Then Exit Sub
+    If wsGate.Visible <> AHA_XL_VISIBLE Then
+        Call BangunGerbangAkses
+        Set wsGate = GetOrCreateGateSheet()
     End If
-    If TryShowModernHtmlPopup("ADMIN") Then
-        Exit Sub
-    End If
-
-    pwd = InputBox( _
-        "Masukkan Password Admin Excel (sesuai menu Pengaturan atau password login aplikasi web) untuk akses penuh:" & vbCrLf & _
-        AHA_MOD_TITLE, _
-        "Login Admin - AHA MATH LAB")
-    If pwd = "" Then Exit Sub
-    If Not CekPasswordAdmin(pwd) Then
-        MsgBox "Password admin tidak sesuai. Periksa Password Admin Excel pada menu Pengaturan.", vbCritical, "AHA MATH LAB"
-        Exit Sub
-    End If
-
-    Call TerapkanAksesAdminPenuh(True)
+    wsGate.Visible = AHA_XL_VISIBLE
+    wsGate.Activate
+    Call TampilkanPanelAdmin
 End Sub
 
 Public Sub TerapkanModePenggunaLisensi()
@@ -3141,49 +3452,25 @@ function buildGateWorksheet(
     ? `Kode Lisensi: ${licenseMeta.licenseKey}`
     : 'Menunggu Aktivasi Lisensi / Login Admin';
 
-  // Tampilan awal Gerbang_Akses yang informatif & menarik bahkan SAAT MAKRO MASIH TERBLOKIR
+  // Tampilan awal Gerbang_Akses yang bersih & rapi tanpa dinding teks anti-blokir
   const wsGate = XLSX.utils.aoa_to_sheet([
     ['', '', '', '', ''],
     ['', '', `AHA MATH LAB  —  ${modTitle.toUpperCase()}`, '', ''],
     ['', '', `${OFFICIAL_SLOGAN}  |  ${licStatus}  |  Versi ${APP_VERSION}`, '', ''],
     ['', '', '', '', ''],
-    ['', '', '===========================================================================================', '', ''],
-    ['', '', '  PANDUAN MEMBUKA BLOKIR MAKRO  (Jika Muncul "Macro has been blocked" / Protected View)', '', ''],
-    ['', '', '===========================================================================================', '', ''],
-    ['', '', '  LANGKAH 1  |  Tutup file Excel ini terlebih dahulu agar status blokir file bisa dilepas.', '', ''],
-    ['', '', '  LANGKAH 2  |  Buka File Explorer -> Klik KANAN file .xlsm ini -> pilih Properties.', '', ''],
-    ['', '', '  LANGKAH 3  |  Di bagian bawah tab General, centang [v] Unblock -> klik Apply -> klik OK.', '', ''],
-    ['', '', '  LANGKAH 4  |  Buka ulang file ini -> jika muncul pita kuning, klik tombol "Enable Content".', '', ''],
-    ['', '', '', '', ''],
-    ['', '', '  TIPS TAMBAHAN (OneDrive / Jaringan / Tanpa Kotak Unblock):', '', ''],
-    ['', '', '  Buka Excel -> File -> Options -> Trust Center -> Trust Center Settings -> Trusted Locations', '', ''],
-    ['', '', '  -> klik "Add new location..." -> pilih folder penyimpanan file .xlsm ini -> klik OK.', '', ''],
-    ['', '', '===========================================================================================', '', ''],
-    ['', '', '  Setelah makro aktif, klik tombol Aktivasi Lisensi atau Login Admin di Gerbang Akses.', '', ''],
-    ['', '', '  * Password Admin Excel dapat diatur dari menu Pengaturan aplikasi web AHA MATH LAB.', '', ''],
+    ['', '', 'Pilih "Masukkan Kode Lisensi" atau "Login Admin (Password)" pada kartu Gerbang Akses.', '', ''],
+    ['', '', 'Panel input akan muncul langsung di dalam sheet tanpa jendela pop-up.', '', ''],
   ]);
-  wsGate['!cols'] = [{ wch: 4 }, { wch: 8 }, { wch: 102 }, { wch: 16 }, { wch: 16 }];
+  wsGate['!cols'] = [{ wch: 4 }, { wch: 8 }, { wch: 96 }, { wch: 16 }, { wch: 16 }];
   wsGate['!rows'] = [
     { hpt: 14 },
     { hpt: 30 },
     { hpt: 20 },
-    { hpt: 10 },
-    { hpt: 16 },
-    { hpt: 24 },
-    { hpt: 16 },
+    { hpt: 12 },
     { hpt: 22 },
-    { hpt: 22 },
-    { hpt: 22 },
-    { hpt: 22 },
-    { hpt: 10 },
     { hpt: 20 },
-    { hpt: 20 },
-    { hpt: 20 },
-    { hpt: 16 },
-    { hpt: 20 },
-    { hpt: 18 },
   ];
-  wsGate['!merges'] = Array.from({ length: 18 }, (_, r) => ({
+  wsGate['!merges'] = Array.from({ length: 6 }, (_, r) => ({
     s: { r, c: 2 },
     e: { r, c: 4 },
   }));
@@ -3259,7 +3546,6 @@ function buildWorkbookWithInteractiveDashboard(
     ['Parameter', 'Nilai'],
     ['CANONICAL_NAME', primary.canonicalName],
     ['MODULE_CODE', safeParents.map((e) => e.moduleCode).filter((v, i, a) => a.indexOf(v) === i).join(',')],
-    ['PREFIX_CODE', safeParents.map((e) => e.prefixCode || e.moduleCode).filter((v, i, a) => a.indexOf(v) === i).join(',')],
     ['LAB_ID', safeParents.map((e) => e.primaryLabId).filter((v, i, a) => a.indexOf(v) === i).join(',')],
     ['LICENSE_KEY', licKey],
     ['CLIENT_NAME', clientName],
@@ -3272,6 +3558,7 @@ function buildWorkbookWithInteractiveDashboard(
     ['OFFLINE_GRACE_DAYS', '1'],
     ['ANTI_TAMPER_HASH', ''],
     ['APP_VERSION', APP_VERSION],
+    ['PREFIX_CODE', safeParents.map((e) => e.prefixCode || e.moduleCode).filter((v, i, a) => a.indexOf(v) === i).join(',')],
   ];
   const wsCtrl = XLSX.utils.aoa_to_sheet(ctrlRows);
   wsCtrl['!cols'] = [{ wch: 22 }, { wch: 64 }];
@@ -3321,6 +3608,8 @@ End Sub
 Private Sub Workbook_BeforeClose(Cancel As Boolean)
     On Error Resume Next
     Call HentikanJamDigital
+    Call HentikanKursorGate
+    Application.DisplayFormulaBar = True
     If Not AHA_DIRECT_ADMIN_MODE And Not gAdminEditMode Then
         Application.CutCopyMode = False
         Call KunciGerbangWorkbook
@@ -3361,26 +3650,39 @@ export async function downloadCatalogSheetXlsx(
       savedCustom.selectedSheets,
       contentEntries
     );
-    const moduleCode = buildCatalogSheetVbaScript(
-      entry,
-      gasUrl,
-      licenseMeta,
-      mappedSubSheets.map(({ entry: sub, tabName }) => ({
-        label: sub.subTopicLabel || sub.moduleName,
-        tabName,
-        moduleName: sub.moduleName,
-        groupName: sub.groupName,
-        categoryName: sub.categoryName,
-      })),
-      undefined,
-      true,
-      true
-    );
+    const applied = getAppliedVba(entry.id);
+    const baseModuleCode =
+      applied && applied.xlsmVbaCode
+        ? patchAppliedVbaConstants(applied.xlsmVbaCode, {
+            gasUrl: (gasUrl || '').trim(),
+            licenseKey: (licenseMeta?.licenseKey || '').trim().toUpperCase(),
+            clientName: (licenseMeta?.clientName || '').trim(),
+            expiredDate: (licenseMeta?.expiredDate || '').trim(),
+            adminPassword: (licenseMeta?.adminPassword || '').trim() || DEFAULT_EXCEL_ADMIN_PASSWORD,
+            adminDirectMode: Boolean(licenseMeta?.adminDirectMode),
+            isCustomTemplate: true,
+            appVersion: APP_VERSION,
+          })
+        : buildCatalogSheetVbaScript(
+            entry,
+            gasUrl,
+            licenseMeta,
+            mappedSubSheets.map(({ entry: sub, tabName }) => ({
+              label: sub.subTopicLabel || sub.moduleName,
+              tabName,
+              moduleName: sub.moduleName,
+              groupName: sub.groupName,
+              categoryName: sub.categoryName,
+            })),
+            undefined,
+            true,
+            true
+          );
     const gateModuleCode = buildCatalogSheetVbaGateModule();
     const xlsmBytes = await convertXlsxBytesToXlsmWithVba(new Uint8Array(rawCopy), {
       projectName: 'AHA_MATH_LAB',
       moduleName: 'Mod_AHA_Sheet',
-      moduleCode,
+      moduleCode: baseModuleCode,
       extraModules: [{ name: 'Mod_AHA_Gate', code: gateModuleCode }],
       workbookCode: CATALOG_WORKBOOK_OPEN_VBA,
     });
@@ -3405,21 +3707,34 @@ export async function downloadCatalogSheetXlsx(
           gasUrl,
           licenseMeta
         );
-  const moduleCode = buildCatalogSheetVbaScript(
-    entry,
-    gasUrl,
-    licenseMeta,
-    mappedSubSheets.map(({ entry: sub, tabName }) => ({
-      label: sub.subTopicLabel || sub.moduleName,
-      tabName,
-      moduleName: sub.moduleName,
-      groupName: sub.groupName,
-      categoryName: sub.categoryName,
-    })),
-    undefined,
-    hasLegacyCustom,
-    true
-  );
+  const applied = getAppliedVba(entry.id);
+  const moduleCode =
+    applied && applied.xlsmVbaCode
+      ? patchAppliedVbaConstants(applied.xlsmVbaCode, {
+          gasUrl: (gasUrl || '').trim(),
+          licenseKey: (licenseMeta?.licenseKey || '').trim().toUpperCase(),
+          clientName: (licenseMeta?.clientName || '').trim(),
+          expiredDate: (licenseMeta?.expiredDate || '').trim(),
+          adminPassword: (licenseMeta?.adminPassword || '').trim() || DEFAULT_EXCEL_ADMIN_PASSWORD,
+          adminDirectMode: Boolean(licenseMeta?.adminDirectMode),
+          isCustomTemplate: hasLegacyCustom,
+          appVersion: APP_VERSION,
+        })
+      : buildCatalogSheetVbaScript(
+          entry,
+          gasUrl,
+          licenseMeta,
+          mappedSubSheets.map(({ entry: sub, tabName }) => ({
+            label: sub.subTopicLabel || sub.moduleName,
+            tabName,
+            moduleName: sub.moduleName,
+            groupName: sub.groupName,
+            categoryName: sub.categoryName,
+          })),
+          undefined,
+          hasLegacyCustom,
+          true
+        );
   const gateModuleCode = buildCatalogSheetVbaGateModule();
   const logoPngBytes = hasLegacyCustom ? undefined : await fetchAhaLogoPngBytes();
   const xlsmBytes = await convertWorkbookToXlsmBytes(wb, {
@@ -3461,28 +3776,41 @@ export async function downloadCombinedLicenseWorkbookXlsx(
     licenseMeta
   );
   const keyTag = (licenseMeta?.licenseKey || 'PAKET').replace(/[^A-Z0-9-]+/gi, '');
-  const moduleCode = buildCatalogSheetVbaScript(
-    safeParents[0],
-    gasUrl,
-    licenseMeta,
-    mappedSubSheets.map(({ entry: sub, tabName }) => ({
-      label: sub.subTopicLabel || sub.moduleName,
-      tabName,
-      moduleName: sub.moduleName,
-      groupName: sub.groupName,
-      categoryName: sub.categoryName,
-    })),
-    safeParents.length > 1
-      ? {
-          moduleTitle: `Paket Multi-Modul (${safeParents.map((m) => m.moduleName).join(', ')})`,
-          hierarchyText: safeParents.map((m) => m.moduleName).join(' - '),
-          categoryLabel: 'Bundel Multi-Lab',
-        }
-      : undefined,
-    false,
-    true,
-    safeParents.map((p) => p.moduleCode)
-  );
+  const singleApplied = safeParents.length === 1 ? getAppliedVba(safeParents[0].id) : null;
+  const moduleCode =
+    singleApplied && singleApplied.xlsmVbaCode
+      ? patchAppliedVbaConstants(singleApplied.xlsmVbaCode, {
+          gasUrl: (gasUrl || '').trim(),
+          licenseKey: (licenseMeta?.licenseKey || '').trim().toUpperCase(),
+          clientName: (licenseMeta?.clientName || '').trim(),
+          expiredDate: (licenseMeta?.expiredDate || '').trim(),
+          adminPassword: (licenseMeta?.adminPassword || '').trim() || DEFAULT_EXCEL_ADMIN_PASSWORD,
+          adminDirectMode: Boolean(licenseMeta?.adminDirectMode),
+          isCustomTemplate: false,
+          appVersion: APP_VERSION,
+        })
+      : buildCatalogSheetVbaScript(
+          safeParents[0],
+          gasUrl,
+          licenseMeta,
+          mappedSubSheets.map(({ entry: sub, tabName }) => ({
+            label: sub.subTopicLabel || sub.moduleName,
+            tabName,
+            moduleName: sub.moduleName,
+            groupName: sub.groupName,
+            categoryName: sub.categoryName,
+          })),
+          safeParents.length > 1
+            ? {
+                moduleTitle: `Paket Multi-Modul (${safeParents.map((m) => m.moduleName).join(', ')})`,
+                hierarchyText: safeParents.map((m) => m.moduleName).join(' - '),
+                categoryLabel: 'Bundel Multi-Lab',
+              }
+            : undefined,
+          false,
+          true,
+          safeParents.map((p) => p.moduleCode)
+        );
   const gateModuleCode = buildCatalogSheetVbaGateModule();
   const logoPngBytes = await fetchAhaLogoPngBytes();
   const xlsmBytes = await convertWorkbookToXlsmBytes(wb, {
@@ -3502,11 +3830,32 @@ export function downloadCatalogSheetBas(
   entry: CatalogSheetEntry,
   gasUrl: string,
   licenseMeta?: LicenseWorkbookMeta,
-  includedSubEntries?: CatalogSheetEntry[]
-): void {
+  includedSubEntries?: CatalogSheetEntry[],
+  customSheetNames?: string[]
+): AppliedVbaRecord {
+  const sourceEntries =
+    customSheetNames && customSheetNames.length > 0
+      ? customSheetNames.map((name) => {
+          const existing = (includedSubEntries || []).find(
+            (s) =>
+              s.excelTabName.toLowerCase() === name.toLowerCase() ||
+              (s.subTopicLabel || '').toLowerCase() === name.toLowerCase()
+          );
+          return (
+            existing || {
+              ...entry,
+              id: `${entry.id}__custom_${name}`,
+              level: 'subtopic' as const,
+              subTopicLabel: name,
+              excelTabName: name.replace(/[\\/?*[\]:]/g, ' ').trim().slice(0, 31) || 'Sheet',
+            }
+          );
+        })
+      : includedSubEntries;
+
   const contentTabs =
-    includedSubEntries && includedSubEntries.length > 0
-      ? assignUniqueTabNames(includedSubEntries).map(({ entry: sub, tabName }) => ({
+    sourceEntries && sourceEntries.length > 0
+      ? assignUniqueTabNames(sourceEntries).map(({ entry: sub, tabName }) => ({
           label: sub.subTopicLabel || sub.moduleName,
           tabName,
           moduleName: sub.moduleName,
@@ -3514,8 +3863,41 @@ export function downloadCatalogSheetBas(
           categoryName: sub.categoryName,
         }))
       : undefined;
-  const code = buildCatalogSheetVbaScript(entry, gasUrl, licenseMeta, contentTabs);
+
+  const code = buildCatalogSheetVbaScript(entry, gasUrl, licenseMeta, contentTabs, undefined, false, false);
+  const xlsmCode = buildCatalogSheetVbaScript(entry, gasUrl, licenseMeta, contentTabs, undefined, false, true);
+  const expectedPrefixes = buildExpectedPrefixesCsv([entry.moduleCode]);
+  const subTabsSpec = (contentTabs || [
+    {
+      label: entry.subTopicLabel || entry.moduleName,
+      tabName: entry.excelTabName,
+      moduleName: entry.moduleName,
+      groupName: entry.groupName,
+      categoryName: entry.categoryName,
+    },
+  ])
+    .map(
+      (t) =>
+        `${t.tabName}|${t.label}|${t.moduleName || entry.moduleName}|${t.groupName || entry.groupName}|${t.categoryName || entry.categoryName}`
+    )
+    .join(';;');
+
+  const record: AppliedVbaRecord = {
+    moduleId: entry.id,
+    moduleCode: entry.moduleCode,
+    canonicalName: entry.canonicalName,
+    moduleTitle: entry.moduleName,
+    subTabCount: contentTabs ? contentTabs.length : 1,
+    subTabsSpec,
+    expectedPrefixes,
+    vbaCode: code,
+    xlsmVbaCode: xlsmCode,
+    appliedAt: new Date().toLocaleString('id-ID'),
+    appVersion: APP_VERSION,
+  };
+  saveAppliedVba(record);
   downloadBlob(code, `${entry.canonicalName}.bas`, 'text/plain;charset=utf-8');
+  return record;
 }
 
 function buildVbsScriptForWorkbook(
@@ -3532,22 +3914,36 @@ function buildVbsScriptForWorkbook(
   },
   allParentModules?: CatalogSheetEntry[]
 ): string {
-  const vbaCode = buildCatalogSheetVbaScript(
-    primary,
-    gasUrl,
-    licenseMeta,
-    mappedTabs.map(({ entry: sub, tabName }) => ({
-      label: sub.subTopicLabel || sub.moduleName,
-      tabName,
-      moduleName: sub.moduleName,
-      groupName: sub.groupName,
-      categoryName: sub.categoryName,
-    })),
-    overrideSummary,
-    false,
-    false,
-    allParentModules ? allParentModules.map((p) => p.moduleCode) : undefined
-  );
+  const isSingle = !allParentModules || allParentModules.length <= 1;
+  const applied = isSingle ? getAppliedVba(primary.id) : null;
+  const vbaCode =
+    applied && applied.vbaCode
+      ? patchAppliedVbaConstants(applied.vbaCode, {
+          gasUrl: (gasUrl || '').trim(),
+          licenseKey: (licenseMeta?.licenseKey || '').trim().toUpperCase(),
+          clientName: (licenseMeta?.clientName || '').trim(),
+          expiredDate: (licenseMeta?.expiredDate || '').trim(),
+          adminPassword: (licenseMeta?.adminPassword || '').trim() || DEFAULT_EXCEL_ADMIN_PASSWORD,
+          adminDirectMode: Boolean(licenseMeta?.adminDirectMode),
+          isCustomTemplate: false,
+          appVersion: APP_VERSION,
+        })
+      : buildCatalogSheetVbaScript(
+          primary,
+          gasUrl,
+          licenseMeta,
+          mappedTabs.map(({ entry: sub, tabName }) => ({
+            label: sub.subTopicLabel || sub.moduleName,
+            tabName,
+            moduleName: sub.moduleName,
+            groupName: sub.groupName,
+            categoryName: sub.categoryName,
+          })),
+          overrideSummary,
+          false,
+          false,
+          allParentModules ? allParentModules.map((p) => p.moduleCode) : undefined
+        );
   const vbaLines = vbaCode.split(/\r?\n/);
   const vbaBatches: string[] = [];
   for (let i = 0; i < vbaLines.length; i += 40) {
@@ -3679,6 +4075,10 @@ wsCtrl.Range("A9").Value = "LAST_STATUS": wsCtrl.Range("B9").Value = "${safeLicK
 wsCtrl.Range("A10").Value = "LAST_CHECK": wsCtrl.Range("B10").Value = ""
 wsCtrl.Range("A11").Value = "GAS_URL": wsCtrl.Range("B11").Value = "${escapeVbsString((gasUrl || '').trim())}"
 wsCtrl.Range("A12").Value = "SUB_TABS": wsCtrl.Range("B12").Value = "${subTabsSpec}"
+wsCtrl.Range("A13").Value = "OFFLINE_GRACE_DAYS": wsCtrl.Range("B13").Value = "1"
+wsCtrl.Range("A14").Value = "ANTI_TAMPER_HASH": wsCtrl.Range("B14").Value = ""
+wsCtrl.Range("A15").Value = "APP_VERSION": wsCtrl.Range("B15").Value = "${APP_VERSION}"
+wsCtrl.Range("A16").Value = "PREFIX_CODE": wsCtrl.Range("B16").Value = "${escapeVbsString((allParentModules && allParentModules.length > 0 ? allParentModules : [primary]).map((m) => m.prefixCode || m.moduleCode).filter((v, i, a) => a.indexOf(v) === i).join(','))}"
 wsCtrl.Protect "${safeAdminPwdVbs}"
 wsCtrl.Visible = 2 ' xlSheetVeryHidden
 
@@ -4298,21 +4698,34 @@ export async function buildPersonalizedOrderExcelAttachments(
         savedCustom.selectedSheets,
         contentEntries
       );
-      const vbaCode = buildCatalogSheetVbaScript(
-        modEntry,
-        gasUrl,
-        licenseMeta,
-        mappedSubSheets.map(({ entry: sub, tabName }) => ({
-          label: sub.subTopicLabel || sub.moduleName,
-          tabName,
-          moduleName: sub.moduleName,
-          groupName: sub.groupName,
-          categoryName: sub.categoryName,
-        })),
-        undefined,
-        true,
-        true
-      );
+      const applied = getAppliedVba(modEntry.id);
+      const vbaCode =
+        applied && applied.xlsmVbaCode
+          ? patchAppliedVbaConstants(applied.xlsmVbaCode, {
+              gasUrl: (gasUrl || '').trim(),
+              licenseKey: (licenseMeta.licenseKey || '').trim().toUpperCase(),
+              clientName: (licenseMeta.clientName || '').trim(),
+              expiredDate: (licenseMeta.expiredDate || '').trim(),
+              adminPassword: (licenseMeta.adminPassword || '').trim() || DEFAULT_EXCEL_ADMIN_PASSWORD,
+              adminDirectMode: Boolean(licenseMeta.adminDirectMode),
+              isCustomTemplate: true,
+              appVersion: APP_VERSION,
+            })
+          : buildCatalogSheetVbaScript(
+              modEntry,
+              gasUrl,
+              licenseMeta,
+              mappedSubSheets.map(({ entry: sub, tabName }) => ({
+                label: sub.subTopicLabel || sub.moduleName,
+                tabName,
+                moduleName: sub.moduleName,
+                groupName: sub.groupName,
+                categoryName: sub.categoryName,
+              })),
+              undefined,
+              true,
+              true
+            );
       xlsmBytes = await convertXlsxBytesToXlsmWithVba(new Uint8Array(rawCopy), {
         projectName: 'AHA_MATH_LAB',
         moduleName: 'Mod_AHA_Sheet',
@@ -4338,21 +4751,34 @@ export async function buildPersonalizedOrderExcelAttachments(
               gasUrl,
               licenseMeta
             );
-      const vbaCode = buildCatalogSheetVbaScript(
-        modEntry,
-        gasUrl,
-        licenseMeta,
-        mappedSubSheets.map(({ entry: sub, tabName }) => ({
-          label: sub.subTopicLabel || sub.moduleName,
-          tabName,
-          moduleName: sub.moduleName,
-          groupName: sub.groupName,
-          categoryName: sub.categoryName,
-        })),
-        undefined,
-        hasLegacyCustom,
-        true
-      );
+      const applied = getAppliedVba(modEntry.id);
+      const vbaCode =
+        applied && applied.xlsmVbaCode
+          ? patchAppliedVbaConstants(applied.xlsmVbaCode, {
+              gasUrl: (gasUrl || '').trim(),
+              licenseKey: (licenseMeta.licenseKey || '').trim().toUpperCase(),
+              clientName: (licenseMeta.clientName || '').trim(),
+              expiredDate: (licenseMeta.expiredDate || '').trim(),
+              adminPassword: (licenseMeta.adminPassword || '').trim() || DEFAULT_EXCEL_ADMIN_PASSWORD,
+              adminDirectMode: Boolean(licenseMeta.adminDirectMode),
+              isCustomTemplate: hasLegacyCustom,
+              appVersion: APP_VERSION,
+            })
+          : buildCatalogSheetVbaScript(
+              modEntry,
+              gasUrl,
+              licenseMeta,
+              mappedSubSheets.map(({ entry: sub, tabName }) => ({
+                label: sub.subTopicLabel || sub.moduleName,
+                tabName,
+                moduleName: sub.moduleName,
+                groupName: sub.groupName,
+                categoryName: sub.categoryName,
+              })),
+              undefined,
+              hasLegacyCustom,
+              true
+            );
       xlsmBytes = await convertWorkbookToXlsmBytes(wb, {
         projectName: 'AHA_MATH_LAB',
         moduleName: 'Mod_AHA_Sheet',

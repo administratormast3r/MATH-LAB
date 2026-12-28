@@ -2,13 +2,17 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
+  CloudUpload,
+  Code2,
   CornerDownRight,
   Download,
+  Eye,
   FileSpreadsheet,
   FolderOpen,
   Layers,
   Loader2,
   Lock,
+  RefreshCw,
   Search,
   Shield,
   ShieldAlert,
@@ -17,6 +21,7 @@ import {
 } from 'lucide-react';
 import {
   buildCatalogSheetEntries,
+  downloadCatalogSheetBas,
   downloadCatalogSheetVbsBuilder,
   downloadCatalogSheetXlsm,
   type CatalogSheetEntry,
@@ -31,7 +36,18 @@ import {
   subscribeCustomModuleWorkbooks,
   type CustomModuleWorkbookMeta,
 } from '../services/customModuleTemplates';
+import {
+  deleteAppliedVba,
+  hydrateAppliedVbaCache,
+  listAppliedVbaRecords,
+  pullAppliedVbaManifestFromSheets,
+  subscribeAppliedVba,
+  syncAppliedVbaManifestToSheets,
+  type AppliedVbaRecord,
+} from '../services/appliedVbaStore';
 import { CustomExcelLabUploader } from './CustomExcelLabUploader';
+import { ExcelPreviewModal } from './ExcelPreviewModal';
+import { enqueueSyncTask } from '../services/localIndexedDb';
 
 interface ScriptsVaultViewProps {
   gasUrl: string;
@@ -111,6 +127,13 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
   const [downloadError, setDownloadError] = useState<string>('');
   const [customNotice, setCustomNotice] = useState<string>('');
   const [customWorkbookMetas, setCustomWorkbookMetas] = useState<CustomModuleWorkbookMeta[]>([]);
+  const [appliedVbaRecords, setAppliedVbaRecords] = useState<AppliedVbaRecord[]>([]);
+  const [syncingVba, setSyncingVba] = useState(false);
+  const [remoteManifestCount, setRemoteManifestCount] = useState<number | null>(null);
+  const [previewTarget, setPreviewTarget] = useState<{
+    modEntry: CatalogSheetEntry;
+    subEntries: CatalogSheetEntry[];
+  } | null>(null);
 
   const handleDeleteCustomWorkbook = async (moduleId: string, moduleName: string) => {
     setDownloadError('');
@@ -128,11 +151,99 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
     return subscribeCustomModuleWorkbooks(refresh);
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    void hydrateAppliedVbaCache().then((rows) => {
+      if (active) setAppliedVbaRecords(rows);
+    });
+    const refreshVba = () => {
+      setAppliedVbaRecords(listAppliedVbaRecords());
+    };
+    const unsubscribe = subscribeAppliedVba(refreshVba);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!gasUrl.trim()) return;
+    let active = true;
+    void pullAppliedVbaManifestFromSheets(gasUrl).then((res) => {
+      if (active && res.success) {
+        setRemoteManifestCount(res.remoteItems.length);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [gasUrl]);
+
   const customWorkbookMap = useMemo(() => {
     const m = new Map<string, CustomModuleWorkbookMeta>();
     for (const item of customWorkbookMetas) m.set(item.moduleId, item);
     return m;
   }, [customWorkbookMetas]);
+
+  const appliedVbaMap = useMemo(() => {
+    const m = new Map<string, AppliedVbaRecord>();
+    for (const item of appliedVbaRecords) m.set(item.moduleId, item);
+    return m;
+  }, [appliedVbaRecords]);
+
+  const handleSyncVbaToSheets = async () => {
+    setDownloadError('');
+    setSyncingVba(true);
+    try {
+      const res = await syncAppliedVbaManifestToSheets(gasUrl);
+      if (res.success) {
+        setRemoteManifestCount(res.syncedCount);
+        setCustomNotice(
+          `${res.syncedCount} manifest VBA tersimpan di IndexedDB berhasil disinkronkan ke Google Sheets.`
+        );
+      } else {
+        setDownloadError(res.message);
+      }
+    } finally {
+      setSyncingVba(false);
+    }
+  };
+
+  const handleGenerateAndApplyVba = async (
+    modEntry: CatalogSheetEntry,
+    subEntries: CatalogSheetEntry[],
+    customSheetNames?: string[]
+  ) => {
+    setDownloadError('');
+    const record = downloadCatalogSheetBas(
+      modEntry,
+      gasUrl,
+      workbookMeta,
+      subEntries,
+      customSheetNames
+    );
+    let syncSuffix = ' Disimpan di IndexedDB lokal.';
+    if (gasUrl.trim()) {
+      const syncRes = await syncAppliedVbaManifestToSheets(gasUrl);
+      if (syncRes.success) {
+        setRemoteManifestCount(syncRes.syncedCount);
+        syncSuffix = ' Disimpan di IndexedDB & tersinkron ke Google Sheets.';
+      } else {
+        enqueueSyncTask('sync_vba_manifest', 'sync_vba_manifest');
+        syncSuffix = ' Disimpan di IndexedDB & diantrekan untuk sinkronisasi otomatis ke Google Sheets.';
+      }
+    }
+    setCustomNotice(
+      `Kode VBA terbaru untuk "${modEntry.moduleName}" (${record.subTabCount} Sub Judul, ${APP_VERSION}) berhasil diunduh (.bas) dan langsung diterapkan ke file Excel (.xlsm / .vbs).${syncSuffix}`
+    );
+  };
+
+  const handleResetAppliedVba = (moduleId: string, moduleName: string) => {
+    deleteAppliedVba(moduleId);
+    setCustomNotice(
+      `Kode VBA tersimpan untuk "${moduleName}" direset ke pembuatan otomatis terbaru saat Excel diunduh.`
+    );
+  };
 
   const handleDownloadModuleXlsm = async (
     modEntry: CatalogSheetEntry,
@@ -347,13 +458,30 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
                   <strong>Generator Excel VBA</strong> untuk membangkitkan workbook Excel <code>.xlsm</code> berproteksi lisensi lengkap dengan Dashboard interaktif dan seluruh sheet kosong <strong>Sub Judul</strong>.
                 </p>
               </div>
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-right text-xs text-emerald-950 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-100">
-                <p className="font-mono font-bold tabular-nums">
-                  {moduleEntries.length} Modul Induk · {subTopicEntries.length} Sub Judul
-                </p>
-                <p className="text-[11px] text-emerald-700 dark:text-emerald-300/80">
-                  Generator .XLSM khusus Modul Induk
-                </p>
+              <div className="flex flex-col items-start gap-2 sm:items-end">
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-left text-xs text-emerald-950 sm:text-right dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-100">
+                  <p className="font-mono font-bold tabular-nums">
+                    {moduleEntries.length} Modul Induk · {subTopicEntries.length} Sub Judul
+                  </p>
+                  <p className="text-[11px] text-emerald-700 dark:text-emerald-300/80">
+                    {appliedVbaRecords.length} VBA IndexedDB
+                    {remoteManifestCount !== null ? ` · ${remoteManifestCount} di Sheets` : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={!canDownloadSheets || syncingVba || !gasUrl.trim()}
+                  onClick={() => void handleSyncVbaToSheets()}
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-sky-600/80 bg-sky-50 px-3 py-1.5 text-[11px] font-semibold text-sky-950 transition-colors hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-sky-700 dark:bg-sky-950/60 dark:text-sky-100 dark:hover:bg-sky-900/60 whitespace-nowrap"
+                  title="Sinkronkan daftar versi kode VBA dari IndexedDB ke Google Sheets agar konsisten di semua perangkat admin"
+                >
+                  {syncingVba ? (
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin text-sky-700 dark:text-sky-300" />
+                  ) : (
+                    <CloudUpload className="h-3.5 w-3.5 text-sky-700 dark:text-sky-300" />
+                  )}
+                  <span>{syncingVba ? 'Menyinkronkan...' : 'Sinkron VBA ke Sheets'}</span>
+                </button>
               </div>
             </div>
 
@@ -575,6 +703,37 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
                                         </button>
                                       </div>
                                     )}
+                                    {appliedVbaMap.get(modEntry.id) && (() => {
+                                      const rec = appliedVbaMap.get(modEntry.id)!;
+                                      return (
+                                        <div className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-md border border-sky-300 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-950 dark:border-sky-700/80 dark:bg-sky-950/60 dark:text-sky-100">
+                                          <Code2 className="h-3.5 w-3.5 shrink-0 text-sky-700 dark:text-sky-300" />
+                                          <span>
+                                            VBA Diterapkan ({rec.appVersion} · {rec.subTabCount} Sub Judul ·{' '}
+                                            {rec.appliedAt})
+                                          </span>
+                                          <span
+                                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                              rec.syncedToSheets
+                                                ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/70 dark:text-emerald-200'
+                                                : 'bg-amber-100 text-amber-900 dark:bg-amber-900/70 dark:text-amber-200'
+                                            }`}
+                                          >
+                                            {rec.syncedToSheets ? 'Tersinkron Sheets' : 'IndexedDB Lokal'}
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              handleResetAppliedVba(modEntry.id, mod.name)
+                                            }
+                                            title="Reset ke VBA otomatis terbaru saat download"
+                                            className="rounded border border-sky-300 bg-white px-1.5 py-0.5 text-[10px] font-bold text-sky-800 hover:bg-sky-100 dark:border-sky-700 dark:bg-sky-900/60 dark:text-sky-100"
+                                          >
+                                            Reset
+                                          </button>
+                                        </div>
+                                      );
+                                    })()}
                                   </div>
 
                                   <div className="flex shrink-0 items-center gap-3 self-start">
@@ -604,6 +763,15 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
 
                                 {/* Tombol Download .XLSM, Excel Mode Admin (.XLSM) & Generator Excel VBA di Bawah Modul Induk */}
                                 <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-3 dark:border-emerald-800/60">
+                                  <button
+                                    type="button"
+                                    onClick={() => setPreviewTarget({ modEntry, subEntries })}
+                                    className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-emerald-700/80 bg-white px-3.5 py-1.5 text-xs font-semibold text-emerald-950 transition-colors hover:bg-emerald-50 dark:border-emerald-600/80 dark:bg-[#062117] dark:text-emerald-100 dark:hover:bg-emerald-900/60 whitespace-nowrap"
+                                    title="Lihat pratinjau langsung tampilan Dashboard dan tab Sub Judul Excel sebelum mengunduh"
+                                  >
+                                    <Eye className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                                    <span>Pratinjau Excel</span>
+                                  </button>
                                   <button
                                     type="button"
                                     disabled={!canDownloadSheets || downloadingXlsmId !== null}
@@ -660,8 +828,24 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
                                     <Wand2 className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
                                     <span>Generator Excel VBA</span>
                                   </button>
+                                  <button
+                                    type="button"
+                                    disabled={!canDownloadSheets}
+                                    onClick={() =>
+                                      void handleGenerateAndApplyVba(
+                                        modEntry,
+                                        subEntries,
+                                        customWorkbookMap.get(modEntry.id)?.selectedSheets
+                                      )
+                                    }
+                                    className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-sky-600 bg-sky-50 px-3.5 py-1.5 text-xs font-semibold text-sky-950 transition-colors hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-sky-600/80 dark:bg-sky-950/60 dark:text-sky-100 dark:hover:bg-sky-900/60 whitespace-nowrap"
+                                    title="Unduh kode VBA terbaru (.bas) sekaligus menerapkannya ke file Excel (.xlsm / .vbs) yang akan diunduh & dikirim"
+                                  >
+                                    <Code2 className="h-3.5 w-3.5 shrink-0 text-sky-700 dark:text-sky-300" />
+                                    <span>Generate Code VBA (.bas)</span>
+                                  </button>
                                   <span className="text-[11px] text-slate-500 dark:text-emerald-200/65">
-                                    <strong>Generator Excel VBA</strong> otomatis menghapus blokir makro &amp; membuat UserForm interaktif 2-tab. Password Admin Excel dapat diatur di menu <strong>Pengaturan</strong> (default: <code>admin123456</code>).
+                                    <strong>Generator Excel VBA</strong> membangun file <code>.xlsm</code> baru otomatis di Windows (termasuk UserForm &amp; unblock makro), sedangkan <strong>Generate Code VBA (.bas)</strong> mengunduh kode VBA terbaru sekaligus menerapkannya langsung ke file Excel yang akan diunduh &amp; dikirim ke pembeli.
                                   </span>
                                 </div>
                                 {downloadError && downloadingXlsmId === null && (
@@ -743,6 +927,31 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
             if (groupId) setSelectedGroupId(groupId);
             setSelectedCategoryId('all');
             setVaultTab('sheets4');
+          }}
+        />
+      )}
+
+      {/* Modal Pratinjau Langsung Excel Sebelum Download */}
+      {previewTarget && (
+        <ExcelPreviewModal
+          modEntry={previewTarget.modEntry}
+          subEntries={previewTarget.subEntries}
+          workbookMeta={workbookMeta}
+          customSheetNames={customWorkbookMap.get(previewTarget.modEntry.id)?.selectedSheets}
+          hasAppliedVba={appliedVbaMap.has(previewTarget.modEntry.id)}
+          canDownload={canDownloadSheets}
+          onClose={() => setPreviewTarget(null)}
+          onDownloadXlsm={(adminDirectMode) => {
+            const target = previewTarget;
+            setPreviewTarget(null);
+            void handleDownloadModuleXlsm(target.modEntry, target.subEntries, adminDirectMode);
+          }}
+          onGenerateVba={() => {
+            void handleGenerateAndApplyVba(
+              previewTarget.modEntry,
+              previewTarget.subEntries,
+              customWorkbookMap.get(previewTarget.modEntry.id)?.selectedSheets
+            );
           }}
         />
       )}

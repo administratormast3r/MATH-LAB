@@ -1,6 +1,6 @@
 # AHA MATH LAB — Media Pembelajaran Matematika Interaktif, Manajemen Lisensi & Suite Excel VBA
 
-**Versi Saat Ini:** `v1.2.0` (`Code.gs v1.2.0`)  
+**Versi Saat Ini:** `v1.4.0` (`Code.gs v1.4.0`)  
 **Slogan:** *Where Math Comes Alive*  
 **Server Lokal:** Port `9510` (`http://localhost:9510` & `http://127.0.0.1:9510`)  
 **Email Resmi & Notifikasi Admin:** `admin@aha-mathlab.com` & `poncow@aha-mathlab.com`  
@@ -10,59 +10,58 @@
 
 ## Tentang Aplikasi AHA MATH LAB
 
-**AHA MATH LAB** menghadirkan pengalaman belajar matematika yang interaktif berbasis Microsoft Excel VBA: pengguna memasukkan data, mencoba berbagai kemungkinan, mengamati perubahan visual secara langsung, dan menemukan sendiri konsep matematikanya. Aplikasi web ini menghubungkan beranda toko publik (dilengkapi halaman terpadu **Cara Pesan & Panduan** lengkap dengan rekening resmi + tombol **Salin**, tangkapan layar, dan FAQ, portal mandiri **Perpanjang / +Perangkat**, dukungan **Kode Promo Diskon & Paket Bundel Otomatis**, statistik pengunjung real di Google Sheets, halaman Kontak ringkas, dan **widget Chat Pengunjung ↔ `Mas AHA (admin)`** lengkap dengan **kalimat pembuka & penutup terima kasih otomatis** serta tombol **Sudahi Chat**), proses pemesanan resmi (`ORD.AHA-`), dashboard admin ringkas (**1 tombol `Aksi ▾` portal anti-terpotong** di Grid & Tabel Produk & Lisensi, halaman gabungan **`Log Lisensi & Aktivitas`**, menu **`Harga, Promo & Bundling`**, judul menu utuh tanpa terpotong, tombol **Hapus** pada setiap baris log, matriks hak akses menyeluruh, modal Riwayat Perangkat Multi-Slot, serta pengingat H-14 via WhatsApp & Email), **Template Otomatis & Upload Excel Kustom lokal browser (IndexedDB)**, proteksi Excel VBA (`v1.2.0`: **validasi ketat kecocokan prefix kode lisensi per file modul**, **aturan validasi 1 hari kalender / wajib online di hari berikutnya**, **deteksi jam mundur & tanda tangan integritas**, **FormulaHidden + Auto-Relock Save**, dan **anti-salin/pindah sheet**), serta backend Google Sheets **10 tab** & Google Apps Script (`Code.gs v1.2.0`).
+**AHA MATH LAB** menghadirkan pengalaman belajar matematika yang interaktif berbasis Microsoft Excel VBA: pengguna memasukkan data, mencoba berbagai kemungkinan, mengamati perubahan visual secara langsung, dan menemukan sendiri konsep matematikanya. Aplikasi web ini menghubungkan beranda toko publik dengan **Clean URL** (`/beranda`, `/modul`, `/katalog`, `/harga`, `/panduan`, `/pesan`), informasi **Paket Bundling & Validator Cek Kode Promo** di halaman `/harga`, halaman terpadu **Cara Pesan & Panduan**, proses pemesanan resmi (`ORD.AHA-`) dengan **template email HTML bermerek bertabel**, **widget Chat Pengunjung ↔ `Mas AHA (admin)`** (pengunjung baru wajib isi identitas sebelum sambutan otomatis muncul), dashboard admin ringkas (sidebar & seluruh submenu **terbuka penuh sejak awal**, header atas menampilkan **Versi Aplikasi + ikon Tarik/Kirim Data**, warna status pesanan tegas di mode terang maupun gelap, **1 tombol `Aksi ▾` portal** pada tabel Produk & Lisensi serta tabel Pengguna, 1 tombol **`Konfirmasi & Terbitkan Lisensi`** di halaman Pesanan, **2 tabel terpisah `Log Lisensi` (hijau) & `Log Aktivitas` (biru)**, menu **`Harga, Promo & Bundling`**, judul Pengaturan seragam dengan sidebar, dan RBAC diperluas), proteksi Excel VBA (`v1.4.0`) dengan **auto-terap hasil `Generate Code VBA`**, serta backend Google Sheets **10 tab** & Google Apps Script (`Code.gs v1.4.0`).
 
 ---
 
-## Fitur Utama Rilis `v1.2.0` (`Code.gs v1.2.0`)
+## Fitur Utama Rilis `v1.4.0` (`Code.gs v1.4.0`)
 
-- **1 Tombol `Aksi ▾` Portal Anti-Terpotong (`Produk & Lisensi`)**: Seluruh tombol aksi pada kartu (Grid) dan baris (Tabel) kini dirangkum ke dalam 1 tombol dropdown **`Aksi ▾`** berbasis React Portal (`position: fixed`) yang otomatis menyesuaikan posisi viewport sehingga tidak pernah terpotong.
-- **Halaman Gabungan `Log Lisensi & Aktivitas`**: Menu **Log Lisensi** dan **Log Aktivitas** kini menyatu dalam 1 halaman dengan navigasi tab bersih, lengkap dengan tombol **Hapus** di setiap baris log, hapus per kode lisensi, hapus semua, dan ekspor PDF.
-- **Menu `Harga, Promo & Bundling`**: Menu *Promo, Bundel & +Slot* berganti nama menjadi **`Harga, Promo & Bundling`**, dan seluruh pengaturan **Harga** (judul/subjudul/catatan harga, opsi durasi tahun, harga per modul induk, dan skema paket lisensi) telah dipindahkan ke dalamnya dari *Tampilan & Toko*.
-- **Sinkronisasi Penuh `Lihat Log` & `Log Lisensi`**: Kedua tampilan menggunakan logika yang sama persis (`computeLicenseUsageRow`) sehingga lencana **Sudah Digunakan / Belum Digunakan**, jumlah slot, info perangkat, kode modul, dan daftar baris selalu identik.
-- **Sheet Excel Otomatis Mengikuti Halaman `Modul & Prefix`**: Setiap file Excel hasil unduhan (`.xlsm` tunggal, `.xlsm` gabungan/bundel, template `.xlsx`, Generator `.vbs`, maupun lampiran email) membentuk nama tab dan daftar sheet berdasarkan **Modul Induk**, **Sub-Sub Modul**, dan **Prefix** aktif.
-- **Chat Pengunjung ↔ `Mas AHA (admin)`**: Kontras input jelas saat diklik/fokus, tidak auto-scroll paksa di Inbox Admin, tombol **Hapus Chat**, dan tombol **Sudahi Chat** yang otomatis mengirim ucapan terima kasih.
-- **Validasi Prefix Excel & Aturan Akses 1 Hari Kalender**: Kode lisensi modul lain langsung ditolak (`INVALID_MODULE_PREFIX`), dan koneksi internet wajib 1x per hari kalender saat file Excel pertama kali dibuka di hari tersebut (`AHA_OFFLINE_GRACE_DAYS = 1`).
+- **Warna Status Pesanan Mode Terang & Gelap**: Setiap kartu pesanan pada halaman **Pesanan** memiliki warna berbeda dan tegas baik di mode terang maupun mode gelap — **Dikonfirmasi** (`#062E22` emerald), **Pembayaran Valid** (`#072B33` teal), **Menunggu Konfirmasi Admin** (`#2F2107` amber), **Ditolak** (`#31101B` rose), dan **Menunggu Pembayaran** (`#17202E` slate) — dengan teks & border netral berdaya baca tinggi.
+- **Side Menu Terbuka Utuh pada Tampilan Awal**: Sidebar beserta grup **Pengaturan** dan **Pengaturan Lanjutan** langsung ditampilkan terbuka penuh saat halaman dimuat sehingga tidak ada menu yang tersembunyi atau diminimize secara default.
+- **`Generate Code VBA (.bas)` Otomatis Menerap ke Excel**: Menekan **`Generate Code VBA (.bas)`** di **Brankas Modul Lab** tidak hanya mengunduh file `.bas`, tetapi juga langsung menyimpan dan menerapkan kode VBA terbaru tersebut ke seluruh file Excel (`.xlsm` / `.vbs`) yang diunduh maupun dikirim lewat email saat konfirmasi pesanan.
+- **Excel Mode Admin Lebih Ringkas & Dialog `InfoModeAktif`**: Saat Excel berada dalam **Mode Admin**, tombol `Mode Admin` dan `Ganti Lisensi` disembunyikan sehingga hanya tampil **`Mode User`** dan **`Kunci`**. Mengklik lencana **`MODE ADMIN (AKSES PENUH)`** menampilkan popup **`InfoModeAktif`** berisi mode aktif, hak edit, proteksi sheet, status lisensi, dan versi. Saat login lisensi, tombol **`Ganti Lisensi`** & **`Kunci`** tampil dan mengklik **`PENGGUNA LISENSI`** menampilkan informasi & status lisensi.
+- **Pemisahan Jelas 2 Tabel Log (`Log Lisensi` & `Log Aktivitas`)**: Secara default halaman **Log Lisensi & Aktivitas** menampilkan **2 tabel terpisah dengan tema warna berbeda**: **Tabel 1 — Log Lisensi** (tema hijau emerald, rekap per kode lisensi dari tab `Histori_Penggunaan`) dan **Tabel 2 — Log Aktivitas** (tema biru langit, kronologis verifikasi perangkat dari tab `Log_Aktivitas`), lengkap dengan tab fokus opsional.
+- **Pembaruan Terpadu `v1.4.0`**: Sinkronisasi `Code.gs v1.4.0`, penanda `setupDatabase()` Spreadsheet 10 tab, tangkapan layar SVG baru (`21-rilis-v140.svg` & pembaruan `06-database-codegs-v210.svg`), Buku Panduan PDF, `llms.txt`, Service Worker, dan `README.md`.
 
-![Tombol Aksi Portal, Log Gabungan & Harga, Promo & Bundling v1.2.0](public/screenshots/19-aksi-log-gabung-harga-promo-v120.svg)
+![Ringkasan Rilis AHA MATH LAB v1.4.0 & Code.gs v1.4.0](public/screenshots/21-rilis-v140.svg)
 
 ---
 
 ## Katalog 4 Grup Utama
 
 - **GEO LAB → Function Lab**:
-  - **Transformasi Fungsi** (`AHA111` — *Tersedia*): Terhadap Sumbu X, Terhadap Sumbu Y, Terhadap Garis `x = h`, Terhadap Garis `y = k`.
+  - **Pencerminan / Refleksi Fungsi** (`AHA111` — *Tersedia*): Terhadap Sumbu X, Terhadap Sumbu Y, Terhadap Garis `x = h`, Terhadap Garis `y = k`.
   - **Rotasi Fungsi** (`AHA116` — *Tersedia*): Dengan Sudut `0°`, `90°`, `180°`, `270°`, `-90°`.
   - Modul baru yang ditambahkan admin melalui **Pengaturan → Modul & Prefix** otomatis memakai template Dashboard hijau emerald, logo resmi, 8 warna sheet, Gerbang Akses, panduan membuka blokir makro, dan nama tab sesuai prefix.
   - Sub-menu lainnya serta grup **MATRIX LAB**, **STAT LAB**, dan **QUIZ LAB** menampilkan penanda **"Dalam Proses Pengembangan"**.
 
 ---
 
-## Database 10 Tab Google Sheets & `Code.gs v1.2.0`
+## Database 10 Tab Google Sheets & `Code.gs v1.4.0`
 
-Struktur Google Spreadsheet & Template Excel (`Template_Kosong_Database_AHA_MATH_LAB_v1.2.0.xlsx`) terdiri atas **10 tab** sinkron:
+Struktur Google Spreadsheet & Template Excel (`Template_Kosong_Database_AHA_MATH_LAB_v1.4.0.xlsx`) terdiri atas **10 tab** sinkron:
 1. **`Lisensi`** *(16 kolom: `License_Key`, `Nama_Klien`, `Status`, `Expired_Date`, `Slot_1_ID`, `Slot_1_Info`, `Slot_2_ID`, `Slot_2_Info`, `Last_Seen`, `Allowed_Labs`, `Kode_Modul`, `Max_Slots`, `Extra_Slots_Json`, `Email_Klien`, `No_WhatsApp`, `Last_Reminder_At`)*
 2. **`Pembelian`** *(30 kolom termasuk format `ORD.AHA-`, `Kode_Modul`, `Nama_Modul`, `Bukti_Bayar`, `File_Modul_Url`, `Order_Type`, `Target_License_Key`, `Extra_Slots`, `Promo_Code`, dan `Discount_Amount`)*
-3. **`Log_Aktivitas`** *(5 kolom: `Waktu`, `License_Key`, `Device_ID`, `Device_Name`, `Hasil`)*
-4. **`Histori_Penggunaan`** *(Tab ke-10, 9 kolom: `Waktu`, `License_Key`, `Nama_Klien`, `Kode_Modul`, `Status_Penggunaan`, `Device_ID`, `Device_Name`, `Slot_Digunakan`, `Keterangan`)*
+3. **`Log_Aktivitas`** *(5 kolom — Tabel Biru Langit: `Waktu`, `License_Key`, `Device_ID`, `Device_Name`, `Hasil`)*
+4. **`Histori_Penggunaan`** *(Tab ke-10, 9 kolom — Tabel Hijau Emerald: `Waktu`, `License_Key`, `Nama_Klien`, `Kode_Modul`, `Status_Penggunaan`, `Device_ID`, `Device_Name`, `Slot_Digunakan`, `Keterangan`)*
 5. **`Admin`** *(3 kolom RBAC: `Super Admin` & `Admin`)*
-6. **`Pengaturan`** *(`app_version: v1.2.0`, `script_version: 1.2.0`, `license_action_menu_portal: true`, `unified_logs_page: true`, `pricing_promo_bundle_menu: true`, `site_config_json` terpecah/chunked, `vba_offline_grace_days: 1`, `prefix_excel_validation: true`, `excel_admin_password`, `role_permissions`, dll.)*
+6. **`Pengaturan`** *(`app_version: v1.4.0`, `script_version: 1.4.0`, `orders_status_dark_palette: true`, `sidebar_expanded_default: true`, `vba_auto_apply_excel: true`, `excel_admin_mode_info_dialog: true`, `separate_license_activity_tables: true`, `branded_html_emails: true`, `clean_url_routing: true`, `merged_order_confirm_issue: true`, `module_refleksi_fungsi: true`, `users_action_menu_portal: true`, `header_version_sync_icons: true`, `chat_identity_gate_first: true`, `site_config_json` terpecah/chunked, `vba_offline_grace_days: 1`, `prefix_excel_validation: true`, `excel_admin_password`, `role_permissions`, dll.)*
 7. **`Referensi_Kode_Modul`** *(9 kolom referensi modul & status pengembangan yang tersinkron dinamis dengan katalog terbaru)*
 8. **`Prefix_Lisensi`** *(hierarkis khusus Admin per sub-modul: `AHA` + 3 segmen alfanumerik `A–Z / 0–9` dari Modul Utama → Modul Induk → Sub Modul)*
 9. **`Metode_Pembayaran`** *(multi-metode dengan kontrol tampil/sembunyi; Bank BCA `7640 7979 11 a/n Dominiscus Ponco Wibowo` aktif default)*
 10. **`Chat_Pesan`** *(12 kolom: `Message_ID`, `Thread_ID`, `Sender_Role`, `Sender_Name` [default `Mas AHA (admin)`], `Visitor_Name`, `Visitor_Email`, `Visitor_WhatsApp`, `Text`, `Created_At`, `Read_By_Admin`, `Read_By_Visitor`, dan `Thread_Status`)*
 
-![Database 10 Tab & Code.gs v1.2.0](public/screenshots/06-database-codegs-v210.svg)
+![Database 10 Tab & Code.gs v1.4.0](public/screenshots/06-database-codegs-v210.svg)
 
 ---
 
-## Panduan Pembaruan Google Apps Script (`Code.gs v1.2.0`)
+## Panduan Pembaruan Google Apps Script (`Code.gs v1.4.0`)
 
 1. Login sebagai **Super Admin**, buka menu **Pengaturan Lanjutan → Database & Code.gs**.
-2. Pada panel **Script Google Apps Script (`Code.gs`)**, klik **Salin Code.gs** atau **Unduh Code.gs** (`v1.2.0`).
-3. Buka Google Sheets database Anda → **Extensions > Apps Script**, tempel seluruh isi `Code.gs v1.2.0`, lalu simpan.
-4. Jalankan fungsi **`setupDatabase`** agar seluruh **10 tab**, kunci pengaturan `app_version: v1.2.0` / `script_version: 1.2.0`, serta izin **MailApp** tersinkronisasi (langsung ter-commit via `SpreadsheetApp.flush()`); jalankan juga **`installExpiryReminderTrigger`** (opsional) untuk mengaktifkan pengingat otomatis H-14 harian.
-5. Klik **Deploy > Manage deployments > Edit > New version > Deploy** (*Execute as: Me*, *Who has access: Anyone*) agar seluruh endpoint `Code.gs v1.2.0` aktif penuh.
+2. Pada panel **Script Google Apps Script (`Code.gs`)**, klik **Salin Code.gs** atau **Unduh Code.gs** (`v1.4.0`).
+3. Buka Google Sheets database Anda → **Extensions > Apps Script**, tempel seluruh isi `Code.gs v1.4.0`, lalu simpan.
+4. Jalankan fungsi **`setupDatabase`** agar seluruh **10 tab**, kunci pengaturan `app_version: v1.4.0` / `script_version: 1.4.0`, penanda fitur `v1.4.0`, serta izin **MailApp** tersinkronisasi (langsung ter-commit via `SpreadsheetApp.flush()`); jalankan juga **`installExpiryReminderTrigger`** (opsional) untuk mengaktifkan pengingat otomatis H-14 harian.
+5. Klik **Deploy > Manage deployments > Edit > New version > Deploy** (*Execute as: Me*, *Who has access: Anyone*) agar seluruh endpoint dan template email HTML `Code.gs v1.4.0` aktif penuh.
 
 ---
 
@@ -77,6 +76,8 @@ Struktur Google Spreadsheet & Template Excel (`Template_Kosong_Database_AHA_MATH
 - ![Chat Mas AHA (admin), Promo/Bundel & RBAC](public/screenshots/16-chat-promo-rbac-v212.svg)
 - ![Panduan Publik, Validasi Prefix 1 Hari & Log Lisensi](public/screenshots/17-panduan-prefix-1hari-histori-v213.svg)
 - ![Tombol Aksi Portal, Log Gabungan & Harga, Promo & Bundling v1.2.0](public/screenshots/19-aksi-log-gabung-harga-promo-v120.svg)
+- ![Ringkasan Rilis AHA MATH LAB v1.3.0 & Code.gs v1.3.0](public/screenshots/20-rilis-v130.svg)
+- ![Ringkasan Rilis AHA MATH LAB v1.4.0 & Code.gs v1.4.0](public/screenshots/21-rilis-v140.svg)
 
 ---
 

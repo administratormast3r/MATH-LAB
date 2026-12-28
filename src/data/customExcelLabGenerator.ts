@@ -256,16 +256,16 @@ Public Sub ModeEditAdmin()
     If p = "" Then Exit Sub
     
     On Error Resume Next
-    payload = "{""action"":""login"",""username"":""" & u & """,""password"":""" & p & """}"
+    payload = "{""action"":""login"",""username"":""" & Replace(u, """", "") & """,""password"":""" & Replace(p, """", "") & """}"
     Set http = CreateObject("MSXML2.ServerXMLHTTP.6.0")
     If http Is Nothing Then Set http = CreateObject("MSXML2.XMLHTTP")
     
     http.Open "POST", WEB_APP_URL, False
     http.setRequestHeader "Content-Type", "application/json; charset=utf-8"
     http.send payload
-    res = http.responseText
+    res = LCase$(http.responseText)
     
-    If InStr(res, """success"":true") > 0 Or p = EXCEL_ADMIN_PASSWORD Or (u = "superadmin" And p = "super123") Then
+    If InStr(res, """success"":true") > 0 Or p = EXCEL_ADMIN_PASSWORD Then
         gAdminUnlocked = True
         ThisWorkbook.Unprotect EXCEL_ADMIN_PASSWORD
         Set wsCtrl = ThisWorkbook.Sheets(CONTROL_SHEET)

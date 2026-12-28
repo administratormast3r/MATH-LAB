@@ -1250,7 +1250,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-emerald-100">
-                      Nomor Referensi / Jam Transfer *
+                      No. Rekening penerima / Nomor Referensi / Jam Transfer *
                     </label>
                     <input
                       type="text"

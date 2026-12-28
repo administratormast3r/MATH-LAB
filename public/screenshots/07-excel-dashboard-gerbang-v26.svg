@@ -3,7 +3,7 @@
   <!-- Title Bar -->
   <rect x="24" y="20" width="912" height="50" rx="10" fill="#FFFFFF" stroke="#A7F3D0"/>
   <text x="44" y="44" font-size="14.5" font-weight="800" fill="#064E3B">Dashboard Excel Hijau Emerald, 8 Warna Sheet &amp; UserForm Anti-Terpotong</text>
-  <text x="44" y="61" font-size="10.5" fill="#047857">Berlaku otomatis untuk seluruh Modul Induk (AHA111 Transformasi Fungsi, AHA116 Rotasi Fungsi, &amp; modul baru)</text>
+  <text x="44" y="61" font-size="10.5" fill="#047857">Berlaku otomatis untuk seluruh Modul Induk (AHA111 Pencerminan / Refleksi Fungsi, AHA116 Rotasi Fungsi, &amp; modul baru)</text>
 
   <!-- Left: Emerald Dashboard Preview -->
   <rect x="24" y="86" width="538" height="430" rx="14" fill="#F0FDF4" stroke="#059669" stroke-width="1.5"/>
@@ -25,7 +25,7 @@
   <!-- Module Panel -->
   <rect x="38" y="228" width="510" height="190" rx="10" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="1.5"/>
   <rect x="38" y="228" width="510" height="26" rx="6" fill="#064E3B"/>
-  <text x="52" y="245" font-size="9.5" font-weight="700" fill="#FFFFFF">Modul Induk: Transformasi Fungsi · 4 Sheet Sub Judul (Warna Berbeda per Sheet)</text>
+  <text x="52" y="245" font-size="9.5" font-weight="700" fill="#FFFFFF">Modul Induk: Pencerminan / Refleksi Fungsi · 4 Sheet Sub Judul (Warna Berbeda per Sheet)</text>
 
   <!-- 4 Cards -->
   <rect x="50" y="266" width="114" height="138" rx="8" fill="#ECFDF5" stroke="#059669" stroke-width="1.5"/>
@@ -97,7 +97,7 @@
   <rect x="616" y="185" width="38" height="38" rx="6" fill="#FFFFFF"/>
   <text x="635" y="207" text-anchor="middle" font-size="11" font-weight="900" fill="#16A34A">+×</text>
   <text x="666" y="200" font-size="13" font-weight="900" fill="#F5B02D">AHA MATH LAB</text>
-  <text x="666" y="216" font-size="8" fill="#FFFFFF">Where Math Comes Alive · Transformasi Fungsi</text>
+  <text x="666" y="216" font-size="8" fill="#FFFFFF">Where Math Comes Alive · Pencerminan / Refleksi Fungsi</text>
 
   <text x="618" y="254" font-size="8.5" fill="#0F172A">Masukkan Kode Lisensi untuk membuka workbook,</text>
   <text x="618" y="266" font-size="8.5" fill="#0F172A">atau klik Login Admin jika tidak memiliki lisensi:</text>

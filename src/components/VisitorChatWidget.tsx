@@ -314,14 +314,6 @@ export const VisitorChatWidget: React.FC<VisitorChatWidgetProps> = ({
               className="flex min-h-0 flex-1 flex-col justify-between gap-4 overflow-y-auto overscroll-contain bg-white p-4 text-slate-900 dark:bg-[#062117] dark:text-slate-100"
             >
               <div className="space-y-3">
-                {autoGreetingEnabled && (
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs leading-relaxed text-slate-800 dark:border-emerald-800/70 dark:bg-[#031A12] dark:text-emerald-100">
-                    <p className="mb-1 text-[10px] font-bold text-emerald-800 dark:text-emerald-300">
-                      {adminDisplayName}
-                    </p>
-                    <p className="whitespace-pre-wrap">{formattedGreeting}</p>
-                  </div>
-                )}
                 <p className="text-[11px] font-medium text-slate-600 dark:text-emerald-200/80">
                   Isi identitas singkat Anda untuk memulai obrolan langsung:
                 </p>

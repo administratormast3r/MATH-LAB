@@ -414,7 +414,7 @@ async function startLocalServer() {
       'Media Pembelajaran Matematika Interaktif berbasis Excel VBA dengan lisensi tahunan (Rp 100.000/modul/tahun) untuk maksimal 2 perangkat aktif.',
       '',
       '## Katalog Utama',
-      '- GEO LAB (Function Lab: Transformasi Fungsi & Rotasi Fungsi tersedia; lainnya Dalam Proses Pengembangan)',
+      '- GEO LAB (Function Lab: Pencerminan / Refleksi Fungsi & Rotasi Fungsi tersedia; lainnya Dalam Proses Pengembangan)',
       '- MATRIX LAB (Dalam Proses Pengembangan)',
       '- STAT LAB (Dalam Proses Pengembangan)',
       '- QUIZ LAB (Dalam Proses Pengembangan)',

@@ -2,13 +2,18 @@
 
 > Where Math Comes Alive — Media pembelajaran matematika interaktif berbasis Microsoft Excel VBA untuk guru, siswa, sekolah, dan tim MGMP di Indonesia, lengkap dengan katalog modul digital, pemesanan resmi, dan manajemen lisensi tahunan.
 
-AHA MATH LAB (versi v1.2.0) dikembangkan oleh Dominicus Ponco Wibowo, S.Pd dan Antonius Seno Pratomo, S.Kom. Pengguna dapat memasukkan data, mencoba berbagai kemungkinan, mengamati perubahan visual secara langsung, dan menemukan sendiri konsep matematikanya melalui lembar kerja Excel VBA yang terlindungi lisensi resmi.
+AHA MATH LAB (versi v1.4.0) dikembangkan oleh Dominicus Ponco Wibowo, S.Pd dan Antonius Seno Pratomo, S.Kom. Pengguna dapat memasukkan data, mencoba berbagai kemungkinan, mengamati perubahan visual secara langsung, dan menemukan sendiri konsep matematikanya melalui lembar kerja Excel VBA yang terlindungi lisensi resmi.
 
 Situs ini menggunakan Bahasa Indonesia (`id-ID`) dan menyediakan informasi publik seputar katalog modul, harga, cara pemesanan, panduan penggunaan, layanan perpanjangan mandiri, serta kontak dukungan resmi (`admin@aha-mathlab.com`).
 
 ## Halaman Utama
 
-- [Beranda & Katalog Modul](https://aha-mathlab.com/): Etalase resmi AHA MATH LAB mencakup Informasi Semua Modul, Katalog, Harga, halaman terpadu Cara Pesan & Panduan, portal mandiri Perpanjang / +Perangkat, dan widget Chat Pengunjung bersama Mas AHA (admin).
+- [Beranda](https://aha-mathlab.com/beranda): Halaman utama AHA MATH LAB dan ringkasan fitur pembelajaran interaktif.
+- [Katalog Modul](https://aha-mathlab.com/katalog): Penjelajahan katalog 4 grup utama laboratorium matematika.
+- [Informasi Semua Modul](https://aha-mathlab.com/modul): Rincian lengkap modul induk dan sub-sub topik pembelajaran.
+- [Harga, Bundling & Cek Promo](https://aha-mathlab.com/harga): Daftar harga per modul/tahun, paket bundling otomatis, dan pemeriksaan kode promo.
+- [Cara Pesan & Panduan](https://aha-mathlab.com/panduan): Panduan lengkap alur pemesanan, pembayaran resmi, aktivasi Excel VBA, dan FAQ.
+- [Formulir Pemesanan](https://aha-mathlab.com/pesan): Pemesanan lisensi baru, cek status pesanan, perpanjangan, dan tambah slot perangkat.
 - [Tentang Kami](https://aha-mathlab.com/about): Profil, visi pembelajaran matematika interaktif, dan tim pengembang AHA MATH LAB.
 - [Kontak & Dukungan](https://aha-mathlab.com/contact): Informasi kontak resmi (`admin@aha-mathlab.com`) untuk pertanyaan modul, pemesanan, atau kendala aktivasi lisensi.
 - [Kebijakan Privasi](https://aha-mathlab.com/privacy): Penjelasan pengelolaan data pembeli, informasi pemesanan, dan data perangkat untuk aktivasi lisensi.
@@ -16,7 +21,7 @@ Situs ini menggunakan Bahasa Indonesia (`id-ID`) dan menyediakan informasi publi
 
 ## Katalog Modul
 
-- **GEO LAB — Function Lab (Transformasi Fungsi)** *(Tersedia)*: Eksplorasi interaktif transformasi fungsi terhadap Sumbu X, Sumbu Y, Garis `x = h`, dan Garis `y = k`.
+- **GEO LAB — Function Lab (Pencerminan / Refleksi Fungsi)** *(Tersedia)*: Eksplorasi interaktif pencerminan / refleksi fungsi terhadap Sumbu X, Sumbu Y, Garis `x = h`, dan Garis `y = k`.
 - **GEO LAB — Function Lab (Rotasi Fungsi)** *(Tersedia)*: Eksplorasi interaktif rotasi fungsi dengan sudut `0°`, `90°`, `180°`, `270°`, dan `-90°`.
 - **Dalam Proses Pengembangan**: Sub-modul Function Lab lainnya, Plane/Solid/Analytic/Vector/Trigonometric Geometry, MATRIX LAB, STAT LAB, dan QUIZ LAB.
 

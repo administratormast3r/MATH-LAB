@@ -5,6 +5,9 @@
   # Arahkan halaman trust & legal ke file HTML statis masing-masing
   RewriteRule ^(about|contact|privacy|terms)/?$ /$1.html [L]
 
+  # Arahkan rute SPA publik bersih ke index.html
+  RewriteRule ^(beranda|modul|katalog|harga|panduan|pesan)/?$ /index.html [L]
+
   # Izinkan file/folder yang benar-benar ada (termasuk .well-known, robots.txt, sitemap.xml)
   RewriteCond %{REQUEST_FILENAME} -f [OR]
   RewriteCond %{REQUEST_FILENAME} -d
