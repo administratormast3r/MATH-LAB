@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -31,7 +31,7 @@ import {
   getSavedGasUrl,
   type BuyerRedownloadResult,
 } from '../services/licenseApi';
-import { useSiteConfig } from '../services/siteConfig';
+import { DEFAULT_REDOWNLOAD_PORTAL, useSiteConfig } from '../services/siteConfig';
 
 interface BuyerRedownloadPortalViewProps {
   dbMode: 'gas' | 'demo';
@@ -60,6 +60,10 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
   onOpenRenew,
 }) => {
   const siteConfig = useSiteConfig();
+  const portalCfg = {
+    ...DEFAULT_REDOWNLOAD_PORTAL,
+    ...(siteConfig.redownloadPortal || {}),
+  };
   const adminEmail = siteConfig.adminEmail || OFFICIAL_ADMIN_EMAIL;
   const gasUrl = getSavedGasUrl();
 
@@ -70,8 +74,19 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
   const [result, setResult] = useState<BuyerRedownloadResult | null>(null);
   const [copiedKey, setCopiedKey] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [autoDownloading, setAutoDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState('');
   const [downloadSuccess, setDownloadSuccess] = useState('');
+  const [lockoutSeconds, setLockoutSeconds] = useState(0);
+  const autoDownloadRunRef = useRef(0);
+
+  useEffect(() => {
+    if (lockoutSeconds <= 0) return;
+    const timer = window.setInterval(() => {
+      setLockoutSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [lockoutSeconds]);
 
   const liveGroups = useMemo(
     () =>
@@ -107,11 +122,38 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
     );
   }, [result, liveGroups, prefixConfig]);
 
+  const isLicenseExpiredDate = (exp?: string): boolean => {
+    if (!exp || exp.toLowerCase() === 'selamanya') return false;
+    const t = Date.parse(exp);
+    return Number.isFinite(t) && t < Date.now() - 86400000;
+  };
+
+  const isLicenseUsableForDownload = (status?: string, expiredDate?: string): boolean => {
+    const s = String(status || '').trim().toLowerCase();
+    if (s === 'diblokir' || s === 'nonaktif' || s === 'blokir') return false;
+    if (!portalCfg.allowExpiredDownload && isLicenseExpiredDate(expiredDate)) return false;
+    return true;
+  };
+
+  const buildBuyerWorkbookMeta = (
+    lic?: NonNullable<BuyerRedownloadResult['license']>
+  ): LicenseWorkbookMeta => {
+    const target = lic || result?.license;
+    return {
+      // Sengaja tidak mengisi licenseKey agar pembeli memasukkan kode lisensi sendiri di Gerbang_Akses
+      clientName: target?.nama_klien || '',
+      expiredDate: target?.expired_date || 'Selamanya',
+      adminPassword: siteConfig.excelAdminPassword,
+      adminDirectMode: false,
+    };
+  };
+
   const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
     setVerifyError('');
     setDownloadError('');
     setDownloadSuccess('');
+    setAutoDownloading(false);
     setResult(null);
 
     const cleanKey = licenseKeyInput.trim().toUpperCase();
@@ -121,28 +163,98 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
       return;
     }
 
+    const runId = ++autoDownloadRunRef.current;
     setVerifying(true);
+    let verifiedRes: BuyerRedownloadResult | null = null;
     try {
-      const res = await buyerRedownloadByLicenseAndEmail(cleanKey, cleanEmail, dbMode, gasUrl);
-      if (!res.success) {
+      const res = await buyerRedownloadByLicenseAndEmail(cleanKey, cleanEmail, dbMode, gasUrl, {
+        rateLimitEnabled: portalCfg.rateLimitEnabled,
+        maxFailedAttempts: portalCfg.maxFailedAttempts,
+        lockoutMinutes: portalCfg.lockoutMinutes,
+        logRedownloads: portalCfg.logRedownloads,
+      });
+      if (runId !== autoDownloadRunRef.current) return;
+      if (!res.success || !res.license) {
+        if (res.rate_limited && res.retry_after_seconds && res.retry_after_seconds > 0) {
+          setLockoutSeconds(Math.ceil(res.retry_after_seconds));
+        }
         setVerifyError(res.message);
-      } else {
-        setResult(res);
+        return;
       }
+      setLockoutSeconds(0);
+      verifiedRes = res;
+      setResult(res);
     } catch (err) {
+      if (runId !== autoDownloadRunRef.current) return;
       setVerifyError(
         err instanceof Error ? err.message : 'Gagal memverifikasi lisensi. Coba beberapa saat lagi.'
       );
+      return;
     } finally {
-      setVerifying(false);
+      if (runId === autoDownloadRunRef.current) setVerifying(false);
+    }
+
+    // Unduh otomatis file Excel (.xlsm) hanya jika diaktifkan admin, verifikasi ganda berhasil & lisensi layak unduh
+    if (
+      !portalCfg.autoDownloadAfterVerify ||
+      !verifiedRes?.license ||
+      !isLicenseUsableForDownload(verifiedRes.license.status, verifiedRes.license.expired_date)
+    ) {
+      return;
+    }
+    const activeData = getActiveEntriesForLicense(
+      verifiedRes.license.kode_modul,
+      verifiedRes.license.allowed_labs,
+      liveGroups,
+      prefixConfig
+    );
+    if (activeData.moduleEntries.length === 0) return;
+
+    const meta = buildBuyerWorkbookMeta(verifiedRes.license);
+    setAutoDownloading(true);
+    try {
+      if (activeData.moduleEntries.length === 1) {
+        const singleEntry = activeData.moduleEntries[0];
+        const subEntries = activeData.allEntries.filter(
+          (item) => item.moduleCode === singleEntry.moduleCode && item.level === 'subtopic'
+        );
+        setDownloadingId(singleEntry.id);
+        await downloadCatalogSheetXlsm(singleEntry, gasUrl, meta, subEntries);
+        if (runId !== autoDownloadRunRef.current) return;
+        setDownloadSuccess(
+          `Verifikasi berhasil! File Excel "${singleEntry.canonicalName}.xlsm" sedang diunduh otomatis. Jika unduhan tidak berjalan di browser Anda, gunakan tombol di bawah ini.`
+        );
+      } else {
+        setDownloadingId('__combined__');
+        await downloadCombinedLicenseWorkbookXlsm(activeData.allEntries, gasUrl, meta);
+        if (runId !== autoDownloadRunRef.current) return;
+        setDownloadSuccess(
+          'Verifikasi berhasil! File Excel gabungan (.xlsm) sedang diunduh otomatis. Jika unduhan tidak berjalan di browser Anda, gunakan tombol per modul di bawah ini.'
+        );
+      }
+    } catch (err) {
+      if (runId !== autoDownloadRunRef.current) return;
+      setDownloadError(
+        err instanceof Error
+          ? `Verifikasi berhasil, tetapi unduhan otomatis gagal: ${err.message}. Silakan coba tombol unduh di bawah.`
+          : 'Verifikasi berhasil, tetapi unduhan otomatis gagal. Silakan coba tombol unduh di bawah.'
+      );
+    } finally {
+      if (runId === autoDownloadRunRef.current) {
+        setDownloadingId(null);
+        setAutoDownloading(false);
+      }
     }
   };
 
   const handleReset = () => {
+    autoDownloadRunRef.current += 1;
     setResult(null);
     setVerifyError('');
     setDownloadError('');
     setDownloadSuccess('');
+    setAutoDownloading(false);
+    setDownloadingId(null);
     setLicenseKeyInput('');
     setEmailInput('');
   };
@@ -157,24 +269,16 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
     }
   };
 
-  const isLicenseUsableForDownload = (status?: string): boolean => {
-    const s = String(status || '').trim().toLowerCase();
-    return s !== 'diblokir' && s !== 'nonaktif' && s !== 'blokir';
-  };
-
-  const buildBuyerWorkbookMeta = (): LicenseWorkbookMeta => ({
-    // Sengaja tidak mengisi licenseKey agar pembeli memasukkan kode lisensi sendiri di Gerbang_Akses
-    clientName: result?.license?.nama_klien || '',
-    expiredDate: result?.license?.expired_date || 'Selamanya',
-    adminPassword: siteConfig.excelAdminPassword,
-    adminDirectMode: false,
-  });
-
   const handleDownloadModuleXlsm = async (
     entry: CatalogSheetEntry,
     subEntries: CatalogSheetEntry[]
   ) => {
-    if (!result?.license || !isLicenseUsableForDownload(result.license.status)) return;
+    if (
+      !result?.license ||
+      !isLicenseUsableForDownload(result.license.status, result.license.expired_date)
+    ) {
+      return;
+    }
     setDownloadError('');
     setDownloadSuccess('');
     setDownloadingId(entry.id);
@@ -195,7 +299,12 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
   };
 
   const handleDownloadCombinedXlsm = async () => {
-    if (!result?.license || !isLicenseUsableForDownload(result.license.status)) return;
+    if (
+      !result?.license ||
+      !isLicenseUsableForDownload(result.license.status, result.license.expired_date)
+    ) {
+      return;
+    }
     setDownloadError('');
     setDownloadSuccess('');
     setDownloadingId('__combined__');
@@ -222,15 +331,62 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
     [result?.downloads]
   );
 
-  const canDirectDownload =
-    Boolean(result?.license) && isLicenseUsableForDownload(result?.license?.status);
-
-  const isExpired = (() => {
-    const exp = result?.license?.expired_date;
-    if (!exp || exp.toLowerCase() === 'selamanya') return false;
-    const t = Date.parse(exp);
-    return Number.isFinite(t) && t < Date.now() - 86400000;
+  const isExpired = isLicenseExpiredDate(result?.license?.expired_date);
+  const isBlockedStatus = (() => {
+    const s = String(result?.license?.status || '').trim().toLowerCase();
+    return s === 'diblokir' || s === 'nonaktif' || s === 'blokir';
   })();
+
+  const canDirectDownload =
+    Boolean(result?.license) &&
+    isLicenseUsableForDownload(result?.license?.status, result?.license?.expired_date);
+
+  if (!portalCfg.enabled) {
+    const disabledBody = (
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4 dark:border-emerald-900/60">
+          <div className="flex items-start gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-600 text-white shadow-sm">
+              <Lock className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                Portal Mandiri Pembeli · {siteConfig.brandName}
+              </p>
+              <h1 className="mt-0.5 text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+                {portalCfg.portalTitle}
+              </h1>
+            </div>
+          </div>
+          {!embedded && onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-100 whitespace-nowrap"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>{backLabel}</span>
+            </button>
+          )}
+        </div>
+        <div className="rounded-xl border border-amber-300 bg-amber-50 p-5 text-sm leading-relaxed text-amber-950 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-100">
+          <p className="font-bold">Portal Sedang Dinonaktifkan Sementara</p>
+          <p className="mt-1.5 text-xs leading-relaxed">{portalCfg.disabledMessage}</p>
+          <p className="mt-3 text-xs">
+            Kontak admin resmi: <strong className="break-all">{adminEmail}</strong>
+          </p>
+        </div>
+      </div>
+    );
+    if (embedded) return disabledBody;
+    return (
+      <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
+        <div className="rounded-2xl border border-emerald-900/15 bg-white/95 p-6 shadow-2xl backdrop-blur-xl sm:p-8 dark:border-emerald-800/60 dark:bg-[#062117]/95">
+          {disabledBody}
+        </div>
+      </div>
+    );
+  }
 
   const body = (
     <div className="space-y-6">
@@ -246,10 +402,10 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
                 Portal Mandiri Pembeli · {siteConfig.brandName}
               </p>
               <h1 className="mt-0.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
-                Unduh Ulang File Modul Excel (.xlsm)
+                {portalCfg.portalTitle}
               </h1>
               <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-600 dark:text-emerald-100/75">
-                Kehilangan email atau berganti perangkat? Verifikasi <strong>Kode Lisensi</strong> dan <strong>Email pembeli</strong> Anda untuk mengunduh ulang file Excel VBA resmi secara mandiri.
+                {portalCfg.portalSubtitle}
               </p>
             </div>
           </div>
@@ -264,6 +420,12 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
               <span>{backLabel}</span>
             </button>
           )}
+        </div>
+      )}
+
+      {portalCfg.buyerNotice && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs leading-relaxed text-emerald-950 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-100">
+          {portalCfg.buyerNotice}
         </div>
       )}
 
@@ -346,15 +508,25 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
                 </p>
                 <button
                   type="submit"
-                  disabled={verifying}
+                  disabled={verifying || lockoutSeconds > 0}
                   className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#064E3B] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] disabled:opacity-60 sm:w-auto whitespace-nowrap"
                 >
                   {verifying ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : lockoutSeconds > 0 ? (
+                    <Lock className="h-4 w-4" />
                   ) : (
                     <Download className="h-4 w-4" />
                   )}
-                  <span>{verifying ? 'Memverifikasi...' : 'Verifikasi & Buka Unduhan'}</span>
+                  <span>
+                    {verifying
+                      ? 'Memverifikasi...'
+                      : lockoutSeconds > 0
+                        ? `Terkunci (${Math.floor(lockoutSeconds / 60)}:${String(lockoutSeconds % 60).padStart(2, '0')})`
+                        : portalCfg.autoDownloadAfterVerify
+                          ? 'Verifikasi & Unduh Otomatis'
+                          : 'Verifikasi & Buka Unduhan'}
+                  </span>
                 </button>
               </div>
             </form>
@@ -380,7 +552,16 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
                     2
                   </span>
                   <span>
-                    Setelah terverifikasi, unduh langsung file <strong>Excel (.xlsm)</strong> terbaru atau pilih tautan arsip resmi (Google Drive / Server Resmi).
+                    {portalCfg.autoDownloadAfterVerify ? (
+                      <>
+                        Setelah terverifikasi, file <strong>Excel (.xlsm)</strong> terbaru akan <strong>diunduh otomatis</strong>.
+                      </>
+                    ) : (
+                      <>
+                        Setelah terverifikasi, tombol unduh file <strong>Excel (.xlsm)</strong> terbaru akan ditampilkan.
+                      </>
+                    )}
+                    {portalCfg.showArchiveLinks && ' Tautan cadangan (Google Drive / Server Resmi) juga ditampilkan bila tersedia.'}
                   </span>
                 </li>
                 <li className="flex gap-2">
@@ -430,7 +611,7 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {onOpenRenew && (
+                {onOpenRenew && portalCfg.showRenewShortcut && (
                   <button
                     type="button"
                     onClick={() => onOpenRenew(result.license!.license_key)}
@@ -485,11 +666,20 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
             </div>
           </div>
 
-          {!canDirectDownload && (
+          {isBlockedStatus && (
             <div className="flex items-start gap-2.5 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-900 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-100">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
               <span>
                 Lisensi Anda saat ini berstatus <strong>{result.license.status}</strong>, sehingga unduhan mandiri dinonaktifkan sementara. Silakan hubungi <strong>{adminEmail}</strong> untuk bantuan.
+              </span>
+            </div>
+          )}
+
+          {!isBlockedStatus && isExpired && !portalCfg.allowExpiredDownload && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-950 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-100">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span>
+                Masa aktif lisensi Anda telah berakhir pada <strong>{result.license.expired_date}</strong>. Unduhan ulang untuk lisensi kedaluwarsa saat ini dinonaktifkan — silakan perpanjang masa aktif lisensi terlebih dahulu atau hubungi <strong>{adminEmail}</strong>.
               </span>
             </div>
           )}
@@ -499,6 +689,15 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
               <span>
                 Masa aktif lisensi Anda telah berakhir pada <strong>{result.license.expired_date}</strong>. Anda tetap dapat mengunduh file Excel, tetapi aktivasi di Excel memerlukan perpanjangan masa aktif terlebih dahulu.
+              </span>
+            </div>
+          )}
+
+          {autoDownloading && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-100">
+              <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-emerald-700 dark:text-emerald-300" />
+              <span>
+                Verifikasi berhasil! Sedang menyiapkan dan mengunduh file Excel VBA (<span className="font-mono">.xlsm</span>) Anda secara otomatis...
               </span>
             </div>
           )}
@@ -595,7 +794,7 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
           )}
 
           {/* Bagian 2: Tautan Arsip Resmi (Google Drive / Server Resmi) */}
-          {canDirectDownload && safeArchiveDownloads.length > 0 && (
+          {canDirectDownload && portalCfg.showArchiveLinks && safeArchiveDownloads.length > 0 && (
             <section className="rounded-xl border border-emerald-200 bg-white p-5 dark:border-emerald-800/80 dark:bg-[#062117]">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Tautan Arsip Resmi Pesanan ({safeArchiveDownloads.length} file)
@@ -635,7 +834,7 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
 
           {canDirectDownload &&
             verifiedActiveData.moduleEntries.length === 0 &&
-            safeArchiveDownloads.length === 0 && (
+            (!portalCfg.showArchiveLinks || safeArchiveDownloads.length === 0) && (
               <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100">
                 Lisensi terverifikasi, namun belum ada file modul aktif yang terhubung. Hubungi{' '}
                 <strong>{adminEmail}</strong> dengan menyertakan kode lisensi{' '}

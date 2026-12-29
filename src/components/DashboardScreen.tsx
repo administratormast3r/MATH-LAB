@@ -1571,6 +1571,14 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       visible: canSeeAppearance && canManageReminders,
     },
     {
+      id: 'portal',
+      label: 'Portal Unduh Ulang',
+      icon: <DownloadCloud className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
+      visible:
+        canSeeAppearance &&
+        (canManageThemeDashboard || canManageBrandingMedia || canSeeModulSettings),
+    },
+    {
       id: 'modul',
       label: 'Modul & Prefix',
       icon: <Layers className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />,
@@ -1610,6 +1618,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     chat: {
       title: 'Tampilan & Toko',
       subtitle: 'Atur nama admin chat (Mas AHA), kalimat pembuka otomatis, dan ucapan terima kasih sudahi chat',
+    },
+    portal: {
+      title: 'Portal Unduh Ulang',
+      subtitle: 'Atur status aktif, unduh otomatis, izin lisensi kedaluwarsa, tautan arsip, dan teks Portal Unduh Ulang (/unduh)',
     },
     prefix: {
       title: 'Modul & Prefix',
@@ -1761,7 +1773,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     },
     database: {
       title: 'Pengaturan · Database',
-      subtitle: 'Koneksi Google Sheets 10 tab, Code.gs v1.6.0, kesehatan sistem & backup manual',
+      subtitle: 'Koneksi Google Sheets 10 tab, Code.gs v1.7.0, kesehatan sistem & backup manual',
     },
     chat: {
       title: 'Chat Pengunjung AHA-MathLab',
@@ -2029,7 +2041,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                                         ? appearanceTab === 'promo'
                                         : item.id === 'pesan'
                                           ? appearanceTab === 'pesan'
-                                          : ['umum', 'media', 'katalog', 'info', 'chat', 'dashboard'].includes(appearanceTab));
+                                          : item.id === 'portal'
+                                            ? appearanceTab === 'portal'
+                                            : ['umum', 'media', 'katalog', 'info', 'chat', 'dashboard'].includes(appearanceTab));
                                 return (
                                   <li key={item.id}>
                                     <button
@@ -2233,7 +2247,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                                             ? appearanceTab === 'promo'
                                             : item.id === 'pesan'
                                               ? appearanceTab === 'pesan'
-                                              : ['umum', 'media', 'katalog', 'info', 'chat', 'dashboard'].includes(appearanceTab));
+                                              : item.id === 'portal'
+                                                ? appearanceTab === 'portal'
+                                                : ['umum', 'media', 'katalog', 'info', 'chat', 'dashboard'].includes(appearanceTab));
                                     return (
                                       <li key={item.id}>
                                         <button
@@ -3286,7 +3302,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                           ? ['promo']
                           : appearanceTab === 'pesan'
                             ? ['pesan']
-                            : ['umum', 'media', 'katalog', 'info', 'chat', 'dashboard']
+                            : appearanceTab === 'portal'
+                              ? ['portal']
+                              : ['umum', 'media', 'katalog', 'info', 'chat', 'dashboard']
                   }
                   onToast={(type, text) => {
                     if (type === 'error') {

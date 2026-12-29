@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" font-family="Inter, Segoe UI, Arial, sans-serif">
+  <defs>
+    <linearGradient id="bg170" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#064E3B"/>
+      <stop offset="55%" stop-color="#043A2C"/>
+      <stop offset="100%" stop-color="#031A12"/>
+    </linearGradient>
+    <filter id="cardShadow170" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#02120C" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+
+  <rect width="960" height="540" fill="url(#bg170)"/>
+  <circle cx="880" cy="70" r="140" fill="#10B981" opacity="0.10"/>
+  <circle cx="90" cy="490" r="160" fill="#34D399" opacity="0.08"/>
+
+  <!-- Header -->
+  <rect x="36" y="28" width="888" height="72" rx="14" fill="#FFFFFF" opacity="0.08" stroke="#6EE7B7" stroke-opacity="0.25"/>
+  <rect x="56" y="46" width="38" height="38" rx="9" fill="#10B981"/>
+  <text x="75" y="71" text-anchor="middle" font-size="14" font-weight="800" fill="#031A12">AHA</text>
+  <text x="108" y="61" font-size="18" font-weight="800" fill="#FFFFFF">AHA MATH LAB v1.7.0 &amp; Code.gs v1.7.0</text>
+  <text x="108" y="81" font-size="12" fill="#A7F3D0">Log Unduh Ulang (Email Bertopeng) · Batas Percobaan Gagal · Unduh Otomatis &amp; Excel VBA v1.7.0</text>
+  <rect x="802" y="48" width="102" height="32" rx="8" fill="#10B981"/>
+  <text x="853" y="68" text-anchor="middle" font-size="12" font-weight="800" fill="#031A12">RILIS v1.7.0</text>
+
+  <!-- Card 1: Portal Unduh Ulang Aman -->
+  <g filter="url(#cardShadow170)">
+    <rect x="36" y="122" width="282" height="344" rx="14" fill="#FFFFFF"/>
+    <rect x="36" y="122" width="282" height="44" rx="14" fill="#065F46"/>
+    <rect x="36" y="150" width="282" height="16" fill="#065F46"/>
+    <text x="54" y="150" font-size="13" font-weight="800" fill="#FFFFFF">1. Portal Unduh Ulang (/unduh)</text>
+
+    <text x="54" y="188" font-size="10.5" font-weight="700" fill="#064E3B">File tersembunyi sebelum verifikasi</text>
+    <rect x="54" y="198" width="246" height="34" rx="7" fill="#F2F7F4" stroke="#A7F3D0"/>
+    <text x="66" y="219" font-size="11" font-family="monospace" font-weight="700" fill="#0F172A">AHA111-XXXX-XXXX</text>
+
+    <rect x="54" y="240" width="246" height="34" rx="7" fill="#F2F7F4" stroke="#A7F3D0"/>
+    <text x="66" y="261" font-size="11" fill="#334155">pembeli@email.com</text>
+
+    <rect x="54" y="284" width="246" height="34" rx="8" fill="#064E3B"/>
+    <text x="177" y="305" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">Verifikasi &amp; Unduh Otomatis (.xlsm)</text>
+
+    <rect x="54" y="328" width="246" height="58" rx="9" fill="#FEF2F2" stroke="#FCA5A5"/>
+    <text x="68" y="348" font-size="10.5" font-weight="800" fill="#991B1B">Rate Limit Anti-Brute Force</text>
+    <text x="68" y="364" font-size="9.5" fill="#7F1D1D">5x gagal -&gt; terkunci 15 menit (SHA-256)</text>
+    <text x="68" y="378" font-size="9.5" font-family="monospace" font-weight="700" fill="#B91C1C">Tombol: Terkunci (14:58)</text>
+
+    <rect x="54" y="396" width="246" height="52" rx="9" fill="#ECFDF5" stroke="#6EE7B7"/>
+    <text x="68" y="416" font-size="10.5" font-weight="800" fill="#065F46">Lolos Verifikasi Ganda ✓</text>
+    <text x="68" y="432" font-size="9.5" fill="#334155">Auto-download file Excel VBA (.xlsm)</text>
+    <text x="68" y="443" font-size="9" fill="#065F46">Tanpa menampilkan arsip sebelum lolos</text>
+  </g>
+
+  <!-- Card 2: Pengaturan Portal & Riwayat Log -->
+  <g filter="url(#cardShadow170)">
+    <rect x="339" y="122" width="282" height="344" rx="14" fill="#FFFFFF"/>
+    <rect x="339" y="122" width="282" height="44" rx="14" fill="#0F766E"/>
+    <rect x="339" y="150" width="282" height="16" fill="#0F766E"/>
+    <text x="357" y="150" font-size="13" font-weight="800" fill="#FFFFFF">2. Pengaturan &amp; Log Portal</text>
+
+    <text x="357" y="186" font-size="10.5" font-weight="700" fill="#0F766E">Menu: Pengaturan -&gt; Portal Unduh Ulang</text>
+
+    <rect x="357" y="196" width="246" height="56" rx="8" fill="#F2F7F4" stroke="#A7F3D0"/>
+    <text x="370" y="214" font-size="10" font-weight="700" fill="#0F172A">Konfigurasi Keamanan Portal</text>
+    <text x="370" y="230" font-size="9.5" fill="#334155">• Batas gagal: 2–20 (default 5x)</text>
+    <text x="370" y="243" font-size="9.5" fill="#334155">• Durasi kunci: 1–120 menit (default 15)</text>
+
+    <text x="357" y="272" font-size="10.5" font-weight="700" fill="#064E3B">Riwayat Unduh Ulang Terbaru</text>
+
+    <!-- Mini table -->
+    <rect x="357" y="280" width="246" height="22" rx="4" fill="#064E3B"/>
+    <text x="366" y="295" font-size="9" font-weight="700" fill="#FFFFFF">Kode</text>
+    <text x="438" y="295" font-size="9" font-weight="700" fill="#FFFFFF">Email</text>
+    <text x="540" y="295" font-size="9" font-weight="700" fill="#FFFFFF">Hasil</text>
+
+    <rect x="357" y="302" width="246" height="24" fill="#ECFDF5" stroke="#E2E8F0" stroke-width="0.5"/>
+    <text x="366" y="317" font-size="8.5" font-family="monospace" fill="#0F172A">AHA111-9K2F</text>
+    <text x="438" y="317" font-size="8.5" fill="#334155">pe***@gm**.com</text>
+    <text x="540" y="317" font-size="8.5" font-weight="700" fill="#059669">BERHASIL</text>
+
+    <rect x="357" y="326" width="246" height="24" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.5"/>
+    <text x="366" y="341" font-size="8.5" font-family="monospace" fill="#0F172A">AHA111-9K2F</text>
+    <text x="438" y="341" font-size="8.5" fill="#334155">sa***@ya**.com</text>
+    <text x="540" y="341" font-size="8.5" font-weight="700" fill="#D97706">GAGAL</text>
+
+    <rect x="357" y="350" width="246" height="24" fill="#FEF2F2" stroke="#E2E8F0" stroke-width="0.5"/>
+    <text x="366" y="365" font-size="8.5" font-family="monospace" fill="#0F172A">AHA111-9K2F</text>
+    <text x="438" y="365" font-size="8.5" fill="#334155">bo***@gm**.com</text>
+    <text x="540" y="365" font-size="8.5" font-weight="700" fill="#DC2626">DIBATASI</text>
+
+    <rect x="357" y="374" width="246" height="24" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.5"/>
+    <text x="366" y="389" font-size="8.5" font-family="monospace" fill="#0F172A">AHA116-2M8Q</text>
+    <text x="438" y="389" font-size="8.5" fill="#334155">gu***@sc**.id</text>
+    <text x="540" y="389" font-size="8.5" font-weight="700" fill="#64748B">DITOLAK</text>
+
+    <rect x="357" y="408" width="246" height="40" rx="8" fill="#EFF6FF" stroke="#93C5FD"/>
+    <text x="370" y="425" font-size="9.5" font-weight="700" fill="#1E40AF">Tersimpan di tab Log_Aktivitas</text>
+    <text x="370" y="439" font-size="9" font-family="monospace" fill="#1D4ED8">Device_ID = PORTAL-UNDUH (10 tab tetap)</text>
+  </g>
+
+  <!-- Card 3: Code.gs, Sheets & Excel VBA v1.7.0 -->
+  <g filter="url(#cardShadow170)">
+    <rect x="642" y="122" width="282" height="344" rx="14" fill="#FFFFFF"/>
+    <rect x="642" y="122" width="282" height="44" rx="14" fill="#1E293B"/>
+    <rect x="642" y="150" width="282" height="16" fill="#1E293B"/>
+    <text x="660" y="150" font-size="13" font-weight="800" fill="#FFFFFF">3. Sheets, GAS &amp; Excel v1.7.0</text>
+
+    <rect x="660" y="184" width="246" height="84" rx="9" fill="#ECFDF5" stroke="#6EE7B7"/>
+    <text x="674" y="204" font-size="10.5" font-weight="800" fill="#064E3B">Code.gs v1.7.0 (Sync Live)</text>
+    <text x="674" y="220" font-size="9.5" fill="#334155">• Action baru: get_redownload_logs</text>
+    <text x="674" y="234" font-size="9.5" fill="#334155">• CacheService rate limit per lisensi</text>
+    <text x="674" y="248" font-size="9.5" fill="#334155">• Filter arsip email terverifikasi ketat</text>
+    <text x="674" y="261" font-size="9.5" font-weight="700" fill="#065F46">• Email otomatis disamarkan (masked)</text>
+
+    <rect x="660" y="278" width="246" height="80" rx="9" fill="#F8FAFC" stroke="#CBD5E1"/>
+    <text x="674" y="298" font-size="10.5" font-weight="800" fill="#0F172A">Google Sheets 10 Tab (+6 Flag)</text>
+    <text x="674" y="314" font-size="9" font-family="monospace" fill="#334155">portal_auto_download_after_verify</text>
+    <text x="674" y="326" font-size="9" font-family="monospace" fill="#334155">portal_admin_settings_menu</text>
+    <text x="674" y="338" font-size="9" font-family="monospace" fill="#334155">portal_redownload_logging</text>
+    <text x="674" y="350" font-size="9" font-family="monospace" fill="#334155">portal_rate_limit / max / lockout</text>
+
+    <rect x="660" y="368" width="246" height="80" rx="9" fill="#F2F7F4" stroke="#A7F3D0"/>
+    <text x="674" y="388" font-size="10.5" font-weight="800" fill="#064E3B">Excel VBA (.xlsm / .vbs) v1.7.0</text>
+    <text x="674" y="405" font-size="9.5" fill="#334155">• APP_VERSION = "v1.7.0" otomatis</text>
+    <text x="674" y="419" font-size="9.5" fill="#334155">• Input lisensi manual oleh pembeli</text>
+    <text x="674" y="433" font-size="9.5" fill="#334155">• Sheet Panduan_Unblock &amp; Ganti Lisensi</text>
+  </g>
+
+  <!-- Footer -->
+  <text x="480" y="502" text-anchor="middle" font-size="11" fill="#A7F3D0">AHA MATH LAB · Where Math Comes Alive · Google Sheets 10 Tab &amp; Code.gs v1.7.0 · Server Resmi Permanen</text>
+</svg>

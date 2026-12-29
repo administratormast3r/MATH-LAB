@@ -680,22 +680,24 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                 <Search className="h-3.5 w-3.5" />
                 <span>Cek Status Pesanan</span>
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setErrorMsg('');
-                  setInfoNotice('');
-                  setSubView('portal');
-                }}
-                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  subView === 'portal'
-                    ? 'bg-emerald-900 text-white shadow-xs dark:bg-emerald-700'
-                    : 'text-slate-700 hover:text-slate-900 dark:text-emerald-200 dark:hover:text-white'
-                }`}
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>Unduh Ulang Modul</span>
-              </button>
+              {siteConfig.redownloadPortal?.enabled !== false && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorMsg('');
+                    setInfoNotice('');
+                    setSubView('portal');
+                  }}
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    subView === 'portal'
+                      ? 'bg-emerald-900 text-white shadow-xs dark:bg-emerald-700'
+                      : 'text-slate-700 hover:text-slate-900 dark:text-emerald-200 dark:hover:text-white'
+                  }`}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Unduh Ulang Modul</span>
+                </button>
+              )}
             </div>
 
             <button
@@ -1508,18 +1510,20 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                         </button>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setErrorMsg('');
-                        setInfoNotice('');
-                        setSubView('portal');
-                      }}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-50 px-4 py-1.5 text-xs font-bold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-400 dark:bg-emerald-950 dark:text-emerald-200"
-                    >
-                      <Download className="h-4 w-4" />
-                      <span>Unduh Ulang File Modul</span>
-                    </button>
+                    {siteConfig.redownloadPortal?.enabled !== false && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setErrorMsg('');
+                          setInfoNotice('');
+                          setSubView('portal');
+                        }}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-50 px-4 py-1.5 text-xs font-bold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-400 dark:bg-emerald-950 dark:text-emerald-200"
+                      >
+                        <Download className="h-4 w-4" />
+                        <span>Unduh Ulang File Modul</span>
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -1891,18 +1895,20 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                           </code>
                         </div>
                         <div className="flex items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setErrorMsg('');
-                              setInfoNotice('');
-                              setSubView('portal');
-                            }}
-                            className="inline-flex items-center gap-1 text-xs font-bold text-[#064E3B] hover:underline dark:text-emerald-300"
-                          >
-                            <Download className="h-3.5 w-3.5" />
-                            <span>Unduh Ulang</span>
-                          </button>
+                          {siteConfig.redownloadPortal?.enabled !== false && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setErrorMsg('');
+                                setInfoNotice('');
+                                setSubView('portal');
+                              }}
+                              className="inline-flex items-center gap-1 text-xs font-bold text-[#064E3B] hover:underline dark:text-emerald-300"
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                              <span>Unduh Ulang</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => void handleCopyText(ord.license_key, ord.order_id)}

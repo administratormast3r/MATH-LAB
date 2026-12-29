@@ -180,6 +180,22 @@ export interface ChatSettingsConfig {
   enableEndChatButton: boolean;
 }
 
+export interface RedownloadPortalConfig {
+  enabled: boolean;
+  autoDownloadAfterVerify: boolean;
+  allowExpiredDownload: boolean;
+  showArchiveLinks: boolean;
+  showRenewShortcut: boolean;
+  rateLimitEnabled: boolean;
+  maxFailedAttempts: number;
+  lockoutMinutes: number;
+  logRedownloads: boolean;
+  portalTitle: string;
+  portalSubtitle: string;
+  buyerNotice: string;
+  disabledMessage: string;
+}
+
 export interface SiteConfig {
   // Brand & identitas
   brandName: string;
@@ -256,6 +272,9 @@ export interface SiteConfig {
   // Pengaturan Chat Pengunjung <-> Admin
   chatSettings: ChatSettingsConfig;
 
+  // Pengaturan Portal Pembeli: Unduh Ulang Modul (/unduh)
+  redownloadPortal: RedownloadPortalConfig;
+
   // Tema & Dashboard Admin
   accentTheme: AccentThemeId;
   dashboardShowChart: boolean;
@@ -276,6 +295,24 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettingsConfig = {
     'Terima kasih telah menghubungi AHA MATH LAB! Percakapan ini kami akhiri sekarang. Jika membutuhkan bantuan lagi, silakan klik "Mulai Chat Baru".',
   adminDisplayName: 'Mas AHA (admin)',
   enableEndChatButton: true,
+};
+
+export const DEFAULT_REDOWNLOAD_PORTAL: RedownloadPortalConfig = {
+  enabled: true,
+  autoDownloadAfterVerify: true,
+  allowExpiredDownload: true,
+  showArchiveLinks: true,
+  showRenewShortcut: true,
+  rateLimitEnabled: true,
+  maxFailedAttempts: 5,
+  lockoutMinutes: 15,
+  logRedownloads: true,
+  portalTitle: 'Unduh Ulang File Modul Excel (.xlsm)',
+  portalSubtitle:
+    'Kehilangan email atau berganti perangkat? Verifikasi Kode Lisensi dan Email pembeli Anda — file Excel VBA resmi akan langsung diunduh otomatis setelah verifikasi berhasil.',
+  buyerNotice: '',
+  disabledMessage:
+    'Portal Unduh Ulang Modul sedang dinonaktifkan sementara untuk pemeliharaan. Silakan hubungi admin resmi bila Anda membutuhkan file modul.',
 };
 
 export const DEFAULT_EXPIRY_REMINDER: ExpiryReminderConfig = {
@@ -436,7 +473,7 @@ export const DEFAULT_INFO_PAGES: InfoPagesConfig = {
     body: [
       'AHA MATH LAB adalah Media Pembelajaran Matematika Interaktif berbasis Excel VBA yang menghadirkan pengalaman belajar visual: pengguna memasukkan data, mencoba berbagai kemungkinan, mengamati perubahan grafik secara langsung, dan menemukan sendiri konsep matematikanya.',
       'Platform web ini berfungsi ganda sebagai etalase resmi pemesanan modul bagi guru, siswa, sekolah, dan tim MGMP, sekaligus konsol manajemen lisensi, verifikasi pembayaran, arsip sheet modul, serta administrasi hak akses bagi pengelola.',
-      'Versi Aplikasi Saat Ini: v1.6.0 (terintegrasi dengan Google Apps Script Code.gs v1.6.0 dan database Google Sheets 10 tab).',
+      'Versi Aplikasi Saat Ini: v1.7.0 (terintegrasi dengan Google Apps Script Code.gs v1.7.0 dan database Google Sheets 10 tab).',
       'Tim Pengembang:\n• Dominicus Ponco Wibowo, S.Pd\n• Antonius Seno Pratomo, S.Kom',
     ].join('\n\n'),
   },
@@ -555,6 +592,7 @@ export function getDefaultSiteConfig(): SiteConfig {
     excelAdminPassword: DEFAULT_EXCEL_ADMIN_PASSWORD,
     expiryReminder: { ...DEFAULT_EXPIRY_REMINDER },
     chatSettings: { ...DEFAULT_CHAT_SETTINGS },
+    redownloadPortal: { ...DEFAULT_REDOWNLOAD_PORTAL },
     accentTheme: 'emerald',
     dashboardShowChart: true,
     dashboardShowPackageStats: true,
@@ -871,6 +909,79 @@ export function loadSiteConfig(): SiteConfig {
           typeof parsed.chatSettings?.enableEndChatButton === 'boolean'
             ? parsed.chatSettings.enableEndChatButton
             : DEFAULT_CHAT_SETTINGS.enableEndChatButton,
+      },
+      redownloadPortal: {
+        enabled:
+          typeof parsed.redownloadPortal?.enabled === 'boolean'
+            ? parsed.redownloadPortal.enabled
+            : DEFAULT_REDOWNLOAD_PORTAL.enabled,
+        autoDownloadAfterVerify:
+          typeof parsed.redownloadPortal?.autoDownloadAfterVerify === 'boolean'
+            ? parsed.redownloadPortal.autoDownloadAfterVerify
+            : DEFAULT_REDOWNLOAD_PORTAL.autoDownloadAfterVerify,
+        allowExpiredDownload:
+          typeof parsed.redownloadPortal?.allowExpiredDownload === 'boolean'
+            ? parsed.redownloadPortal.allowExpiredDownload
+            : DEFAULT_REDOWNLOAD_PORTAL.allowExpiredDownload,
+        showArchiveLinks:
+          typeof parsed.redownloadPortal?.showArchiveLinks === 'boolean'
+            ? parsed.redownloadPortal.showArchiveLinks
+            : DEFAULT_REDOWNLOAD_PORTAL.showArchiveLinks,
+        showRenewShortcut:
+          typeof parsed.redownloadPortal?.showRenewShortcut === 'boolean'
+            ? parsed.redownloadPortal.showRenewShortcut
+            : DEFAULT_REDOWNLOAD_PORTAL.showRenewShortcut,
+        rateLimitEnabled:
+          typeof parsed.redownloadPortal?.rateLimitEnabled === 'boolean'
+            ? parsed.redownloadPortal.rateLimitEnabled
+            : DEFAULT_REDOWNLOAD_PORTAL.rateLimitEnabled,
+        maxFailedAttempts: Math.max(
+          2,
+          Math.min(
+            20,
+            Math.round(
+              Number(
+                parsed.redownloadPortal?.maxFailedAttempts ??
+                  DEFAULT_REDOWNLOAD_PORTAL.maxFailedAttempts
+              ) || DEFAULT_REDOWNLOAD_PORTAL.maxFailedAttempts
+            )
+          )
+        ),
+        lockoutMinutes: Math.max(
+          1,
+          Math.min(
+            120,
+            Math.round(
+              Number(
+                parsed.redownloadPortal?.lockoutMinutes ??
+                  DEFAULT_REDOWNLOAD_PORTAL.lockoutMinutes
+              ) || DEFAULT_REDOWNLOAD_PORTAL.lockoutMinutes
+            )
+          )
+        ),
+        logRedownloads:
+          typeof parsed.redownloadPortal?.logRedownloads === 'boolean'
+            ? parsed.redownloadPortal.logRedownloads
+            : DEFAULT_REDOWNLOAD_PORTAL.logRedownloads,
+        portalTitle:
+          typeof parsed.redownloadPortal?.portalTitle === 'string' &&
+          parsed.redownloadPortal.portalTitle.trim()
+            ? parsed.redownloadPortal.portalTitle.trim()
+            : DEFAULT_REDOWNLOAD_PORTAL.portalTitle,
+        portalSubtitle:
+          typeof parsed.redownloadPortal?.portalSubtitle === 'string' &&
+          parsed.redownloadPortal.portalSubtitle.trim()
+            ? parsed.redownloadPortal.portalSubtitle.trim()
+            : DEFAULT_REDOWNLOAD_PORTAL.portalSubtitle,
+        buyerNotice:
+          typeof parsed.redownloadPortal?.buyerNotice === 'string'
+            ? parsed.redownloadPortal.buyerNotice.trim()
+            : DEFAULT_REDOWNLOAD_PORTAL.buyerNotice,
+        disabledMessage:
+          typeof parsed.redownloadPortal?.disabledMessage === 'string' &&
+          parsed.redownloadPortal.disabledMessage.trim()
+            ? parsed.redownloadPortal.disabledMessage.trim()
+            : DEFAULT_REDOWNLOAD_PORTAL.disabledMessage,
       },
     };
   } catch {

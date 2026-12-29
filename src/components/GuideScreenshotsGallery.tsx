@@ -213,11 +213,20 @@ const SCREENSHOTS: ScreenshotItem[] = [
   {
     id: 'rilis-v160',
     number: 'Gambar 23',
-    title: `Rilis ${APP_VERSION} & Code.gs v1.6.0 — Portal Unduh Ulang, Backup Manual & Panel Kesehatan`,
+    title: 'Rilis v1.6.0 & Code.gs v1.6.0 — Portal Unduh Ulang, Backup Manual & Panel Kesehatan',
     caption:
-      `Rilis ${APP_VERSION} (Code.gs v1.6.0): Portal Pembeli Unduh Ulang Modul (/unduh) dengan verifikasi ganda Kode Lisensi + Email pembeli, tombol Backup Sekarang manual Google Sheets ke Google Drive, Panel Kesehatan Sistem & sinkronisasi versi Code.gs, penyimpanan file modul permanen di luar public_html, sheet Panduan_Unblock, serta kolom password admin bertopeng (****).`,
+      'Rilis v1.6.0 (Code.gs v1.6.0): Portal Pembeli Unduh Ulang Modul (/unduh) dengan verifikasi ganda Kode Lisensi + Email pembeli, tombol Backup Sekarang manual Google Sheets ke Google Drive, Panel Kesehatan Sistem & sinkronisasi versi Code.gs, penyimpanan file modul permanen di luar public_html, sheet Panduan_Unblock, serta kolom password admin bertopeng (****).',
     src: '/screenshots/23-rilis-v160.svg',
-    alt: `Tangkapan layar pembaruan AHA MATH LAB ${APP_VERSION} dan Code.gs v1.6.0`,
+    alt: 'Tangkapan layar pembaruan AHA MATH LAB v1.6.0 dan Code.gs v1.6.0',
+  },
+  {
+    id: 'rilis-v170',
+    number: 'Gambar 24',
+    title: `Rilis ${APP_VERSION} & Code.gs v1.7.0 — Log Unduh Ulang, Rate Limit & Excel VBA v1.7.0`,
+    caption:
+      `Rilis ${APP_VERSION} (Code.gs v1.7.0): pencatatan log unduh ulang bertopeng email ke Log_Aktivitas (Device_ID = PORTAL-UNDUH), pembatasan percobaan gagal otomatis (default 5x / 15 menit) dengan hitung mundur di Portal Unduh Ulang, unduh otomatis .xlsm pasca-verifikasi ganda, menu mandiri Pengaturan → Portal Unduh Ulang dengan tabel Riwayat Unduh Ulang Terbaru, 6 flag Pengaturan baru di Google Sheets 10 tab, serta generator Excel VBA (.xlsm/.vbs) v1.7.0.`,
+    src: '/screenshots/24-rilis-v170.svg',
+    alt: `Tangkapan layar pembaruan AHA MATH LAB ${APP_VERSION} dan Code.gs v1.7.0`,
   },
 ];
 
@@ -234,7 +243,7 @@ export const GuideScreenshotsGallery: React.FC = () => {
               Tangkapan Layar Antarmuka Aplikasi (AHA MATH LAB {APP_VERSION})
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Panduan visual {APP_VERSION}: Portal Unduh Ulang Pembeli (/unduh), Backup Manual Google Sheets ke Drive, Panel Kesehatan Sistem &amp; Sinkronisasi Versi, serta Database 10 tab &amp; Code.gs v1.6.0.
+              Panduan visual {APP_VERSION}: Log Unduh Ulang &amp; Rate Limit Anti-Brute Force, menu mandiri Pengaturan → Portal Unduh Ulang, Unduh Otomatis pasca-verifikasi, Excel VBA v1.7.0, serta Database 10 tab &amp; Code.gs v1.7.0.
             </p>
           </div>
         </div>

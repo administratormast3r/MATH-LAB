@@ -882,8 +882,8 @@ async function startLocalServer() {
     res.json({
       status: 'ok',
       port: PORT,
-      appVersion: 'v1.6.0',
-      codeGsVersion: '1.6.0',
+      appVersion: 'v1.7.0',
+      codeGsVersion: '1.7.0',
       uptimeSeconds: Math.floor(process.uptime()),
       timestamp: new Date().toISOString(),
       tokenConfigured: Boolean(activeSecret.token),

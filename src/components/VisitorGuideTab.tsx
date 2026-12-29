@@ -134,6 +134,13 @@ const VISITOR_SCREENSHOTS: VisitorGuideShot[] = [
       'Portal Unduh Ulang Modul (/unduh) dengan verifikasi Kode Lisensi + Email pembeli, sheet Panduan_Unblock di Excel, password admin bertopeng (****), serta pembaruan Code.gs v1.6.0.',
     src: '/screenshots/23-rilis-v160.svg',
   },
+  {
+    id: 'v170',
+    title: '8. Keamanan Portal Unduh Ulang & Pembaruan v1.7.0',
+    caption:
+      'File modul disembunyikan sampai Kode Lisensi & Email lolos verifikasi, unduh otomatis Excel VBA (.xlsm) v1.7.0, pembatasan percobaan gagal otomatis (default 5x / 15 menit), serta pencatatan log unduh ulang bertopeng email (Code.gs v1.7.0).',
+    src: '/screenshots/24-rilis-v170.svg',
+  },
 ];
 
 export const VisitorGuideTab: React.FC<VisitorGuideTabProps> = ({

@@ -7,7 +7,7 @@ import { APP_VERSION } from './versionHistory';
  * ============================================================================
  */
 
-export const CODE_GS_VERSION = '1.6.0';
+export const CODE_GS_VERSION = '1.7.0';
 const FALLBACK_SPREADSHEET_URL = 'https://s.id/db-mathlab';
 const FALLBACK_SPREADSHEET_ID = '1Zed4Fee_XTN7DS8Z0yVetfq-nKbLUixY6595IxwBIsk';
 
@@ -51,7 +51,15 @@ export function buildCodeGsScript(spreadsheetUrl?: string): string {
  * @version ${CODE_GS_VERSION} (App ${APP_VERSION})
  *
  * Riwayat Versi Code.gs:
- * - v1.6.0 (Sync App ${APP_VERSION}):
+ * - v1.7.0 (Sync App ${APP_VERSION}):
+ *   - Keamanan Portal Unduh Ulang (/unduh): pembatasan percobaan verifikasi gagal
+ *     (rate limiting anti-brute force via CacheService) serta pencatatan riwayat
+ *     unduh ulang ke tab Log_Aktivitas (Device_ID: PORTAL-UNDUH, email disamarkan).
+ *   - Endpoint baru get_redownload_logs untuk panel Riwayat Unduh Ulang Terbaru
+ *     di menu Admin (Pengaturan → Portal Unduh Ulang).
+ *   - Penanda pengaturan setupDatabase() terbaru untuk menu Pengaturan Portal,
+ *     unduh otomatis pasca-verifikasi, rate limit, dan logging unduh ulang.
+ * - v1.6.0 (Sync App v1.6.0):
  *   - Endpoint baru buyer_redownload (verifikasi ganda Kode Lisensi + Email pembeli)
  *     untuk Portal Unduh Ulang Modul pembeli (/unduh) tanpa membuka data pesanan lain.
  *   - Endpoint baru system_health untuk Panel Kesehatan Sistem & Sinkronisasi Versi
@@ -619,6 +627,12 @@ function setupDatabase(params) {
   upsertSetting_(settingsSheet, 'persistent_modul_storage', 'true');
   upsertSetting_(settingsSheet, 'excel_unblock_guide_sheet', 'true');
   upsertSetting_(settingsSheet, 'excel_admin_pwd_masked', 'true');
+  upsertSetting_(settingsSheet, 'portal_auto_download_after_verify', 'true');
+  upsertSetting_(settingsSheet, 'portal_admin_settings_menu', 'true');
+  upsertSetting_(settingsSheet, 'portal_redownload_logging', 'true');
+  upsertSetting_(settingsSheet, 'portal_rate_limit_enabled', 'true');
+  upsertSetting_(settingsSheet, 'portal_max_failed_attempts', '5');
+  upsertSetting_(settingsSheet, 'portal_lockout_minutes', '15');
   upsertSetting_(settingsSheet, 'vba_formula_hidden', 'true');
   upsertSetting_(settingsSheet, 'vba_anti_copy_move', 'true');
   upsertSetting_(settingsSheet, 'self_service_renewal_enabled', 'true');
@@ -930,6 +944,9 @@ function handleRequest_(params) {
         break;
       case 'buyer_redownload':
         result = handleBuyerRedownload_(params);
+        break;
+      case 'get_redownload_logs':
+        result = handleGetRedownloadLogs_(params);
         break;
       case 'system_health':
         result = handleSystemHealth_(params);
@@ -4227,6 +4244,60 @@ function extractFilenameFromUrlGas_(url, fallbackLabel) {
   return fallbackLabel || 'File Modul (.xlsm)';
 }
 
+function maskEmailForLogGas_(email) {
+  var clean = String(email || '').trim().toLowerCase();
+  var parts = clean.split('@');
+  if (parts.length !== 2) return clean ? '***' : '-';
+  var local = parts[0];
+  var domain = parts[1];
+  var vis = local.length <= 2 ? local.charAt(0) : local.substring(0, 2);
+  return vis + '***@' + domain;
+}
+
+function getRedownloadRateKeyGas_(key, email) {
+  var seed = (String(key || '').trim().toUpperCase() + '|' + String(email || '').trim().toLowerCase());
+  var raw = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, seed, Utilities.Charset.UTF_8);
+  var hex = '';
+  for (var i = 0; i < 12 && i < raw.length; i++) {
+    var b = (raw[i] + 256) % 256;
+    hex += (b < 16 ? '0' : '') + b.toString(16);
+  }
+  return 'aha_rl_portal_' + hex;
+}
+
+function formatNowLogTimeGas_() {
+  try {
+    return Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Jakarta', 'yyyy-MM-dd HH:mm:ss');
+  } catch (e) {
+    return new Date().toISOString();
+  }
+}
+
+function handleGetRedownloadLogs_(params) {
+  var ss = getTargetSpreadsheet_(params && params.spreadsheet_url ? params.spreadsheet_url : '');
+  var logSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LOG, HEADERS.LOG);
+  var limit = Math.max(1, Math.min(200, Number(params && params.limit) || 50));
+  var logs = [];
+  if (logSheet.getLastRow() >= 2) {
+    var rows = logSheet.getRange(2, 1, logSheet.getLastRow() - 1, 5).getValues();
+    for (var i = rows.length - 1; i >= 0 && logs.length < limit; i--) {
+      var r = rows[i];
+      if (String(r[2] || '').trim().toUpperCase() !== 'PORTAL-UNDUH') continue;
+      logs.push({
+        waktu: r[0] ? String(r[0]) : '',
+        license_key: String(r[1] || '').trim(),
+        device_id: String(r[2] || '').trim(),
+        masked_email: String(r[3] || '').trim(),
+        hasil: String(r[4] || '').trim()
+      });
+    }
+  }
+  return {
+    success: true,
+    logs: logs
+  };
+}
+
 function handleBuyerRedownload_(params) {
   var key = String(params.license_key || params.key || '').trim().toUpperCase();
   var email = String(params.email || '').trim().toLowerCase();
@@ -4244,8 +4315,39 @@ function handleBuyerRedownload_(params) {
   }
 
   var ss = getTargetSpreadsheet_();
+  var settingsSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PENGATURAN, HEADERS.PENGATURAN);
+  var logSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LOG, HEADERS.LOG);
   var lisensiSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
   var orderSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PEMBELIAN, HEADERS.PEMBELIAN);
+
+  var rateLimitEnabled = String(params.rate_limit_enabled !== undefined ? params.rate_limit_enabled : (getSettingValue_(settingsSheet, 'portal_rate_limit_enabled') || 'true')).toLowerCase() !== 'false';
+  var maxFailed = Math.max(2, Math.min(20, Number(params.max_failed_attempts || getSettingValue_(settingsSheet, 'portal_max_failed_attempts') || 5) || 5));
+  var lockoutMinutes = Math.max(1, Math.min(120, Number(params.lockout_minutes || getSettingValue_(settingsSheet, 'portal_lockout_minutes') || 15) || 15));
+  var logRedownloads = String(params.log_redownloads !== undefined ? params.log_redownloads : (getSettingValue_(settingsSheet, 'portal_redownload_logging') || 'true')).toLowerCase() !== 'false';
+
+  var maskedEmail = maskEmailForLogGas_(email);
+  var nowTimeStr = formatNowLogTimeGas_();
+  var cache = CacheService.getScriptCache();
+  var rlKey = getRedownloadRateKeyGas_(key, email);
+  var rlLockKey = rlKey + '_lock';
+
+  if (rateLimitEnabled) {
+    var lockedUntilMs = Number(cache.get(rlLockKey) || 0);
+    if (lockedUntilMs && lockedUntilMs > Date.now()) {
+      var remainSec = Math.max(1, Math.ceil((lockedUntilMs - Date.now()) / 1000));
+      var remainMin = Math.max(1, Math.ceil(remainSec / 60));
+      if (logRedownloads) {
+        appendLog_(logSheet, nowTimeStr, key, 'PORTAL-UNDUH', maskedEmail, 'DIBATASI: Terlalu banyak percobaan gagal (tunggu ' + remainMin + ' menit)');
+      }
+      return {
+        success: false,
+        found: false,
+        rate_limited: true,
+        retry_after_seconds: remainSec,
+        message: 'Terlalu banyak percobaan verifikasi gagal. Silakan tunggu sekitar ' + remainMin + ' menit sebelum mencoba lagi.'
+      };
+    }
+  }
 
   var matchedLic = null;
   var licEmail = '';
@@ -4311,12 +4413,47 @@ function handleBuyerRedownload_(params) {
   }
 
   if (!matchedLic || !emailMatched) {
+    var failedCount = 1;
+    var isNowLocked = false;
+    var retrySec = lockoutMinutes * 60;
+    if (rateLimitEnabled) {
+      failedCount = (Number(cache.get(rlKey) || 0) || 0) + 1;
+      cache.put(rlKey, String(failedCount), retrySec);
+      if (failedCount >= maxFailed) {
+        isNowLocked = true;
+        cache.put(rlLockKey, String(Date.now() + retrySec * 1000), retrySec);
+        cache.remove(rlKey);
+      }
+    }
+    var remaining = rateLimitEnabled ? Math.max(0, maxFailed - failedCount) : undefined;
+    if (logRedownloads) {
+      appendLog_(
+        logSheet,
+        nowTimeStr,
+        key,
+        'PORTAL-UNDUH',
+        maskedEmail,
+        isNowLocked
+          ? ('DIBATASI: ' + failedCount + 'x gagal, terkunci ' + lockoutMinutes + ' menit')
+          : ('GAGAL: Verifikasi portal tidak cocok (percobaan ke-' + failedCount + ')')
+      );
+    }
     return {
       success: false,
       found: false,
-      message: 'Kombinasi Kode Lisensi dan Email pembeli tidak cocok atau belum terkonfirmasi.'
+      rate_limited: isNowLocked,
+      retry_after_seconds: isNowLocked ? retrySec : undefined,
+      failed_attempts: failedCount,
+      remaining_attempts: remaining,
+      message: isNowLocked
+        ? ('Terlalu banyak percobaan verifikasi gagal (' + maxFailed + 'x). Akses dikunci sementara selama ' + lockoutMinutes + ' menit.')
+        : ('Kombinasi Kode Lisensi dan Email pembeli tidak cocok atau belum terkonfirmasi.' + (rateLimitEnabled ? ' Sisa percobaan: ' + remaining + 'x.' : ''))
     };
   }
+
+  // Bersihkan counter gagal setelah berhasil
+  cache.remove(rlKey);
+  cache.remove(rlLockKey);
 
   // Fallback tautan file modul resmi dari tab Prefix_Lisensi bila kolom Pembelian kosong
   if (collectedUrls.length === 0 && matchedLic.kode_modul) {
@@ -4334,6 +4471,21 @@ function handleBuyerRedownload_(params) {
         }
       }
     } catch (e) {}
+  }
+
+  var licStatusLow = String(matchedLic.status || '').trim().toLowerCase();
+  var isBlockedLic = (licStatusLow === 'diblokir' || licStatusLow === 'nonaktif' || licStatusLow === 'blokir');
+  if (logRedownloads) {
+    appendLog_(
+      logSheet,
+      nowTimeStr,
+      matchedLic.license_key,
+      'PORTAL-UNDUH',
+      maskedEmail,
+      isBlockedLic
+        ? ('DITOLAK: Status lisensi ' + matchedLic.status)
+        : ('UNDUH ULANG BERHASIL' + (matchedModuleName ? ' (' + matchedModuleName + ')' : ''))
+    );
   }
 
   return {
@@ -5394,9 +5546,13 @@ export function buildVbaScript(gasWebAppUrl: string): string {
 
   return `' ============================================================================
 ' AHA MATH LAB — Modul Lisensi & Navigasi Aplikasi VBA (Microsoft Excel)
-' @version 1.6.0
+' @version 1.7.0
 '
 ' Riwayat Versi VBA:
+' - v1.7.0 : Sinkronisasi rilis AHA MATH LAB v1.7.0 (Portal Unduh Ulang otomatis
+'            pasca-verifikasi ganda, rate limit anti-brute force & log unduh ulang).
+'            Tetap menjaga aktivasi lisensi manual, Panduan_Unblock, password admin
+'            bertopeng (****), dan tombol Ganti Lisensi aktif.
 ' - v1.6.1 : Penambahan Mode Edit Admin (.xlsm): Verifikasi username & password
 '            sama persis dengan akun pengguna (Super Admin / Admin) pada database
 '            untuk membuka & mengedit semua sheet (termasuk AHA_MATH_LAB),
@@ -5420,7 +5576,7 @@ export function buildVbaScript(gasWebAppUrl: string): string {
 Option Explicit
 
 Private Const WEB_APP_URL As String = "${safeUrl}"
-Private Const APP_VERSION As String = "v1.6.0"
+Private Const APP_VERSION As String = "v1.7.0"
 Private Const REG_APP As String = "AHAMathLab"
 Private Const REG_SECTION As String = "License"
 Private Const REG_KEY As String = "LicenseKey"
@@ -6164,7 +6320,7 @@ export function downloadExcelStarterWithVba(gasWebAppUrl: string): void {
    <Row ss:Height="10"><Cell ss:MergeAcross="11" ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell></Row>
    <Row ss:Height="28">
     <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
-    <Cell ss:MergeAcross="6" ss:StyleID="TopBarTitle"><Data ss:Type="String">AHA MATH LAB — Aplikasi Matematika &amp; Evaluasi Belajar (v1.6.0)</Data></Cell>
+    <Cell ss:MergeAcross="6" ss:StyleID="TopBarTitle"><Data ss:Type="String">AHA MATH LAB — Aplikasi Matematika &amp; Evaluasi Belajar (v1.7.0)</Data></Cell>
     <Cell ss:MergeAcross="3" ss:StyleID="TopBarBadgePending" ss:Formula="=IF(AHA_MATH_LAB!C6=&quot;BELUM DIVERIFIKASI&quot;,&quot;STATUS: BELUM AKTIF&quot;,&quot;STATUS: &quot;&amp;AHA_MATH_LAB!C6)"><Data ss:Type="String">STATUS: BELUM AKTIF</Data></Cell>
    </Row>
    <Row ss:Height="20">
@@ -6543,7 +6699,7 @@ export function downloadExcelStarterWithVba(gasWebAppUrl: string): void {
 
   const licenseSheetRows = `
    <Row ss:Height="32">
-    <Cell ss:MergeAcross="3" ss:StyleID="TopBarTitle"><Data ss:Type="String">AHA MATH LAB — LEMBAR KONTROL LISENSI INTERNAL (v1.6.0)</Data></Cell>
+    <Cell ss:MergeAcross="3" ss:StyleID="TopBarTitle"><Data ss:Type="String">AHA MATH LAB — LEMBAR KONTROL LISENSI INTERNAL (v1.7.0)</Data></Cell>
    </Row>
    <Row ss:Height="22">
     <Cell ss:MergeAcross="3" ss:StyleID="WelcomeSub"><Data ss:Type="String">Sheet ini disembunyikan (VeryHidden) &amp; diproteksi otomatis oleh VBA.</Data></Cell>
@@ -6598,7 +6754,7 @@ export function downloadExcelStarterWithVba(gasWebAppUrl: string): void {
    </Row>`;
 
   const vbaScriptRows = [
-    `<Row ss:Height="24"><Cell ss:StyleID="TableHeader"><Data ss:Type="String">Baris Script VBA AHA MATH LAB v1.6.0 (Salin Kolom A ke Module VBA Alt+F11)</Data></Cell></Row>`,
+    `<Row ss:Height="24"><Cell ss:StyleID="TableHeader"><Data ss:Type="String">Baris Script VBA AHA MATH LAB v1.7.0 (Salin Kolom A ke Module VBA Alt+F11)</Data></Cell></Row>`,
     ...vbaLines.map(
       (line) => `<Row ss:Height="18"><Cell ss:StyleID="CodeLine"><Data ss:Type="String">${esc(line)}</Data></Cell></Row>`
     ),
@@ -6925,7 +7081,7 @@ export function downloadExcelStarterWithVba(gasWebAppUrl: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'AHA_MATH_LAB_Excel_VBA_v1.6.0.xls';
+  a.download = 'AHA_MATH_LAB_Excel_VBA_v1.7.0.xls';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -6951,7 +7107,7 @@ export function downloadAutoXlsmBuilderVbs(gasWebAppUrl: string): void {
     .join(' & vbCrLf & _\r\n    ');
 
   const vbs = `' ============================================================================
-' AHA MATH LAB - Auto Builder File Excel Macro (.XLSM) v1.6.0
+' AHA MATH LAB - Auto Builder File Excel Macro (.XLSM) v1.7.0
 ' Klik ganda file ini di Windows untuk otomatis membuat file:
 '   AHA_MATH_LAB_Protected.xlsm
 ' Fitur:
@@ -7101,7 +7257,7 @@ wsDash.Range("A1:M30").VerticalAlignment = -4108
 wsDash.Rows(2).RowHeight = 28
 wsDash.Rows(3).RowHeight = 20
 wsDash.Range("B2:H2").Merge
-wsDash.Range("B2").Value = "AHA MATH LAB - Aplikasi Matematika & Evaluasi Belajar (v1.6.0)"
+wsDash.Range("B2").Value = "AHA MATH LAB - Aplikasi Matematika & Evaluasi Belajar (v1.7.0)"
 wsDash.Range("B2:H2").Interior.Color = RGB(15, 23, 42)
 wsDash.Range("B2").Font.Size = 13
 wsDash.Range("B2").Font.Bold = True
@@ -7444,7 +7600,7 @@ wsLic.Columns("D").ColumnWidth = 34
 
 wsLic.Rows(1).RowHeight = 30
 wsLic.Range("A1:D1").Merge
-wsLic.Range("A1").Value = "AHA MATH LAB - LEMBAR KONTROL LISENSI INTERNAL (v1.6.0)"
+wsLic.Range("A1").Value = "AHA MATH LAB - LEMBAR KONTROL LISENSI INTERNAL (v1.7.0)"
 wsLic.Range("A1:D1").Interior.Color = RGB(15, 23, 42)
 wsLic.Range("A1").Font.Name = "Segoe UI"
 wsLic.Range("A1").Font.Size = 13
@@ -7535,7 +7691,7 @@ On Error GoTo 0
 wb.Close False
 xlApp.Quit
 
-MsgBox "Berhasil! File Excel bermacro dengan Dashboard Aplikasi (5 Modul Math Lab) & sheet AHA_MATH_LAB tersembunyi/terproteksi telah dibuat di:" & vbCrLf & outPath, 64, "AHA MATH LAB v1.6.0"
+MsgBox "Berhasil! File Excel bermacro dengan Dashboard Aplikasi (5 Modul Math Lab) & sheet AHA_MATH_LAB tersembunyi/terproteksi telah dibuat di:" & vbCrLf & outPath, 64, "AHA MATH LAB v1.7.0"
 `;
 
   const blob = new Blob([vbs], { type: 'text/vbscript;charset=utf-8' });

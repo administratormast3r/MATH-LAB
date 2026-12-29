@@ -35,12 +35,14 @@ import {
   Upload,
 } from 'lucide-react';
 import {
+  fetchPortalRedownloadLogs,
   formatReminderMessage,
   getSavedGasUrl,
   getSavedSession,
   installExpiryReminderTriggerRemote,
   isExplicitDemoMode,
   triggerAutoExpiryReminders,
+  type RedownloadLogEntry,
 } from '../services/licenseApi';
 import { getLiveAllModules } from '../data/productCatalog';
 import { CatalogHierarchyEditor } from './CatalogHierarchyEditor';
@@ -58,6 +60,7 @@ import {
   DEFAULT_EXCEL_ADMIN_PASSWORD,
   DEFAULT_EXPIRY_REMINDER,
   DEFAULT_INFO_PAGES,
+  DEFAULT_REDOWNLOAD_PORTAL,
   DEFAULT_SHOWCASE_IMAGE_URL,
   SHOWCASE_HERO_PRESETS,
   buildSubTopicPrefixKey,
@@ -78,6 +81,7 @@ import {
   type ContactInfoConfig,
   type ExpiryReminderConfig,
   type InfoPagesConfig,
+  type RedownloadPortalConfig,
   type SiteConfig,
   type WhatsappProviderMode,
 } from '../services/siteConfig';
@@ -91,6 +95,7 @@ export type SettingsTabId =
   | 'pesan'
   | 'info'
   | 'chat'
+  | 'portal'
   | 'prefix'
   | 'pengingat'
   | 'dashboard';
@@ -122,6 +127,7 @@ const TAB_ITEMS: { id: SettingsTabId; label: string; icon: React.ComponentType<{
   { id: 'pesan', label: 'Metode Pembayaran & Pesan', icon: CreditCard },
   { id: 'info', label: 'Halaman Info', icon: FileText },
   { id: 'chat', label: 'Pengaturan Chat', icon: MessageCircle },
+  { id: 'portal', label: 'Portal Unduh Ulang', icon: Download },
   { id: 'prefix', label: 'Prefix Lisensi (Admin)', icon: KeyRound },
   { id: 'pengingat', label: 'Pengingat Otomatis', icon: Bell },
   { id: 'dashboard', label: 'Dashboard Admin', icon: LayoutDashboard },
@@ -172,7 +178,29 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
     text: string;
   } | null>(null);
   const [collapsedPrefixGroups, setCollapsedPrefixGroups] = useState<Record<string, boolean>>({});
+  const [redownloadLogs, setRedownloadLogs] = useState<RedownloadLogEntry[]>([]);
+  const [redownloadLogsSource, setRedownloadLogsSource] = useState<'gas' | 'local'>('local');
+  const [loadingRedownloadLogs, setLoadingRedownloadLogs] = useState(false);
   const [dirty, setDirty] = useState(false);
+
+  const loadRedownloadLogs = async () => {
+    setLoadingRedownloadLogs(true);
+    try {
+      const mode = isExplicitDemoMode() ? 'demo' : 'gas';
+      const res = await fetchPortalRedownloadLogs(mode, getSavedGasUrl(), 30);
+      setRedownloadLogs(res.logs);
+      setRedownloadLogsSource(res.source);
+    } finally {
+      setLoadingRedownloadLogs(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'portal') {
+      void loadRedownloadLogs();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
 
   const isTabAllowed = (tabId: SettingsTabId): boolean => {
     if (tabId === 'umum') return canManageBrandingMedia || canManageThemeDashboard;
@@ -182,6 +210,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
     if (tabId === 'pesan') return canManagePayments;
     if (tabId === 'info') return canManageInfoPages;
     if (tabId === 'chat') return canManageChatSettings;
+    if (tabId === 'portal') return canManageThemeDashboard || canManageBrandingMedia || canManageCatalog;
     if (tabId === 'prefix') return canManagePrefixes;
     if (tabId === 'pengingat') return canManageReminders;
     if (tabId === 'dashboard') return canManageThemeDashboard;
@@ -209,6 +238,21 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
       chatSettings: {
         ...DEFAULT_CHAT_SETTINGS,
         ...(prev.chatSettings || {}),
+        [key]: value,
+      },
+    }));
+    setDirty(true);
+  };
+
+  const updatePortalField = <K extends keyof RedownloadPortalConfig>(
+    key: K,
+    value: RedownloadPortalConfig[K]
+  ) => {
+    setDraft((prev) => ({
+      ...prev,
+      redownloadPortal: {
+        ...DEFAULT_REDOWNLOAD_PORTAL,
+        ...(prev.redownloadPortal || {}),
         [key]: value,
       },
     }));
@@ -467,9 +511,11 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                   ? 'Metode Pembayaran & Pesan'
                   : activeTab === 'pengingat'
                     ? 'Pengingat WA & Email'
-                    : activeTab === 'modul' || activeTab === 'prefix'
-                      ? 'Modul & Prefix'
-                      : 'Tampilan & Toko')}
+                    : activeTab === 'portal'
+                      ? 'Portal Unduh Ulang'
+                      : activeTab === 'modul' || activeTab === 'prefix'
+                        ? 'Modul & Prefix'
+                        : 'Tampilan & Toko')}
           </h2>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-emerald-200/70">
             {pageSubtitle ||
@@ -3427,6 +3473,383 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                     </div>
                   </div>
                 </div>
+              </div>
+            </section>
+          </div>
+        );
+      })()}
+
+      {/* TAB 10: PENGATURAN PORTAL UNDUH ULANG MODUL (/unduh) */}
+      {activeTab === 'portal' && (() => {
+        const portalCfg: RedownloadPortalConfig = {
+          ...DEFAULT_REDOWNLOAD_PORTAL,
+          ...(draft.redownloadPortal || {}),
+        };
+        return (
+          <div className="grid gap-6 lg:grid-cols-2">
+            <section className={cardClass}>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-emerald-900/60">
+                <div className="flex items-center gap-2">
+                  <Download className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Pengaturan Portal Unduh Ulang Modul
+                  </h3>
+                </div>
+                <div className="flex items-center gap-2">
+                  <a
+                    href="/unduh"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-[#031A12] dark:text-emerald-200"
+                  >
+                    <Globe className="h-3 w-3" />
+                    <span>Buka /unduh</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateField('redownloadPortal', { ...DEFAULT_REDOWNLOAD_PORTAL });
+                      onToast('success', 'Pengaturan portal unduh ulang dikembalikan ke default.');
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-emerald-800 dark:text-emerald-200"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    <span>Reset Default</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-4 space-y-3">
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/75 px-3.5 py-2.5 text-xs font-semibold text-slate-800 dark:border-emerald-800/70 dark:bg-[#031A12] dark:text-emerald-100">
+                  <input
+                    type="checkbox"
+                    checked={portalCfg.enabled}
+                    onChange={(e) => updatePortalField('enabled', e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-emerald-400 text-emerald-700"
+                  />
+                  <span>
+                    Aktifkan Portal Unduh Ulang Modul (<code className="font-mono">/unduh</code> &amp; <code className="font-mono">/portal</code>)
+                    <span className="mt-0.5 block text-[11px] font-normal text-slate-500 dark:text-emerald-200/70">
+                      Jika dinonaktifkan, tombol pintasan di beranda disembunyikan dan halaman menampilkan pesan pemeliharaan.
+                    </span>
+                  </span>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/75 px-3.5 py-2.5 text-xs font-semibold text-slate-800 dark:border-emerald-800/70 dark:bg-[#031A12] dark:text-emerald-100">
+                  <input
+                    type="checkbox"
+                    checked={portalCfg.autoDownloadAfterVerify}
+                    onChange={(e) => updatePortalField('autoDownloadAfterVerify', e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-emerald-400 text-emerald-700"
+                  />
+                  <span>
+                    Unduh otomatis file Excel (.xlsm) setelah verifikasi berhasil
+                    <span className="mt-0.5 block text-[11px] font-normal text-slate-500 dark:text-emerald-200/70">
+                      Saat aktif, file langsung diunduh begitu Kode Lisensi &amp; Email pembeli cocok. Jika mati, pembeli klik tombol unduh manual.
+                    </span>
+                  </span>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/75 px-3.5 py-2.5 text-xs font-semibold text-slate-800 dark:border-emerald-800/70 dark:bg-[#031A12] dark:text-emerald-100">
+                  <input
+                    type="checkbox"
+                    checked={portalCfg.allowExpiredDownload}
+                    onChange={(e) => updatePortalField('allowExpiredDownload', e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-emerald-400 text-emerald-700"
+                  />
+                  <span>
+                    Izinkan unduh ulang untuk lisensi kedaluwarsa
+                    <span className="mt-0.5 block text-[11px] font-normal text-slate-500 dark:text-emerald-200/70">
+                      File tetap dapat diunduh ulang sebagai arsip, tetapi aktivasi di Excel tetap membutuhkan perpanjangan masa aktif.
+                    </span>
+                  </span>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/75 px-3.5 py-2.5 text-xs font-semibold text-slate-800 dark:border-emerald-800/70 dark:bg-[#031A12] dark:text-emerald-100">
+                  <input
+                    type="checkbox"
+                    checked={portalCfg.showArchiveLinks}
+                    onChange={(e) => updatePortalField('showArchiveLinks', e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-emerald-400 text-emerald-700"
+                  />
+                  <span>
+                    Tampilkan tautan cadangan arsip (Google Drive / Server Resmi)
+                  </span>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/75 px-3.5 py-2.5 text-xs font-semibold text-slate-800 dark:border-emerald-800/70 dark:bg-[#031A12] dark:text-emerald-100">
+                  <input
+                    type="checkbox"
+                    checked={portalCfg.showRenewShortcut}
+                    onChange={(e) => updatePortalField('showRenewShortcut', e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-emerald-400 text-emerald-700"
+                  />
+                  <span>
+                    Tampilkan tombol pintasan Perpanjang Lisensi setelah verifikasi
+                  </span>
+                </label>
+
+                <div className="space-y-3 rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3.5 dark:border-emerald-800/70 dark:bg-[#031A12]">
+                  <p className="flex items-center gap-1.5 text-xs font-bold text-emerald-950 dark:text-emerald-200">
+                    <Lock className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                    <span>Keamanan Percobaan &amp; Log Unduh Ulang (v1.7.0)</span>
+                  </p>
+
+                  <label className="flex cursor-pointer items-start gap-2.5 text-xs font-semibold text-slate-800 dark:text-emerald-100">
+                    <input
+                      type="checkbox"
+                      checked={portalCfg.rateLimitEnabled}
+                      onChange={(e) => updatePortalField('rateLimitEnabled', e.target.checked)}
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-emerald-400 text-emerald-700"
+                    />
+                    <span>
+                      Batasi percobaan verifikasi gagal (anti-brute force)
+                      <span className="mt-0.5 block text-[11px] font-normal text-slate-500 dark:text-emerald-200/70">
+                        Mengunci sementara kombinasi Kode Lisensi &amp; Email bila gagal berulang kali.
+                      </span>
+                    </span>
+                  </label>
+
+                  {portalCfg.rateLimitEnabled && (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className={labelClass}>Maks. Percobaan Gagal</label>
+                        <input
+                          type="number"
+                          min={2}
+                          max={20}
+                          value={portalCfg.maxFailedAttempts}
+                          onChange={(e) =>
+                            updatePortalField(
+                              'maxFailedAttempts',
+                              Math.max(2, Math.min(20, Math.round(Number(e.target.value) || 5)))
+                            )
+                          }
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Durasi Kunci (Menit)</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={120}
+                          value={portalCfg.lockoutMinutes}
+                          onChange={(e) =>
+                            updatePortalField(
+                              'lockoutMinutes',
+                              Math.max(1, Math.min(120, Math.round(Number(e.target.value) || 15)))
+                            )
+                          }
+                          className={inputClass}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <label className="flex cursor-pointer items-start gap-2.5 text-xs font-semibold text-slate-800 dark:text-emerald-100">
+                    <input
+                      type="checkbox"
+                      checked={portalCfg.logRedownloads}
+                      onChange={(e) => updatePortalField('logRedownloads', e.target.checked)}
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-emerald-400 text-emerald-700"
+                    />
+                    <span>
+                      Catat riwayat unduh ulang ke Log Aktivitas (email disamarkan)
+                    </span>
+                  </label>
+                </div>
+
+                <div className="pt-2">
+                  <label className={labelClass}>Judul Halaman Portal</label>
+                  <input
+                    type="text"
+                    value={portalCfg.portalTitle}
+                    onChange={(e) => updatePortalField('portalTitle', e.target.value)}
+                    placeholder={DEFAULT_REDOWNLOAD_PORTAL.portalTitle}
+                    className={inputClass}
+                  />
+                </div>
+
+                <div>
+                  <label className={labelClass}>Deskripsi Singkat Portal</label>
+                  <textarea
+                    rows={3}
+                    value={portalCfg.portalSubtitle}
+                    onChange={(e) => updatePortalField('portalSubtitle', e.target.value)}
+                    placeholder={DEFAULT_REDOWNLOAD_PORTAL.portalSubtitle}
+                    className={inputClass}
+                  />
+                </div>
+
+                <div>
+                  <label className={labelClass}>Catatan Tambahan untuk Pembeli (Opsional)</label>
+                  <textarea
+                    rows={2}
+                    value={portalCfg.buyerNotice}
+                    onChange={(e) => updatePortalField('buyerNotice', e.target.value)}
+                    placeholder="Contoh: Butuh bantuan? Layanan dukungan aktif Senin–Sabtu 08.00–17.00 WIB."
+                    className={inputClass}
+                  />
+                </div>
+
+                <div>
+                  <label className={labelClass}>Pesan Saat Portal Dinonaktifkan</label>
+                  <textarea
+                    rows={2}
+                    value={portalCfg.disabledMessage}
+                    onChange={(e) => updatePortalField('disabledMessage', e.target.value)}
+                    placeholder={DEFAULT_REDOWNLOAD_PORTAL.disabledMessage}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+            </section>
+
+            <section className={cardClass}>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Pratinjau &amp; Ringkasan Keamanan Portal
+              </h3>
+              <p className="mt-0.5 text-[11px] text-slate-500 dark:text-emerald-200/60">
+                Simulasi tampilan yang dilihat pembeli sebelum melakukan verifikasi.
+              </p>
+
+              <div className="mt-4 overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-xs dark:border-emerald-800 dark:bg-[#031A12]">
+                <div className="bg-[#064E3B] px-4 py-3 text-white">
+                  <p className="text-[11px] text-emerald-100/90">
+                    Portal Mandiri Pembeli · {draft.brandName || 'AHA MATH LAB'}
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold">
+                    {portalCfg.portalTitle || DEFAULT_REDOWNLOAD_PORTAL.portalTitle}
+                  </p>
+                </div>
+
+                <div className="space-y-3 bg-[#F4F9F6] p-4 dark:bg-[#031A12]">
+                  {portalCfg.enabled ? (
+                    <>
+                      <p className="text-xs leading-relaxed text-slate-700 dark:text-emerald-100/85">
+                        {portalCfg.portalSubtitle || DEFAULT_REDOWNLOAD_PORTAL.portalSubtitle}
+                      </p>
+                      {portalCfg.buyerNotice.trim() && (
+                        <div className="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-[11px] text-emerald-950 dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-100">
+                          {portalCfg.buyerNotice.trim()}
+                        </div>
+                      )}
+                      <div className="rounded-xl border border-emerald-200 bg-white p-3 text-[11px] text-slate-600 dark:border-emerald-800 dark:bg-[#062117] dark:text-emerald-200/80">
+                        <p className="font-semibold text-slate-800 dark:text-emerald-100">
+                          Formulir Verifikasi (file disembunyikan sampai cocok)
+                        </p>
+                        <p className="mt-1">
+                          Input: <strong>Kode Lisensi</strong> + <strong>Email Pembeli</strong>
+                        </p>
+                        <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[#064E3B] px-3 py-1.5 font-semibold text-white">
+                          <Download className="h-3 w-3" />
+                          <span>
+                            {portalCfg.autoDownloadAfterVerify
+                              ? 'Verifikasi & Unduh Otomatis'
+                              : 'Verifikasi & Buka Unduhan'}
+                          </span>
+                        </p>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-100">
+                      <p className="font-bold">Portal Sedang Dinonaktifkan</p>
+                      <p className="mt-1 leading-relaxed">
+                        {portalCfg.disabledMessage || DEFAULT_REDOWNLOAD_PORTAL.disabledMessage}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-4 space-y-2 rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-4 text-xs text-emerald-950 dark:border-emerald-800/70 dark:bg-[#031A12] dark:text-emerald-100">
+                <p className="flex items-center gap-1.5 font-bold">
+                  <Lock className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                  <span>Perlindungan Tetap Aktif</span>
+                </p>
+                <ul className="space-y-1 text-[11px] leading-relaxed text-emerald-900/90 dark:text-emerald-100/80">
+                  <li>• Verifikasi ganda <strong>Kode Lisensi + Email pembeli</strong> selalu wajib sebelum file ditampilkan.</li>
+                  <li>• Batas percobaan gagal: <strong>{portalCfg.rateLimitEnabled ? `${portalCfg.maxFailedAttempts}x / kunci ${portalCfg.lockoutMinutes} menit` : 'Nonaktif'}</strong>.</li>
+                  <li>• Log unduh ulang ke <strong>Log_Aktivitas</strong>: <strong>{portalCfg.logRedownloads ? 'Aktif (email disamarkan)' : 'Nonaktif'}</strong>.</li>
+                  <li>• Lisensi berstatus <strong>Diblokir / Nonaktif</strong> selalu ditolak untuk mengunduh.</li>
+                  <li>• File Excel (`.xlsm`) tetap menyertakan <strong>Panduan_Unblock</strong> dan mengosongkan kode lisensi agar diisi manual di <strong>Gerbang_Akses</strong>.</li>
+                </ul>
+              </div>
+
+              <div className="mt-4 rounded-xl border border-slate-200 bg-white p-4 dark:border-emerald-800/70 dark:bg-[#031A12]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-900 dark:text-white">
+                      Riwayat Unduh Ulang Terbaru
+                    </h4>
+                    <p className="text-[10px] text-slate-500 dark:text-emerald-200/65">
+                      Sumber: {redownloadLogsSource === 'gas' ? 'Log_Aktivitas (Google Sheets)' : 'Cache Browser Lokal'} · Email disamarkan
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={loadingRedownloadLogs}
+                    onClick={() => void loadRedownloadLogs()}
+                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-700 dark:bg-[#062117] dark:text-emerald-200"
+                  >
+                    {loadingRedownloadLogs ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <RotateCcw className="h-3 w-3" />
+                    )}
+                    <span>Muat Ulang</span>
+                  </button>
+                </div>
+
+                {redownloadLogs.length === 0 ? (
+                  <p className="mt-3 rounded-lg bg-slate-50 px-3 py-3 text-center text-[11px] text-slate-500 dark:bg-[#062117] dark:text-emerald-200/60">
+                    Belum ada riwayat unduh ulang tercatat.
+                  </p>
+                ) : (
+                  <div className="mt-3 max-h-64 overflow-auto rounded-lg border border-slate-200 dark:border-emerald-800/70">
+                    <table className="w-full text-left text-[11px]">
+                      <thead className="bg-slate-50 text-slate-600 dark:bg-[#062117] dark:text-emerald-200/80">
+                        <tr>
+                          <th className="px-2.5 py-1.5 font-semibold">Waktu</th>
+                          <th className="px-2.5 py-1.5 font-semibold">Kode</th>
+                          <th className="px-2.5 py-1.5 font-semibold">Email</th>
+                          <th className="px-2.5 py-1.5 font-semibold">Hasil</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-emerald-900/60">
+                        {redownloadLogs.slice(0, 20).map((entry, idx) => {
+                          const isOk = /BERHASIL/i.test(entry.hasil);
+                          const isLimit = /DIBATASI/i.test(entry.hasil);
+                          return (
+                            <tr key={`${entry.waktu}-${entry.license_key}-${idx}`}>
+                              <td className="whitespace-nowrap px-2.5 py-1.5 font-mono text-[10px] text-slate-600 dark:text-emerald-200/70">
+                                {entry.waktu}
+                              </td>
+                              <td className="whitespace-nowrap px-2.5 py-1.5 font-mono font-semibold text-slate-800 dark:text-white">
+                                {entry.license_key}
+                              </td>
+                              <td className="whitespace-nowrap px-2.5 py-1.5 text-slate-600 dark:text-emerald-100/80">
+                                {entry.masked_email}
+                              </td>
+                              <td
+                                className={`px-2.5 py-1.5 font-medium ${
+                                  isOk
+                                    ? 'text-emerald-700 dark:text-emerald-300'
+                                    : isLimit
+                                      ? 'text-amber-700 dark:text-amber-300'
+                                      : 'text-rose-700 dark:text-rose-300'
+                                }`}
+                              >
+                                {entry.hasil}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </section>
           </div>

@@ -196,7 +196,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
     message: string;
   } | null>(null);
 
-  // Uji Pengiriman Email (MailApp / GmailApp di Code.gs v1.6.0)
+  // Uji Pengiriman Email (MailApp / GmailApp di Code.gs v1.7.0)
   const [testEmailTarget, setTestEmailTarget] = useState('admin@aha-mathlab.com');
   const [testingEmail, setTestingEmail] = useState(false);
   const [emailTestResult, setEmailTestResult] = useState<{
@@ -218,7 +218,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
     text: string;
   } | null>(null);
 
-  // Panel Kesehatan Sistem, Sinkronisasi Versi Code.gs & Backup Manual Google Sheets (v1.6.0)
+  // Panel Kesehatan Sistem, Sinkronisasi Versi Code.gs & Backup Manual Google Sheets (v1.7.0)
   const [healthLoading, setHealthLoading] = useState(false);
   const [healthReport, setHealthReport] = useState<SystemHealthReport | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
@@ -481,7 +481,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
-      {/* Panel Kesehatan Sistem, Sinkronisasi Versi Code.gs & Backup Manual Google Sheets (v1.6.0) */}
+      {/* Panel Kesehatan Sistem, Sinkronisasi Versi Code.gs & Backup Manual Google Sheets (v1.7.0) */}
       <section className="rounded-xl border border-emerald-200/90 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 lg:col-span-2 dark:border-emerald-800/80 dark:bg-[#062117]/95">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-emerald-100 pb-4 dark:border-emerald-900/70">
           <div>
@@ -630,7 +630,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
                 </p>
                 <p className="mt-1 text-[11px] text-slate-600 dark:text-emerald-200/75">
                   {healthReport.allTabsOk
-                    ? 'Seluruh kolom sesuai v1.6.0'
+                    ? `Seluruh kolom sesuai ${APP_VERSION}`
                     : 'Jalankan setupDatabase bila ada tab kurang'}
                 </p>
               </div>

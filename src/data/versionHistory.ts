@@ -5,9 +5,22 @@ export interface VersionEntry {
   changes: string[];
 }
 
-export const APP_VERSION = 'v1.6.0';
+export const APP_VERSION = 'v1.7.0';
 
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: 'v1.7.0',
+    date: '2026-12-29',
+    title:
+      'AHA MATH LAB v1.7.0 & Code.gs v1.7.0 — Keamanan Portal Unduh Ulang (Rate Limit & Log), Menu Pengaturan Portal & Unduh Otomatis',
+    changes: [
+      'Menambahkan menu khusus "Pengaturan → Portal Unduh Ulang" di dashboard Admin (dipisah dari Tampilan & Toko) untuk mengatur status aktif/nonaktif portal, unduh otomatis file Excel (.xlsm), izin lisensi kedaluwarsa, tampil/sembunyikan tautan arsip resmi, pintasan Perpanjang Lisensi, teks portal, serta kontrol keamanan.',
+      'Menyempurnakan Portal Unduh Ulang Modul (/unduh & /portal) agar tidak menampilkan file apa pun sebelum pembeli memasukkan Email pembeli dan Kode Lisensi yang cocok, lalu langsung mengunduh otomatis file Excel VBA (.xlsm) setelah verifikasi berhasil.',
+      'Menambahkan pembatasan percobaan verifikasi gagal (rate limiting anti-brute force, default 5x gagal / 15 menit via CacheService di Code.gs v1.7.0 + hitung mundur sisi browser) pada Portal Unduh Ulang Modul.',
+      'Menambahkan pencatatan log unduh ulang (berhasil, gagal, dibatasi, dan ditolak) ke tab Log_Aktivitas (Device_ID: PORTAL-UNDUH) dengan email disamarkan serta panel "Riwayat Unduh Ulang Terbaru" di Pengaturan → Portal Unduh Ulang.',
+      'Memperbarui Code.gs v1.7.0 (endpoint get_redownload_logs, rate limit & logging handleBuyerRedownload_), setupDatabase() Spreadsheet 10 tab & Template_..._v1.7.0.xlsx, generator Excel VBA (.xlsm/.vbs/.bas) v1.7.0, tangkapan layar SVG baru (24-rilis-v170.svg), Buku Panduan, Ekspor PDF, dan README.md.',
+    ],
+  },
   {
     version: 'v1.6.0',
     date: '2026-12-28',

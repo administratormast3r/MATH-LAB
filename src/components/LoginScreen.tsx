@@ -825,16 +825,18 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             <div className="flex shrink-0 items-center gap-2">
               {!showPurchaseView && (
                 <>
-                  <button
-                    type="button"
-                    title="Portal pembeli untuk unduh ulang file modul dengan Kode Lisensi & Email"
-                    onClick={() => openPurchase({ subView: 'portal' })}
-                    className="hidden h-9 items-center gap-1.5 rounded-xl border border-emerald-200/90 bg-emerald-50/80 px-2.5 lg:px-3 text-xs font-semibold text-[#064E3B] transition-colors hover:bg-emerald-100 sm:inline-flex whitespace-nowrap dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-200 dark:hover:bg-emerald-900/60"
-                  >
-                    <Download className="h-3.5 w-3.5 shrink-0" />
-                    <span className="hidden lg:inline">Unduh Ulang</span>
-                    <span className="lg:hidden">Unduh</span>
-                  </button>
+                  {siteConfig.redownloadPortal?.enabled !== false && (
+                    <button
+                      type="button"
+                      title="Portal pembeli untuk unduh ulang file modul dengan Kode Lisensi & Email"
+                      onClick={() => openPurchase({ subView: 'portal' })}
+                      className="hidden h-9 items-center gap-1.5 rounded-xl border border-emerald-200/90 bg-emerald-50/80 px-2.5 lg:px-3 text-xs font-semibold text-[#064E3B] transition-colors hover:bg-emerald-100 sm:inline-flex whitespace-nowrap dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-200 dark:hover:bg-emerald-900/60"
+                    >
+                      <Download className="h-3.5 w-3.5 shrink-0" />
+                      <span className="hidden lg:inline">Unduh Ulang</span>
+                      <span className="lg:hidden">Unduh</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     title="Perpanjang atau cek status pesanan lisensi"
@@ -972,14 +974,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 <KeyRound className="h-3.5 w-3.5 shrink-0" />
                 <span>Cek Pesanan</span>
               </button>
-              <button
-                type="button"
-                onClick={() => openPurchase({ subView: 'portal' })}
-                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-emerald-50 px-2.5 text-[11px] font-semibold text-[#064E3B] transition-colors hover:bg-emerald-100 whitespace-nowrap dark:bg-emerald-900/60 dark:text-emerald-100"
-              >
-                <Download className="h-3.5 w-3.5 shrink-0" />
-                <span>Unduh Ulang</span>
-              </button>
+              {siteConfig.redownloadPortal?.enabled !== false && (
+                <button
+                  type="button"
+                  onClick={() => openPurchase({ subView: 'portal' })}
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-emerald-50 px-2.5 text-[11px] font-semibold text-[#064E3B] transition-colors hover:bg-emerald-100 whitespace-nowrap dark:bg-emerald-900/60 dark:text-emerald-100"
+                >
+                  <Download className="h-3.5 w-3.5 shrink-0" />
+                  <span>Unduh Ulang</span>
+                </button>
+              )}
             </div>
           )}
         </header>

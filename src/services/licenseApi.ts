@@ -1605,7 +1605,7 @@ export async function pushDataToDatabase(
         success: true,
         syncedAt,
         message:
-          'Struktur database diselaraskan. Perbarui & Deploy Code.gs v1.6.0 agar fitur sync_push penuh aktif.',
+          'Struktur database diselaraskan. Perbarui & Deploy Code.gs v1.7.0 agar fitur sync_push penuh aktif.',
       };
     }
     throw new Error(res.message || 'Gagal mengirim data ke database Google Sheets.');
@@ -3158,7 +3158,7 @@ export function downloadEmptyExcelDatabaseTemplate(): void {
       DEFAULT_ROLE_PERMISSIONS
     ),
   });
-  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v1.6.0.xlsx');
+  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v1.7.0.xlsx');
 }
 
 function readLocalChatRowsForBackup(): string[][] {
@@ -3307,7 +3307,7 @@ export function exportFullDatabaseToExcel(payload: {
     ),
     chatRows: readLocalChatRowsForBackup(),
   });
-  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v1.6.0_${formatTodayDate()}.xlsx`);
+  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v1.7.0_${formatTodayDate()}.xlsx`);
 }
 
 export function downloadEmptyCsvTemplate(): void {
@@ -3714,7 +3714,7 @@ export async function createPurchaseOrder(
       adminNotifyError = String(gasRes.data.admin_notify_error || '').trim();
       if (!emailSent && !emailError) {
         emailError =
-          'Email tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.6.0 sudah di-deploy dan izin MailApp disetujui (jalankan setupDatabase).';
+          'Email tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.7.0 sudah di-deploy dan izin MailApp disetujui (jalankan setupDatabase).';
       }
     } else {
       emailError = gasRes.error;
@@ -3842,7 +3842,7 @@ export async function submitOrderPayment(
       adminNotifyError = String(gasRes.data.admin_notify_error || '').trim();
       if (!emailSent && !emailError) {
         emailError =
-          'Email konfirmasi tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.6.0 sudah di-deploy dan izin MailApp disetujui.';
+          'Email konfirmasi tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.7.0 sudah di-deploy dan izin MailApp disetujui.';
       }
     } else {
       emailError = gasRes.error;
@@ -3951,7 +3951,7 @@ export async function confirmOrderPaymentOnlyByAdmin(
       emailSent = Boolean(gasRes.data.email_sent);
       emailError = String(gasRes.data.email_error || '').trim();
       if (!emailSent && !emailError) {
-        emailError = 'Email validasi tidak terkirim. Pastikan Code.gs v1.6.0 di-deploy & MailApp diizinkan.';
+        emailError = 'Email validasi tidak terkirim. Pastikan Code.gs v1.7.0 di-deploy & MailApp diizinkan.';
       }
     } else {
       emailError = gasRes.error;
@@ -4299,7 +4299,7 @@ export async function confirmOrderByAdmin(
       emailSent = Boolean(gasRes.data.email_sent);
       emailError = String(gasRes.data.email_error || '').trim();
       if (!emailSent && !emailError) {
-        emailError = 'Email lisensi tidak terkirim. Pastikan Code.gs v1.6.0 sudah di-deploy & MailApp diizinkan.';
+        emailError = 'Email lisensi tidak terkirim. Pastikan Code.gs v1.7.0 sudah di-deploy & MailApp diizinkan.';
       }
     } else {
       emailError = gasRes.error;
@@ -4367,7 +4367,7 @@ export async function testGasEmailDelivery(
         res?.message ||
         (ok
           ? `Email uji berhasil dikirim ke ${recipient}.`
-          : `Gagal mengirim email uji: ${res?.error || 'Pastikan Code.gs v1.6.0 sudah di-deploy dan izin MailApp disetujui.'}`),
+          : `Gagal mengirim email uji: ${res?.error || 'Pastikan Code.gs v1.7.0 sudah di-deploy dan izin MailApp disetujui.'}`),
     };
   } catch (err) {
     return {
@@ -4478,7 +4478,7 @@ export async function resendOrderEmail(
     emailError: emailError || undefined,
     message: emailSent
       ? `Email untuk ${order.order_id} berhasil dikirim ulang ke ${order.email_pembeli}.`
-      : `Gagal mengirim ulang email: ${emailError || 'Periksa izin MailApp dan deploy ulang Code.gs v1.6.0.'}`,
+      : `Gagal mengirim ulang email: ${emailError || 'Periksa izin MailApp dan deploy ulang Code.gs v1.7.0.'}`,
   };
 }
 
@@ -5029,6 +5029,10 @@ export interface BuyerRedownloadResult {
   success: boolean;
   found: boolean;
   message: string;
+  rate_limited?: boolean;
+  retry_after_seconds?: number;
+  failed_attempts?: number;
+  remaining_attempts?: number;
   order_id?: string;
   module_name?: string;
   license?: {
@@ -5042,6 +5046,129 @@ export interface BuyerRedownloadResult {
     max_slots: number;
   };
   downloads: BuyerRedownloadItem[];
+}
+
+export interface BuyerRedownloadSecurityOptions {
+  rateLimitEnabled?: boolean;
+  maxFailedAttempts?: number;
+  lockoutMinutes?: number;
+  logRedownloads?: boolean;
+}
+
+export interface RedownloadLogEntry {
+  waktu: string;
+  license_key: string;
+  device_id: string;
+  masked_email: string;
+  hasil: string;
+}
+
+const PORTAL_RL_STORAGE_KEY = 'aha_portal_redownload_rl_v1';
+const PORTAL_LOGS_STORAGE_KEY = 'aha_portal_redownload_logs_v1';
+
+export function maskEmailForLog(email: string): string {
+  const clean = String(email || '').trim().toLowerCase();
+  const parts = clean.split('@');
+  if (parts.length !== 2) return clean ? '***' : '-';
+  const [local, domain] = parts;
+  const vis = local.length <= 2 ? local.charAt(0) : local.slice(0, 2);
+  return `${vis}***@${domain}`;
+}
+
+function getPortalAttemptKey(licenseKey: string, email: string): string {
+  return `${licenseKey.trim().toUpperCase()}|${email.trim().toLowerCase()}`;
+}
+
+interface PortalRateRecord {
+  count: number;
+  lockedUntilMs: number;
+  updatedAtMs: number;
+}
+
+function readPortalRateMap(): Record<string, PortalRateRecord> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(PORTAL_RL_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, PortalRateRecord>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writePortalRateMap(map: Record<string, PortalRateRecord>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PORTAL_RL_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Abaikan jika penyimpanan penuh
+  }
+}
+
+function formatNowLogTime(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+export function getLocalRedownloadLogs(): RedownloadLogEntry[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(PORTAL_LOGS_STORAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as RedownloadLogEntry[]) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function appendLocalRedownloadLog(
+  licenseKey: string,
+  email: string,
+  hasil: string
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const current = getLocalRedownloadLogs();
+    const next: RedownloadLogEntry[] = [
+      {
+        waktu: formatNowLogTime(),
+        license_key: licenseKey.trim().toUpperCase() || '-',
+        device_id: 'PORTAL-UNDUH',
+        masked_email: maskEmailForLog(email),
+        hasil,
+      },
+      ...current,
+    ].slice(0, 100);
+    window.localStorage.setItem(PORTAL_LOGS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Abaikan jika penyimpanan penuh
+  }
+}
+
+export async function fetchPortalRedownloadLogs(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  limit = 50
+): Promise<{ logs: RedownloadLogEntry[]; source: 'gas' | 'local' }> {
+  const localLogs = getLocalRedownloadLogs();
+  if (mode === 'gas' && gasUrl.trim()) {
+    try {
+      const res = await postToGas<{
+        success?: boolean;
+        logs?: RedownloadLogEntry[];
+      }>(gasUrl.trim(), {
+        action: 'get_redownload_logs',
+        limit,
+        spreadsheet_url: getSavedSpreadsheetUrl(),
+      });
+      if (res?.success && Array.isArray(res.logs)) {
+        return { logs: res.logs.slice(0, limit), source: 'gas' };
+      }
+    } catch {
+      // Fallback ke log lokal bila endpoint belum di-deploy
+    }
+  }
+  return { logs: localLogs.slice(0, limit), source: 'local' };
 }
 
 function isSafeClientDownloadUrl(url: string): boolean {
@@ -5076,10 +5203,16 @@ export async function buyerRedownloadByLicenseAndEmail(
   licenseKey: string,
   email: string,
   mode: 'gas' | 'demo',
-  gasUrl: string
+  gasUrl: string,
+  securityOptions?: BuyerRedownloadSecurityOptions
 ): Promise<BuyerRedownloadResult> {
   const cleanKey = licenseKey.trim().toUpperCase();
   const cleanEmail = email.trim().toLowerCase();
+  const rateLimitEnabled = securityOptions?.rateLimitEnabled !== false;
+  const maxFailed = Math.max(2, Math.min(20, Math.round(securityOptions?.maxFailedAttempts ?? 5)));
+  const lockoutMinutes = Math.max(1, Math.min(120, Math.round(securityOptions?.lockoutMinutes ?? 15)));
+  const logRedownloads = securityOptions?.logRedownloads !== false;
+
   if (!cleanKey || !cleanEmail) {
     return {
       success: false,
@@ -5097,11 +5230,74 @@ export async function buyerRedownloadByLicenseAndEmail(
     };
   }
 
+  // Pemeriksaan rate limit lokal agar percobaan berulang langsung ditahan
+  const attemptKey = getPortalAttemptKey(cleanKey, cleanEmail);
+  const nowMs = Date.now();
+  const rateMap = readPortalRateMap();
+  const existingRec = rateMap[attemptKey];
+  if (rateLimitEnabled && existingRec?.lockedUntilMs && existingRec.lockedUntilMs > nowMs) {
+    const retryAfterSec = Math.max(1, Math.ceil((existingRec.lockedUntilMs - nowMs) / 1000));
+    const remainMin = Math.max(1, Math.ceil(retryAfterSec / 60));
+    if (logRedownloads) {
+      appendLocalRedownloadLog(
+        cleanKey,
+        cleanEmail,
+        `DIBATASI: Terlalu banyak percobaan gagal (tunggu ${remainMin} menit)`
+      );
+    }
+    return {
+      success: false,
+      found: false,
+      rate_limited: true,
+      retry_after_seconds: retryAfterSec,
+      message: `Terlalu banyak percobaan verifikasi gagal. Silakan tunggu sekitar ${remainMin} menit sebelum mencoba lagi.`,
+      downloads: [],
+    };
+  }
+
+  const recordFailureLocal = (): {
+    locked: boolean;
+    failedCount: number;
+    remaining: number;
+    retryAfterSec: number;
+  } => {
+    const map = readPortalRateMap();
+    const prev = map[attemptKey];
+    const windowMs = lockoutMinutes * 60 * 1000;
+    const baseCount = prev && nowMs - prev.updatedAtMs < windowMs ? prev.count : 0;
+    const failedCount = baseCount + 1;
+    const locked = rateLimitEnabled && failedCount >= maxFailed;
+    map[attemptKey] = {
+      count: locked ? 0 : failedCount,
+      lockedUntilMs: locked ? nowMs + windowMs : 0,
+      updatedAtMs: nowMs,
+    };
+    writePortalRateMap(map);
+    return {
+      locked,
+      failedCount,
+      remaining: Math.max(0, maxFailed - failedCount),
+      retryAfterSec: lockoutMinutes * 60,
+    };
+  };
+
+  const clearFailureLocal = (): void => {
+    const map = readPortalRateMap();
+    if (map[attemptKey]) {
+      delete map[attemptKey];
+      writePortalRateMap(map);
+    }
+  };
+
   if (mode === 'gas' && gasUrl.trim()) {
     const res = await postToGas<{
       success: boolean;
       found?: boolean;
       message?: string;
+      rate_limited?: boolean;
+      retry_after_seconds?: number;
+      failed_attempts?: number;
+      remaining_attempts?: number;
       order_id?: string;
       module_name?: string;
       license?: BuyerRedownloadResult['license'];
@@ -5110,6 +5306,10 @@ export async function buyerRedownloadByLicenseAndEmail(
       action: 'buyer_redownload',
       license_key: cleanKey,
       email: cleanEmail,
+      rate_limit_enabled: rateLimitEnabled,
+      max_failed_attempts: maxFailed,
+      lockout_minutes: lockoutMinutes,
+      log_redownloads: logRedownloads,
       spreadsheet_url: getSavedSpreadsheetUrl(),
     });
 
@@ -5118,10 +5318,69 @@ export async function buyerRedownloadByLicenseAndEmail(
         success: false,
         found: false,
         message:
-          'Endpoint Portal Unduh Ulang belum aktif di Google Apps Script. Mohon perbarui & Deploy Code.gs v1.6.0.',
+          'Endpoint Portal Unduh Ulang belum aktif di Google Apps Script. Mohon perbarui & Deploy Code.gs v1.7.0.',
         downloads: [],
       };
     }
+
+    if (!res?.success) {
+      if (res?.rate_limited) {
+        const retrySec = Number(res.retry_after_seconds || lockoutMinutes * 60);
+        const map = readPortalRateMap();
+        map[attemptKey] = {
+          count: 0,
+          lockedUntilMs: Date.now() + retrySec * 1000,
+          updatedAtMs: Date.now(),
+        };
+        writePortalRateMap(map);
+        if (logRedownloads) {
+          appendLocalRedownloadLog(
+            cleanKey,
+            cleanEmail,
+            `DIBATASI: Terkunci sementara (${Math.max(1, Math.ceil(retrySec / 60))} menit)`
+          );
+        }
+        return {
+          success: false,
+          found: false,
+          rate_limited: true,
+          retry_after_seconds: retrySec,
+          failed_attempts: res.failed_attempts,
+          remaining_attempts: 0,
+          message:
+            res.message ||
+            `Terlalu banyak percobaan verifikasi gagal. Silakan tunggu ${Math.max(1, Math.ceil(retrySec / 60))} menit.`,
+          downloads: [],
+        };
+      }
+
+      const failState = recordFailureLocal();
+      if (logRedownloads) {
+        appendLocalRedownloadLog(
+          cleanKey,
+          cleanEmail,
+          failState.locked
+            ? `DIBATASI: ${failState.failedCount}x gagal, terkunci ${lockoutMinutes} menit`
+            : `GAGAL: Verifikasi portal tidak cocok (percobaan ke-${failState.failedCount})`
+        );
+      }
+      return {
+        success: false,
+        found: false,
+        rate_limited: failState.locked,
+        retry_after_seconds: failState.locked ? failState.retryAfterSec : undefined,
+        failed_attempts: res?.failed_attempts ?? failState.failedCount,
+        remaining_attempts: res?.remaining_attempts ?? failState.remaining,
+        message:
+          res?.message ||
+          (failState.locked
+            ? `Terlalu banyak percobaan verifikasi gagal (${maxFailed}x). Akses dikunci sementara selama ${lockoutMinutes} menit.`
+            : `Kombinasi Kode Lisensi dan Email pembeli tidak cocok atau belum terkonfirmasi.${rateLimitEnabled ? ` Sisa percobaan: ${failState.remaining}x.` : ''}`),
+        downloads: [],
+      };
+    }
+
+    clearFailureLocal();
 
     const safeDownloads: BuyerRedownloadItem[] = [];
     const seen = new Set<string>();
@@ -5136,14 +5395,22 @@ export async function buyerRedownloadByLicenseAndEmail(
       });
     }
 
+    if (logRedownloads && res.license) {
+      const stLow = String(res.license.status || '').trim().toLowerCase();
+      const blocked = stLow === 'diblokir' || stLow === 'nonaktif' || stLow === 'blokir';
+      appendLocalRedownloadLog(
+        res.license.license_key,
+        cleanEmail,
+        blocked
+          ? `DITOLAK: Status lisensi ${res.license.status}`
+          : `UNDUH ULANG BERHASIL${res.module_name ? ` (${res.module_name})` : ''}`
+      );
+    }
+
     return {
       success: Boolean(res?.success),
       found: Boolean(res?.found),
-      message:
-        res?.message ||
-        (res?.success
-          ? 'Verifikasi berhasil.'
-          : 'Kombinasi Kode Lisensi dan Email pembeli tidak cocok atau belum terkonfirmasi.'),
+      message: res?.message || 'Verifikasi berhasil.',
       order_id: res?.order_id,
       module_name: res?.module_name,
       license: res?.license,
@@ -5165,13 +5432,31 @@ export async function buyerRedownloadByLicenseAndEmail(
     localOrders.some((o) => (o.email_pembeli || '').trim().toLowerCase() === cleanEmail);
 
   if (!lic || !emailMatches) {
+    const failState = recordFailureLocal();
+    if (logRedownloads) {
+      appendLocalRedownloadLog(
+        cleanKey,
+        cleanEmail,
+        failState.locked
+          ? `DIBATASI: ${failState.failedCount}x gagal, terkunci ${lockoutMinutes} menit`
+          : `GAGAL: Verifikasi portal tidak cocok (percobaan ke-${failState.failedCount})`
+      );
+    }
     return {
       success: false,
       found: false,
-      message: 'Kombinasi Kode Lisensi dan Email pembeli tidak cocok atau belum terkonfirmasi.',
+      rate_limited: failState.locked,
+      retry_after_seconds: failState.locked ? failState.retryAfterSec : undefined,
+      failed_attempts: failState.failedCount,
+      remaining_attempts: failState.remaining,
+      message: failState.locked
+        ? `Terlalu banyak percobaan verifikasi gagal (${maxFailed}x). Akses dikunci sementara selama ${lockoutMinutes} menit.`
+        : `Kombinasi Kode Lisensi dan Email pembeli tidak cocok atau belum terkonfirmasi.${rateLimitEnabled ? ` Sisa percobaan: ${failState.remaining}x.` : ''}`,
       downloads: [],
     };
   }
+
+  clearFailureLocal();
 
   const downloads: BuyerRedownloadItem[] = [];
   const seen = new Set<string>();
@@ -5192,6 +5477,18 @@ export async function buyerRedownloadByLicenseAndEmail(
         filename: extractClientDownloadLabel(u, moduleName ? `${moduleName} (.xlsm)` : 'File Modul (.xlsm)'),
       });
     }
+  }
+
+  if (logRedownloads) {
+    const stLow = String(lic.status || '').trim().toLowerCase();
+    const blocked = stLow === 'diblokir' || stLow === 'nonaktif' || stLow === 'blokir';
+    appendLocalRedownloadLog(
+      lic.license_key,
+      cleanEmail,
+      blocked
+        ? `DITOLAK: Status lisensi ${lic.status}`
+        : `UNDUH ULANG BERHASIL${moduleName ? ` (${moduleName})` : ''}`
+    );
   }
 
   return {
@@ -5468,7 +5765,7 @@ export async function backupGoogleSheetsNow(
       return {
         success: false,
         message:
-          'Endpoint backup_spreadsheet belum tersedia di Code.gs yang sedang aktif. Salin & Deploy New Version Code.gs v1.6.0 terlebih dahulu.',
+          'Endpoint backup_spreadsheet belum tersedia di Code.gs yang sedang aktif. Salin & Deploy New Version Code.gs v1.7.0 terlebih dahulu.',
       };
     }
 
