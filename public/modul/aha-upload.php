@@ -144,14 +144,128 @@ $scriptDir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/'
 $scriptDir = preg_replace('#^/(__nodejs_public|public_html)(?=/|$)#i', '', $scriptDir);
 $baseUrl = $scheme . '://' . $host . ($scriptDir !== '' ? $scriptDir . '/' : '/');
 
+function isAllowedAhaModulFilename(string $filename): bool {
+    $safe = basename(str_replace('\\', '/', $filename));
+    if ($safe === '' || $safe !== $filename || strpos($safe, '..') !== false) {
+        return false;
+    }
+    $ext = strtolower(pathinfo($safe, PATHINFO_EXTENSION));
+    return in_array($ext, ['xlsm', 'xlsx', 'zip'], true);
+}
+
+function ensureAhaModulGuards(string $dir): void {
+    if (!is_dir($dir)) {
+        return;
+    }
+    $indexHtml = $dir . DIRECTORY_SEPARATOR . 'index.html';
+    $indexPhp = $dir . DIRECTORY_SEPARATOR . 'index.php';
+    if (!file_exists($indexHtml) && !file_exists($indexPhp)) {
+        @file_put_contents($indexHtml, '<!doctype html><meta charset="utf-8"><title>403 Forbidden</title>');
+    }
+    $htaccessPath = $dir . DIRECTORY_SEPARATOR . '.htaccess';
+    if (!file_exists($htaccessPath)) {
+        $htContent = "Options -Indexes\n\n<IfModule mod_authz_core.c>\n  <FilesMatch \"^(aha-secret\\.php|\\.aha-secret|\\.htaccess)$\">\n    Require all denied\n  </FilesMatch>\n</IfModule>\n<IfModule !mod_authz_core.c>\n  <FilesMatch \"^(aha-secret\\.php|\\.aha-secret|\\.htaccess)$\">\n    Order allow,deny\n    Deny from all\n  </FilesMatch>\n</IfModule>\n";
+        @file_put_contents($htaccessPath, $htContent);
+    }
+}
+
+function resolveAhaStorageDirs(): array {
+    $publicDir = __DIR__;
+    $envDir = getenv('AHA_MODULES_DIR');
+    if (is_string($envDir) && trim($envDir) !== '') {
+        $persistentDir = rtrim(trim($envDir), "/\\");
+        return ['public' => $publicDir, 'persistent' => $persistentDir, 'hasSeparatePersistent' => (realpath($persistentDir) !== realpath($publicDir))];
+    }
+    $publicHtmlDir = dirname($publicDir, 1);
+    $domainRoot = dirname($publicDir, 2);
+    if (strtolower(basename($publicHtmlDir)) === 'public_html' && is_dir($domainRoot)) {
+        $persistentDir = $domainRoot . DIRECTORY_SEPARATOR . 'modul';
+        return ['public' => $publicDir, 'persistent' => $persistentDir, 'hasSeparatePersistent' => true];
+    }
+    return ['public' => $publicDir, 'persistent' => $publicDir, 'hasSeparatePersistent' => false];
+}
+
+function syncAhaModuleDirs(string $persistentDir, string $publicDir, bool $hasSeparatePersistent): array {
+    $backedUp = 0;
+    $restored = 0;
+    if (!is_dir($publicDir)) {
+        @mkdir($publicDir, 0755, true);
+    }
+    ensureAhaModulGuards($publicDir);
+
+    if (!$hasSeparatePersistent) {
+        return ['persistentReady' => is_dir($publicDir) && is_writable($publicDir), 'publicReady' => is_dir($publicDir) && is_writable($publicDir), 'backedUp' => 0, 'restored' => 0];
+    }
+
+    if (!is_dir($persistentDir)) {
+        @mkdir($persistentDir, 0755, true);
+    }
+    $persistentReady = is_dir($persistentDir) && is_writable($persistentDir);
+    $publicReady = is_dir($publicDir) && is_writable($publicDir);
+    if (!$persistentReady) {
+        return ['persistentReady' => false, 'publicReady' => $publicReady, 'backedUp' => 0, 'restored' => 0];
+    }
+
+    // Cadangkan file baru dari public_html/modul ke penyimpanan permanen di luar public_html
+    if ($publicReady) {
+        $pubItems = @scandir($publicDir);
+        if (is_array($pubItems)) {
+            foreach ($pubItems as $item) {
+                if (!isAllowedAhaModulFilename($item)) {
+                    continue;
+                }
+                $src = $publicDir . DIRECTORY_SEPARATOR . $item;
+                $dst = $persistentDir . DIRECTORY_SEPARATOR . $item;
+                if (!is_file($src)) {
+                    continue;
+                }
+                if (!is_file($dst) || @filemtime($src) > @filemtime($dst)) {
+                    if (@copy($src, $dst)) {
+                        $backedUp++;
+                    }
+                }
+            }
+        }
+    }
+
+    // Pulihkan file dari penyimpanan permanen kembali ke public_html/modul (jika terhapus saat deploy ulang)
+    $perItems = @scandir($persistentDir);
+    if (is_array($perItems)) {
+        foreach ($perItems as $item) {
+            if (!isAllowedAhaModulFilename($item)) {
+                continue;
+            }
+            $src = $persistentDir . DIRECTORY_SEPARATOR . $item;
+            $dst = $publicDir . DIRECTORY_SEPARATOR . $item;
+            if (!is_file($src)) {
+                continue;
+            }
+            if (!is_file($dst) || @filemtime($src) > @filemtime($dst)) {
+                if (@copy($src, $dst)) {
+                    $restored++;
+                }
+            }
+        }
+    }
+
+    return ['persistentReady' => true, 'publicReady' => is_dir($publicDir) && is_writable($publicDir), 'backedUp' => $backedUp, 'restored' => $restored];
+}
+
+$storageDirs = resolveAhaStorageDirs();
 $action = isset($jsonData['action']) ? trim((string) $jsonData['action']) : 'upload';
 
-if ($action === 'ping') {
+if ($action === 'ping' || $action === 'sync') {
+    $syncStats = syncAhaModuleDirs($storageDirs['persistent'], $storageDirs['public'], $storageDirs['hasSeparatePersistent']);
     echo json_encode([
         'success' => true,
         'baseUrl' => $baseUrl,
         'secretSource' => $secretMeta['source'],
-        'message' => 'Koneksi Uploader Server Resmi aktif.'
+        'persistentStorage' => $storageDirs['hasSeparatePersistent'] && $syncStats['persistentReady'],
+        'restoredCount' => $syncStats['restored'],
+        'backedUpCount' => $syncStats['backedUp'],
+        'message' => $storageDirs['hasSeparatePersistent'] && $syncStats['persistentReady']
+            ? 'Koneksi Uploader Server Resmi aktif (penyimpanan permanen di luar public_html siap, public_html/modul otomatis tersinkron' . ($syncStats['restored'] > 0 ? ', ' . $syncStats['restored'] . ' file dipulihkan' : '') . ').'
+            : 'Koneksi Uploader Server Resmi aktif.'
     ]);
     exit;
 }
@@ -179,11 +293,7 @@ if ($action === 'save_secret') {
     } else {
         $targetFile = __DIR__ . DIRECTORY_SEPARATOR . 'aha-secret.php';
         $locationLabel = 'modul';
-        $htaccessPath = __DIR__ . DIRECTORY_SEPARATOR . '.htaccess';
-        if (!file_exists($htaccessPath)) {
-            $htContent = "Options -Indexes\n\n<IfModule mod_authz_core.c>\n  <FilesMatch \"^(aha-secret\\.php|\\.aha-secret|\\.htaccess)$\">\n    Require all denied\n  </FilesMatch>\n</IfModule>\n<IfModule !mod_authz_core.c>\n  <FilesMatch \"^(aha-secret\\.php|\\.aha-secret|\\.htaccess)$\">\n    Order allow,deny\n    Deny from all\n  </FilesMatch>\n</IfModule>\n";
-            @file_put_contents($htaccessPath, $htContent);
-        }
+        ensureAhaModulGuards(__DIR__);
     }
 
     $written = @file_put_contents($targetFile, $phpContent, LOCK_EX);
@@ -248,23 +358,41 @@ if (strlen($binaryData) > $maxBytes) {
     exit;
 }
 
-$targetDir = __DIR__;
-if (!is_dir($targetDir) || !is_writable($targetDir)) {
-    http_response_code(500);
-    echo json_encode(['success' => false, 'message' => 'Folder tujuan di server tidak memiliki izin tulis.']);
-    exit;
+$syncStats = syncAhaModuleDirs($storageDirs['persistent'], $storageDirs['public'], $storageDirs['hasSeparatePersistent']);
+$targetDir = $storageDirs['public'];
+$persistentDir = $storageDirs['persistent'];
+
+$writtenPublic = false;
+$writtenPersistent = false;
+$bytesWritten = 0;
+
+// 1. Simpan ke penyimpanan permanen di luar public_html terlebih dahulu (tahan deploy ulang)
+if ($storageDirs['hasSeparatePersistent'] && is_dir($persistentDir) && is_writable($persistentDir)) {
+    $persistentPath = $persistentDir . DIRECTORY_SEPARATOR . $safeFilename;
+    $wPer = @file_put_contents($persistentPath, $binaryData, LOCK_EX);
+    if ($wPer !== false) {
+        $writtenPersistent = true;
+        $bytesWritten = $wPer;
+    }
 }
 
-// Cegah daftar isi folder (directory listing) agar pembeli tidak bisa melihat file lain
-if (!file_exists($targetDir . DIRECTORY_SEPARATOR . 'index.html') && !file_exists($targetDir . DIRECTORY_SEPARATOR . 'index.php')) {
-    @file_put_contents($targetDir . DIRECTORY_SEPARATOR . 'index.html', '<!doctype html><meta charset="utf-8"><title>403 Forbidden</title>');
+// 2. Pastikan folder public_html/modul ada dan salin file ke sana agar langsung terlihat di File Manager & dapat diunduh
+if (!is_dir($targetDir)) {
+    @mkdir($targetDir, 0755, true);
+}
+if (is_dir($targetDir) && is_writable($targetDir)) {
+    ensureAhaModulGuards($targetDir);
+    $targetPath = $targetDir . DIRECTORY_SEPARATOR . $safeFilename;
+    $wPub = @file_put_contents($targetPath, $binaryData, LOCK_EX);
+    if ($wPub !== false) {
+        $writtenPublic = true;
+        $bytesWritten = $wPub;
+    }
 }
 
-$targetPath = $targetDir . DIRECTORY_SEPARATOR . $safeFilename;
-$written = @file_put_contents($targetPath, $binaryData);
-if ($written === false) {
+if (!$writtenPublic && !$writtenPersistent) {
     http_response_code(500);
-    echo json_encode(['success' => false, 'message' => 'Gagal menyimpan file ke server.']);
+    echo json_encode(['success' => false, 'message' => 'Folder tujuan di server tidak memiliki izin tulis. Periksa izin folder (CHMOD 755 atau 775).']);
     exit;
 }
 
@@ -273,6 +401,11 @@ echo json_encode([
     'filename' => $safeFilename,
     'url' => $baseUrl . rawurlencode($safeFilename),
     'baseUrl' => $baseUrl,
-    'bytes' => $written,
-    'message' => 'Berhasil mengunggah ' . $safeFilename . ' ke Server Resmi.'
+    'bytes' => $bytesWritten,
+    'persistentBackup' => $writtenPersistent,
+    'publicMirrored' => $writtenPublic,
+    'restoredCount' => $syncStats['restored'],
+    'message' => $writtenPersistent
+        ? 'Berhasil mengunggah ' . $safeFilename . ' ke penyimpanan permanen (tahan deploy ulang) & disinkronkan ke public_html/modul.'
+        : 'Berhasil mengunggah ' . $safeFilename . ' ke Server Resmi.'
 ]);

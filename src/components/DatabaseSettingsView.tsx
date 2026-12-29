@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   CalendarClock,
   Check,
@@ -27,6 +28,7 @@ import {
   RotateCcw,
   Send,
   Server,
+  ShieldCheck,
   Terminal,
 } from 'lucide-react';
 import { APPSSCRIPT_JSON_MANIFEST, CODE_GS_VERSION, buildCodeGsScript } from '../data/hiddenScripts';
@@ -35,14 +37,18 @@ import {
   DEFAULT_GAS_URL,
   DEFAULT_ROLE_PERMISSIONS,
   DEFAULT_SPREADSHEET_URL,
+  backupGoogleSheetsNow,
   downloadEmptyCsvTemplate,
   downloadEmptyExcelDatabaseTemplate,
   exportFullDatabaseToExcel,
   exportLicensesToCsv,
+  fetchSystemHealth,
   isShortlinkUrl,
   resetDemoDatabase,
   resolveShortlinkUrl,
   testGasEmailDelivery,
+  type BackupSpreadsheetResult,
+  type SystemHealthReport,
 } from '../services/licenseApi';
 import {
   DEFAULT_EXCEL_ADMIN_PASSWORD,
@@ -61,6 +67,7 @@ import type {
 
 interface DatabaseSettingsViewProps {
   mode: 'gas' | 'demo';
+  adminUsername?: string;
   dbConnected?: boolean;
   gasUrl: string;
   spreadsheetUrl: string;
@@ -153,6 +160,7 @@ pause
 
 export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
   mode,
+  adminUsername = 'superadmin',
   dbConnected = false,
   gasUrl,
   spreadsheetUrl,
@@ -188,7 +196,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
     message: string;
   } | null>(null);
 
-  // Uji Pengiriman Email (MailApp / GmailApp di Code.gs v1.5.0)
+  // Uji Pengiriman Email (MailApp / GmailApp di Code.gs v1.6.0)
   const [testEmailTarget, setTestEmailTarget] = useState('admin@aha-mathlab.com');
   const [testingEmail, setTestingEmail] = useState(false);
   const [emailTestResult, setEmailTestResult] = useState<{
@@ -209,6 +217,55 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
     ok: boolean;
     text: string;
   } | null>(null);
+
+  // Panel Kesehatan Sistem, Sinkronisasi Versi Code.gs & Backup Manual Google Sheets (v1.6.0)
+  const [healthLoading, setHealthLoading] = useState(false);
+  const [healthReport, setHealthReport] = useState<SystemHealthReport | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupResult, setBackupResult] = useState<BackupSpreadsheetResult | null>(null);
+
+  const handleRunHealthCheck = async () => {
+    setHealthLoading(true);
+    try {
+      const report = await fetchSystemHealth(
+        mode,
+        urlInput.trim() || gasUrl,
+        sheetInput.trim() || spreadsheetUrl || DEFAULT_SPREADSHEET_URL
+      );
+      setHealthReport(report);
+    } finally {
+      setHealthLoading(false);
+    }
+  };
+
+  const handleManualBackupNow = async () => {
+    setBackupBusy(true);
+    setBackupResult(null);
+    try {
+      const res = await backupGoogleSheetsNow(
+        mode,
+        urlInput.trim() || gasUrl,
+        sheetInput.trim() || spreadsheetUrl || DEFAULT_SPREADSHEET_URL,
+        adminUsername
+      );
+      setBackupResult(res);
+      if (res.success && healthReport) {
+        setHealthReport((prev) =>
+          prev
+            ? {
+                ...prev,
+                lastBackupAt: res.backupAt || prev.lastBackupAt,
+                lastBackupName: res.backupName || prev.lastBackupName,
+                lastBackupUrl: res.backupUrl || prev.lastBackupUrl,
+                lastBackupBy: adminUsername,
+              }
+            : prev
+        );
+      }
+    } finally {
+      setBackupBusy(false);
+    }
+  };
 
   useEffect(() => {
     localStorage.setItem(STORAGE_DB_CODEGS_PREFS, JSON.stringify(codeGsPrefs));
@@ -424,6 +481,271 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
+      {/* Panel Kesehatan Sistem, Sinkronisasi Versi Code.gs & Backup Manual Google Sheets (v1.6.0) */}
+      <section className="rounded-xl border border-emerald-200/90 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 lg:col-span-2 dark:border-emerald-800/80 dark:bg-[#062117]/95">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-emerald-100 pb-4 dark:border-emerald-900/70">
+          <div>
+            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>Kesehatan Sistem &amp; Backup Manual</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-slate-600 dark:text-slate-300">
+                Target {APP_VERSION} / Code.gs v{CODE_GS_VERSION}
+              </span>
+            </div>
+            <h2 className="mt-1 flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
+              <Activity className="h-5 w-5 text-emerald-700 dark:text-emerald-400" />
+              <span>Cek Kesehatan Sistem, Sinkronisasi Versi Code.gs &amp; Backup Google Sheets</span>
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              Pantau keselarasan versi <span className="font-mono">Code.gs</span> live dengan aplikasi, kelengkapan 10 tab Google Sheets, status penyimpanan file modul di Server Resmi, serta buat salinan cadangan Google Sheets secara manual kapan saja.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              disabled={healthLoading}
+              onClick={() => void handleRunHealthCheck()}
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/60 whitespace-nowrap"
+            >
+              {healthLoading ? (
+                <Loader2 className="h-4 w-4 animate-spin text-emerald-700" />
+              ) : (
+                <RefreshCw className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+              )}
+              <span>{healthLoading ? 'Memeriksa...' : 'Periksa Kesehatan Sistem'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={backupBusy || !canManageDatabase || mode !== 'gas' || !(urlInput.trim() || gasUrl.trim())}
+              onClick={() => void handleManualBackupNow()}
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] disabled:opacity-50 whitespace-nowrap"
+            >
+              {backupBusy ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <CloudUpload className="h-4 w-4" />
+              )}
+              <span>{backupBusy ? 'Membuat Backup...' : 'Backup Sekarang'}</span>
+            </button>
+          </div>
+        </div>
+
+        {backupResult && (
+          <div
+            className={`mt-4 flex flex-wrap items-start justify-between gap-3 rounded-xl border p-4 text-xs ${
+              backupResult.success
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-100'
+                : 'border-rose-300 bg-rose-50 text-rose-950 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-100'
+            }`}
+          >
+            <div className="flex items-start gap-2.5">
+              {backupResult.success ? (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              ) : (
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+              )}
+              <div>
+                <p className="font-bold">{backupResult.message}</p>
+                {backupResult.backupName && (
+                  <p className="mt-0.5 font-mono text-[11px] opacity-90">
+                    {backupResult.backupName}
+                    {backupResult.backupAt ? ` · ${backupResult.backupAt}` : ''}
+                  </p>
+                )}
+              </div>
+            </div>
+            {backupResult.backupUrl && (
+              <a
+                href={backupResult.backupUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#064E3B] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#065F46] whitespace-nowrap"
+              >
+                <span>Buka Backup di Drive</span>
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            )}
+          </div>
+        )}
+
+        {healthReport ? (
+          <div className="mt-4 space-y-4">
+            <div
+              className={`flex items-start gap-2.5 rounded-xl border px-4 py-3 text-xs font-medium ${
+                healthReport.mode === 'demo'
+                  ? 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-200'
+                  : healthReport.gasReachable && healthReport.versionSynced && healthReport.allTabsOk
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-100'
+                  : 'border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100'
+              }`}
+            >
+              {healthReport.gasReachable && healthReport.versionSynced && healthReport.allTabsOk ? (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              ) : (
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              )}
+              <div>
+                <p className="font-bold">{healthReport.message}</p>
+                <p className="mt-0.5 text-[11px] opacity-80">
+                  Terakhir diperiksa: {healthReport.checkedAt}
+                  {healthReport.spreadsheetName ? ` · Spreadsheet: ${healthReport.spreadsheetName}` : ''}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-4">
+              <div className="rounded-xl border border-emerald-200/80 bg-[#F2F7F4] p-3.5 dark:border-emerald-800/70 dark:bg-[#031A12]">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-emerald-200/70">
+                  Sinkronisasi Versi Code.gs
+                </p>
+                <p className="mt-1 font-mono text-sm font-bold text-slate-900 dark:text-white">
+                  {healthReport.liveCodeGsVersion ? `v${healthReport.liveCodeGsVersion}` : 'Belum Terdeteksi'}
+                </p>
+                <p
+                  className={`mt-1 text-[11px] font-semibold ${
+                    healthReport.versionSynced
+                      ? 'text-emerald-700 dark:text-emerald-300'
+                      : 'text-amber-700 dark:text-amber-300'
+                  }`}
+                >
+                  {healthReport.versionSynced
+                    ? `Sinkron dengan ${APP_VERSION}`
+                    : `Target: Code.gs v${CODE_GS_VERSION}`}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-emerald-200/80 bg-[#F2F7F4] p-3.5 dark:border-emerald-800/70 dark:bg-[#031A12]">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-emerald-200/70">
+                  Struktur 10 Tab Sheets
+                </p>
+                <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
+                  {healthReport.tabs.length > 0
+                    ? `${healthReport.tabs.filter((t) => t.ok).length}/${healthReport.tabs.length} Tab Siap`
+                    : healthReport.endpointUpToDate
+                    ? 'Tidak Tersedia'
+                    : 'Perlu Update Code.gs'}
+                </p>
+                <p className="mt-1 text-[11px] text-slate-600 dark:text-emerald-200/75">
+                  {healthReport.allTabsOk
+                    ? 'Seluruh kolom sesuai v1.6.0'
+                    : 'Jalankan setupDatabase bila ada tab kurang'}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-emerald-200/80 bg-[#F2F7F4] p-3.5 dark:border-emerald-800/70 dark:bg-[#031A12]">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-emerald-200/70">
+                  Email (MailApp) &amp; Drive
+                </p>
+                <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
+                  {healthReport.mailAuthorized === undefined
+                    ? '-'
+                    : healthReport.mailAuthorized
+                    ? `Aktif (Sisa ${healthReport.mailRemainingQuota ?? '?'})`
+                    : 'Perlu Izin'}
+                </p>
+                <p className="mt-1 text-[11px] text-slate-600 dark:text-emerald-200/75">
+                  Drive:{' '}
+                  {healthReport.driveOk === undefined
+                    ? '-'
+                    : healthReport.driveOk
+                    ? 'Terhubung'
+                    : 'Periksa Izin Drive'}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-emerald-200/80 bg-[#F2F7F4] p-3.5 dark:border-emerald-800/70 dark:bg-[#031A12]">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-emerald-200/70">
+                  Server Resmi &amp; File Modul
+                </p>
+                <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
+                  {healthReport.server.online ? 'Aktif' : 'Tidak Terdeteksi'}
+                </p>
+                <p className="mt-1 text-[11px] text-slate-600 dark:text-emerald-200/75">
+                  {healthReport.server.storage
+                    ? `${healthReport.server.storage.persistentFileCount} file permanen · ${
+                        healthReport.server.storage.inSync ? 'Sinkron' : 'Perlu Sinkron'
+                      }`
+                    : healthReport.server.online
+                    ? `Token: ${healthReport.server.tokenConfigured ? 'Siap' : 'Belum Diatur'}`
+                    : 'Mode statis / hosting PHP'}
+                </p>
+              </div>
+            </div>
+
+            {healthReport.tabs.length > 0 && (
+              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-emerald-900/70">
+                <table className="w-full min-w-[540px] text-left text-xs">
+                  <thead className="bg-slate-50 text-[11px] font-semibold text-slate-600 dark:bg-[#031A12] dark:text-emerald-200">
+                    <tr>
+                      <th className="px-3.5 py-2">Nama Tab</th>
+                      <th className="px-3.5 py-2">Baris Data</th>
+                      <th className="px-3.5 py-2">Kolom (Aktual / Target)</th>
+                      <th className="px-3.5 py-2">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-emerald-900/50">
+                    {healthReport.tabs.map((tab) => (
+                      <tr key={tab.name} className="bg-white dark:bg-[#062117]">
+                        <td className="px-3.5 py-2 font-mono font-semibold text-slate-800 dark:text-emerald-100">
+                          {tab.name}
+                        </td>
+                        <td className="px-3.5 py-2 tabular-nums text-slate-600 dark:text-slate-300">
+                          {tab.rows}
+                        </td>
+                        <td className="px-3.5 py-2 font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                          {tab.cols} / {tab.expectedCols}
+                        </td>
+                        <td className="px-3.5 py-2 font-semibold">
+                          {tab.ok ? (
+                            <span className="text-emerald-700 dark:text-emerald-300">Siap</span>
+                          ) : (
+                            <span className="text-amber-700 dark:text-amber-300">
+                              {tab.exists ? 'Kolom Kurang' : 'Belum Ada'}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 text-[11px] text-slate-600 dark:border-emerald-900/70 dark:bg-[#031A12] dark:text-emerald-200/80">
+              <span>
+                <strong>Backup Drive Terakhir (Manual):</strong>{' '}
+                {healthReport.lastBackupAt
+                  ? `${healthReport.lastBackupAt}${healthReport.lastBackupBy ? ` oleh ${healthReport.lastBackupBy}` : ''}${
+                      healthReport.lastBackupName ? ` — ${healthReport.lastBackupName}` : ''
+                    }`
+                  : 'Belum ada catatan backup manual. Klik "Backup Sekarang" untuk membuat salinan pertama.'}
+              </span>
+              {healthReport.lastBackupUrl &&
+                /^https:\/\/(?:docs|drive)\.google\.com\//i.test(healthReport.lastBackupUrl) && (
+                  <a
+                    href={healthReport.lastBackupUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
+                  >
+                    <span>Buka Backup</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+            </div>
+          </div>
+        ) : (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-emerald-300 bg-[#F2F7F4] px-4 py-3 text-xs text-slate-600 dark:border-emerald-800 dark:bg-[#031A12] dark:text-slate-300">
+            <span>
+              Klik <strong>Periksa Kesehatan Sistem</strong> untuk mengecek sinkronisasi versi <span className="font-mono">Code.gs v{CODE_GS_VERSION}</span>, struktur 10 tab, kuota email, dan status Server Resmi. Klik <strong>Backup Sekarang</strong> untuk mencadangkan Google Sheets ke Google Drive secara manual.
+            </span>
+          </div>
+        )}
+      </section>
+
       {/* Pengaturan Koneksi Database Google Sheets */}
       <section className="rounded-xl border border-emerald-200/90 bg-white/95 p-6 backdrop-blur-md transition-colors duration-200 dark:border-emerald-800/80 dark:bg-[#062117]/95">
         <div className="flex items-center gap-2.5">

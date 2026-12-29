@@ -134,7 +134,13 @@ const UNSAFE_LEGACY_VBA_PATTERN = /mshta\.exe|WScript\.Shell|aha_mathlab_gate\.h
 
 function isOutdatedGateVba(code: string): boolean {
   if (!code || !code.includes('BangunGerbangAkses')) return false;
-  return !code.includes('CalibrateGateColumns') || !code.includes('[Black]') || !code.includes('DisplayFormulaBar');
+  return (
+    !code.includes('CalibrateGateColumns') ||
+    !code.includes('[Black]') ||
+    !code.includes('DisplayFormulaBar') ||
+    !code.includes('AHA_UNBLOCK_SHEET') ||
+    !code.includes('EnsureAdminPwdBox')
+  );
 }
 
 function isUnsafeLegacyVbaRecord(record: AppliedVbaRecord | null | undefined): boolean {

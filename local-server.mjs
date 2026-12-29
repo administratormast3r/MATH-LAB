@@ -15,17 +15,33 @@ const ORDERS_DATA_DIR = path.resolve(__dirname, '.aha-data');
 const ORDERS_DATA_FILE = path.join(ORDERS_DATA_DIR, 'orders.json');
 const VISITORS_DATA_FILE = path.join(ORDERS_DATA_DIR, 'visitors.json');
 const HOSTINGER_DOMAIN_ROOT = (() => {
-  const m = __dirname.match(/^(.*?)[/\\]hbuilds[/\\]versions[/\\][^/\\]+[/\\]nodejs$/i);
-  return m && m[1] ? path.resolve(m[1]) : '';
+  const hbuildMatch = __dirname.match(/^(.*?)[/\\]hbuilds[/\\]versions[/\\][^/\\]+[/\\]nodejs$/i);
+  if (hbuildMatch && hbuildMatch[1]) return path.resolve(hbuildMatch[1]);
+  const domainMatch = __dirname.match(/^(.*?[/\\]domains[/\\][^/\\]+)(?:[/\\]|$)/i);
+  if (domainMatch && domainMatch[1]) return path.resolve(domainMatch[1]);
+  if (path.basename(__dirname).toLowerCase() === 'public_html') {
+    return path.dirname(__dirname);
+  }
+  return '';
 })();
 const MODULES_STORAGE_DIR = process.env.AHA_MODULES_DIR
   ? path.resolve(process.env.AHA_MODULES_DIR)
   : HOSTINGER_DOMAIN_ROOT
   ? path.join(HOSTINGER_DOMAIN_ROOT, 'modul')
   : path.join(ORDERS_DATA_DIR, 'modul');
+const PUBLIC_HTML_MODUL_DIR = HOSTINGER_DOMAIN_ROOT
+  ? path.join(HOSTINGER_DOMAIN_ROOT, 'public_html', 'modul')
+  : '';
 const MODULE_SECRET_FILE = HOSTINGER_DOMAIN_ROOT
   ? path.join(HOSTINGER_DOMAIN_ROOT, 'aha-secret.json')
   : path.join(ORDERS_DATA_DIR, 'aha-secret.json');
+const MODULE_SECRET_PHP_CANDIDATES = HOSTINGER_DOMAIN_ROOT
+  ? [
+      { file: path.join(HOSTINGER_DOMAIN_ROOT, 'aha-secret.php'), source: 'parent' },
+      { file: path.join(HOSTINGER_DOMAIN_ROOT, 'public_html', 'aha-secret.php'), source: 'public_html' },
+      { file: path.join(HOSTINGER_DOMAIN_ROOT, 'public_html', 'modul', 'aha-secret.php'), source: 'modul' },
+    ]
+  : [];
 const MODULE_STORAGE_LABEL = process.env.AHA_MODULES_DIR
   ? path.basename(MODULES_STORAGE_DIR)
   : HOSTINGER_DOMAIN_ROOT
@@ -34,9 +50,165 @@ const MODULE_STORAGE_LABEL = process.env.AHA_MODULES_DIR
 const MODULE_ALLOWED_EXTENSIONS = new Set(['xlsm', 'xlsx', 'zip']);
 const MODULE_MAX_BYTES = 25 * 1024 * 1024;
 const MODULE_TOKEN_REGEX = /^[A-Za-z0-9_.\-~+=\/]{16,128}$/;
+const MODUL_INDEX_HTML = '<!doctype html><meta charset="utf-8"><title>403 Forbidden</title>';
+const MODUL_HTACCESS = [
+  'Options -Indexes',
+  '',
+  '<IfModule mod_authz_core.c>',
+  '  <FilesMatch "^(aha-secret\\.php|\\.aha-secret|\\.htaccess)$">',
+  '    Require all denied',
+  '  </FilesMatch>',
+  '</IfModule>',
+  '<IfModule !mod_authz_core.c>',
+  '  <FilesMatch "^(aha-secret\\.php|\\.aha-secret|\\.htaccess)$">',
+  '    Order allow,deny',
+  '    Deny from all',
+  '  </FilesMatch>',
+  '</IfModule>',
+  '',
+].join('\n');
 
 function isValidModuleToken(token) {
   return typeof token === 'string' && MODULE_TOKEN_REGEX.test(token.trim());
+}
+
+function isAllowedModuleFilename(name) {
+  const safe = path.basename(String(name || '').trim());
+  if (!safe || safe !== name || safe.includes('..')) return false;
+  const ext = path.extname(safe).slice(1).toLowerCase();
+  return MODULE_ALLOWED_EXTENSIONS.has(ext);
+}
+
+function ensureModuleGuardFiles(dir) {
+  try {
+    const indexHtml = path.join(dir, 'index.html');
+    const indexPhp = path.join(dir, 'index.php');
+    if (!fs.existsSync(indexHtml) && !fs.existsSync(indexPhp)) {
+      fs.writeFileSync(indexHtml, MODUL_INDEX_HTML, 'utf-8');
+    }
+    const htPath = path.join(dir, '.htaccess');
+    if (!fs.existsSync(htPath)) {
+      fs.writeFileSync(htPath, MODUL_HTACCESS, 'utf-8');
+    }
+  } catch {
+    // Abaikan jika folder tidak mengizinkan penulisan file penjaga
+  }
+}
+
+function copyIfMissingOrNewer(srcFile, dstFile) {
+  try {
+    const srcStat = fs.statSync(srcFile);
+    if (!srcStat.isFile()) return false;
+    if (fs.existsSync(dstFile)) {
+      const dstStat = fs.statSync(dstFile);
+      if (dstStat.isFile() && dstStat.mtimeMs >= srcStat.mtimeMs && dstStat.size === srcStat.size) {
+        return false;
+      }
+      if (dstStat.isFile() && dstStat.mtimeMs > srcStat.mtimeMs) {
+        return false;
+      }
+    }
+    fs.copyFileSync(srcFile, dstFile);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function ensureAndSyncModuleStorage() {
+  const stats = {
+    persistentReady: false,
+    publicHtmlModulReady: false,
+    backedUpCount: 0,
+    restoredCount: 0,
+  };
+
+  try {
+    fs.mkdirSync(MODULES_STORAGE_DIR, { recursive: true });
+    stats.persistentReady = true;
+  } catch {
+    stats.persistentReady = false;
+  }
+
+  if (
+    !PUBLIC_HTML_MODUL_DIR ||
+    path.resolve(PUBLIC_HTML_MODUL_DIR) === path.resolve(MODULES_STORAGE_DIR)
+  ) {
+    return stats;
+  }
+
+  try {
+    fs.mkdirSync(PUBLIC_HTML_MODUL_DIR, { recursive: true });
+    ensureModuleGuardFiles(PUBLIC_HTML_MODUL_DIR);
+    stats.publicHtmlModulReady = true;
+  } catch {
+    stats.publicHtmlModulReady = false;
+    return stats;
+  }
+
+  if (!stats.persistentReady) return stats;
+
+  // 1. Cadangkan file baru dari public_html/modul -> penyimpanan permanen di luar public_html
+  try {
+    for (const entry of fs.readdirSync(PUBLIC_HTML_MODUL_DIR)) {
+      if (!isAllowedModuleFilename(entry)) continue;
+      if (
+        copyIfMissingOrNewer(
+          path.join(PUBLIC_HTML_MODUL_DIR, entry),
+          path.join(MODULES_STORAGE_DIR, entry)
+        )
+      ) {
+        stats.backedUpCount += 1;
+      }
+    }
+  } catch {
+    // Abaikan error baca folder sementara
+  }
+
+  // 2. Pulihkan file dari penyimpanan permanen -> public_html/modul (jika terhapus saat deploy ulang)
+  try {
+    for (const entry of fs.readdirSync(MODULES_STORAGE_DIR)) {
+      if (!isAllowedModuleFilename(entry)) continue;
+      if (
+        copyIfMissingOrNewer(
+          path.join(MODULES_STORAGE_DIR, entry),
+          path.join(PUBLIC_HTML_MODUL_DIR, entry)
+        )
+      ) {
+        stats.restoredCount += 1;
+      }
+    }
+  } catch {
+    // Abaikan error salin balik sementara
+  }
+
+  return stats;
+}
+
+function mirrorModuleFileToPublicHtml(safeFilename, binaryBuffer) {
+  if (
+    !PUBLIC_HTML_MODUL_DIR ||
+    path.resolve(PUBLIC_HTML_MODUL_DIR) === path.resolve(MODULES_STORAGE_DIR)
+  ) {
+    return false;
+  }
+  try {
+    fs.mkdirSync(PUBLIC_HTML_MODUL_DIR, { recursive: true });
+    ensureModuleGuardFiles(PUBLIC_HTML_MODUL_DIR);
+    const publicTarget = path.resolve(PUBLIC_HTML_MODUL_DIR, safeFilename);
+    if (!publicTarget.startsWith(PUBLIC_HTML_MODUL_DIR + path.sep)) return false;
+    fs.writeFileSync(publicTarget, binaryBuffer);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function extractTokenFromPhpFileContent(rawText) {
+  const text = String(rawText || '').trim();
+  if (!text) return '';
+  const m = text.match(/return\s+(['"])([A-Za-z0-9_.\-~+=\/]{16,128})\1\s*;/);
+  return m && m[2] && isValidModuleToken(m[2]) ? m[2].trim() : '';
 }
 
 function constantTimeEquals(a, b) {
@@ -61,6 +233,17 @@ function loadActiveModuleSecret() {
     }
   } catch {
     // ignore corrupt secret file
+  }
+  for (const candidate of MODULE_SECRET_PHP_CANDIDATES) {
+    try {
+      if (!fs.existsSync(candidate.file)) continue;
+      const extracted = extractTokenFromPhpFileContent(fs.readFileSync(candidate.file, 'utf-8'));
+      if (extracted) {
+        return { token: extracted, source: candidate.source };
+      }
+    } catch {
+      // ignore unreadable secret file
+    }
   }
   return { token: '', source: 'none' };
 }
@@ -165,6 +348,12 @@ function formatNow() {
 }
 
 async function startLocalServer() {
+  const startupStorage = ensureAndSyncModuleStorage();
+  if (startupStorage.restoredCount > 0 || startupStorage.backedUpCount > 0) {
+    console.log(
+      `[AHA Modul] Sinkronisasi penyimpanan selesai (dipulihkan ke public_html/modul: ${startupStorage.restoredCount}, dicadangkan: ${startupStorage.backedUpCount}).`
+    );
+  }
   const app = express();
   const defaultJsonParser = express.json({ limit: '5mb' });
   app.use((req, res, next) => {
@@ -240,13 +429,19 @@ async function startLocalServer() {
     const baseUrl = `${getBaseUrl(req)}/modul/`;
     const action = String(payload.action || 'upload').trim();
 
-    if (action === 'ping') {
-      fs.mkdirSync(MODULES_STORAGE_DIR, { recursive: true });
+    if (action === 'ping' || action === 'sync') {
+      const syncStats = ensureAndSyncModuleStorage();
       return res.json({
         success: true,
         baseUrl,
         secretSource: secretMeta.source,
-        message: `Koneksi Server Resmi Node.js Uploader aktif (folder simpan: ${MODULE_STORAGE_LABEL}).`,
+        persistentStorage: syncStats.persistentReady,
+        publicHtmlModulReady: syncStats.publicHtmlModulReady,
+        restoredCount: syncStats.restoredCount,
+        backedUpCount: syncStats.backedUpCount,
+        message: `Koneksi Server Resmi Node.js Uploader aktif (folder permanen: ${MODULE_STORAGE_LABEL}${
+          syncStats.publicHtmlModulReady ? ', public_html/modul otomatis tersinkron' : ''
+        }${syncStats.restoredCount > 0 ? `, ${syncStats.restoredCount} file dipulihkan` : ''}).`,
       });
     }
 
@@ -319,19 +514,26 @@ async function startLocalServer() {
     }
 
     try {
+      const syncStats = ensureAndSyncModuleStorage();
       fs.mkdirSync(MODULES_STORAGE_DIR, { recursive: true });
       const targetPath = path.resolve(MODULES_STORAGE_DIR, safeFilename);
       if (!targetPath.startsWith(MODULES_STORAGE_DIR + path.sep)) {
         return res.status(400).json({ success: false, message: 'Lokasi file tidak valid.' });
       }
       fs.writeFileSync(targetPath, binaryBuffer);
+      const mirroredToPublic = mirrorModuleFileToPublicHtml(safeFilename, binaryBuffer);
       return res.json({
         success: true,
         filename: safeFilename,
         url: `${baseUrl}${encodeURIComponent(safeFilename)}`,
         baseUrl,
         bytes: binaryBuffer.length,
-        message: `Berhasil mengunggah ${safeFilename} ke folder ${MODULE_STORAGE_LABEL}.`,
+        persistentBackup: true,
+        publicMirrored: mirroredToPublic,
+        restoredCount: syncStats.restoredCount,
+        message: mirroredToPublic
+          ? `Berhasil mengunggah ${safeFilename} ke penyimpanan permanen (${MODULE_STORAGE_LABEL}) & disinkronkan ke public_html/modul.`
+          : `Berhasil mengunggah ${safeFilename} ke folder permanen ${MODULE_STORAGE_LABEL}.`,
       });
     } catch {
       return res.status(500).json({
@@ -663,7 +865,36 @@ async function startLocalServer() {
   });
 
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', port: PORT, timestamp: new Date().toISOString() });
+    const countModuleFiles = (dir) => {
+      if (!dir) return 0;
+      try {
+        if (!fs.existsSync(dir)) return 0;
+        return fs.readdirSync(dir).filter((name) => isAllowedModuleFilename(name)).length;
+      } catch {
+        return 0;
+      }
+    };
+    const persistentExists = fs.existsSync(MODULES_STORAGE_DIR);
+    const publicExists = PUBLIC_HTML_MODUL_DIR ? fs.existsSync(PUBLIC_HTML_MODUL_DIR) : false;
+    const persistentFileCount = countModuleFiles(MODULES_STORAGE_DIR);
+    const publicHtmlFileCount = countModuleFiles(PUBLIC_HTML_MODUL_DIR);
+    const activeSecret = loadActiveModuleSecret();
+    res.json({
+      status: 'ok',
+      port: PORT,
+      appVersion: 'v1.6.0',
+      codeGsVersion: '1.6.0',
+      uptimeSeconds: Math.floor(process.uptime()),
+      timestamp: new Date().toISOString(),
+      tokenConfigured: Boolean(activeSecret.token),
+      storage: {
+        persistentReady: persistentExists,
+        publicHtmlModulReady: publicExists,
+        persistentFileCount,
+        publicHtmlFileCount,
+        inSync: !PUBLIC_HTML_MODUL_DIR || (persistentExists && publicExists && persistentFileCount === publicHtmlFileCount),
+      },
+    });
   });
 
   // Unknown API routes return real 404 JSON
@@ -872,7 +1103,7 @@ async function startLocalServer() {
   if (fs.existsSync(distIndexPath)) {
     // Homepage with Markdown negotiation, Link headers, and dynamic canonical
     app.get(
-      ['/', '/index.html', '/beranda', '/modul', '/katalog', '/harga', '/panduan', '/pesan'],
+      ['/', '/index.html', '/beranda', '/modul', '/katalog', '/harga', '/panduan', '/pesan', '/unduh', '/portal'],
       (req, res) => {
         const baseUrl = getBaseUrl(req);
         const routePath = req.path === '/index.html' ? '/' : req.path;

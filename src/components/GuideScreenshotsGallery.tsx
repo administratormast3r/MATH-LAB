@@ -204,11 +204,20 @@ const SCREENSHOTS: ScreenshotItem[] = [
   {
     id: 'rilis-v150',
     number: 'Gambar 22',
-    title: `Rilis ${APP_VERSION} & Code.gs v1.5.0 — Aktivasi Manual Excel, Ganti Lisensi Aktif & Anti-Duplikat`,
+    title: 'Rilis v1.5.0 & Code.gs v1.5.0 — Aktivasi Manual Excel, Ganti Lisensi Aktif & Anti-Duplikat',
     caption:
-      `Rilis ${APP_VERSION} (Code.gs v1.5.0): pembeli wajib memasukkan kode lisensi sendiri di Excel (.xlsm/.vbs), perbaikan tombol Ganti Lisensi & Mode Admin (buka proteksi struktur workbook sebelum membuka Gerbang_Akses), pencegahan duplikasi kode lisensi (guard klik-ganda & LockService idempoten), penamaan netral Server Resmi, serta penghapusan fitur Tambah Slot Perangkat.`,
+      'Rilis v1.5.0 (Code.gs v1.5.0): pembeli wajib memasukkan kode lisensi sendiri di Excel (.xlsm/.vbs), perbaikan tombol Ganti Lisensi & Mode Admin (buka proteksi struktur workbook sebelum membuka Gerbang_Akses), pencegahan duplikasi kode lisensi (guard klik-ganda & LockService idempoten), penamaan netral Server Resmi, serta penghapusan fitur Tambah Slot Perangkat.',
     src: '/screenshots/22-rilis-v150.svg',
-    alt: `Tangkapan layar pembaruan AHA MATH LAB ${APP_VERSION} dan Code.gs v1.5.0`,
+    alt: 'Tangkapan layar pembaruan AHA MATH LAB v1.5.0 dan Code.gs v1.5.0',
+  },
+  {
+    id: 'rilis-v160',
+    number: 'Gambar 23',
+    title: `Rilis ${APP_VERSION} & Code.gs v1.6.0 — Portal Unduh Ulang, Backup Manual & Panel Kesehatan`,
+    caption:
+      `Rilis ${APP_VERSION} (Code.gs v1.6.0): Portal Pembeli Unduh Ulang Modul (/unduh) dengan verifikasi ganda Kode Lisensi + Email pembeli, tombol Backup Sekarang manual Google Sheets ke Google Drive, Panel Kesehatan Sistem & sinkronisasi versi Code.gs, penyimpanan file modul permanen di luar public_html, sheet Panduan_Unblock, serta kolom password admin bertopeng (****).`,
+    src: '/screenshots/23-rilis-v160.svg',
+    alt: `Tangkapan layar pembaruan AHA MATH LAB ${APP_VERSION} dan Code.gs v1.6.0`,
   },
 ];
 
@@ -225,7 +234,7 @@ export const GuideScreenshotsGallery: React.FC = () => {
               Tangkapan Layar Antarmuka Aplikasi (AHA MATH LAB {APP_VERSION})
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Panduan visual {APP_VERSION}: Aktivasi lisensi manual di Excel pembeli, tombol Ganti Lisensi aktif, anti-duplikat penerbitan lisensi, penamaan netral Server Resmi, serta Database 10 tab &amp; Code.gs v1.5.0.
+              Panduan visual {APP_VERSION}: Portal Unduh Ulang Pembeli (/unduh), Backup Manual Google Sheets ke Drive, Panel Kesehatan Sistem &amp; Sinkronisasi Versi, serta Database 10 tab &amp; Code.gs v1.6.0.
             </p>
           </div>
         </div>

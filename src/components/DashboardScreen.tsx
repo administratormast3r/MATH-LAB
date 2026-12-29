@@ -1761,7 +1761,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     },
     database: {
       title: 'Pengaturan · Database',
-      subtitle: 'Koneksi Google Sheets 10 tab, Code.gs v1.5.0, sinkronisasi, dan konfigurasi',
+      subtitle: 'Koneksi Google Sheets 10 tab, Code.gs v1.6.0, kesehatan sistem & backup manual',
     },
     chat: {
       title: 'Chat Pengunjung AHA-MathLab',
@@ -3326,6 +3326,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               {activeTab === 'database' && tabPerms.database && (
                 <DatabaseSettingsView
                   mode={session.mode}
+                  adminUsername={session.username}
                   gasUrl={gasUrl}
                   spreadsheetUrl={spreadsheetUrl}
                   defaultValidityDays={settings.default_validity_days}

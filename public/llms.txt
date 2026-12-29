@@ -2,7 +2,7 @@
 
 > Where Math Comes Alive — Media pembelajaran matematika interaktif berbasis Microsoft Excel VBA untuk guru, siswa, sekolah, dan tim MGMP di Indonesia, lengkap dengan katalog modul digital, pemesanan resmi, dan manajemen lisensi tahunan.
 
-AHA MATH LAB (versi v1.4.0) dikembangkan oleh Dominicus Ponco Wibowo, S.Pd dan Antonius Seno Pratomo, S.Kom. Pengguna dapat memasukkan data, mencoba berbagai kemungkinan, mengamati perubahan visual secara langsung, dan menemukan sendiri konsep matematikanya melalui lembar kerja Excel VBA yang terlindungi lisensi resmi.
+AHA MATH LAB (versi v1.6.0) dikembangkan oleh Dominicus Ponco Wibowo, S.Pd dan Antonius Seno Pratomo, S.Kom. Pengguna dapat memasukkan data, mencoba berbagai kemungkinan, mengamati perubahan visual secara langsung, dan menemukan sendiri konsep matematikanya melalui lembar kerja Excel VBA yang terlindungi lisensi resmi.
 
 Situs ini menggunakan Bahasa Indonesia (`id-ID`) dan menyediakan informasi publik seputar katalog modul, harga, cara pemesanan, panduan penggunaan, layanan perpanjangan mandiri, serta kontak dukungan resmi (`admin@aha-mathlab.com`).
 
@@ -13,7 +13,8 @@ Situs ini menggunakan Bahasa Indonesia (`id-ID`) dan menyediakan informasi publi
 - [Informasi Semua Modul](https://aha-mathlab.com/modul): Rincian lengkap modul induk dan sub-sub topik pembelajaran.
 - [Harga, Bundling & Cek Promo](https://aha-mathlab.com/harga): Daftar harga per modul/tahun, paket bundling otomatis, dan pemeriksaan kode promo.
 - [Cara Pesan & Panduan](https://aha-mathlab.com/panduan): Panduan lengkap alur pemesanan, pembayaran resmi, aktivasi Excel VBA, dan FAQ.
-- [Formulir Pemesanan](https://aha-mathlab.com/pesan): Pemesanan lisensi baru, cek status pesanan, perpanjangan, dan tambah slot perangkat.
+- [Formulir Pemesanan](https://aha-mathlab.com/pesan): Pemesanan lisensi baru, cek status pesanan, dan perpanjangan masa aktif.
+- [Portal Unduh Ulang Modul](https://aha-mathlab.com/unduh): Unduh ulang file modul Excel VBA resmi dengan verifikasi ganda Kode Lisensi dan Email pembeli.
 - [Tentang Kami](https://aha-mathlab.com/about): Profil, visi pembelajaran matematika interaktif, dan tim pengembang AHA MATH LAB.
 - [Kontak & Dukungan](https://aha-mathlab.com/contact): Informasi kontak resmi (`admin@aha-mathlab.com`) untuk pertanyaan modul, pemesanan, atau kendala aktivasi lisensi.
 - [Kebijakan Privasi](https://aha-mathlab.com/privacy): Penjelasan pengelolaan data pembeli, informasi pemesanan, dan data perangkat untuk aktivasi lisensi.
@@ -27,7 +28,7 @@ Situs ini menggunakan Bahasa Indonesia (`id-ID`) dan menyediakan informasi publi
 
 ## Harga, Pembayaran & Lisensi
 
-- **Harga Dasar**: Rp 100.000 per modul per tahun (tersedia pilihan durasi multi-tahun, dukungan kode promo diskon, paket bundel otomatis, serta opsi tambah kuota perangkat ekstra).
+- **Harga Dasar**: Rp 100.000 per modul per tahun (tersedia pilihan durasi multi-tahun, dukungan kode promo diskon, dan paket bundel otomatis).
 - **Pembayaran Resmi Default**: BANK BCA `7640 7979 11` a/n Dominiscus Ponco Wibowo (metode tambahan dapat ditampilkan sesuai pengaturan toko).
 - **Format Pemesanan**: Kode pesanan berformat `ORD.AHA-<YYYYMMDD><8_KARAKTER>` dengan konfirmasi bukti pembayaran.
 - **Ketentuan Lisensi & Aktivasi**: Kuota bawaan hingga 2 perangkat aktif per lisensi, validasi prefix sesuai modul yang dibeli, dan validasi online 1 hari kalender (membuka file pada hari berikutnya memerlukan koneksi internet untuk validasi ulang lisensi).

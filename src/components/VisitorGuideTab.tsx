@@ -127,6 +127,13 @@ const VISITOR_SCREENSHOTS: VisitorGuideShot[] = [
       'Aktivasi lisensi manual di Excel pembeli, perbaikan tombol Ganti Lisensi, pencegahan duplikasi lisensi, penamaan netral Server Resmi, dan penghapusan opsi tambah slot.',
     src: '/screenshots/22-rilis-v150.svg',
   },
+  {
+    id: 'v160',
+    title: '7. Portal Unduh Ulang & Pembaruan v1.6.0',
+    caption:
+      'Portal Unduh Ulang Modul (/unduh) dengan verifikasi Kode Lisensi + Email pembeli, sheet Panduan_Unblock di Excel, password admin bertopeng (****), serta pembaruan Code.gs v1.6.0.',
+    src: '/screenshots/23-rilis-v160.svg',
+  },
 ];
 
 export const VisitorGuideTab: React.FC<VisitorGuideTabProps> = ({

@@ -972,6 +972,12 @@ export function buildVbaProjectBin(options: VbaProjectBuildOptions): Uint8Array 
   ]);
 }
 
+export interface UnblockSheetOptions {
+  sheetName?: string;
+  moduleTitle?: string;
+  appVersion?: string;
+}
+
 export interface ConvertXlsmOptions {
   projectName?: string;
   moduleName: string;
@@ -980,6 +986,579 @@ export interface ConvertXlsmOptions {
   workbookCode: string;
   logoPngBytes?: Uint8Array | null;
   userForms?: VbaUserFormSpec[];
+  unblockSheet?: UnblockSheetOptions;
+}
+
+function escapeXmlText(val: string): string {
+  return String(val || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function parseStyleSectionCount(xml: string, tagName: string): number {
+  const m = xml.match(new RegExp(`<${tagName}\\b[^>]*count="(\\d+)"`, 'i'));
+  if (m) return Number(m[1]) || 0;
+  const bodyMatch = xml.match(new RegExp(`<${tagName}\\b[^>]*>([\\s\\S]*?)<\\/${tagName}>`, 'i'));
+  if (!bodyMatch) return 0;
+  const childTag =
+    tagName === 'fonts'
+      ? 'font'
+      : tagName === 'fills'
+      ? 'fill'
+      : tagName === 'borders'
+      ? 'border'
+      : 'xf';
+  const matches = bodyMatch[1].match(new RegExp(`<${childTag}\\b`, 'gi'));
+  return matches ? matches.length : 0;
+}
+
+function appendXmlToStyleSection(
+  stylesXml: string,
+  tagName: string,
+  itemsXml: string,
+  addedCount: number
+): { xml: string; baseIndex: number } {
+  const baseIndex = parseStyleSectionCount(stylesXml, tagName);
+  const newCount = baseIndex + addedCount;
+  const selfClosingRe = new RegExp(`<${tagName}\\b([^>]*)\\/>`, 'i');
+  const openCloseRe = new RegExp(`<${tagName}\\b([^>]*)>([\\s\\S]*?)<\\/${tagName}>`, 'i');
+
+  const updateCountAttr = (attrs: string): string => {
+    if (/count="\d+"/i.test(attrs)) {
+      return attrs.replace(/count="\d+"/i, `count="${newCount}"`);
+    }
+    return `${attrs} count="${newCount}"`;
+  };
+
+  if (openCloseRe.test(stylesXml)) {
+    const xml = stylesXml.replace(openCloseRe, (_m, attrs, inner) => {
+      return `<${tagName}${updateCountAttr(attrs)}>${inner}${itemsXml}</${tagName}>`;
+    });
+    return { xml, baseIndex };
+  }
+  if (selfClosingRe.test(stylesXml)) {
+    const xml = stylesXml.replace(selfClosingRe, (_m, attrs) => {
+      return `<${tagName}${updateCountAttr(attrs)}>${itemsXml}</${tagName}>`;
+    });
+    return { xml, baseIndex };
+  }
+  return { xml: stylesXml, baseIndex };
+}
+
+async function appendUnblockStylesToZip(zip: JSZip): Promise<{
+  sCanvas: number;
+  sHeroBrand: number;
+  sHeroSub: number;
+  sHeroBadge: number;
+  sCardHeader: number;
+  sCardBody: number;
+  sStepNum: number;
+  sStepText: number;
+  sStepTitle: number;
+  sWarnHeader: number;
+  sWarnBody: number;
+  sTipHeader: number;
+  sTipBody: number;
+  sFooter: number;
+  sSpacerBorder: number;
+}> {
+  const stylesPath = 'xl/styles.xml';
+  let stylesXml =
+    (await zip.file(stylesPath)?.async('string')) ||
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>' +
+      '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
+      '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+      '<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>' +
+      '</styleSheet>';
+
+  const newFonts = [
+    // 0: Hero brand (gold bold 20)
+    '<font><b/><sz val="20"/><color rgb="FFF5B02D"/><name val="Segoe UI"/></font>',
+    // 1: Hero subtitle (white 10)
+    '<font><sz val="10"/><color rgb="FFE2F5EC"/><name val="Segoe UI"/></font>',
+    // 2: Hero badge (dark emerald bold 10)
+    '<font><b/><sz val="10"/><color rgb="FF064E3B"/><name val="Segoe UI"/></font>',
+    // 3: Section header white bold 11
+    '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Segoe UI"/></font>',
+    // 4: Step number white bold 12
+    '<font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Segoe UI"/></font>',
+    // 5: Step title dark slate bold 11
+    '<font><b/><sz val="11"/><color rgb="FF0F172A"/><name val="Segoe UI"/></font>',
+    // 6: Step body slate 10
+    '<font><sz val="10"/><color rgb="FF334155"/><name val="Segoe UI"/></font>',
+    // 7: Warn header amber-dark bold 10.5
+    '<font><b/><sz val="10.5"/><color rgb="FF92400E"/><name val="Segoe UI"/></font>',
+    // 8: Warn body amber-dark 9.5
+    '<font><sz val="9.5"/><color rgb="FF78350F"/><name val="Segoe UI"/></font>',
+    // 9: Tip header emerald bold 10.5
+    '<font><b/><sz val="10.5"/><color rgb="FF065F46"/><name val="Segoe UI"/></font>',
+    // 10: Footer emerald bold 9
+    '<font><b/><sz val="9"/><color rgb="FF064E3B"/><name val="Segoe UI"/></font>',
+  ];
+  const fRes = appendXmlToStyleSection(stylesXml, 'fonts', newFonts.join(''), newFonts.length);
+  stylesXml = fRes.xml;
+  const f0 = fRes.baseIndex;
+
+  const newFills = [
+    // 0: Canvas light mint #ECFDF5
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFECFDF5"/><bgColor indexed="64"/></patternFill></fill>',
+    // 1: Deep emerald #064E3B
+    '<fill><patternFill patternType="solid"><fgColor rgb="FF064E3B"/><bgColor indexed="64"/></patternFill></fill>',
+    // 2: Emerald accent #059669
+    '<fill><patternFill patternType="solid"><fgColor rgb="FF059669"/><bgColor indexed="64"/></patternFill></fill>',
+    // 3: Gold badge #F5B02D
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFF5B02D"/><bgColor indexed="64"/></patternFill></fill>',
+    // 4: White #FFFFFF
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFFFFFFF"/><bgColor indexed="64"/></patternFill></fill>',
+    // 5: Soft mint row #F0FDF4
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFF0FDF4"/><bgColor indexed="64"/></patternFill></fill>',
+    // 6: Amber warn #FEF3C7
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFFEF3C7"/><bgColor indexed="64"/></patternFill></fill>',
+    // 7: Soft amber body #FFFBEB
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFFFFBEB"/><bgColor indexed="64"/></patternFill></fill>',
+    // 8: Footer mint #D1FAE5
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFD1FAE5"/><bgColor indexed="64"/></patternFill></fill>',
+    // 9: Red/crimson header #B91C1C
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFB91C1C"/><bgColor indexed="64"/></patternFill></fill>',
+  ];
+  const flRes = appendXmlToStyleSection(stylesXml, 'fills', newFills.join(''), newFills.length);
+  stylesXml = flRes.xml;
+  const fl0 = flRes.baseIndex;
+
+  const newBorders = [
+    // 0: Emerald thin border
+    '<border><left style="thin"><color rgb="FF6EE7B7"/></left><right style="thin"><color rgb="FF6EE7B7"/></right><top style="thin"><color rgb="FF6EE7B7"/></top><bottom style="thin"><color rgb="FF6EE7B7"/></bottom><diagonal/></border>',
+    // 1: Amber thin border
+    '<border><left style="thin"><color rgb="FFF59E0B"/></left><right style="thin"><color rgb="FFF59E0B"/></right><top style="thin"><color rgb="FFF59E0B"/></top><bottom style="thin"><color rgb="FFF59E0B"/></bottom><diagonal/></border>',
+    // 2: Emerald card outer (medium bottom/side)
+    '<border><left style="thin"><color rgb="FF059669"/></left><right style="thin"><color rgb="FF059669"/></right><top style="thin"><color rgb="FF059669"/></top><bottom style="thin"><color rgb="FF059669"/></bottom><diagonal/></border>',
+    // 3: Subtle bottom border
+    '<border><left style="thin"><color rgb="FFD1FAE5"/></left><right style="thin"><color rgb="FFD1FAE5"/></right><top style="thin"><color rgb="FFD1FAE5"/></top><bottom style="thin"><color rgb="FF86EFAC"/></bottom><diagonal/></border>',
+  ];
+  const bRes = appendXmlToStyleSection(stylesXml, 'borders', newBorders.join(''), newBorders.length);
+  stylesXml = bRes.xml;
+  const b0 = bRes.baseIndex;
+
+  const mkXf = (
+    fontId: number,
+    fillId: number,
+    borderId: number,
+    h: 'left' | 'center' | 'right' = 'left',
+    v: 'top' | 'center' | 'bottom' = 'center',
+    wrap = true,
+    indent = 0
+  ) =>
+    `<xf numFmtId="0" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="${h}" vertical="${v}" wrapText="${wrap ? 1 : 0}"${indent > 0 ? ` indent="${indent}"` : ''}/></xf>`;
+
+  const newXfs = [
+    mkXf(0, fl0 + 0, 0, 'left', 'center', false), // 0: Canvas
+    mkXf(f0 + 0, fl0 + 1, 0, 'left', 'center', true, 1), // 1: Hero Brand
+    mkXf(f0 + 1, fl0 + 1, 0, 'left', 'center', true, 1), // 2: Hero Sub
+    mkXf(f0 + 2, fl0 + 3, b0 + 1, 'center', 'center', true), // 3: Hero Badge
+    mkXf(f0 + 3, fl0 + 9, 0, 'left', 'center', true, 1), // 4: Red/Alert Card Header
+    mkXf(f0 + 6, fl0 + 4, b0 + 0, 'left', 'center', true, 1), // 5: Card Body White
+    mkXf(f0 + 4, fl0 + 2, b0 + 2, 'center', 'center', false), // 6: Step Num Badge
+    mkXf(f0 + 5, fl0 + 5, b0 + 3, 'left', 'center', true, 1), // 7: Step Title
+    mkXf(f0 + 6, fl0 + 4, b0 + 3, 'left', 'center', true, 1), // 8: Step Text
+    mkXf(f0 + 7, fl0 + 6, b0 + 1, 'left', 'center', true, 1), // 9: Warn Header
+    mkXf(f0 + 8, fl0 + 7, b0 + 1, 'left', 'center', true, 1), // 10: Warn Body
+    mkXf(f0 + 9, fl0 + 8, b0 + 0, 'left', 'center', true, 1), // 11: Tip Header
+    mkXf(f0 + 6, fl0 + 5, b0 + 0, 'left', 'center', true, 1), // 12: Tip Body
+    mkXf(f0 + 10, fl0 + 8, b0 + 0, 'center', 'center', true), // 13: Footer
+    mkXf(f0 + 3, fl0 + 1, b0 + 2, 'left', 'center', true, 1), // 14: Spacer / Emerald Bar
+  ];
+
+  const xRes = appendXmlToStyleSection(stylesXml, 'cellXfs', newXfs.join(''), newXfs.length);
+  stylesXml = xRes.xml;
+  const x0 = xRes.baseIndex;
+
+  zip.file(stylesPath, stylesXml);
+
+  return {
+    sCanvas: x0 + 0,
+    sHeroBrand: x0 + 1,
+    sHeroSub: x0 + 2,
+    sHeroBadge: x0 + 3,
+    sCardHeader: x0 + 4,
+    sCardBody: x0 + 5,
+    sStepNum: x0 + 6,
+    sStepText: x0 + 8,
+    sStepTitle: x0 + 7,
+    sWarnHeader: x0 + 9,
+    sWarnBody: x0 + 10,
+    sTipHeader: x0 + 11,
+    sTipBody: x0 + 12,
+    sFooter: x0 + 13,
+    sSpacerBorder: x0 + 14,
+  };
+}
+
+function buildInlineCellXml(ref: string, styleIdx: number, text?: string): string {
+  if (!text) return `<c r="${ref}" s="${styleIdx}"/>`;
+  return `<c r="${ref}" s="${styleIdx}" t="inlineStr"><is><t xml:space="preserve">${escapeXmlText(text)}</t></is></c>`;
+}
+
+function buildUnblockWorksheetXml(
+  styles: Awaited<ReturnType<typeof appendUnblockStylesToZip>>,
+  opts: UnblockSheetOptions
+): string {
+  const modTitle = (opts.moduleTitle || 'AHA MATH LAB').trim();
+  const ver = (opts.appVersion || '').trim();
+  const cols = ['B', 'C', 'D', 'E', 'F', 'G'];
+
+  const mergedRange = (row: number, startCol: string, endCol: string, styleIdx: number, text: string) => {
+    const startIdx = cols.indexOf(startCol);
+    const endIdx = cols.indexOf(endCol);
+    const cells: string[] = [];
+    for (let i = startIdx; i <= endIdx; i++) {
+      cells.push(buildInlineCellXml(`${cols[i]}${row}`, styleIdx, i === startIdx ? text : undefined));
+    }
+    return cells.join('');
+  };
+
+  const rowCanvas = (row: number, ht: number) =>
+    `<row r="${row}" ht="${ht}" customHeight="1">${['A', ...cols, 'H']
+      .map((c) => buildInlineCellXml(`${c}${row}`, styles.sCanvas))
+      .join('')}</row>`;
+
+  const stepRows = [
+    {
+      num: '1',
+      title: 'Tutup Microsoft Excel terlebih dahulu',
+      desc: 'Pastikan jendela file .xlsm ini ditutup sepenuhnya (klik X di pojok kanan atas) agar file tidak sedang dikunci Windows.',
+    },
+    {
+      num: '2',
+      title: 'Klik kanan file .xlsm -> pilih Properties',
+      desc: 'Buka folder Downloads / lokasi file Anda di File Explorer, klik kanan file modul ini, lalu pilih menu Properties (Properti).',
+    },
+    {
+      num: '3',
+      title: 'Centang "Unblock" -> klik Apply -> klik OK',
+      desc: 'Pada tab General di bagian paling bawah (Security), centang kotak Unblock (Buka Blokir), lalu tekan Apply dan OK.',
+    },
+    {
+      num: '4',
+      title: 'Buka kembali file & klik "Enable Content"',
+      desc: 'Buka ulang file Excel ini. Jika muncul pita kuning di atas, klik Enable Content (Aktifkan Konten) agar sistem lisensi aktif.',
+    },
+    {
+      num: '5',
+      title: 'Masukkan Kode Lisensi dari Email Anda',
+      desc: 'Setelah Unblock berhasil, sheet panduan ini otomatis tersembunyi dan Gerbang Akses akan muncul. Masukkan kode lisensi secara manual.',
+    },
+  ];
+
+  const rows: string[] = [];
+  rows.push(rowCanvas(1, 14));
+  // Hero Banner (Rows 2..3)
+  rows.push(
+    `<row r="2" ht="38" customHeight="1">` +
+      buildInlineCellXml('A2', styles.sCanvas) +
+      mergedRange(2, 'B', 'E', styles.sHeroBrand, 'AHA MATH LAB  -  WAJIB UNBLOCK FILE') +
+      mergedRange(2, 'F', 'G', styles.sHeroBadge, 'MAKRO BELUM AKTIF') +
+      buildInlineCellXml('H2', styles.sCanvas) +
+      `</row>`
+  );
+  rows.push(
+    `<row r="3" ht="22" customHeight="1">` +
+      buildInlineCellXml('A3', styles.sCanvas) +
+      mergedRange(
+        3,
+        'B',
+        'G',
+        styles.sHeroSub,
+        `Modul: ${modTitle}${ver ? `  |  Versi ${ver}` : ''}  |  Panduan otomatis hilang setelah file di-Unblock & makro diaktifkan`
+      ) +
+      buildInlineCellXml('H3', styles.sCanvas) +
+      `</row>`
+  );
+  rows.push(rowCanvas(4, 12));
+
+  // Alert Banner Header (Row 5) & Message (Row 6)
+  rows.push(
+    `<row r="5" ht="26" customHeight="1">` +
+      buildInlineCellXml('A5', styles.sCanvas) +
+      mergedRange(5, 'B', 'G', styles.sCardHeader, '   PERHATIAN: File ini masih diblokir oleh Windows (Microsoft Excel memblokir makro)') +
+      buildInlineCellXml('H5', styles.sCanvas) +
+      `</row>`
+  );
+  rows.push(
+    `<row r="6" ht="34" customHeight="1">` +
+      buildInlineCellXml('A6', styles.sCanvas) +
+      mergedRange(
+        6,
+        'B',
+        'G',
+        styles.sCardBody,
+        'Sheet Gerbang Akses dan seluruh materi modul sengaja disembunyikan hingga keamanan file dibuka (Unblock). Ikuti 5 langkah mudah di bawah ini sekali saja.'
+      ) +
+      buildInlineCellXml('H6', styles.sCanvas) +
+      `</row>`
+  );
+  rows.push(rowCanvas(7, 10));
+
+  // Steps Section Header (Row 8)
+  rows.push(
+    `<row r="8" ht="26" customHeight="1">` +
+      buildInlineCellXml('A8', styles.sCanvas) +
+      mergedRange(8, 'B', 'G', styles.sSpacerBorder, '   TATA CARA UNBLOCK FILE EXCEL (.XLSM) DI WINDOWS') +
+      buildInlineCellXml('H8', styles.sCanvas) +
+      `</row>`
+  );
+
+  // 5 Step Rows (each uses 2 rows: title + desc, starting Row 9)
+  let r = 9;
+  const merges: string[] = [
+    '<mergeCell ref="B2:E2"/>',
+    '<mergeCell ref="F2:G2"/>',
+    '<mergeCell ref="B3:G3"/>',
+    '<mergeCell ref="B5:G5"/>',
+    '<mergeCell ref="B6:G6"/>',
+    '<mergeCell ref="B8:G8"/>',
+  ];
+
+  for (const st of stepRows) {
+    rows.push(
+      `<row r="${r}" ht="22" customHeight="1">` +
+        buildInlineCellXml(`A${r}`, styles.sCanvas) +
+        buildInlineCellXml(`B${r}`, styles.sStepNum, st.num) +
+        mergedRange(r, 'C', 'G', styles.sStepTitle, st.title) +
+        buildInlineCellXml(`H${r}`, styles.sCanvas) +
+        `</row>`
+    );
+    rows.push(
+      `<row r="${r + 1}" ht="28" customHeight="1">` +
+        buildInlineCellXml(`A${r + 1}`, styles.sCanvas) +
+        buildInlineCellXml(`B${r + 1}`, styles.sStepNum, '') +
+        mergedRange(r + 1, 'C', 'G', styles.sStepText, st.desc) +
+        buildInlineCellXml(`H${r + 1}`, styles.sCanvas) +
+        `</row>`
+    );
+    merges.push(`<mergeCell ref="B${r}:B${r + 1}"/>`);
+    merges.push(`<mergeCell ref="C${r}:G${r}"/>`);
+    merges.push(`<mergeCell ref="C${r + 1}:G${r + 1}"/>`);
+    r += 2;
+  }
+
+  rows.push(rowCanvas(r, 10));
+  r += 1;
+
+  // Troubleshooting / Extra Tip Card (Rows r..r+1)
+  rows.push(
+    `<row r="${r}" ht="24" customHeight="1">` +
+      buildInlineCellXml(`A${r}`, styles.sCanvas) +
+      mergedRange(r, 'B', 'G', styles.sWarnHeader, '   Opsi "Unblock" tidak muncul di Properties?') +
+      buildInlineCellXml(`H${r}`, styles.sCanvas) +
+      `</row>`
+  );
+  rows.push(
+    `<row r="${r + 1}" ht="40" customHeight="1">` +
+      buildInlineCellXml(`A${r + 1}`, styles.sCanvas) +
+      mergedRange(
+        r + 1,
+        'B',
+        'G',
+        styles.sWarnBody,
+        'Unduh file ke folder komputer terlebih dahulu (jangan dibuka langsung dari pratinjau email/WhatsApp/Google Drive). Jika tetap muncul pita merah, tambahkan folder file tersebut ke File -> Options -> Trust Center -> Trust Center Settings -> Trusted Locations -> Add new location.'
+      ) +
+      buildInlineCellXml(`H${r + 1}`, styles.sCanvas) +
+      `</row>`
+  );
+  merges.push(`<mergeCell ref="B${r}:G${r}"/>`);
+  merges.push(`<mergeCell ref="B${r + 1}:G${r + 1}"/>`);
+  r += 2;
+
+  rows.push(rowCanvas(r, 10));
+  r += 1;
+
+  // Reassurance Box
+  rows.push(
+    `<row r="${r}" ht="24" customHeight="1">` +
+      buildInlineCellXml(`A${r}`, styles.sCanvas) +
+      mergedRange(r, 'B', 'G', styles.sTipHeader, '   Catatan Keamanan & Aktivasi') +
+      buildInlineCellXml(`H${r}`, styles.sCanvas) +
+      `</row>`
+  );
+  rows.push(
+    `<row r="${r + 1}" ht="32" customHeight="1">` +
+      buildInlineCellXml(`A${r + 1}`, styles.sCanvas) +
+      mergedRange(
+        r + 1,
+        'B',
+        'G',
+        styles.sTipBody,
+        'Langkah Unblock hanya perlu dilakukan 1x setelah mengunduh file. Jika makro sudah aktif saat file dibuka, sheet Panduan_Unblock ini akan tersembunyi otomatis dan langsung menampilkan Gerbang Akses.'
+      ) +
+      buildInlineCellXml(`H${r + 1}`, styles.sCanvas) +
+      `</row>`
+  );
+  merges.push(`<mergeCell ref="B${r}:G${r}"/>`);
+  merges.push(`<mergeCell ref="B${r + 1}:G${r + 1}"/>`);
+  r += 2;
+
+  rows.push(rowCanvas(r, 10));
+  r += 1;
+
+  // Footer
+  rows.push(
+    `<row r="${r}" ht="24" customHeight="1">` +
+      buildInlineCellXml(`A${r}`, styles.sCanvas) +
+      mergedRange(
+        r,
+        'B',
+        'G',
+        styles.sFooter,
+        'AHA MATH LAB  -  Where Math Comes Alive  |  Bantuan: admin@aha-mathlab.com  |  aha-mathlab.com'
+      ) +
+      buildInlineCellXml(`H${r}`, styles.sCanvas) +
+      `</row>`
+  );
+  merges.push(`<mergeCell ref="B${r}:G${r}"/>`);
+  r += 1;
+  rows.push(rowCanvas(r, 14));
+
+  return (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+    '<sheetPr codeName="Sheet_AHA_Unblock"><tabColor rgb="FFB91C1C"/></sheetPr>' +
+    '<dimension ref="A1:H' +
+    r +
+    '"/>' +
+    '<sheetViews><sheetView showGridLines="0" tabSelected="1" zoomScale="95" workbookViewId="0"/></sheetViews>' +
+    '<sheetFormatPr defaultRowHeight="18"/>' +
+    '<cols>' +
+    '<col min="1" max="1" width="3.5" customWidth="1"/>' +
+    '<col min="2" max="2" width="7.5" customWidth="1"/>' +
+    '<col min="3" max="5" width="24" customWidth="1"/>' +
+    '<col min="6" max="7" width="16" customWidth="1"/>' +
+    '<col min="8" max="8" width="3.5" customWidth="1"/>' +
+    '</cols>' +
+    `<sheetData>${rows.join('')}</sheetData>` +
+    `<mergeCells count="${merges.length}">${merges.join('')}</mergeCells>` +
+    '</worksheet>'
+  );
+}
+
+async function injectUnblockSheetIntoZip(
+  zip: JSZip,
+  opts: UnblockSheetOptions
+): Promise<void> {
+  const wbXmlFile = zip.file('xl/workbook.xml');
+  const wbRelsFile = zip.file('xl/_rels/workbook.xml.rels');
+  if (!wbXmlFile || !wbRelsFile) return;
+
+  const targetName = (opts.sheetName || 'Panduan_Unblock').trim().slice(0, 31) || 'Panduan_Unblock';
+  let wbXml = await wbXmlFile.async('string');
+  let relsXml = await wbRelsFile.async('string');
+
+  // Parse existing <sheet .../> entries
+  const sheetMatches = Array.from(wbXml.matchAll(/<sheet\b([^>]*)\/>/gi));
+  let existingIdx = -1;
+  let maxSheetId = 0;
+  for (let i = 0; i < sheetMatches.length; i++) {
+    const attrs = sheetMatches[i][1];
+    const idMatch = attrs.match(/sheetId="(\d+)"/i);
+    if (idMatch) maxSheetId = Math.max(maxSheetId, Number(idMatch[1]));
+    const nameMatch = attrs.match(/name="([^"]+)"/i);
+    if (nameMatch && nameMatch[1].trim().toLowerCase() === targetName.toLowerCase()) {
+      existingIdx = i;
+    }
+  }
+
+  let unblockTabIndex = existingIdx;
+  if (existingIdx === -1) {
+    // Pick next sheet file number & rId without shifting existing sheet indices (safe for definedNames localSheetId!)
+    const existingNums = Object.keys(zip.files)
+      .map((p) => {
+        const m = p.match(/^xl\/worksheets\/sheet(\d+)\.xml$/i);
+        return m ? Number(m[1]) : 0;
+      })
+      .filter((n) => n > 0);
+    const nextSheetNum = (existingNums.length > 0 ? Math.max(...existingNums) : 0) + 1;
+    const newSheetPath = `xl/worksheets/sheet${nextSheetNum}.xml`;
+
+    const rIds = Array.from(relsXml.matchAll(/Id="rId(\d+)"/gi)).map((m) => Number(m[1]));
+    const nextRid = `rId${(rIds.length > 0 ? Math.max(...rIds) : 0) + 1}`;
+    const newSheetId = maxSheetId + 1;
+
+    const styles = await appendUnblockStylesToZip(zip);
+    const unblockXml = buildUnblockWorksheetXml(styles, opts);
+    zip.file(newSheetPath, unblockXml);
+
+    // Register relationship
+    const newRel = `<Relationship Id="${nextRid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${nextSheetNum}.xml"/>`;
+    relsXml = relsXml.replace('</Relationships>', `${newRel}</Relationships>`);
+    zip.file('xl/_rels/workbook.xml.rels', relsXml);
+
+    // Register content type override
+    const ctFile = zip.file('[Content_Types].xml');
+    if (ctFile) {
+      let ctXml = await ctFile.async('string');
+      const partName = `/xl/worksheets/sheet${nextSheetNum}.xml`;
+      if (!ctXml.includes(partName)) {
+        ctXml = ctXml.replace(
+          '</Types>',
+          `<Override PartName="${partName}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`
+        );
+        zip.file('[Content_Types].xml', ctXml);
+      }
+    }
+
+    // Append new <sheet> at the END so existing sheet indices & localSheetId stay 100% intact
+    const newSheetTag = `<sheet name="${escapeXmlText(targetName)}" sheetId="${newSheetId}" r:id="${nextRid}"/>`;
+    wbXml = wbXml.replace('</sheets>', `${newSheetTag}</sheets>`);
+    unblockTabIndex = sheetMatches.length;
+  }
+
+  // Mark every sheet EXCEPT Panduan_Unblock as veryHidden so blocked buyers only see the Unblock panel
+  wbXml = wbXml.replace(/<sheet\b([^>]*)\/>/gi, (_full, attrs: string) => {
+    const nameMatch = attrs.match(/name="([^"]+)"/i);
+    const isUnblock = Boolean(
+      nameMatch && nameMatch[1].trim().toLowerCase() === targetName.toLowerCase()
+    );
+    const cleanAttrs = attrs.replace(/\s+state="[^"]*"/gi, '');
+    if (isUnblock) {
+      return `<sheet${cleanAttrs}/>`;
+    }
+    return `<sheet${cleanAttrs} state="veryHidden"/>`;
+  });
+
+  // Remove tabSelected="1" from all other sheets so Excel never complains about a hidden selected tab
+  for (const path of Object.keys(zip.files)) {
+    if (!/^xl\/worksheets\/sheet\d+\.xml$/i.test(path)) continue;
+    const f = zip.file(path);
+    if (!f) continue;
+    const sXml = await f.async('string');
+    if (sXml.includes('Sheet_AHA_Unblock')) continue;
+    if (/tabSelected="1"/i.test(sXml)) {
+      zip.file(path, sXml.replace(/\s+tabSelected="1"/gi, ''));
+    }
+  }
+
+  // Point activeTab & firstSheet to Panduan_Unblock
+  if (/<workbookView\b/i.test(wbXml)) {
+    wbXml = wbXml.replace(/<workbookView\b([^>]*?)(\/?)>/i, (_full, attrs: string, close: string) => {
+      let updated = attrs
+        .replace(/\s+activeTab="\d+"/gi, '')
+        .replace(/\s+firstSheet="\d+"/gi, '');
+      updated += ` firstSheet="${unblockTabIndex}" activeTab="${unblockTabIndex}"`;
+      return `<workbookView${updated}${close}>`;
+    });
+  } else {
+    wbXml = wbXml.replace(
+      /(<sheets\b)/i,
+      `<bookViews><workbookView firstSheet="${unblockTabIndex}" activeTab="${unblockTabIndex}"/></bookViews>$1`
+    );
+  }
+
+  zip.file('xl/workbook.xml', wbXml);
 }
 
 let cachedAhaLogoBytes: Uint8Array | null | undefined;
@@ -1005,6 +1584,11 @@ export async function convertXlsxBytesToXlsmWithVba(
   options: ConvertXlsmOptions
 ): Promise<Uint8Array> {
   const zip = await JSZip.loadAsync(xlsxBytes);
+
+  // 0. Opsional: Tambahkan sheet Panduan_Unblock sebagai satu-satunya sheet visible saat makro diblokir
+  if (options.unblockSheet) {
+    await injectUnblockSheetIntoZip(zip, options.unblockSheet);
+  }
 
   // 1. Deteksi & pastikan workbookCodeName + sheet codeNames tertulis valid di OOXML
   let workbookCodeName = 'ThisWorkbook';

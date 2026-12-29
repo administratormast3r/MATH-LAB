@@ -7,7 +7,7 @@ import { APP_VERSION } from './versionHistory';
  * ============================================================================
  */
 
-export const CODE_GS_VERSION = '1.5.0';
+export const CODE_GS_VERSION = '1.6.0';
 const FALLBACK_SPREADSHEET_URL = 'https://s.id/db-mathlab';
 const FALLBACK_SPREADSHEET_ID = '1Zed4Fee_XTN7DS8Z0yVetfq-nKbLUixY6595IxwBIsk';
 
@@ -51,7 +51,17 @@ export function buildCodeGsScript(spreadsheetUrl?: string): string {
  * @version ${CODE_GS_VERSION} (App ${APP_VERSION})
  *
  * Riwayat Versi Code.gs:
- * - v1.5.0 (Sync App ${APP_VERSION}):
+ * - v1.6.0 (Sync App ${APP_VERSION}):
+ *   - Endpoint baru buyer_redownload (verifikasi ganda Kode Lisensi + Email pembeli)
+ *     untuk Portal Unduh Ulang Modul pembeli (/unduh) tanpa membuka data pesanan lain.
+ *   - Endpoint baru system_health untuk Panel Kesehatan Sistem & Sinkronisasi Versi
+ *     Code.gs (cek 10 tab database, sisa kuota MailApp, akses Drive, versi script,
+ *     serta metadata backup terakhir).
+ *   - Endpoint baru backup_spreadsheet (manual oleh Admin) dengan LockService untuk
+ *     membuat salinan Google Spreadsheet bertanda waktu ke folder Drive
+ *     AHA_MATH_LAB_Backups dan mencatat riwayat backup di tab Pengaturan.
+ *   - Penguatan handlePing_ agar turut mengembalikan app_version & script_version.
+ * - v1.5.0 (Sync App v1.5.0):
  *   - Sinkronisasi rilis AHA MATH LAB v1.5.0: LockService & proteksi idempoten pada
  *     handleConfirmOrder_ agar kode lisensi tidak pernah terbuat 2x, penamaan netral
  *     "Server Resmi", penghapusan fitur "Tambah Slot Perangkat" pada alur baru
@@ -602,6 +612,13 @@ function setupDatabase(params) {
   upsertSetting_(settingsSheet, 'dedupe_confirm_license', 'true');
   upsertSetting_(settingsSheet, 'neutral_server_branding', 'true');
   upsertSetting_(settingsSheet, 'add_slot_removed', 'true');
+  upsertSetting_(settingsSheet, 'buyer_redownload_portal', 'true');
+  upsertSetting_(settingsSheet, 'manual_sheets_backup_button', 'true');
+  upsertSetting_(settingsSheet, 'system_health_panel', 'true');
+  upsertSetting_(settingsSheet, 'codegs_version_sync_check', 'true');
+  upsertSetting_(settingsSheet, 'persistent_modul_storage', 'true');
+  upsertSetting_(settingsSheet, 'excel_unblock_guide_sheet', 'true');
+  upsertSetting_(settingsSheet, 'excel_admin_pwd_masked', 'true');
   upsertSetting_(settingsSheet, 'vba_formula_hidden', 'true');
   upsertSetting_(settingsSheet, 'vba_anti_copy_move', 'true');
   upsertSetting_(settingsSheet, 'self_service_renewal_enabled', 'true');
@@ -911,6 +928,15 @@ function handleRequest_(params) {
       case 'lookup_license':
         result = handleLookupLicense_(params);
         break;
+      case 'buyer_redownload':
+        result = handleBuyerRedownload_(params);
+        break;
+      case 'system_health':
+        result = handleSystemHealth_(params);
+        break;
+      case 'backup_spreadsheet':
+        result = handleBackupSpreadsheet_(params);
+        break;
       case 'send_license_reminder':
         result = handleSendLicenseReminder_(params);
         break;
@@ -957,6 +983,8 @@ function handlePing_(params) {
     success: true,
     status: 'OK',
     version: SCRIPT_VERSION,
+    script_version: SCRIPT_VERSION,
+    app_version: APP_VERSION_STR,
     admin_email: ADMIN_EMAIL,
     admin_notify_emails: ADMIN_NOTIFY_EMAILS,
     spreadsheet_id: ss.getId(),
@@ -4067,20 +4095,9 @@ function handleConfirmOrder_(params) {
   if (summaryParts.length === 0 && hasSafeFallbackLink) summaryParts.push('Link file download');
   var deliverySummaryLabel = summaryParts.join(' + ') || 'Konfirmasi Lisensi';
 
-  var ctaFinalLabel = hasDriveLink
-    ? 'Download File via Google Drive'
-    : hasHostingerLink
-    ? 'Download File dari Server Resmi'
-    : hasSafeFallbackLink
-    ? 'Download File Modul'
-    : 'Buka Panduan Aktivasi';
-  var ctaFinalUrl = hasDriveLink
-    ? driveFileLinks[0].url
-    : hasHostingerLink
-    ? hostingerFileLinks[0].url
-    : hasSafeFallbackLink
-    ? finalFileUrl
-    : 'https://aha-mathlab.com/panduan';
+  var hasAnyFileLinkCard = hasDriveLink || hasHostingerLink || hasSafeFallbackLink;
+  var ctaFinalLabel = hasAnyFileLinkCard ? '' : 'Buka Panduan Aktivasi';
+  var ctaFinalUrl = hasAnyFileLinkCard ? '' : 'https://aha-mathlab.com/panduan';
 
   var plainLinks = [];
   for (var pdi = 0; pdi < driveFileLinks.length; pdi++) {
@@ -4178,6 +4195,285 @@ function handleLookupLicense_(params) {
     allowed_labs: parseAllowedLabsList_(row[9]),
     kode_modul: String(row[10] || '').trim()
   };
+}
+
+function isSafeBuyerDownloadUrlGas_(url) {
+  var s = String(url || '').trim();
+  if (!/^https?:\\/\\//i.test(s)) return false;
+  if (/drive\\.google\\.com\\/drive\\/(?:u\\/\\d+\\/)?folders\\//i.test(s)) return false;
+  if (
+    /drive\\.google\\.com\\/file\\/d\\/[A-Za-z0-9_-]{10,}/i.test(s) ||
+    /drive\\.google\\.com\\/uc\\?.*id=[A-Za-z0-9_-]{10,}/i.test(s) ||
+    /drive\\.google\\.com\\/open\\?.*id=[A-Za-z0-9_-]{10,}/i.test(s)
+  ) {
+    return true;
+  }
+  var pathPart = s.split(/[?#]/)[0];
+  if (!pathPart || pathPart.charAt(pathPart.length - 1) === '/') return false;
+  return /\\.(xlsm|xlsx|zip)$/i.test(pathPart);
+}
+
+function extractFilenameFromUrlGas_(url, fallbackLabel) {
+  var s = String(url || '').trim();
+  if (/drive\\.google\\.com/i.test(s)) {
+    return fallbackLabel || 'File Modul (Google Drive)';
+  }
+  try {
+    var pathOnly = s.split(/[?#]/)[0];
+    var parts = pathOnly.split('/');
+    var last = decodeURIComponent(parts[parts.length - 1] || '');
+    if (last && /\\.(xlsm|xlsx|zip)$/i.test(last)) return last;
+  } catch (e) {}
+  return fallbackLabel || 'File Modul (.xlsm)';
+}
+
+function handleBuyerRedownload_(params) {
+  var key = String(params.license_key || params.key || '').trim().toUpperCase();
+  var email = String(params.email || '').trim().toLowerCase();
+  if (!key || !email) {
+    return {
+      success: false,
+      message: 'Kode Lisensi dan Email pembeli wajib diisi keduanya.'
+    };
+  }
+  if (email.indexOf('@') === -1 || email.indexOf('.') === -1) {
+    return {
+      success: false,
+      message: 'Format email pembeli tidak valid.'
+    };
+  }
+
+  var ss = getTargetSpreadsheet_();
+  var lisensiSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
+  var orderSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PEMBELIAN, HEADERS.PEMBELIAN);
+
+  var matchedLic = null;
+  var licEmail = '';
+  var licRowIdx = findLicenseRow_(lisensiSheet, key);
+  if (licRowIdx !== -1) {
+    var lr = lisensiSheet.getRange(licRowIdx, 1, 1, 16).getValues()[0];
+    var extraSlots = parseExtraSlotsJson_(lr[12]);
+    var used = (String(lr[4] || '').trim() ? 1 : 0) + (String(lr[6] || '').trim() ? 1 : 0) + extraSlots.length;
+    var maxSlots = Math.max(2, Number(lr[11] || 2) || 2);
+    licEmail = String(lr[13] || '').trim().toLowerCase();
+    matchedLic = {
+      license_key: String(lr[0] || '').trim().toUpperCase(),
+      nama_klien: String(lr[1] || '').trim(),
+      status: String(lr[2] || 'Aktif').trim(),
+      expired_date: normalizeDateString_(ss, lr[3]),
+      allowed_labs: parseAllowedLabsList_(lr[9]),
+      kode_modul: String(lr[10] || '').trim(),
+      used_slots: used,
+      max_slots: maxSlots
+    };
+  }
+
+  var emailMatched = Boolean(licEmail && licEmail === email);
+  var collectedUrls = [];
+  var seenUrls = {};
+  var matchedOrderId = '';
+  var matchedModuleName = '';
+
+  var pushDownloadUrl_ = function(rawUrl, fallbackName) {
+    var lines = String(rawUrl || '').split(/[\\r\\n]+/);
+    for (var li = 0; li < lines.length; li++) {
+      var u = String(lines[li] || '').trim();
+      if (!u || seenUrls[u] || !isSafeBuyerDownloadUrlGas_(u)) continue;
+      seenUrls[u] = true;
+      var isDrive = /drive\\.google\\.com/i.test(u);
+      collectedUrls.push({
+        url: u,
+        source: isDrive ? 'Google Drive' : 'Server Resmi',
+        filename: extractFilenameFromUrlGas_(u, fallbackName || '')
+      });
+    }
+  };
+
+  if (orderSheet.getLastRow() >= 2) {
+    var oRows = orderSheet.getRange(2, 1, orderSheet.getLastRow() - 1, 30).getValues();
+    for (var i = oRows.length - 1; i >= 0; i--) {
+      var or = oRows[i];
+      var oKey = String(or[20] || '').trim().toUpperCase();
+      var oTarget = String(or[26] || '').trim().toUpperCase();
+      var oEmail = String(or[2] || '').trim().toLowerCase();
+      var oStatus = String(or[11] || '').trim();
+      if (oKey !== key && oTarget !== key) continue;
+      if (oEmail === email && oStatus === 'Dikonfirmasi') {
+        emailMatched = true;
+        if (!matchedOrderId) matchedOrderId = String(or[0] || '').trim();
+        if (!matchedModuleName) matchedModuleName = String(or[22] || or[6] || '').trim();
+        pushDownloadUrl_(or[24], matchedModuleName ? (matchedModuleName + ' (.xlsm)') : '');
+      } else if (emailMatched && oStatus === 'Dikonfirmasi' && String(or[24] || '').trim()) {
+        if (!matchedModuleName) matchedModuleName = String(or[22] || or[6] || '').trim();
+        pushDownloadUrl_(or[24], matchedModuleName ? (matchedModuleName + ' (.xlsm)') : '');
+      }
+    }
+  }
+
+  if (!matchedLic || !emailMatched) {
+    return {
+      success: false,
+      found: false,
+      message: 'Kombinasi Kode Lisensi dan Email pembeli tidak cocok atau belum terkonfirmasi.'
+    };
+  }
+
+  // Fallback tautan file modul resmi dari tab Prefix_Lisensi bila kolom Pembelian kosong
+  if (collectedUrls.length === 0 && matchedLic.kode_modul) {
+    try {
+      var prefixSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PREFIX, HEADERS.PREFIX);
+      if (prefixSheet.getLastRow() >= 2) {
+        var pRows = prefixSheet.getRange(2, 1, prefixSheet.getLastRow() - 1, 5).getValues();
+        var licModUp = String(matchedLic.kode_modul || '').trim().toUpperCase();
+        for (var pi = 0; pi < pRows.length; pi++) {
+          var pCode = String(pRows[pi][0] || '').trim().toUpperCase();
+          var pLink = String(pRows[pi][4] || '').trim();
+          if (pCode && (pCode === licModUp || licModUp.indexOf(pCode) === 0) && pLink) {
+            pushDownloadUrl_(pLink, matchedLic.kode_modul + ' (.xlsm)');
+          }
+        }
+      }
+    } catch (e) {}
+  }
+
+  return {
+    success: true,
+    found: true,
+    license: matchedLic,
+    order_id: matchedOrderId,
+    module_name: matchedModuleName,
+    downloads: collectedUrls,
+    message: collectedUrls.length > 0
+      ? 'Verifikasi berhasil. Silakan pilih tautan unduhan file modul Anda di bawah ini.'
+      : 'Lisensi terverifikasi, namun tautan file modul belum terlampir pada riwayat pesanan. Hubungi admin@aha-mathlab.com dengan menyertakan kode lisensi Anda.'
+  };
+}
+
+function getOrCreateBackupFolder_() {
+  var folderName = 'AHA_MATH_LAB_Backups';
+  var it = DriveApp.getFoldersByName(folderName);
+  if (it.hasNext()) return it.next();
+  return DriveApp.createFolder(folderName);
+}
+
+function handleSystemHealth_(params) {
+  var ss = getTargetSpreadsheet_(params && params.spreadsheet_url ? params.spreadsheet_url : '');
+  var settingsSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PENGATURAN, HEADERS.PENGATURAN);
+  var cfg = getSettingMap_(settingsSheet);
+
+  var tabDefs = [
+    { key: 'LISENSI', name: SHEET_NAMES.LISENSI, expectedCols: HEADERS.LISENSI.length },
+    { key: 'PEMBELIAN', name: SHEET_NAMES.PEMBELIAN, expectedCols: HEADERS.PEMBELIAN.length },
+    { key: 'LOG', name: SHEET_NAMES.LOG, expectedCols: HEADERS.LOG.length },
+    { key: 'HISTORI', name: SHEET_NAMES.HISTORI, expectedCols: HEADERS.HISTORI.length },
+    { key: 'ADMIN', name: SHEET_NAMES.ADMIN, expectedCols: HEADERS.ADMIN.length },
+    { key: 'PENGATURAN', name: SHEET_NAMES.PENGATURAN, expectedCols: HEADERS.PENGATURAN.length },
+    { key: 'REFERENSI', name: SHEET_NAMES.REFERENSI, expectedCols: HEADERS.REFERENSI.length },
+    { key: 'PREFIX', name: SHEET_NAMES.PREFIX, expectedCols: HEADERS.PREFIX.length },
+    { key: 'METODE_BAYAR', name: SHEET_NAMES.METODE_BAYAR, expectedCols: HEADERS.METODE_BAYAR.length },
+    { key: 'CHAT', name: SHEET_NAMES.CHAT, expectedCols: HEADERS.CHAT.length }
+  ];
+
+  var tabs = [];
+  var allTabsOk = true;
+  for (var i = 0; i < tabDefs.length; i++) {
+    var def = tabDefs[i];
+    var sh = ss.getSheetByName(def.name);
+    if (!sh) {
+      allTabsOk = false;
+      tabs.push({ name: def.name, exists: false, rows: 0, cols: 0, expectedCols: def.expectedCols, ok: false });
+    } else {
+      var rows = Math.max(0, sh.getLastRow() - 1);
+      var cols = sh.getLastColumn();
+      var ok = cols >= def.expectedCols;
+      if (!ok) allTabsOk = false;
+      tabs.push({ name: def.name, exists: true, rows: rows, cols: cols, expectedCols: def.expectedCols, ok: ok });
+    }
+  }
+
+  var mailStatus = checkMailAppAuthorization_();
+  var driveOk = false;
+  var driveError = '';
+  try {
+    DriveApp.getFileById(ss.getId()).getName();
+    driveOk = true;
+  } catch (e) {
+    driveError = e && e.message ? e.message : String(e);
+  }
+
+  return {
+    success: true,
+    checked_at: formatNow_(),
+    script_version: SCRIPT_VERSION,
+    app_version: APP_VERSION_STR,
+    sheet_app_version: String(cfg.app_version || ''),
+    sheet_script_version: String(cfg.script_version || ''),
+    spreadsheet_name: ss.getName(),
+    all_tabs_ok: allTabsOk,
+    tabs: tabs,
+    mail: mailStatus,
+    drive_ok: driveOk,
+    drive_error: driveError,
+    last_backup_at: String(cfg.last_backup_at || ''),
+    last_backup_name: String(cfg.last_backup_name || ''),
+    last_backup_url: String(cfg.last_backup_url || ''),
+    last_backup_by: String(cfg.last_backup_by || '')
+  };
+}
+
+function handleBackupSpreadsheet_(params) {
+  var requester = String(params.username || '').trim();
+  if (!isAuthorizedAdminUser_(requester)) {
+    return {
+      success: false,
+      message: 'Akses backup ditolak: akun admin tidak valid atau belum memiliki izin.'
+    };
+  }
+
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
+  } catch (e) {
+    return {
+      success: false,
+      message: 'Proses backup sedang berjalan. Tunggu beberapa detik lalu coba lagi.'
+    };
+  }
+
+  try {
+    var ss = getTargetSpreadsheet_(params && params.spreadsheet_url ? params.spreadsheet_url : '');
+    var tz = ss.getSpreadsheetTimeZone() || 'Asia/Jakarta';
+    var stamp = Utilities.formatDate(new Date(), tz, 'yyyyMMdd_HHmmss');
+    var backupName = 'Backup_Database_AHA_MATH_LAB_' + APP_VERSION_STR + '_' + stamp;
+    var folder = getOrCreateBackupFolder_();
+    var copiedFile = DriveApp.getFileById(ss.getId()).makeCopy(backupName, folder);
+    var backupUrl = copiedFile.getUrl();
+    var nowStr = formatNow_();
+
+    var settingsSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PENGATURAN, HEADERS.PENGATURAN);
+    upsertSetting_(settingsSheet, 'last_backup_at', nowStr);
+    upsertSetting_(settingsSheet, 'last_backup_name', backupName);
+    upsertSetting_(settingsSheet, 'last_backup_url', backupUrl);
+    upsertSetting_(settingsSheet, 'last_backup_by', requester);
+    SpreadsheetApp.flush();
+
+    return {
+      success: true,
+      backup_name: backupName,
+      backup_url: backupUrl,
+      backup_at: nowStr,
+      backup_by: requester,
+      folder_name: folder.getName(),
+      message: 'Backup Google Sheets berhasil dibuat di folder Google Drive "' + folder.getName() + '".'
+    };
+  } catch (err) {
+    return {
+      success: false,
+      message: 'Gagal membuat backup Google Sheets: ' + (err && err.message ? err.message : String(err))
+    };
+  } finally {
+    try { lock.releaseLock(); } catch (e) {}
+  }
 }
 
 function getDefaultExpiryReminderConfig_() {

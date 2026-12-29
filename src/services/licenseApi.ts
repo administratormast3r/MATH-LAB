@@ -1169,6 +1169,8 @@ export async function checkDatabaseConnection(
   status: 'connected' | 'error' | 'demo';
   message: string;
   spreadsheetName?: string;
+  scriptVersion?: string;
+  appVersion?: string;
 }> {
   const trimmedGas = gasUrl.trim();
   if (!trimmedGas) {
@@ -1182,6 +1184,9 @@ export async function checkDatabaseConnection(
     const pingRes = await postToGas<{
       success: boolean;
       status?: string;
+      version?: string;
+      script_version?: string;
+      app_version?: string;
       spreadsheet_name?: string;
       message?: string;
     }>(trimmedGas, {
@@ -1194,6 +1199,8 @@ export async function checkDatabaseConnection(
       return {
         status: 'connected',
         spreadsheetName: pingRes.spreadsheet_name,
+        scriptVersion: pingRes.script_version || pingRes.version,
+        appVersion: pingRes.app_version,
         message: pingRes.spreadsheet_name
           ? `Terhubung ke Google Sheets "${pingRes.spreadsheet_name}".`
           : pingRes.message || 'Terhubung ke Google Apps Script & Google Sheets.',
@@ -1598,7 +1605,7 @@ export async function pushDataToDatabase(
         success: true,
         syncedAt,
         message:
-          'Struktur database diselaraskan. Perbarui & Deploy Code.gs v1.5.0 agar fitur sync_push penuh aktif.',
+          'Struktur database diselaraskan. Perbarui & Deploy Code.gs v1.6.0 agar fitur sync_push penuh aktif.',
       };
     }
     throw new Error(res.message || 'Gagal mengirim data ke database Google Sheets.');
@@ -3151,7 +3158,7 @@ export function downloadEmptyExcelDatabaseTemplate(): void {
       DEFAULT_ROLE_PERMISSIONS
     ),
   });
-  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v1.5.0.xlsx');
+  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v1.6.0.xlsx');
 }
 
 function readLocalChatRowsForBackup(): string[][] {
@@ -3300,7 +3307,7 @@ export function exportFullDatabaseToExcel(payload: {
     ),
     chatRows: readLocalChatRowsForBackup(),
   });
-  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v1.5.0_${formatTodayDate()}.xlsx`);
+  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v1.6.0_${formatTodayDate()}.xlsx`);
 }
 
 export function downloadEmptyCsvTemplate(): void {
@@ -3707,7 +3714,7 @@ export async function createPurchaseOrder(
       adminNotifyError = String(gasRes.data.admin_notify_error || '').trim();
       if (!emailSent && !emailError) {
         emailError =
-          'Email tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.5.0 sudah di-deploy dan izin MailApp disetujui (jalankan setupDatabase).';
+          'Email tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.6.0 sudah di-deploy dan izin MailApp disetujui (jalankan setupDatabase).';
       }
     } else {
       emailError = gasRes.error;
@@ -3835,7 +3842,7 @@ export async function submitOrderPayment(
       adminNotifyError = String(gasRes.data.admin_notify_error || '').trim();
       if (!emailSent && !emailError) {
         emailError =
-          'Email konfirmasi tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.5.0 sudah di-deploy dan izin MailApp disetujui.';
+          'Email konfirmasi tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.6.0 sudah di-deploy dan izin MailApp disetujui.';
       }
     } else {
       emailError = gasRes.error;
@@ -3944,7 +3951,7 @@ export async function confirmOrderPaymentOnlyByAdmin(
       emailSent = Boolean(gasRes.data.email_sent);
       emailError = String(gasRes.data.email_error || '').trim();
       if (!emailSent && !emailError) {
-        emailError = 'Email validasi tidak terkirim. Pastikan Code.gs v1.5.0 di-deploy & MailApp diizinkan.';
+        emailError = 'Email validasi tidak terkirim. Pastikan Code.gs v1.6.0 di-deploy & MailApp diizinkan.';
       }
     } else {
       emailError = gasRes.error;
@@ -4292,7 +4299,7 @@ export async function confirmOrderByAdmin(
       emailSent = Boolean(gasRes.data.email_sent);
       emailError = String(gasRes.data.email_error || '').trim();
       if (!emailSent && !emailError) {
-        emailError = 'Email lisensi tidak terkirim. Pastikan Code.gs v1.5.0 sudah di-deploy & MailApp diizinkan.';
+        emailError = 'Email lisensi tidak terkirim. Pastikan Code.gs v1.6.0 sudah di-deploy & MailApp diizinkan.';
       }
     } else {
       emailError = gasRes.error;
@@ -4360,7 +4367,7 @@ export async function testGasEmailDelivery(
         res?.message ||
         (ok
           ? `Email uji berhasil dikirim ke ${recipient}.`
-          : `Gagal mengirim email uji: ${res?.error || 'Pastikan Code.gs v1.5.0 sudah di-deploy dan izin MailApp disetujui.'}`),
+          : `Gagal mengirim email uji: ${res?.error || 'Pastikan Code.gs v1.6.0 sudah di-deploy dan izin MailApp disetujui.'}`),
     };
   } catch (err) {
     return {
@@ -4471,7 +4478,7 @@ export async function resendOrderEmail(
     emailError: emailError || undefined,
     message: emailSent
       ? `Email untuk ${order.order_id} berhasil dikirim ulang ke ${order.email_pembeli}.`
-      : `Gagal mengirim ulang email: ${emailError || 'Periksa izin MailApp dan deploy ulang Code.gs v1.5.0.'}`,
+      : `Gagal mengirim ulang email: ${emailError || 'Periksa izin MailApp dan deploy ulang Code.gs v1.6.0.'}`,
   };
 }
 
@@ -5010,6 +5017,484 @@ export async function installExpiryReminderTriggerRemote(
         ? 'Jadwal trigger harian pengingat otomatis berhasil diperbarui.'
         : 'Gagal memperbarui trigger harian di Google Apps Script.'),
   };
+}
+
+export interface BuyerRedownloadItem {
+  url: string;
+  source: 'Google Drive' | 'Server Resmi';
+  filename: string;
+}
+
+export interface BuyerRedownloadResult {
+  success: boolean;
+  found: boolean;
+  message: string;
+  order_id?: string;
+  module_name?: string;
+  license?: {
+    license_key: string;
+    nama_klien: string;
+    status: string;
+    expired_date: string;
+    allowed_labs: LabId[];
+    kode_modul: string;
+    used_slots: number;
+    max_slots: number;
+  };
+  downloads: BuyerRedownloadItem[];
+}
+
+function isSafeClientDownloadUrl(url: string): boolean {
+  const s = String(url || '').trim();
+  if (!/^https?:\/\//i.test(s)) return false;
+  if (/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\//i.test(s)) return false;
+  if (
+    /drive\.google\.com\/file\/d\/[A-Za-z0-9_-]{10,}/i.test(s) ||
+    /drive\.google\.com\/uc\?.*id=[A-Za-z0-9_-]{10,}/i.test(s) ||
+    /drive\.google\.com\/open\?.*id=[A-Za-z0-9_-]{10,}/i.test(s)
+  ) {
+    return true;
+  }
+  const pathPart = s.split(/[?#]/)[0];
+  return Boolean(pathPart && !pathPart.endsWith('/') && /\.(xlsm|xlsx|zip)$/i.test(pathPart));
+}
+
+function extractClientDownloadLabel(url: string, fallback = 'File Modul (.xlsm)'): string {
+  const s = String(url || '').trim();
+  if (/drive\.google\.com/i.test(s)) return fallback;
+  try {
+    const pathPart = s.split(/[?#]/)[0];
+    const last = decodeURIComponent(pathPart.split('/').pop() || '');
+    if (last && /\.(xlsm|xlsx|zip)$/i.test(last)) return last;
+  } catch {
+    // ignore decode error
+  }
+  return fallback;
+}
+
+export async function buyerRedownloadByLicenseAndEmail(
+  licenseKey: string,
+  email: string,
+  mode: 'gas' | 'demo',
+  gasUrl: string
+): Promise<BuyerRedownloadResult> {
+  const cleanKey = licenseKey.trim().toUpperCase();
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanKey || !cleanEmail) {
+    return {
+      success: false,
+      found: false,
+      message: 'Kode Lisensi dan Email pembeli wajib diisi keduanya.',
+      downloads: [],
+    };
+  }
+  if (!cleanEmail.includes('@') || !cleanEmail.includes('.')) {
+    return {
+      success: false,
+      found: false,
+      message: 'Format email pembeli tidak valid.',
+      downloads: [],
+    };
+  }
+
+  if (mode === 'gas' && gasUrl.trim()) {
+    const res = await postToGas<{
+      success: boolean;
+      found?: boolean;
+      message?: string;
+      order_id?: string;
+      module_name?: string;
+      license?: BuyerRedownloadResult['license'];
+      downloads?: Array<{ url?: string; source?: string; filename?: string }>;
+    }>(gasUrl.trim(), {
+      action: 'buyer_redownload',
+      license_key: cleanKey,
+      email: cleanEmail,
+      spreadsheet_url: getSavedSpreadsheetUrl(),
+    });
+
+    if (res && !res.success && (res.message || '').toLowerCase().includes('action tidak valid')) {
+      return {
+        success: false,
+        found: false,
+        message:
+          'Endpoint Portal Unduh Ulang belum aktif di Google Apps Script. Mohon perbarui & Deploy Code.gs v1.6.0.',
+        downloads: [],
+      };
+    }
+
+    const safeDownloads: BuyerRedownloadItem[] = [];
+    const seen = new Set<string>();
+    for (const item of res?.downloads || []) {
+      const u = String(item?.url || '').trim();
+      if (!u || seen.has(u) || !isSafeClientDownloadUrl(u)) continue;
+      seen.add(u);
+      safeDownloads.push({
+        url: u,
+        source: /drive\.google\.com/i.test(u) ? 'Google Drive' : 'Server Resmi',
+        filename: String(item?.filename || '').trim() || extractClientDownloadLabel(u),
+      });
+    }
+
+    return {
+      success: Boolean(res?.success),
+      found: Boolean(res?.found),
+      message:
+        res?.message ||
+        (res?.success
+          ? 'Verifikasi berhasil.'
+          : 'Kombinasi Kode Lisensi dan Email pembeli tidak cocok atau belum terkonfirmasi.'),
+      order_id: res?.order_id,
+      module_name: res?.module_name,
+      license: res?.license,
+      downloads: safeDownloads,
+    };
+  }
+
+  const store = getDemoStore();
+  const lic = store.licenses.find((l) => l.license_key.trim().toUpperCase() === cleanKey);
+  const localOrders = getLocalOrders().filter((o) => {
+    const k1 = (o.license_key || '').trim().toUpperCase();
+    const k2 = (o.target_license_key || '').trim().toUpperCase();
+    return (k1 === cleanKey || k2 === cleanKey) && o.status === 'Dikonfirmasi';
+  });
+
+  const licEmail = (lic?.email_klien || '').trim().toLowerCase();
+  const emailMatches =
+    (Boolean(licEmail) && licEmail === cleanEmail) ||
+    localOrders.some((o) => (o.email_pembeli || '').trim().toLowerCase() === cleanEmail);
+
+  if (!lic || !emailMatches) {
+    return {
+      success: false,
+      found: false,
+      message: 'Kombinasi Kode Lisensi dan Email pembeli tidak cocok atau belum terkonfirmasi.',
+      downloads: [],
+    };
+  }
+
+  const downloads: BuyerRedownloadItem[] = [];
+  const seen = new Set<string>();
+  let moduleName = '';
+  let orderId = '';
+
+  for (const ord of localOrders) {
+    if (!orderId) orderId = ord.order_id;
+    if (!moduleName) moduleName = ord.nama_modul || ord.paket_nama || '';
+    const lines = String(ord.file_modul_url || '').split(/[\r\n]+/);
+    for (const raw of lines) {
+      const u = raw.trim();
+      if (!u || seen.has(u) || !isSafeClientDownloadUrl(u)) continue;
+      seen.add(u);
+      downloads.push({
+        url: u,
+        source: /drive\.google\.com/i.test(u) ? 'Google Drive' : 'Server Resmi',
+        filename: extractClientDownloadLabel(u, moduleName ? `${moduleName} (.xlsm)` : 'File Modul (.xlsm)'),
+      });
+    }
+  }
+
+  return {
+    success: true,
+    found: true,
+    order_id: orderId || undefined,
+    module_name: moduleName || undefined,
+    license: {
+      license_key: lic.license_key,
+      nama_klien: lic.nama_klien,
+      status: lic.status,
+      expired_date: lic.expired_date || '',
+      allowed_labs: normalizeAllowedLabs(lic.allowed_labs),
+      kode_modul: lic.kode_modul || extractModuleCodeFromKey(lic.license_key),
+      used_slots: getLicenseUsedSlotsCount(lic),
+      max_slots: getLicenseMaxSlots(lic),
+    },
+    downloads,
+    message:
+      downloads.length > 0
+        ? 'Verifikasi berhasil. Silakan pilih tautan unduhan file modul Anda di bawah ini.'
+        : 'Lisensi terverifikasi, namun tautan file modul belum terlampir pada riwayat pesanan lokal ini. Hubungi admin@aha-mathlab.com jika memerlukan file ulang.',
+  };
+}
+
+export interface SystemHealthTabStatus {
+  name: string;
+  exists: boolean;
+  rows: number;
+  cols: number;
+  expectedCols: number;
+  ok: boolean;
+}
+
+export interface ServerHealthStatus {
+  online: boolean;
+  appVersion?: string;
+  codeGsVersion?: string;
+  uptimeSeconds?: number;
+  tokenConfigured?: boolean;
+  storage?: {
+    persistentReady: boolean;
+    publicHtmlModulReady: boolean;
+    persistentFileCount: number;
+    publicHtmlFileCount: number;
+    inSync: boolean;
+  };
+  message: string;
+}
+
+export interface SystemHealthReport {
+  checkedAt: string;
+  mode: 'gas' | 'demo';
+  gasReachable: boolean;
+  endpointUpToDate: boolean;
+  expectedAppVersion: string;
+  expectedCodeGsVersion: string;
+  liveCodeGsVersion?: string;
+  liveAppVersion?: string;
+  sheetAppVersion?: string;
+  sheetScriptVersion?: string;
+  versionSynced: boolean;
+  spreadsheetName?: string;
+  allTabsOk: boolean;
+  tabs: SystemHealthTabStatus[];
+  mailAuthorized?: boolean;
+  mailRemainingQuota?: number;
+  mailError?: string;
+  driveOk?: boolean;
+  driveError?: string;
+  lastBackupAt?: string;
+  lastBackupName?: string;
+  lastBackupUrl?: string;
+  lastBackupBy?: string;
+  server: ServerHealthStatus;
+  message: string;
+}
+
+function compareSemverEq(a?: string, b?: string): boolean {
+  const norm = (v?: string) => String(v || '').trim().replace(/^v/i, '');
+  const na = norm(a);
+  const nb = norm(b);
+  return Boolean(na && nb && na === nb);
+}
+
+async function fetchServerHealthStatus(): Promise<ServerHealthStatus> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    const res = await fetch('/api/health', { cache: 'no-store', signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) {
+      return { online: false, message: `Endpoint /api/health mengembalikan HTTP ${res.status}.` };
+    }
+    const data = (await res.json()) as {
+      status?: string;
+      appVersion?: string;
+      codeGsVersion?: string;
+      uptimeSeconds?: number;
+      tokenConfigured?: boolean;
+      storage?: ServerHealthStatus['storage'];
+    };
+    return {
+      online: data.status === 'ok',
+      appVersion: data.appVersion,
+      codeGsVersion: data.codeGsVersion,
+      uptimeSeconds: data.uptimeSeconds,
+      tokenConfigured: data.tokenConfigured,
+      storage: data.storage,
+      message:
+        data.status === 'ok'
+          ? 'Server Resmi aktif dan merespons normal.'
+          : 'Server Resmi merespons status tidak normal.',
+    };
+  } catch {
+    return {
+      online: false,
+      message: 'Server lokal/Node tidak terdeteksi di domain ini (normal jika memakai hosting statis + PHP).',
+    };
+  }
+}
+
+export async function fetchSystemHealth(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  spreadsheetUrl?: string
+): Promise<SystemHealthReport> {
+  const checkedAt = formatNowTimestamp();
+  const server = await fetchServerHealthStatus();
+  const base: SystemHealthReport = {
+    checkedAt,
+    mode,
+    gasReachable: false,
+    endpointUpToDate: false,
+    expectedAppVersion: APP_VERSION,
+    expectedCodeGsVersion: CODE_GS_VERSION,
+    versionSynced: false,
+    allTabsOk: false,
+    tabs: [],
+    server,
+    message: '',
+  };
+
+  if (mode !== 'gas' || !gasUrl.trim()) {
+    return {
+      ...base,
+      message: 'Mode Demo Lokal aktif — pemeriksaan Google Sheets dilewati.',
+    };
+  }
+
+  const targetSheet = spreadsheetUrl || getSavedSpreadsheetUrl();
+  try {
+    const res = await postToGas<{
+      success: boolean;
+      checked_at?: string;
+      script_version?: string;
+      app_version?: string;
+      sheet_app_version?: string;
+      sheet_script_version?: string;
+      spreadsheet_name?: string;
+      all_tabs_ok?: boolean;
+      tabs?: SystemHealthTabStatus[];
+      mail?: { authorized?: boolean; remainingQuota?: number; error?: string };
+      drive_ok?: boolean;
+      drive_error?: string;
+      last_backup_at?: string;
+      last_backup_name?: string;
+      last_backup_url?: string;
+      last_backup_by?: string;
+      message?: string;
+    }>(gasUrl.trim(), {
+      action: 'system_health',
+      spreadsheet_url: targetSheet,
+    });
+
+    if (res && res.success) {
+      const liveCodeGs = res.script_version || '';
+      const synced = compareSemverEq(liveCodeGs, CODE_GS_VERSION);
+      return {
+        ...base,
+        checkedAt: res.checked_at || checkedAt,
+        gasReachable: true,
+        endpointUpToDate: true,
+        liveCodeGsVersion: liveCodeGs,
+        liveAppVersion: res.app_version,
+        sheetAppVersion: res.sheet_app_version,
+        sheetScriptVersion: res.sheet_script_version,
+        versionSynced: synced,
+        spreadsheetName: res.spreadsheet_name,
+        allTabsOk: Boolean(res.all_tabs_ok),
+        tabs: Array.isArray(res.tabs) ? res.tabs : [],
+        mailAuthorized: res.mail?.authorized,
+        mailRemainingQuota: res.mail?.remainingQuota,
+        mailError: res.mail?.error,
+        driveOk: res.drive_ok,
+        driveError: res.drive_error,
+        lastBackupAt: res.last_backup_at,
+        lastBackupName: res.last_backup_name,
+        lastBackupUrl: res.last_backup_url,
+        lastBackupBy: res.last_backup_by,
+        message: synced
+          ? `Sistem sehat & versi Code.gs v${liveCodeGs} sudah sinkron dengan aplikasi ${APP_VERSION}.`
+          : `Versi Code.gs live (v${liveCodeGs || '?'}) berbeda dengan versi aplikasi (v${CODE_GS_VERSION}). Perbarui & Deploy New Version.`,
+      };
+    }
+
+    const ping = await checkDatabaseConnection(gasUrl.trim(), targetSheet);
+    if (ping.status === 'connected') {
+      const liveCodeGs = ping.scriptVersion || '';
+      const synced = compareSemverEq(liveCodeGs, CODE_GS_VERSION);
+      return {
+        ...base,
+        gasReachable: true,
+        endpointUpToDate: false,
+        liveCodeGsVersion: liveCodeGs || undefined,
+        liveAppVersion: ping.appVersion,
+        versionSynced: synced,
+        spreadsheetName: ping.spreadsheetName,
+        message: liveCodeGs
+          ? `Google Sheets terhubung, namun Code.gs masih versi v${liveCodeGs}. Perbarui & Deploy Code.gs v${CODE_GS_VERSION} untuk mengaktifkan panel kesehatan penuh, backup Drive, & portal unduh ulang.`
+          : `Google Sheets terhubung, namun Code.gs belum versi ${CODE_GS_VERSION}. Salin & Deploy New Version Code.gs v${CODE_GS_VERSION}.`,
+      };
+    }
+
+    return {
+      ...base,
+      message: res?.message || ping.message || 'Gagal memeriksa kesehatan Google Apps Script.',
+    };
+  } catch (err) {
+    return {
+      ...base,
+      message: err instanceof Error ? err.message : 'Gagal menghubungi server Google Apps Script.',
+    };
+  }
+}
+
+export interface BackupSpreadsheetResult {
+  success: boolean;
+  message: string;
+  backupName?: string;
+  backupUrl?: string;
+  backupAt?: string;
+  folderName?: string;
+}
+
+export async function backupGoogleSheetsNow(
+  mode: 'gas' | 'demo',
+  gasUrl: string,
+  spreadsheetUrl: string,
+  adminUsername: string
+): Promise<BackupSpreadsheetResult> {
+  if (mode !== 'gas' || !gasUrl.trim()) {
+    return {
+      success: false,
+      message: 'Mode Demo Lokal aktif. Gunakan tombol "Backup Full Database (.xlsx)" untuk mengunduh cadangan lokal.',
+    };
+  }
+
+  try {
+    const res = await postToGas<{
+      success: boolean;
+      backup_name?: string;
+      backup_url?: string;
+      backup_at?: string;
+      folder_name?: string;
+      message?: string;
+    }>(gasUrl.trim(), {
+      action: 'backup_spreadsheet',
+      username: adminUsername,
+      spreadsheet_url: spreadsheetUrl || getSavedSpreadsheetUrl(),
+    });
+
+    if (res && !res.success && (res.message || '').toLowerCase().includes('action tidak valid')) {
+      return {
+        success: false,
+        message:
+          'Endpoint backup_spreadsheet belum tersedia di Code.gs yang sedang aktif. Salin & Deploy New Version Code.gs v1.6.0 terlebih dahulu.',
+      };
+    }
+
+    const safeUrl =
+      res?.backup_url && /^https:\/\/(?:docs|drive)\.google\.com\//i.test(res.backup_url.trim())
+        ? res.backup_url.trim()
+        : undefined;
+
+    return {
+      success: Boolean(res?.success),
+      backupName: res?.backup_name,
+      backupUrl: safeUrl,
+      backupAt: res?.backup_at,
+      folderName: res?.folder_name,
+      message:
+        res?.message ||
+        (res?.success
+          ? 'Backup Google Sheets berhasil dibuat di Google Drive.'
+          : 'Gagal membuat backup Google Sheets.'),
+    };
+  } catch (err) {
+    return {
+      success: false,
+      message: err instanceof Error ? err.message : 'Gagal menghubungi server untuk backup Google Sheets.',
+    };
+  }
 }
 
 

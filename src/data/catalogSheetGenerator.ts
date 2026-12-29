@@ -291,6 +291,7 @@ const DEFAULT_EXCEL_ADMIN_PASSWORD = 'admin123456';
 const GATE_TAB_NAME = 'Gerbang_Akses';
 const DASHBOARD_TAB_NAME = 'Dashboard';
 const CONTROL_TAB_NAME = 'AHA_LIC_CTRL';
+const UNBLOCK_TAB_NAME = 'Panduan_Unblock';
 export const TEMPLATE_META_SHEET_NAME = 'AHA_TEMPLATE_META';
 
 export interface ParsedTemplateMeta {
@@ -461,6 +462,7 @@ const RESERVED_TEMPLATE_TABS = new Set<string>([
   GATE_TAB_NAME.toUpperCase(),
   DASHBOARD_TAB_NAME.toUpperCase(),
   CONTROL_TAB_NAME.toUpperCase(),
+  UNBLOCK_TAB_NAME.toUpperCase(),
   TEMPLATE_META_SHEET_NAME.toUpperCase(),
   'AHA_MATH_LAB',
 ]);
@@ -1137,6 +1139,7 @@ Public Sub TryAutoVerifyOrGate()
     Dim spec As String, items() As String, parts() As String, i As Long
     Dim offReason As String
 
+    Call HideUnblockSheetIfPresent
     Call BangunGerbangAkses
     Call KunciGerbangWorkbook
 
@@ -1302,6 +1305,7 @@ Public Const AHA_DEFAULT_GROUP As String = "${safeGroupTitle}"
 Public Const AHA_GATE_SHEET As String = "${GATE_TAB_NAME}"
 Public Const AHA_DASHBOARD_SHEET As String = "${DASHBOARD_TAB_NAME}"
 Public Const AHA_CONTROL_SHEET As String = "${CONTROL_TAB_NAME}"
+Public Const AHA_UNBLOCK_SHEET As String = "${UNBLOCK_TAB_NAME}"
 Public Const AHA_GAS_URL As String = "${safeGas}"
 Public Const AHA_DEFAULT_LICENSE_KEY As String = "${safeKey}"
 Public Const AHA_DEFAULT_CLIENT_NAME As String = "${safeClient}"
@@ -1411,6 +1415,70 @@ Private Function GetOrCreateGateSheet() As Worksheet
     Set GetOrCreateGateSheet = ws
 End Function
 
+Public Sub HideUnblockSheetIfPresent()
+    On Error Resume Next
+    Dim wsUnb As Worksheet
+    Set wsUnb = ThisWorkbook.Worksheets(AHA_UNBLOCK_SHEET)
+    If Not wsUnb Is Nothing Then
+        If wsUnb.Visible <> AHA_XL_VERY_HIDDEN Then
+            ThisWorkbook.Unprotect Password:=AHA_PROTECT_PASSWORD
+            wsUnb.Visible = AHA_XL_VERY_HIDDEN
+        End If
+    End If
+End Sub
+
+Private Function GetAdminPwdBox(ByVal wsGate As Worksheet) As Object
+    On Error Resume Next
+    Dim o As Object
+    If wsGate Is Nothing Then Exit Function
+    Set o = wsGate.OLEObjects("TXT_PNL_ADM_PWD")
+    If Not o Is Nothing Then Set GetAdminPwdBox = o
+End Function
+
+Private Function EnsureAdminPwdBox(ByVal wsGate As Worksheet) As Object
+    On Error Resume Next
+    Dim o As Object, rInp As Range
+    If wsGate Is Nothing Then Exit Function
+    Set o = GetAdminPwdBox(wsGate)
+    Set rInp = wsGate.Range("B20:E20")
+    If o Is Nothing Then
+        Err.Clear
+        Set o = wsGate.OLEObjects.Add(ClassType:="Forms.TextBox.1", Link:=False, DisplayAsIcon:=False, _
+            Left:=rInp.Left + 2, Top:=rInp.Top + 2, Width:=rInp.Width - 4, Height:=rInp.Height - 4)
+        If Err.Number <> 0 Or o Is Nothing Then
+            Err.Clear
+            Set EnsureAdminPwdBox = Nothing
+            Exit Function
+        End If
+        o.Name = "TXT_PNL_ADM_PWD"
+    End If
+    o.Left = rInp.Left + 2
+    o.Top = rInp.Top + 2
+    o.Width = rInp.Width - 4
+    o.Height = rInp.Height - 4
+    o.Locked = False
+    o.Placement = 1
+    o.PrintObject = False
+    With o.Object
+        .BackColor = &HFFFFFF
+        .ForeColor = RGB(15, 23, 42)
+        .Font.Name = "Consolas"
+        .Font.Size = 12
+        .Font.Bold = True
+        .BorderStyle = 1
+        .BorderColor = RGB(217, 119, 6)
+        .SpecialEffect = 0
+        .MultiLine = False
+        .EnterKeyBehavior = False
+        .MaxLength = 128
+        .Enabled = True
+        .Locked = False
+        .TextAlign = 2
+        .PasswordChar = IIf(gShowAdminPwd, "", "*")
+    End With
+    Set EnsureAdminPwdBox = o
+End Function
+
 Public Function GetSubTabsSpec() As String
     On Error Resume Next
     Dim wsCtrl As Worksheet, v As String, r As Long, lastR As Long
@@ -1458,6 +1526,9 @@ Private Sub ClearManagedShapes(ByVal ws As Worksheet)
             ws.Shapes(i).Delete
         End If
     Next i
+    Dim olePwd As Object
+    Set olePwd = ws.OLEObjects("TXT_PNL_ADM_PWD")
+    If Not olePwd Is Nothing Then olePwd.Delete
 End Sub
 
 Public Sub SetShapeTextStyled(ByVal shp As Shape, ByVal txt As String, ByVal fontSize As Double, ByVal isBold As Boolean, ByVal isItalic As Boolean, ByVal fontRgb As Long, ByVal alignH As Long, ByVal alignV As Long)
@@ -1719,6 +1790,14 @@ Private Sub LayoutGatePanelButtons(ByVal wsGate As Worksheet, ByVal panelMode As
         wsGate.Shapes("BTN_PNL_ADM_EYE").Left = btnLeft + wOk + gap: wsGate.Shapes("BTN_PNL_ADM_EYE").Top = btnTop: wsGate.Shapes("BTN_PNL_ADM_EYE").Width = wEye: wsGate.Shapes("BTN_PNL_ADM_EYE").Height = btnH
         wsGate.Shapes("BTN_PNL_ADM_CLR").Left = btnLeft + wOk + gap + wEye + gap: wsGate.Shapes("BTN_PNL_ADM_CLR").Top = btnTop: wsGate.Shapes("BTN_PNL_ADM_CLR").Width = wClr: wsGate.Shapes("BTN_PNL_ADM_CLR").Height = btnH
         wsGate.Shapes("BTN_PNL_ADM_CLS").Left = btnLeft + wOk + gap + wEye + gap + wClr + gap: wsGate.Shapes("BTN_PNL_ADM_CLS").Top = btnTop: wsGate.Shapes("BTN_PNL_ADM_CLS").Width = wCls: wsGate.Shapes("BTN_PNL_ADM_CLS").Height = btnH
+        Dim olePwdLyt As Object
+        Set olePwdLyt = GetAdminPwdBox(wsGate)
+        If Not olePwdLyt Is Nothing Then
+            olePwdLyt.Left = rInp.Left + 2
+            olePwdLyt.Top = rInp.Top + 2
+            olePwdLyt.Width = rInp.Width - 4
+            olePwdLyt.Height = rInp.Height - 4
+        End If
         Set shpCaret = wsGate.Shapes("TXT_PNL_ADM_CARET")
         If Not shpCaret Is Nothing Then
             shpCaret.Left = rInp.Left + 8
@@ -1789,6 +1868,10 @@ Public Sub UpdateKursorGate()
         otherCaret = "TXT_PNL_ADM_CARET"
         valStr = Trim$(CStr(wsGate.Range("B15").Value))
     ElseIf gGateActivePanel = "ADMIN" Then
+        If Not GetAdminPwdBox(wsGate) Is Nothing Then
+            Call HentikanKursorGate
+            Exit Sub
+        End If
         activeCaret = "TXT_PNL_ADM_CARET"
         otherCaret = "TXT_PNL_LIC_CARET"
         valStr = Trim$(CStr(wsGate.Range("B20").Value))
@@ -1848,18 +1931,31 @@ Private Sub AturPanelGerbang(ByVal panelMode As String)
         Call LayoutGatePanelButtons(wsGate, "LICENSE")
     End If
 
+    Dim olePwd As Object
     If showAdm Then
         gShowAdminPwd = False
         Set rPwd = wsGate.Range("B20:E20")
         rPwd.Value = ""
-        rPwd.Font.Color = RGB(255, 255, 255)
+        rPwd.Font.Color = RGB(15, 23, 42)
         rPwd.FormulaHidden = True
         rPwd.NumberFormat = pwdMaskFmt
-        ' Sembunyikan formula bar saat mode input password agar ketikan tidak terlihat
+        Set olePwd = EnsureAdminPwdBox(wsGate)
+        If Not olePwd Is Nothing Then
+            olePwd.Object.Text = ""
+            olePwd.Object.PasswordChar = "*"
+            olePwd.Object.ForeColor = RGB(15, 23, 42)
+            olePwd.Visible = True
+        End If
+        ' Sembunyikan formula bar saat mode input password agar ketikan tidak bocor di formula bar
         Application.DisplayFormulaBar = False
         Call LayoutGatePanelButtons(wsGate, "ADMIN")
         Call SetShapeTextStyled(wsGate.Shapes("BTN_PNL_ADM_EYE"), "Lihat", 8.8, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
     Else
+        Set olePwd = GetAdminPwdBox(wsGate)
+        If Not olePwd Is Nothing Then
+            olePwd.Object.Text = ""
+            olePwd.Visible = False
+        End If
         Application.DisplayFormulaBar = True
     End If
 
@@ -1885,8 +1981,13 @@ Private Sub AturPanelGerbang(ByVal panelMode As String)
         wsGate.Range("B15").Select
         Call MulaiKursorGate
     ElseIf showAdm Then
-        wsGate.Range("B20").Select
-        Call MulaiKursorGate
+        If Not olePwd Is Nothing Then
+            Call HentikanKursorGate
+            olePwd.Activate
+        Else
+            wsGate.Range("B20").Select
+            Call MulaiKursorGate
+        End If
     Else
         Call HentikanKursorGate
         wsGate.Range("A1").Select
@@ -2020,18 +2121,22 @@ Public Sub BangunGerbangAkses()
     rAdmLbl.Merge: rAdmLbl.WrapText = False
     rAdmLbl.Font.Name = "Segoe UI": rAdmLbl.Font.Size = 8.5: rAdmLbl.Font.Bold = True: rAdmLbl.Font.Color = RGB(146, 64, 14)
     rAdmLbl.HorizontalAlignment = AHA_XL_LEFT: rAdmLbl.VerticalAlignment = AHA_XL_CENTER
-    rAdmLbl.Value = "  PASSWORD ADMIN (Disembunyikan saat mengetik & jadi ******** setelah Enter; klik 'Lihat' untuk melihat):"
+    rAdmLbl.Value = "  PASSWORD ADMIN (Tampil **** saat mengetik; klik 'Lihat' untuk melihat atau menyembunyikan):"
 
     Set rAdmInp = wsGate.Range("B20:E20")
     rAdmInp.Merge
     rAdmInp.Interior.Color = RGB(255, 255, 255)
-    rAdmInp.Font.Name = "Consolas": rAdmInp.Font.Size = 12: rAdmInp.Font.Bold = True: rAdmInp.Font.Color = RGB(255, 255, 255)
+    rAdmInp.Font.Name = "Consolas": rAdmInp.Font.Size = 12: rAdmInp.Font.Bold = True: rAdmInp.Font.Color = RGB(15, 23, 42)
     rAdmInp.HorizontalAlignment = AHA_XL_CENTER: rAdmInp.VerticalAlignment = AHA_XL_CENTER
     rAdmInp.Borders.LineStyle = 1: rAdmInp.Borders.Color = RGB(217, 119, 6): rAdmInp.Borders.Weight = 3
     rAdmInp.Locked = False
     rAdmInp.FormulaHidden = True
     rAdmInp.NumberFormat = pwdMaskFmt
     rAdmInp.Value = ""
+
+    Dim oleAdmInit As Object
+    Set oleAdmInit = EnsureAdminPwdBox(wsGate)
+    If Not oleAdmInit Is Nothing Then oleAdmInit.Visible = False
 
     Set shp = AddVisualPanel(wsGate, "TXT_PNL_ADM_CARET", rAdmInp.Left + 8, rAdmInp.Top + 3, 10, rAdmInp.Height - 6, False, 0, False, 0, 0)
     shp.TextFrame2.MarginLeft = 0: shp.TextFrame2.MarginRight = 0: shp.TextFrame2.MarginTop = 0: shp.TextFrame2.MarginBottom = 0: shp.TextFrame2.WordWrap = AHA_MSO_FALSE
@@ -2176,52 +2281,82 @@ End Sub
 
 Public Sub ToggleLihatPasswordGate()
     On Error Resume Next
-    Dim wsGate As Worksheet, rPwd As Range, pwdMaskFmt As String
+    Dim wsGate As Worksheet, rPwd As Range, olePwd As Object, pwdMaskFmt As String
     pwdMaskFmt = "[Black]""********"";[Black]""********"";[Black]""********"";[Black]""********"""
     Set wsGate = GetOrCreateGateSheet()
     If wsGate Is Nothing Then Exit Sub
     gShowAdminPwd = Not gShowAdminPwd
     wsGate.Unprotect Password:=AHA_PROTECT_PASSWORD
+    Set olePwd = GetAdminPwdBox(wsGate)
     Set rPwd = wsGate.Range("B20:E20")
-    If gShowAdminPwd Then
-        rPwd.Font.Color = RGB(15, 23, 42)
-        rPwd.FormulaHidden = False
-        rPwd.NumberFormat = "@"
-        Application.DisplayFormulaBar = True
-        Call SetShapeTextStyled(wsGate.Shapes("BTN_PNL_ADM_EYE"), "Tutup", 8.8, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
+    If Not olePwd Is Nothing Then
+        olePwd.Object.ForeColor = RGB(15, 23, 42)
+        If gShowAdminPwd Then
+            olePwd.Object.PasswordChar = ""
+            Call SetShapeTextStyled(wsGate.Shapes("BTN_PNL_ADM_EYE"), "Tutup", 8.8, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
+        Else
+            olePwd.Object.PasswordChar = "*"
+            Call SetShapeTextStyled(wsGate.Shapes("BTN_PNL_ADM_EYE"), "Lihat", 8.8, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
+        End If
+        wsGate.Protect Password:=AHA_PROTECT_PASSWORD, DrawingObjects:=True, Contents:=True, Scenarios:=True, UserInterfaceOnly:=True
+        wsGate.EnableSelection = AHA_XL_UNLOCKED_CELLS
+        olePwd.Activate
     Else
-        rPwd.Font.Color = RGB(255, 255, 255)
-        rPwd.FormulaHidden = True
-        rPwd.NumberFormat = pwdMaskFmt
-        Application.DisplayFormulaBar = False
-        Call SetShapeTextStyled(wsGate.Shapes("BTN_PNL_ADM_EYE"), "Lihat", 8.8, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
+        rPwd.Font.Color = RGB(15, 23, 42)
+        If gShowAdminPwd Then
+            rPwd.FormulaHidden = False
+            rPwd.NumberFormat = "@"
+            Application.DisplayFormulaBar = True
+            Call SetShapeTextStyled(wsGate.Shapes("BTN_PNL_ADM_EYE"), "Tutup", 8.8, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
+        Else
+            rPwd.FormulaHidden = True
+            rPwd.NumberFormat = pwdMaskFmt
+            Application.DisplayFormulaBar = False
+            Call SetShapeTextStyled(wsGate.Shapes("BTN_PNL_ADM_EYE"), "Lihat", 8.8, True, False, RGB(255, 255, 255), AHA_XL_CENTER, AHA_XL_CENTER)
+        End If
+        wsGate.Protect Password:=AHA_PROTECT_PASSWORD, DrawingObjects:=True, Contents:=True, Scenarios:=True, UserInterfaceOnly:=True
+        wsGate.EnableSelection = AHA_XL_UNLOCKED_CELLS
+        wsGate.Range("B20").Select
     End If
-    wsGate.Protect Password:=AHA_PROTECT_PASSWORD, DrawingObjects:=True, Contents:=True, Scenarios:=True, UserInterfaceOnly:=True
-    wsGate.EnableSelection = AHA_XL_UNLOCKED_CELLS
-    wsGate.Range("B20").Select
 End Sub
 
 Public Sub BersihkanPanelAdmin()
     On Error Resume Next
-    Dim wsGate As Worksheet
+    Dim wsGate As Worksheet, olePwd As Object
     Set wsGate = GetOrCreateGateSheet()
     If wsGate Is Nothing Then Exit Sub
     wsGate.Range("B20").Value = ""
+    Set olePwd = GetAdminPwdBox(wsGate)
+    If Not olePwd Is Nothing Then olePwd.Object.Text = ""
     Call SetGateAdminStatus("  Status: Kotak password dibersihkan. Ketik Password Admin lalu klik 'Masuk Mode Admin'.", False)
-    wsGate.Range("B20").Select
-    Call MulaiKursorGate
+    If Not olePwd Is Nothing Then
+        olePwd.Activate
+    Else
+        wsGate.Range("B20").Select
+        Call MulaiKursorGate
+    End If
 End Sub
 
 Public Sub AktifkanDariPanelAdmin()
     On Error Resume Next
-    Dim wsGate As Worksheet, pwd As String
+    Dim wsGate As Worksheet, olePwd As Object, pwd As String
     Set wsGate = GetOrCreateGateSheet()
     If wsGate Is Nothing Then Exit Sub
-    pwd = Trim$(CStr(wsGate.Range("B20").Value))
+    Set olePwd = GetAdminPwdBox(wsGate)
+    If Not olePwd Is Nothing Then
+        pwd = Trim$(CStr(olePwd.Object.Text))
+        If pwd = "" Then pwd = Trim$(CStr(wsGate.Range("B20").Value))
+    Else
+        pwd = Trim$(CStr(wsGate.Range("B20").Value))
+    End If
     If pwd = "" Then
         Call SetGateAdminStatus("  Gagal: Isi Password Admin terlebih dahulu di kotak putih.", True)
-        wsGate.Range("B20").Select
-        Call MulaiKursorGate
+        If Not olePwd Is Nothing Then
+            olePwd.Activate
+        Else
+            wsGate.Range("B20").Select
+            Call MulaiKursorGate
+        End If
         Exit Sub
     End If
     Call HentikanKursorGate
@@ -2229,13 +2364,22 @@ Public Sub AktifkanDariPanelAdmin()
     DoEvents
     If Not CekPasswordAdmin(pwd) Then
         wsGate.Range("B20").Value = ""
+        If Not olePwd Is Nothing Then olePwd.Object.Text = ""
         Call SetGateAdminStatus("  Gagal: Password Admin tidak sesuai. Periksa pengaturan aplikasi web.", True)
-        wsGate.Range("B20").Select
-        Call MulaiKursorGate
+        If Not olePwd Is Nothing Then
+            olePwd.Activate
+        Else
+            wsGate.Range("B20").Select
+            Call MulaiKursorGate
+        End If
         Exit Sub
     End If
     ' Bersihkan password dari sheet sebelum masuk Mode Admin agar tidak tersimpan di file
     wsGate.Range("B20").Value = ""
+    If Not olePwd Is Nothing Then
+        olePwd.Object.Text = ""
+        olePwd.Visible = False
+    End If
     gShowAdminPwd = False
     Call TerapkanAksesAdminPenuh(False)
 End Sub
@@ -2247,6 +2391,7 @@ Public Sub KunciGerbangWorkbook()
     Application.DisplayFormulaBar = True
     Dim wsGate As Worksheet, ws As Worksheet
     ThisWorkbook.Unprotect Password:=AHA_PROTECT_PASSWORD
+    Call HideUnblockSheetIfPresent
     Set wsGate = GetOrCreateGateSheet()
     If Not wsGate Is Nothing Then
         wsGate.Visible = AHA_XL_VISIBLE
@@ -3069,6 +3214,7 @@ Public Sub TerapkanAksesAdminPenuh(ByVal showMsg As Boolean)
     On Error Resume Next
     Application.DisplayFormulaBar = True
     ThisWorkbook.Unprotect Password:=AHA_PROTECT_PASSWORD
+    Call HideUnblockSheetIfPresent
 
     Set wsDash = ThisWorkbook.Worksheets(AHA_DASHBOARD_SHEET)
     If Not wsDash Is Nothing Then
@@ -3133,6 +3279,7 @@ Public Sub TerapkanModePenggunaLisensi()
     gSessionAccessMode = "LICENSE"
 
     ThisWorkbook.Unprotect Password:=AHA_PROTECT_PASSWORD
+    Call HideUnblockSheetIfPresent
 
     Set wsDash = ThisWorkbook.Worksheets(AHA_DASHBOARD_SHEET)
     If Not wsDash Is Nothing Then
@@ -3691,6 +3838,13 @@ export async function downloadCatalogSheetXlsx(
       moduleCode: baseModuleCode,
       extraModules: [{ name: 'Mod_AHA_Gate', code: gateModuleCode }],
       workbookCode: CATALOG_WORKBOOK_OPEN_VBA,
+      unblockSheet: licenseMeta?.adminDirectMode
+        ? undefined
+        : {
+            sheetName: UNBLOCK_TAB_NAME,
+            moduleTitle: entry.moduleName,
+            appVersion: APP_VERSION,
+          },
     });
     triggerUint8ArrayDownload(xlsmBytes, `${entry.canonicalName}${keyTag}.xlsm`);
     return;
@@ -3750,6 +3904,13 @@ export async function downloadCatalogSheetXlsx(
     extraModules: [{ name: 'Mod_AHA_Gate', code: gateModuleCode }],
     workbookCode: CATALOG_WORKBOOK_OPEN_VBA,
     logoPngBytes,
+    unblockSheet: licenseMeta?.adminDirectMode
+      ? undefined
+      : {
+          sheetName: UNBLOCK_TAB_NAME,
+          moduleTitle: entry.moduleName,
+          appVersion: APP_VERSION,
+        },
   });
   triggerUint8ArrayDownload(xlsmBytes, `${entry.canonicalName}${keyTag}.xlsm`);
 }
@@ -3826,6 +3987,13 @@ export async function downloadCombinedLicenseWorkbookXlsx(
     extraModules: [{ name: 'Mod_AHA_Gate', code: gateModuleCode }],
     workbookCode: CATALOG_WORKBOOK_OPEN_VBA,
     logoPngBytes,
+    unblockSheet: licenseMeta?.adminDirectMode
+      ? undefined
+      : {
+          sheetName: UNBLOCK_TAB_NAME,
+          moduleTitle: safeParents.map((m) => m.moduleName).join(', '),
+          appVersion: APP_VERSION,
+        },
   });
   triggerUint8ArrayDownload(xlsmBytes, `AHA_MATH_LAB_BUNDEL_${keyTag}.xlsm`);
 }
@@ -4745,6 +4913,11 @@ export async function buildPersonalizedOrderExcelAttachments(
         moduleCode: vbaCode,
         extraModules: [{ name: 'Mod_AHA_Gate', code: buildCatalogSheetVbaGateModule() }],
         workbookCode: CATALOG_WORKBOOK_OPEN_VBA,
+        unblockSheet: {
+          sheetName: UNBLOCK_TAB_NAME,
+          moduleTitle: modEntry.moduleName,
+          appVersion: APP_VERSION,
+        },
       });
     } else {
       const hasLegacyCustom = Boolean(savedCustom && savedCustom.buffer);
@@ -4799,6 +4972,11 @@ export async function buildPersonalizedOrderExcelAttachments(
         extraModules: [{ name: 'Mod_AHA_Gate', code: buildCatalogSheetVbaGateModule() }],
         workbookCode: CATALOG_WORKBOOK_OPEN_VBA,
         logoPngBytes: hasLegacyCustom ? undefined : logoPngBytes,
+        unblockSheet: {
+          sheetName: UNBLOCK_TAB_NAME,
+          moduleTitle: modEntry.moduleName,
+          appVersion: APP_VERSION,
+        },
       });
     }
     attachments.push({

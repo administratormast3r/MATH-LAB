@@ -436,7 +436,7 @@ export const DEFAULT_INFO_PAGES: InfoPagesConfig = {
     body: [
       'AHA MATH LAB adalah Media Pembelajaran Matematika Interaktif berbasis Excel VBA yang menghadirkan pengalaman belajar visual: pengguna memasukkan data, mencoba berbagai kemungkinan, mengamati perubahan grafik secara langsung, dan menemukan sendiri konsep matematikanya.',
       'Platform web ini berfungsi ganda sebagai etalase resmi pemesanan modul bagi guru, siswa, sekolah, dan tim MGMP, sekaligus konsol manajemen lisensi, verifikasi pembayaran, arsip sheet modul, serta administrasi hak akses bagi pengelola.',
-      'Versi Aplikasi Saat Ini: v1.5.0 (terintegrasi dengan Google Apps Script Code.gs v1.5.0 dan database Google Sheets 10 tab).',
+      'Versi Aplikasi Saat Ini: v1.6.0 (terintegrasi dengan Google Apps Script Code.gs v1.6.0 dan database Google Sheets 10 tab).',
       'Tim Pengembang:\n• Dominicus Ponco Wibowo, S.Pd\n• Antonius Seno Pratomo, S.Kom',
     ].join('\n\n'),
   },

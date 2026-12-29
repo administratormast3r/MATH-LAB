@@ -5,9 +5,23 @@ export interface VersionEntry {
   changes: string[];
 }
 
-export const APP_VERSION = 'v1.5.0';
+export const APP_VERSION = 'v1.6.0';
 
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: 'v1.6.0',
+    date: '2026-12-28',
+    title:
+      'AHA MATH LAB v1.6.0 & Code.gs v1.6.0 — Portal Unduh Ulang Pembeli, Backup Manual Google Sheets, Panel Kesehatan Sistem & Sinkronisasi Versi Code.gs',
+    changes: [
+      'Menambahkan Portal Pembeli "Unduh Ulang Modul" (rute bersih /unduh & tab di /pesan) dengan verifikasi ganda Kode Lisensi + Email pembeli untuk mengunduh ulang file modul (.xlsm/.xlsx/.zip) dari Google Drive atau Server Resmi tanpa membuka data pesanan pengguna lain.',
+      'Menambahkan tombol "Backup Sekarang" manual pada menu Database Admin yang membuat salinan Google Spreadsheet bertanda waktu ke folder Google Drive AHA_MATH_LAB_Backups dan mencatat waktu serta tautan backup terakhir di tab Pengaturan.',
+      'Menambahkan Panel Kesehatan Sistem & Sinkronisasi Versi Code.gs di menu Database Admin untuk memantau keselarasan versi aplikasi vs Code.gs live, kelengkapan 10 tab Google Sheets, sisa kuota MailApp, dan status sinkronisasi penyimpanan file modul permanen di Server Resmi.',
+      'Memperkuat penyimpanan file modul Server Resmi agar salinan utama tersimpan permanen di luar public_html dan otomatis memulihkan folder public_html/modul beserta file penjaga (.htaccess & index.html) saat deploy ulang.',
+      'Menyempurnakan Excel VBA (.xlsm) dengan sheet panduan Panduan_Unblock saat makro belum dibuka, kolom password admin bertopeng (****) dengan tombol Lihat/Tutup, dan penghapusan tombol unduh ganda pada template email HTML.',
+      'Memperbarui Code.gs v1.6.0, Template Database 10 tab (v1.6.0), tangkapan layar SVG baru (23-rilis-v160.svg), Buku Panduan, Ekspor PDF, sitemap/llms.txt, dan README.md.',
+    ],
+  },
   {
     version: 'v1.5.0',
     date: '2026-12-28',

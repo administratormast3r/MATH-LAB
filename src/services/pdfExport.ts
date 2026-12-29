@@ -192,11 +192,11 @@ function drawPdfScreenshotCard(
     doc.setFont('courier', 'bold');
     doc.setFontSize(5.5);
     doc.setTextColor(110, 231, 183);
-    doc.text(`Code.gs v1.5.0 (App ${APP_VERSION}) · 10 Tab`, bx + 2, by + 12);
+    doc.text(`Code.gs v1.6.0 (App ${APP_VERSION}) · 10 Tab`, bx + 2, by + 12);
     doc.setTextColor(226, 232, 240);
     doc.setFont('courier', 'normal');
     doc.text('Lisensi(16) Pembelian(30) + Histori_Penggunaan', bx + 2, by + 16.5);
-    doc.text('Template_Kosong_Database_AHA_MATH_LAB_v1.5.0.xlsx', bx + 2, by + 20.5);
+    doc.text('Template_Kosong_Database_AHA_MATH_LAB_v1.6.0.xlsx', bx + 2, by + 20.5);
   } else {
     const labs = [
       'Template.xlsx',
@@ -733,7 +733,7 @@ export function exportRoleGuideAndDocsPdf(
     margin: { left: margin, right: margin },
     head: [['Komponen Sistem', 'Konfigurasi & Keterangan']],
     body: [
-      ['Versi Aplikasi & Code.gs', `Aplikasi ${APP_VERSION} · Google Apps Script Code.gs v1.5.0`],
+      ['Versi Aplikasi & Code.gs', `Aplikasi ${APP_VERSION} · Google Apps Script Code.gs v1.6.0`],
       ['Pembuat & Pengembang', 'Dominicus Ponco Wibowo, S.Pd & Antonius Seno Pratomo, S.Kom'],
       ['Harga, Promo & Bundling', 'Rp 100.000 / modul / tahun + info Paket Bundling & Cek Kode Promo di halaman /harga'],
       ['Metode Pembayaran', 'Bank BCA 7640 7979 11 a/n Dominiscus Ponco Wibowo (aktif default) + opsi Mandiri, BRI, BNI, QRIS, DANA, GoPay, OVO & kustom'],
@@ -778,7 +778,7 @@ export function exportRoleGuideAndDocsPdf(
       ['Menu Pengguna & Hak Akses', yn(sa.tabs.users), yn(ad.tabs.users)],
       ['Menu Pengaturan (Tampilan, Harga/Promo/Bundling, Bayar, Pengingat, Modul)', yn(sa.tabs.appearance), yn(ad.tabs.appearance)],
       ['Menu Modul Lab (Katalog 4 Lab + Upload Excel Kustom)', yn(sa.tabs.scripts), yn(ad.tabs.scripts)],
-      [`Menu Database 10 Tab & Code.gs v1.5.0`, yn(sa.tabs.database), yn(ad.tabs.database)],
+      [`Menu Database 10 Tab & Code.gs v1.6.0`, yn(sa.tabs.database), yn(ad.tabs.database)],
       ['Menu Buku Panduan, Tentang Aplikasi & Tangkapan Layar', yn(sa.tabs.guide), yn(ad.tabs.guide)],
       ['Tambah / Bulk Generator & Import 50 Lisensi', yn(sa.actions.can_add_license), yn(ad.actions.can_add_license)],
       ['Edit Data, Modul LAB Aktif & Siklus Tahunan', yn(sa.actions.can_edit_license), yn(ad.actions.can_edit_license)],
@@ -860,8 +860,8 @@ export function exportRoleGuideAndDocsPdf(
     },
     {
       v: 'database',
-      title: `Gambar 5: Database 10 Tab & Code.gs v1.5.0`,
-      cap: `Lisensi (16), Pembelian (30), Chat_Pesan (12), Histori_Penggunaan (9), & Template_..._v1.5.0.xlsx.`,
+      title: `Gambar 5: Database 10 Tab & Code.gs v1.6.0`,
+      cap: `Lisensi (16), Pembelian (30), Chat_Pesan (12), Histori_Penggunaan (9), & Template_..._v1.6.0.xlsx.`,
     },
     {
       v: 'lab',
@@ -889,15 +889,15 @@ export function exportRoleGuideAndDocsPdf(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
   doc.setTextColor(15, 23, 42);
-  doc.text(`4. Panduan Operasional ${APP_VERSION} (Code.gs v1.5.0)`, margin, y2);
+  doc.text(`4. Panduan Operasional ${APP_VERSION} (Code.gs v1.6.0)`, margin, y2);
   y2 += 5;
 
   const steps = [
-    '• Aktivasi Manual di Excel Pembeli: File Excel VBA (.xlsm / .vbs) dari email, unduhan, maupun upload server tidak mengisi otomatis kode lisensi sehingga pembeli wajib memasukkannya sendiri di Gerbang Akses.',
-    '• Perbaikan Tombol Ganti Lisensi & Mode Admin: Workbook membuka proteksi struktur (ThisWorkbook.Unprotect) sebelum menampilkan Gerbang_Akses, menghentikan jam digital sementara, dan mengosongkan kolom input lisensi.',
-    '• Anti-Duplikat Penerbitan Lisensi: Guard klik-ganda sinkron, pengurutan upload file sebelum pencatatan lisensi baru, serta LockService & validasi idempoten pada Code.gs v1.5.0.',
-    '• Penamaan Netral Server Resmi & Hapus Tambah Slot: Nama penyedia server diganti "Server Resmi" dan opsi "Tambah Slot Perangkat" dihapus dari antarmuka pembelian maupun pengaturan harga.',
-    `• Update Google Apps Script (Code.gs v1.5.0) & Spreadsheet 10 Tab: Salin Code.gs v1.5.0, jalankan setupDatabase() (SpreadsheetApp.flush()), lalu Deploy > New Version.`,
+    '• Portal Unduh Ulang Pembeli (/unduh): Pembeli dapat mengunduh ulang file modul resmi setelah memverifikasi Kode Lisensi dan Email pembeli.',
+    '• Backup Manual Google Sheets: Klik tombol "Backup Sekarang" di menu Pengaturan > Database untuk membuat salinan bertanda waktu di folder Drive AHA_MATH_LAB_Backups.',
+    '• Panel Kesehatan Sistem & Sinkronisasi Versi: Klik "Periksa Kesehatan Sistem" untuk memeriksa kecocokan versi Code.gs live, kelengkapan 10 tab, kuota MailApp, dan status Server Resmi.',
+    '• Excel VBA Panduan_Unblock & Password Bertopeng: File .xlsm pembeli menampilkan Panduan_Unblock bila makro belum diaktifkan dan menyembunyikan password admin (****) dengan tombol Lihat/Tutup.',
+    `• Update Google Apps Script (Code.gs v1.6.0) & Spreadsheet 10 Tab: Salin Code.gs v1.6.0, jalankan setupDatabase() (SpreadsheetApp.flush()), lalu Deploy > New Version.`,
   ];
 
   doc.setFont('helvetica', 'normal');
