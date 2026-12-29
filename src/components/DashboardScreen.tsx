@@ -1277,11 +1277,16 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     }
   };
 
-  const handleDeleteOrder = async (orderId: string) => {
+  const handleDeleteOrder = async (orderId: string, order?: PurchaseOrder) => {
     try {
-      const res = await deleteOrderByAdmin(session.mode, gasUrl, orderId);
+      const targetOrder = order || orders.find((o) => o.order_id === orderId);
+      const res = await deleteOrderByAdmin(session.mode, gasUrl, orderId, targetOrder);
       showToast(res.message);
-      await refreshOrders();
+      if (res.deletedLicenseKey || (targetOrder?.license_key && targetOrder.order_type !== 'renewal' && targetOrder.order_type !== 'add_slot')) {
+        await loadDashboard();
+      } else {
+        await refreshOrders();
+      }
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Gagal menghapus pesanan.');
     }

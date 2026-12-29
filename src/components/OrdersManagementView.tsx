@@ -80,7 +80,7 @@ interface OrdersManagementViewProps {
     revokeLicense: boolean,
     notifyBuyer: boolean
   ) => Promise<void>;
-  onDeleteOrder: (orderId: string) => Promise<void>;
+  onDeleteOrder: (orderId: string, order?: PurchaseOrder) => Promise<void>;
   onResendOrderEmail?: (order: PurchaseOrder) => Promise<void>;
   onOpenDatabaseSettings?: () => void;
 }
@@ -1025,14 +1025,14 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                       <span>Hapus</span>
                     </button>
                   ) : (
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
                         disabled={isBusy}
                         onClick={async () => {
                           setBusyOrderId(ord.order_id);
                           try {
-                            await onDeleteOrder(ord.order_id);
+                            await onDeleteOrder(ord.order_id, ord);
                             setConfirmDeleteId(null);
                           } finally {
                             setBusyOrderId(null);
@@ -1049,6 +1049,19 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                       >
                         Batal
                       </button>
+                      {ord.license_key && (
+                        <span
+                          className={`w-full text-[11px] font-medium ${
+                            ord.order_type === 'renewal' || ord.order_type === 'add_slot'
+                              ? 'text-emerald-700 dark:text-emerald-300'
+                              : 'text-rose-700 dark:text-rose-300'
+                          }`}
+                        >
+                          {ord.order_type === 'renewal' || ord.order_type === 'add_slot'
+                            ? `Pesanan perpanjangan: lisensi ${ord.license_key} tetap aman.`
+                            : `Ikut menghapus lisensi ${ord.license_key} beserta Log Lisensi & Log Aktivitas terkait.`}
+                        </span>
+                      )}
                     </div>
                   ))}
                 </div>

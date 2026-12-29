@@ -4734,8 +4734,44 @@ export async function cancelOrderConfirmByAdmin(
 export async function deleteOrderByAdmin(
   mode: 'gas' | 'demo',
   gasUrl: string,
-  orderId: string
-): Promise<{ success: boolean; message: string }> {
+  orderId: string,
+  orderHint?: Partial<Pick<PurchaseOrder, 'license_key' | 'order_type' | 'target_license_key'>>
+): Promise<{
+  success: boolean;
+  message: string;
+  deletedLicenseKey?: string;
+  deletedLicenses?: number;
+  deletedUsageLogs?: number;
+  deletedActivityLogs?: number;
+  gasSynced?: boolean;
+}> {
+  const localOrders = getLocalOrders();
+  const matchedOrder = localOrders.find((o) => o.order_id === orderId);
+  const licenseKey = String(orderHint?.license_key || matchedOrder?.license_key || '')
+    .trim()
+    .toUpperCase();
+  const orderType = String(orderHint?.order_type || matchedOrder?.order_type || '')
+    .trim()
+    .toLowerCase();
+  const targetKey = String(
+    orderHint?.target_license_key || matchedOrder?.target_license_key || ''
+  )
+    .trim()
+    .toUpperCase();
+  const isRenewalOrSlot =
+    orderType === 'renewal' ||
+    orderType === 'add_slot' ||
+    (Boolean(targetKey) && targetKey === licenseKey);
+  const sharedByOtherLocalOrder = Boolean(
+    licenseKey &&
+      localOrders.some(
+        (o) =>
+          o.order_id !== orderId &&
+          String(o.license_key || '').trim().toUpperCase() === licenseKey
+      )
+  );
+  const shouldCascade = Boolean(licenseKey && !isRenewalOrSlot && !sharedByOtherLocalOrder);
+
   try {
     await fetch(`/api/orders?order_id=${encodeURIComponent(orderId)}`, {
       method: 'DELETE',
@@ -4744,18 +4780,115 @@ export async function deleteOrderByAdmin(
     // Abaikan jika server lokal tidak aktif
   }
 
+  let gasSynced = mode !== 'gas';
+  let gasMessage = '';
+  let deletedLicenseKey = shouldCascade ? licenseKey : undefined;
+  let deletedLicenses = 0;
+  let deletedUsageLogs = 0;
+  let deletedActivityLogs = 0;
+
   const effectiveGas = resolveEffectiveOrderGasUrl(mode, gasUrl);
   if (effectiveGas) {
-    await tryGasOrderAction(effectiveGas, {
+    const gasRes = await tryGasOrderAction<
+      GasOrderResponseBase & {
+        deleted_license_key?: string;
+        deleted_licenses?: number;
+        deleted_usage_logs?: number;
+        deleted_activity_logs?: number;
+      }
+    >(effectiveGas, {
       action: 'delete_order',
       spreadsheet_url: getSavedSpreadsheetUrl(),
       order_id: orderId,
+      license_key: licenseKey,
+      order_type: orderType,
+      target_license_key: targetKey,
+      delete_license_and_logs: !isRenewalOrSlot && !sharedByOtherLocalOrder,
     });
+    if (gasRes.ok) {
+      gasSynced = true;
+      if (gasRes.data.message) gasMessage = String(gasRes.data.message);
+      if (typeof gasRes.data.deleted_license_key === 'string') {
+        deletedLicenseKey = gasRes.data.deleted_license_key || undefined;
+      }
+      if (typeof gasRes.data.deleted_licenses === 'number') {
+        deletedLicenses = gasRes.data.deleted_licenses;
+      }
+      if (typeof gasRes.data.deleted_usage_logs === 'number') {
+        deletedUsageLogs = gasRes.data.deleted_usage_logs;
+      }
+      if (typeof gasRes.data.deleted_activity_logs === 'number') {
+        deletedActivityLogs = gasRes.data.deleted_activity_logs;
+      }
+    } else {
+      gasSynced = false;
+    }
   }
 
-  const next = getLocalOrders().filter((o) => o.order_id !== orderId);
-  saveLocalOrders(next);
-  return { success: true, message: `Pesanan ${orderId} dihapus.` };
+  const nextOrders = localOrders.filter((o) => o.order_id !== orderId);
+  saveLocalOrders(nextOrders);
+
+  if (shouldCascade && licenseKey) {
+    const store = getDemoStore();
+    const beforeLic = store.licenses.length;
+    const beforeUsage = (store.usageHistory || []).length;
+    const beforeLogs = store.logs.length;
+
+    store.licenses = store.licenses.filter(
+      (l) => String(l.license_key || '').trim().toUpperCase() !== licenseKey
+    );
+    store.usageHistory = (store.usageHistory || []).filter(
+      (h) => String(h.license_key || '').trim().toUpperCase() !== licenseKey
+    );
+    store.logs = store.logs.filter(
+      (l) => String(l.license_key || '').trim().toUpperCase() !== licenseKey
+    );
+    saveDemoStore(store);
+
+    try {
+      const rawPortalLogs = localStorage.getItem(PORTAL_LOGS_STORAGE_KEY);
+      if (rawPortalLogs) {
+        const parsed = JSON.parse(rawPortalLogs) as Array<{ license_key?: string }>;
+        if (Array.isArray(parsed)) {
+          const filtered = parsed.filter(
+            (r) => String(r?.license_key || '').trim().toUpperCase() !== licenseKey
+          );
+          localStorage.setItem(PORTAL_LOGS_STORAGE_KEY, JSON.stringify(filtered));
+        }
+      }
+    } catch {
+      // Abaikan jika gagal membersihkan cache log portal
+    }
+
+    if (mode === 'demo' || !gasSynced) {
+      deletedLicenses = beforeLic - store.licenses.length;
+      deletedUsageLogs = beforeUsage - (store.usageHistory || []).length;
+      deletedActivityLogs = beforeLogs - store.logs.length;
+    }
+  }
+
+  let message = gasMessage;
+  if (!message) {
+    if (shouldCascade && licenseKey) {
+      message = `Pesanan ${orderId} dihapus beserta lisensi ${licenseKey} (${deletedLicenses} lisensi, ${deletedUsageLogs} Log Lisensi, ${deletedActivityLogs} Log Aktivitas).`;
+    } else if (isRenewalOrSlot && licenseKey) {
+      message = `Pesanan ${orderId} dihapus. Lisensi perpanjangan ${licenseKey} tetap aman.`;
+    } else if (sharedByOtherLocalOrder && licenseKey) {
+      message = `Pesanan ${orderId} dihapus. Lisensi ${licenseKey} tetap disimpan karena masih terkait pesanan lain.`;
+    } else {
+      message = `Pesanan ${orderId} dihapus.`;
+    }
+  }
+
+  return {
+    success: true,
+    message,
+    deletedLicenseKey,
+    deletedLicenses,
+    deletedUsageLogs,
+    deletedActivityLogs,
+    gasSynced,
+  };
 }
 
 export interface LicenseLookupInfo {

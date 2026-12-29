@@ -5448,15 +5448,120 @@ function handleCancelOrderConfirm_(params) {
   };
 }
 
+function deleteLicenseAndLogsByKey_(ss, keyUpper) {
+  var result = { licenses: 0, usageLogs: 0, activityLogs: 0 };
+  if (!keyUpper) return result;
+
+  var licSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LISENSI, HEADERS.LISENSI);
+  var lastLicRow = licSheet.getLastRow();
+  if (lastLicRow >= 2) {
+    var licKeys = licSheet.getRange(2, 1, lastLicRow - 1, 1).getValues();
+    for (var li = licKeys.length - 1; li >= 0; li--) {
+      if (String(licKeys[li][0] || '').trim().toUpperCase() === keyUpper) {
+        licSheet.deleteRow(li + 2);
+        result.licenses++;
+      }
+    }
+  }
+
+  var histSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.HISTORI, HEADERS.HISTORI);
+  var lastHistRow = histSheet.getLastRow();
+  if (lastHistRow >= 2) {
+    var histKeys = histSheet.getRange(2, 2, lastHistRow - 1, 1).getValues();
+    for (var hi = histKeys.length - 1; hi >= 0; hi--) {
+      if (String(histKeys[hi][0] || '').trim().toUpperCase() === keyUpper) {
+        histSheet.deleteRow(hi + 2);
+        result.usageLogs++;
+      }
+    }
+  }
+
+  var logSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.LOG, HEADERS.LOG);
+  var lastLogRow = logSheet.getLastRow();
+  if (lastLogRow >= 2) {
+    var logKeys = logSheet.getRange(2, 2, lastLogRow - 1, 1).getValues();
+    for (var ai = logKeys.length - 1; ai >= 0; ai--) {
+      if (String(logKeys[ai][0] || '').trim().toUpperCase() === keyUpper) {
+        logSheet.deleteRow(ai + 2);
+        result.activityLogs++;
+      }
+    }
+  }
+
+  return result;
+}
+
 function handleDeleteOrder_(params) {
-  var ss = getTargetSpreadsheet_();
-  var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PEMBELIAN, HEADERS.PEMBELIAN);
-  var oid = String(params.order_id || '').trim();
-  var rowIdx = findOrderRow_(sheet, oid);
-  if (rowIdx === -1) return { success: false, message: 'Order tidak ditemukan.' };
-  sheet.deleteRow(rowIdx);
-  SpreadsheetApp.flush();
-  return { success: true, message: 'Order dihapus.' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var ss = getTargetSpreadsheet_();
+    var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PEMBELIAN, HEADERS.PEMBELIAN);
+    var oid = String(params.order_id || '').trim();
+    var rowIdx = findOrderRow_(sheet, oid);
+    if (rowIdx === -1) return { success: false, message: 'Order tidak ditemukan.' };
+
+    var rowData = sheet.getRange(rowIdx, 1, 1, 30).getValues()[0];
+    var existingKey = String(rowData[20] || params.license_key || '').trim().toUpperCase();
+    var orderType = String(rowData[25] || params.order_type || '').trim().toLowerCase();
+    var targetKey = String(rowData[26] || params.target_license_key || '').trim().toUpperCase();
+    var isRenewalOrSlot = orderType === 'renewal' || orderType === 'add_slot' || (Boolean(targetKey) && targetKey === existingKey);
+    var wantsCascade = String(params.delete_license_and_logs || '').toLowerCase() !== 'false';
+
+    sheet.deleteRow(rowIdx);
+
+    var deletedLicenseKey = '';
+    var deletedCounts = { licenses: 0, usageLogs: 0, activityLogs: 0 };
+    var skippedSharedKey = false;
+
+    if (wantsCascade && existingKey && !isRenewalOrSlot) {
+      var remainingRows = sheet.getLastRow();
+      var sharedByOtherOrder = false;
+      if (remainingRows >= 2) {
+        var otherKeys = sheet.getRange(2, 21, remainingRows - 1, 1).getValues();
+        for (var oi = 0; oi < otherKeys.length; oi++) {
+          if (String(otherKeys[oi][0] || '').trim().toUpperCase() === existingKey) {
+            sharedByOtherOrder = true;
+            break;
+          }
+        }
+      }
+      if (sharedByOtherOrder) {
+        skippedSharedKey = true;
+      } else {
+        deletedCounts = deleteLicenseAndLogsByKey_(ss, existingKey);
+        deletedLicenseKey = existingKey;
+      }
+    }
+
+    SpreadsheetApp.flush();
+
+    var msg = 'Pesanan ' + oid + ' dihapus';
+    if (deletedLicenseKey) {
+      msg += ' beserta lisensi ' + deletedLicenseKey +
+        ' (' + deletedCounts.licenses + ' lisensi, ' +
+        deletedCounts.usageLogs + ' Log Lisensi, ' +
+        deletedCounts.activityLogs + ' Log Aktivitas).';
+    } else if (isRenewalOrSlot && existingKey) {
+      msg += '. Lisensi perpanjangan ' + existingKey + ' tetap aman.';
+    } else if (skippedSharedKey && existingKey) {
+      msg += '. Lisensi ' + existingKey + ' tetap disimpan karena masih terkait pesanan lain.';
+    } else {
+      msg += '.';
+    }
+
+    return {
+      success: true,
+      deleted_license_key: deletedLicenseKey,
+      deleted_licenses: deletedCounts.licenses,
+      deleted_usage_logs: deletedCounts.usageLogs,
+      deleted_activity_logs: deletedCounts.activityLogs,
+      skipped_shared_key: skippedSharedKey,
+      message: msg
+    };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function upsertSetting_(settingsSheet, keyName, val) {
