@@ -4303,7 +4303,7 @@ function handleBuyerRedownload_(params) {
         if (!matchedOrderId) matchedOrderId = String(or[0] || '').trim();
         if (!matchedModuleName) matchedModuleName = String(or[22] || or[6] || '').trim();
         pushDownloadUrl_(or[24], matchedModuleName ? (matchedModuleName + ' (.xlsm)') : '');
-      } else if (emailMatched && oStatus === 'Dikonfirmasi' && String(or[24] || '').trim()) {
+      } else if (licEmail && licEmail === email && oStatus === 'Dikonfirmasi' && String(or[24] || '').trim()) {
         if (!matchedModuleName) matchedModuleName = String(or[22] || or[6] || '').trim();
         pushDownloadUrl_(or[24], matchedModuleName ? (matchedModuleName + ' (.xlsm)') : '');
       }

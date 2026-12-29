@@ -76,6 +76,7 @@ import {
 import { recordAndFetchVisitorStats, type VisitorStats } from '../services/visitorCounter';
 import { AllModulesDirectoryTab } from './AllModulesDirectoryTab';
 import { BrandLogo } from './BrandLogo';
+import { BuyerRedownloadPortalView } from './BuyerRedownloadPortalView';
 import { ModuleCatalogBrowser } from './ModuleCatalogBrowser';
 import { PurchaseFlowView } from './PurchaseFlowView';
 import { VisitorGuideTab } from './VisitorGuideTab';
@@ -278,7 +279,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const resolveRouteFromLocation = (): {
     tab: LandingPageTab;
     purchaseOpen: boolean;
-    subView: 'buy' | 'status' | 'portal';
+    subView: 'buy' | 'renew' | 'status' | 'portal';
     orderQuery?: string;
   } => {
     if (typeof window === 'undefined') {
@@ -368,7 +369,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     packageId: PurchasePackageId;
     labs?: LabId[];
     moduleCodes?: string[];
-    subView: 'buy' | 'status' | 'portal';
+    subView: 'buy' | 'renew' | 'status' | 'portal';
     orderQuery?: string;
   }>({
     packageId: 'satuan_1',
@@ -503,7 +504,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     packageId?: PurchasePackageId;
     labs?: LabId[];
     moduleCodes?: string[];
-    subView?: 'buy' | 'status' | 'portal';
+    subView?: 'buy' | 'renew' | 'status' | 'portal';
   }) => {
     const nextSubView = options?.subView || 'buy';
     setPurchasePreset({
@@ -984,17 +985,28 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         </header>
 
         {showPurchaseView ? (
-          <PurchaseFlowView
-            key={`${purchasePreset.packageId}-${purchasePreset.subView}-${(purchasePreset.moduleCodes || []).join(',')}-${purchasePreset.orderQuery || ''}`}
-            dbMode={dbStatus === 'connected' ? 'gas' : 'demo'}
-            initialPackageId={purchasePreset.packageId}
-            initialLabs={purchasePreset.labs}
-            initialModuleCodes={purchasePreset.moduleCodes}
-            initialSubView={purchasePreset.subView}
-            initialOrderQuery={purchasePreset.orderQuery}
-            backLabel="Kembali ke Beranda"
-            onBackToLogin={closePurchaseView}
-          />
+          purchasePreset.subView === 'portal' ? (
+            <main className="flex flex-1 items-start justify-center py-6 sm:py-10">
+              <BuyerRedownloadPortalView
+                dbMode={dbStatus === 'connected' ? 'gas' : 'demo'}
+                backLabel="Kembali ke Beranda"
+                onBack={closePurchaseView}
+                onOpenRenew={() => openPurchase({ subView: 'renew' })}
+              />
+            </main>
+          ) : (
+            <PurchaseFlowView
+              key={`${purchasePreset.packageId}-${purchasePreset.subView}-${(purchasePreset.moduleCodes || []).join(',')}-${purchasePreset.orderQuery || ''}`}
+              dbMode={dbStatus === 'connected' ? 'gas' : 'demo'}
+              initialPackageId={purchasePreset.packageId}
+              initialLabs={purchasePreset.labs}
+              initialModuleCodes={purchasePreset.moduleCodes}
+              initialSubView={purchasePreset.subView}
+              initialOrderQuery={purchasePreset.orderQuery}
+              backLabel="Kembali ke Beranda"
+              onBackToLogin={closePurchaseView}
+            />
+          )
         ) : activeLandingTab === 'modules' ? (
           <AllModulesDirectoryTab
             groups={siteConfig.catalogGroups}

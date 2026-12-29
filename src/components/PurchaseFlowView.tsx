@@ -25,15 +25,14 @@ import {
 } from 'lucide-react';
 import {
   ADMIN_NOTIFY_EMAILS,
-  buyerRedownloadByLicenseAndEmail,
   createPurchaseOrder,
   getSavedGasUrl,
   lookupBuyerOrders,
   lookupLicenseForRenewal,
   submitOrderPayment,
-  type BuyerRedownloadResult,
   type LicenseLookupInfo,
 } from '../services/licenseApi';
+import { BuyerRedownloadPortalView } from './BuyerRedownloadPortalView';
 import { exportOrderReceiptPdf } from '../services/pdfExport';
 import {
   OFFICIAL_ADMIN_EMAIL,
@@ -158,13 +157,6 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
   const [lookupResults, setLookupResults] = useState<PurchaseOrder[]>([]);
   const [lookupBusy, setLookupBusy] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
-
-  // Portal Pembeli: Unduh Ulang File Modul (Kode Lisensi + Email pembeli)
-  const [portalKeyInput, setPortalKeyInput] = useState('');
-  const [portalEmailInput, setPortalEmailInput] = useState('');
-  const [portalBusy, setPortalBusy] = useState(false);
-  const [portalError, setPortalError] = useState('');
-  const [portalResult, setPortalResult] = useState<BuyerRedownloadResult | null>(null);
 
   useEffect(() => {
     const q = String(initialOrderQuery || '').trim();
@@ -550,33 +542,6 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
     }
   };
 
-  const handlePortalVerify = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPortalError('');
-    setPortalResult(null);
-    const cleanKey = portalKeyInput.trim().toUpperCase();
-    const cleanEmail = portalEmailInput.trim().toLowerCase();
-    if (!cleanKey || !cleanEmail) {
-      setPortalError('Masukkan Kode Lisensi dan Email pembeli yang digunakan saat pemesanan.');
-      return;
-    }
-    setPortalBusy(true);
-    try {
-      const res = await buyerRedownloadByLicenseAndEmail(cleanKey, cleanEmail, dbMode, getSavedGasUrl());
-      if (!res.success) {
-        setPortalError(res.message);
-      } else {
-        setPortalResult(res);
-      }
-    } catch (err) {
-      setPortalError(
-        err instanceof Error ? err.message : 'Gagal memverifikasi lisensi. Coba beberapa saat lagi.'
-      );
-    } finally {
-      setPortalBusy(false);
-    }
-  };
-
   const handleContinuePaymentFromLookup = (order: PurchaseOrder) => {
     setActiveOrder(order);
     setNamaPengirim(order.nama_pengirim || order.nama_pembeli);
@@ -720,7 +685,6 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                 onClick={() => {
                   setErrorMsg('');
                   setInfoNotice('');
-                  setPortalError('');
                   setSubView('portal');
                 }}
                 className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
@@ -1544,17 +1508,18 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                         </button>
                       </div>
                     </div>
-                    {activeOrder.file_modul_url && /^https?:\/\//i.test(activeOrder.file_modul_url.trim()) && (
-                      <a
-                        href={activeOrder.file_modul_url.trim()}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-50 px-4 py-1.5 text-xs font-bold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-400 dark:bg-emerald-950 dark:text-emerald-200"
-                      >
-                        <Download className="h-4 w-4" />
-                        <span>Download File Modul</span>
-                      </a>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setErrorMsg('');
+                        setInfoNotice('');
+                        setSubView('portal');
+                      }}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-50 px-4 py-1.5 text-xs font-bold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-400 dark:bg-emerald-950 dark:text-emerald-200"
+                    >
+                      <Download className="h-4 w-4" />
+                      <span>Unduh Ulang File Modul</span>
+                    </button>
                   </div>
                 )}
 
@@ -1926,17 +1891,18 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                           </code>
                         </div>
                         <div className="flex items-center gap-3">
-                          {ord.file_modul_url && /^https?:\/\//i.test(ord.file_modul_url.trim()) && (
-                            <a
-                              href={ord.file_modul_url.trim()}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-xs font-bold text-[#064E3B] hover:underline dark:text-emerald-300"
-                            >
-                              <Download className="h-3.5 w-3.5" />
-                              <span>File Modul</span>
-                            </a>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setErrorMsg('');
+                              setInfoNotice('');
+                              setSubView('portal');
+                            }}
+                            className="inline-flex items-center gap-1 text-xs font-bold text-[#064E3B] hover:underline dark:text-emerald-300"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            <span>Unduh Ulang</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => void handleCopyText(ord.license_key, ord.order_id)}
@@ -1967,187 +1933,15 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
         )}
 
         {subView === 'portal' && (
-          <div className="mt-6 space-y-6">
-            <div className="rounded-xl border border-emerald-200 bg-[#F2F7F4] p-5 dark:border-emerald-800/70 dark:bg-[#031A12]">
-              <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#064E3B] text-white">
-                  <Download className="h-5 w-5" />
-                </div>
-                <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                    Portal Pembeli — Unduh Ulang File Modul
-                  </h2>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-emerald-100/75">
-                    Masukkan <strong>Kode Lisensi</strong> dan <strong>Email pembeli</strong> yang digunakan saat pemesanan untuk membuka kembali tautan unduhan file Excel VBA (<span className="font-mono">.xlsm</span>) Anda.
-                  </p>
-                </div>
-              </div>
-
-              <form onSubmit={(e) => void handlePortalVerify(e)} className="mt-5 grid gap-4 md:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="portal-license-key"
-                    className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
-                  >
-                    Kode Lisensi *
-                  </label>
-                  <div className="relative mt-1.5">
-                    <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      id="portal-license-key"
-                      type="text"
-                      required
-                      value={portalKeyInput}
-                      onChange={(e) => {
-                        setPortalKeyInput(e.target.value.toUpperCase());
-                        setPortalError('');
-                      }}
-                      placeholder="Contoh: AHA111-XXXX-XXXX"
-                      className="min-h-[44px] w-full rounded-lg border border-emerald-200 bg-white pl-9 pr-3.5 font-mono text-sm font-semibold uppercase text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#062117] dark:text-white"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="portal-buyer-email"
-                    className="block text-xs font-semibold text-slate-700 dark:text-emerald-100"
-                  >
-                    Email Pembeli *
-                  </label>
-                  <div className="relative mt-1.5">
-                    <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      id="portal-buyer-email"
-                      type="email"
-                      required
-                      value={portalEmailInput}
-                      onChange={(e) => {
-                        setPortalEmailInput(e.target.value);
-                        setPortalError('');
-                      }}
-                      placeholder="nama@email.com"
-                      className="min-h-[44px] w-full rounded-lg border border-emerald-200 bg-white pl-9 pr-3.5 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 dark:border-emerald-800 dark:bg-[#062117] dark:text-white"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 md:col-span-2">
-                  <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-emerald-200/70">
-                    <Lock className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
-                    <span>Data dilindungi verifikasi ganda Kode Lisensi &amp; Email pembeli.</span>
-                  </p>
-                  <button
-                    type="submit"
-                    disabled={portalBusy}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#064E3B] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#065F46] disabled:opacity-60 whitespace-nowrap"
-                  >
-                    {portalBusy ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Search className="h-4 w-4" />
-                    )}
-                    <span>
-                      {portalBusy ? 'Memverifikasi...' : 'Verifikasi & Tampilkan Link Unduhan'}
-                    </span>
-                  </button>
-                </div>
-              </form>
-            </div>
-
-            {portalError && (
-              <div className="flex items-start gap-2.5 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-900 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-100">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
-                <span>{portalError}</span>
-              </div>
-            )}
-
-            {portalResult && portalResult.license && (
-              <div className="space-y-4 rounded-xl border border-emerald-300 bg-white p-5 shadow-sm dark:border-emerald-700 dark:bg-[#062117]">
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-emerald-100 pb-4 dark:border-emerald-900/70">
-                  <div>
-                    <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                      <CheckCircle2 className="h-4 w-4" />
-                      <span>Lisensi Terverifikasi</span>
-                    </div>
-                    <h3 className="mt-1 font-mono text-lg font-bold text-slate-900 dark:text-white">
-                      {portalResult.license.license_key}
-                    </h3>
-                    <p className="mt-0.5 text-xs text-slate-600 dark:text-emerald-100/80">
-                      Pemilik: <strong>{portalResult.license.nama_klien || '-'}</strong>
-                      {portalResult.order_id ? ` · Pesanan: ${portalResult.order_id}` : ''}
-                    </p>
-                  </div>
-
-                  <div className="text-left text-xs sm:text-right">
-                    <p className="font-semibold text-slate-800 dark:text-emerald-100">
-                      Status:{' '}
-                      <span
-                        className={
-                          portalResult.license.status === 'Aktif'
-                            ? 'text-emerald-700 dark:text-emerald-300'
-                            : 'text-amber-700 dark:text-amber-300'
-                        }
-                      >
-                        {portalResult.license.status}
-                      </span>
-                    </p>
-                    <p className="mt-0.5 text-slate-600 dark:text-emerald-200/75">
-                      Masa Berlaku:{' '}
-                      <strong>{portalResult.license.expired_date || 'Selamanya'}</strong>
-                    </p>
-                    <p className="mt-0.5 text-slate-600 dark:text-emerald-200/75">
-                      Slot Perangkat:{' '}
-                      <strong>
-                        {portalResult.license.used_slots}/{portalResult.license.max_slots}
-                      </strong>
-                    </p>
-                  </div>
-                </div>
-
-                {portalResult.downloads.length > 0 ? (
-                  <div className="space-y-3">
-                    <p className="text-xs font-bold text-slate-800 dark:text-emerald-100">
-                      Tautan Unduhan Resmi ({portalResult.downloads.length} file):
-                    </p>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      {portalResult.downloads.map((item, idx) => (
-                        <div
-                          key={`${item.url}-${idx}`}
-                          className="flex flex-col justify-between gap-3 rounded-xl border border-emerald-200 bg-[#F2F7F4] p-4 dark:border-emerald-800 dark:bg-[#031A12]"
-                        >
-                          <div>
-                            <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
-                              {item.source}
-                            </p>
-                            <p className="mt-1 break-all text-xs font-semibold text-slate-900 dark:text-white">
-                              {item.filename}
-                            </p>
-                          </div>
-                          <a
-                            href={item.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#065F46]"
-                          >
-                            <Download className="h-4 w-4" />
-                            <span>Unduh via {item.source}</span>
-                          </a>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100">
-                    {portalResult.message} Hubungi <strong>{adminEmail}</strong> bila membutuhkan tautan baru.
-                  </div>
-                )}
-
-                <div className="rounded-lg border border-emerald-200/80 bg-emerald-50/70 px-4 py-3 text-[11px] leading-relaxed text-emerald-950 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-100">
-                  <strong>Catatan Pembukaan File:</strong> Setelah mengunduh file <span className="font-mono">.xlsm</span>, klik kanan file &rarr; <strong>Properties</strong> &rarr; centang <strong>Unblock</strong> &rarr; <strong>OK</strong>. Jika makro belum diaktifkan, sheet <strong>Panduan_Unblock</strong> di dalam Excel akan membantu langkah demi langkah.
-                </div>
-              </div>
-            )}
+          <div className="mt-6">
+            <BuyerRedownloadPortalView
+              dbMode={dbMode}
+              embedded
+              onOpenRenew={(key) => {
+                if (key) setRenewKeyInput(key);
+                setSubView('renew');
+              }}
+            />
           </div>
         )}
       </div>
