@@ -22,6 +22,7 @@ import {
   type ChatThread,
 } from '../services/chatService';
 import { DEFAULT_CHAT_SETTINGS, useSiteConfig } from '../services/siteConfig';
+import { formatDateTimeIndo } from '../services/dateFormat';
 import type { UserSession } from '../types/license';
 
 interface AdminChatInboxViewProps {
@@ -32,16 +33,7 @@ interface AdminChatInboxViewProps {
 }
 
 function formatDateTime(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString('id-ID', {
-      day: '2-digit',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return '';
-  }
+  return formatDateTimeIndo(iso, '');
 }
 
 export const AdminChatInboxView: React.FC<AdminChatInboxViewProps> = ({

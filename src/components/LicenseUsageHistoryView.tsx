@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { getLicenseMaxSlots, getLicenseUsedSlotsCount } from '../services/licenseApi';
+import { formatDateIndo, formatDateTimeIndo } from '../services/dateFormat';
 import { exportLicenseUsageHistoryPdf } from '../services/pdfExport';
 import type {
   ActivityLog,
@@ -517,13 +518,13 @@ export const LicenseUsageHistoryView: React.FC<LicenseUsageHistoryViewProps> = (
                             <>
                               {' '}
                               · Status Lisensi: <strong>{row.license.status}</strong> · Exp:{' '}
-                              <span className="font-mono">{row.license.expired_date || 'Selamanya'}</span>
+                              <span className="font-mono">{row.license.expired_date ? formatDateIndo(row.license.expired_date) : 'Selamanya'}</span>
                             </>
                           )}
                         </p>
 
                         <p className="text-[11px] text-slate-500 dark:text-emerald-200/70">
-                          Terakhir dipakai: <span className="font-mono">{row.lastUsedAt || 'Belum pernah diakses'}</span>
+                          Terakhir dipakai: <span className="font-mono">{row.lastUsedAt ? formatDateTimeIndo(row.lastUsedAt) : 'Belum pernah diakses'}</span>
                           {row.lastUsedAt && row.lastDeviceInfo ? ` · ${row.lastDeviceInfo}` : ''}
                         </p>
                       </div>
@@ -622,7 +623,7 @@ export const LicenseUsageHistoryView: React.FC<LicenseUsageHistoryViewProps> = (
                                         {ev.slot_digunakan || '-'}
                                       </span>
                                       <span className="font-mono text-[11px] text-slate-500 dark:text-emerald-200/60">
-                                        {ev.waktu}
+                                        {formatDateTimeIndo(ev.waktu)}
                                       </span>
                                     </div>
                                     <p className="text-[11px] text-slate-700 dark:text-emerald-100">
@@ -676,7 +677,7 @@ export const LicenseUsageHistoryView: React.FC<LicenseUsageHistoryViewProps> = (
                                         {log.hasil}
                                       </span>
                                       <span className="font-mono text-[11px] text-slate-500 dark:text-emerald-200/60">
-                                        {log.waktu}
+                                        {formatDateTimeIndo(log.waktu)}
                                       </span>
                                     </div>
                                     <p className="text-[11px] text-slate-700 dark:text-emerald-100">
@@ -844,7 +845,7 @@ export const LicenseUsageHistoryView: React.FC<LicenseUsageHistoryViewProps> = (
                                 {ev.status_penggunaan} · {ev.slot_digunakan || '-'}
                               </span>
                               <span className="font-mono text-[10px] text-slate-500 dark:text-emerald-200/60">
-                                {ev.waktu}
+                                {formatDateTimeIndo(ev.waktu)}
                               </span>
                             </div>
                             <p className="mt-1 text-[11px] text-slate-700 dark:text-emerald-100">
@@ -891,7 +892,7 @@ export const LicenseUsageHistoryView: React.FC<LicenseUsageHistoryViewProps> = (
                                 {log.hasil} · {log.device_name || '-'}
                               </p>
                               <span className="font-mono text-[10px] text-slate-500 dark:text-emerald-200/60">
-                                {log.waktu}
+                                {formatDateTimeIndo(log.waktu)}
                               </span>
                             </div>
                             <p className="font-mono text-[10px] text-slate-500 dark:text-emerald-200/60">

@@ -17,6 +17,7 @@ import {
   getLicenseMaxSlots,
   getLicenseUsedSlotsCount,
 } from '../services/licenseApi';
+import { formatDateIndo, formatDateTimeIndo } from '../services/dateFormat';
 import { useSiteConfig } from '../services/siteConfig';
 import type { ActivityLog, LicenseItem } from '../types/license';
 
@@ -146,7 +147,7 @@ export const DeviceHistoryModal: React.FC<DeviceHistoryModalProps> = ({
                 {item.no_whatsapp && <span>WA: {item.no_whatsapp}</span>}
                 {item.last_reminder_at && (
                   <span className="text-emerald-700 dark:text-emerald-300">
-                    Pengingat terakhir: {item.last_reminder_at}
+                    Pengingat terakhir: {formatDateTimeIndo(item.last_reminder_at)}
                   </span>
                 )}
               </p>
@@ -182,7 +183,7 @@ export const DeviceHistoryModal: React.FC<DeviceHistoryModalProps> = ({
               </div>
               <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-emerald-200/70">
                 <Calendar className="h-3 w-3" />
-                <span>Masa Berlaku: {item.expired_date || 'Selamanya'}</span>
+                <span>Masa Berlaku: {item.expired_date ? formatDateIndo(item.expired_date) : 'Selamanya'}</span>
               </p>
             </div>
 
@@ -277,7 +278,7 @@ export const DeviceHistoryModal: React.FC<DeviceHistoryModalProps> = ({
                             </p>
                             <p className="text-[11px] text-slate-500 dark:text-emerald-200/70">
                               {slot.deviceInfo || 'Info perangkat tidak tersedia'}
-                              {slot.lastSeen ? ` · Terlihat ${slot.lastSeen}` : ''}
+                              {slot.lastSeen ? ` · Terlihat ${formatDateTimeIndo(slot.lastSeen)}` : ''}
                             </p>
                           </>
                         ) : (
@@ -343,7 +344,7 @@ export const DeviceHistoryModal: React.FC<DeviceHistoryModalProps> = ({
                           </p>
                           <p className="mt-0.5 inline-flex items-center gap-1 font-mono text-[10px] text-slate-400 dark:text-emerald-200/50">
                             <Clock className="h-3 w-3" />
-                            <span>{log.waktu || '-'}</span>
+                            <span>{log.waktu ? formatDateTimeIndo(log.waktu) : '-'}</span>
                           </p>
                         </div>
                       </div>

@@ -1931,46 +1931,88 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           aria-hidden={isPushingData}
           className={`relative z-10 min-h-screen ${isPushingData ? 'pointer-events-none select-none' : ''}`}
         >
-          {/* Sidebar Desktop (Dapat Disembunyikan / Di-hide) */}
-          {!sidebarHidden && (
+          {/* Sidebar Desktop (Dapat Di-minimize menjadi Rail Ikon) */}
           <aside
-            className="fixed inset-y-0 left-0 z-40 hidden w-72 flex-col border-r border-emerald-950/10 text-emerald-50 transition-transform duration-200 lg:flex dark:border-emerald-900/70"
+            className={`fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-emerald-950/10 text-emerald-50 transition-all duration-200 lg:flex dark:border-emerald-900/70 ${
+              sidebarHidden ? 'w-[72px]' : 'w-72'
+            }`}
             style={{ backgroundColor: theme === 'dark' ? accent.sidebarBgDark : accent.sidebarBg }}
           >
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
-              <div className="min-w-0 flex-1">
-                <BrandLogo
-                  customLogoUrl={siteConfig.logoDataUrl}
-                  brandName={siteConfig.brandName}
-                  slogan={siteConfig.slogan}
-                  variant="dark-bg"
-                  size="sm"
-                  showSlogan={true}
-                />
-              </div>
+            <div
+              className={`flex shrink-0 items-center border-b border-white/10 py-3 ${
+                sidebarHidden ? 'justify-center px-2' : 'justify-between gap-2 px-4'
+              }`}
+            >
+              {!sidebarHidden && (
+                <div className="min-w-0 flex-1">
+                  <BrandLogo
+                    customLogoUrl={siteConfig.logoDataUrl}
+                    brandName={siteConfig.brandName}
+                    slogan={siteConfig.slogan}
+                    variant="dark-bg"
+                    size="sm"
+                    showSlogan={true}
+                  />
+                </div>
+              )}
               <button
                 type="button"
                 onClick={toggleSidebarHidden}
-                title="Sembunyikan side menu"
-                aria-label="Sembunyikan side menu"
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-emerald-200/75 transition-colors hover:bg-white/10 hover:text-white"
+                title={sidebarHidden ? 'Perluas side menu' : 'Perkecil side menu'}
+                aria-label={sidebarHidden ? 'Perluas side menu' : 'Perkecil side menu'}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-emerald-200/80 transition-colors hover:bg-white/10 hover:text-white"
               >
-                <PanelLeftClose className="h-4 w-4" />
+                {sidebarHidden ? (
+                  <PanelLeftOpen className="h-4 w-4" />
+                ) : (
+                  <PanelLeftClose className="h-4 w-4" />
+                )}
               </button>
             </div>
 
-            <nav aria-label="Menu utama dashboard" className="flex-1 space-y-5 overflow-y-auto px-3 py-5">
+            <nav
+              aria-label="Menu utama dashboard"
+              className={`flex-1 overflow-y-auto py-4 ${
+                sidebarHidden ? 'space-y-3 px-2' : 'space-y-5 px-3 py-5'
+              }`}
+            >
               {navGroups.map((group) => {
                 const items = group.items.filter((it) => it.visible);
                 if (items.length === 0) return null;
                 return (
                   <div key={group.groupLabel}>
-                    <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-emerald-300/55">
-                      {group.groupLabel}
-                    </p>
-                    <ul className="mt-1.5 space-y-1">
+                    {!sidebarHidden && (
+                      <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-emerald-300/55">
+                        {group.groupLabel}
+                      </p>
+                    )}
+                    <ul className={sidebarHidden ? 'flex flex-col items-center space-y-1.5' : 'mt-1.5 space-y-1'}>
                       {items.map((nav) => {
                         const isActive = activeTab === nav.id;
+                        if (sidebarHidden) {
+                          return (
+                            <li key={nav.id}>
+                              <button
+                                type="button"
+                                onClick={() => handleSelectView(nav.id)}
+                                title={nav.badge !== undefined ? `${nav.label} (${nav.badge})` : nav.label}
+                                aria-label={nav.label}
+                                className={`relative flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
+                                  isActive
+                                    ? 'bg-emerald-500/25 text-emerald-300'
+                                    : 'text-emerald-200/75 hover:bg-emerald-900/50 hover:text-white'
+                                }`}
+                              >
+                                {nav.icon}
+                                {nav.badge !== undefined && (
+                                  <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-400 px-1 font-mono text-[9px] font-bold leading-none tabular-nums text-slate-950">
+                                    {nav.badge > 99 ? '99+' : nav.badge}
+                                  </span>
+                                )}
+                              </button>
+                            </li>
+                          );
+                        }
                         return (
                           <li key={nav.id}>
                             <button
@@ -2004,58 +2046,174 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
               {(canSeeSettingsGroup || canSeeAdvancedGroup) && (
                 <div>
-                  <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-emerald-300/55">
-                    Sistem
-                  </p>
-                  <div className="mt-1.5 space-y-1">
-                    {canSeeSettingsGroup && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => setSettingsMenuExpanded((prev) => !prev)}
-                          aria-expanded={settingsMenuExpanded}
-                          className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors ${
-                            activeTab === 'appearance'
-                              ? 'bg-emerald-500/20 font-semibold text-white'
-                              : 'text-emerald-100/75 hover:bg-emerald-900/50 hover:text-white'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2.5">
-                            <Settings className="h-4 w-4 shrink-0 text-emerald-300" />
-                            <span>Pengaturan</span>
-                          </span>
-                          <ChevronDown
-                            className={`h-3.5 w-3.5 text-emerald-300/75 transition-transform duration-150 ${
-                              settingsMenuExpanded ? 'rotate-180' : ''
-                            }`}
-                          />
-                        </button>
+                  {sidebarHidden ? (
+                    <div className="my-2 border-t border-white/10" aria-hidden="true" />
+                  ) : (
+                    <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-emerald-300/55">
+                      Sistem
+                    </p>
+                  )}
 
-                        {settingsMenuExpanded && (
-                          <ul className="ml-3 space-y-1 border-l border-emerald-700/60 pl-2.5">
-                            {appearanceSubItems
-                              .filter((item) => item.visible)
-                              .map((item) => {
-                                const isSubActive =
-                                  activeTab === 'appearance' &&
-                                  (item.id === 'modul'
-                                    ? appearanceTab === 'modul' || appearanceTab === 'prefix'
-                                    : item.id === 'pengingat'
-                                      ? appearanceTab === 'pengingat'
-                                      : item.id === 'promo'
-                                        ? appearanceTab === 'promo'
-                                        : item.id === 'pesan'
-                                          ? appearanceTab === 'pesan'
-                                          : item.id === 'portal'
-                                            ? appearanceTab === 'portal'
-                                            : ['umum', 'media', 'katalog', 'info', 'chat', 'dashboard'].includes(appearanceTab));
-                                return (
+                  {sidebarHidden ? (
+                    <div className="flex flex-col items-center space-y-1.5">
+                      {canSeeSettingsGroup &&
+                        appearanceSubItems
+                          .filter((item) => item.visible)
+                          .map((item) => {
+                            const isSubActive =
+                              activeTab === 'appearance' &&
+                              (item.id === 'modul'
+                                ? appearanceTab === 'modul' || appearanceTab === 'prefix'
+                                : item.id === 'pengingat'
+                                  ? appearanceTab === 'pengingat'
+                                  : item.id === 'promo'
+                                    ? appearanceTab === 'promo'
+                                    : item.id === 'pesan'
+                                      ? appearanceTab === 'pesan'
+                                      : item.id === 'portal'
+                                        ? appearanceTab === 'portal'
+                                        : ['umum', 'media', 'katalog', 'info', 'chat', 'dashboard'].includes(appearanceTab));
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => handleSelectView('appearance', item.id)}
+                                title={`Pengaturan: ${item.label}`}
+                                aria-label={`Pengaturan: ${item.label}`}
+                                className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
+                                  isSubActive
+                                    ? 'bg-emerald-500/25 text-white'
+                                    : 'text-emerald-200/75 hover:bg-emerald-900/50 hover:text-white'
+                                }`}
+                              >
+                                {item.icon}
+                              </button>
+                            );
+                          })}
+
+                      {canSeeSettingsGroup && canSeeAdvancedGroup && (
+                        <div className="my-1 w-8 border-t border-white/10" aria-hidden="true" />
+                      )}
+
+                      {canSeeAdvancedGroup &&
+                        advancedNavItems
+                          .filter((item) => item.visible)
+                          .map((item) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => handleSelectView(item.id)}
+                              title={item.label}
+                              aria-label={item.label}
+                              className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
+                                activeTab === item.id
+                                  ? 'bg-emerald-500/25 text-white'
+                                  : 'text-emerald-200/75 hover:bg-emerald-900/50 hover:text-white'
+                              }`}
+                            >
+                              {item.icon}
+                            </button>
+                          ))}
+                    </div>
+                  ) : (
+                    <div className="mt-1.5 space-y-1">
+                      {canSeeSettingsGroup && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setSettingsMenuExpanded((prev) => !prev)}
+                            aria-expanded={settingsMenuExpanded}
+                            className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors ${
+                              activeTab === 'appearance'
+                                ? 'bg-emerald-500/20 font-semibold text-white'
+                                : 'text-emerald-100/75 hover:bg-emerald-900/50 hover:text-white'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2.5">
+                              <Settings className="h-4 w-4 shrink-0 text-emerald-300" />
+                              <span>Pengaturan</span>
+                            </span>
+                            <ChevronDown
+                              className={`h-3.5 w-3.5 text-emerald-300/75 transition-transform duration-150 ${
+                                settingsMenuExpanded ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+
+                          {settingsMenuExpanded && (
+                            <ul className="ml-3 space-y-1 border-l border-emerald-700/60 pl-2.5">
+                              {appearanceSubItems
+                                .filter((item) => item.visible)
+                                .map((item) => {
+                                  const isSubActive =
+                                    activeTab === 'appearance' &&
+                                    (item.id === 'modul'
+                                      ? appearanceTab === 'modul' || appearanceTab === 'prefix'
+                                      : item.id === 'pengingat'
+                                        ? appearanceTab === 'pengingat'
+                                        : item.id === 'promo'
+                                          ? appearanceTab === 'promo'
+                                          : item.id === 'pesan'
+                                            ? appearanceTab === 'pesan'
+                                            : item.id === 'portal'
+                                              ? appearanceTab === 'portal'
+                                              : ['umum', 'media', 'katalog', 'info', 'chat', 'dashboard'].includes(appearanceTab));
+                                  return (
+                                    <li key={item.id}>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleSelectView('appearance', item.id)}
+                                        className={`flex min-h-[36px] w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
+                                          isSubActive
+                                            ? 'bg-emerald-500/25 font-semibold text-white'
+                                            : 'text-emerald-100/75 hover:bg-emerald-900/50 hover:text-white'
+                                        }`}
+                                      >
+                                        {item.icon}
+                                        <span className="leading-snug whitespace-normal">{item.label}</span>
+                                      </button>
+                                    </li>
+                                  );
+                                })}
+                            </ul>
+                          )}
+                        </>
+                      )}
+
+                      {canSeeAdvancedGroup && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setAdvancedMenuExpanded((prev) => !prev)}
+                            aria-expanded={advancedMenuExpanded}
+                            className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors ${
+                              isAdvancedActive
+                                ? 'bg-emerald-500/20 font-semibold text-white'
+                                : 'text-emerald-100/75 hover:bg-emerald-900/50 hover:text-white'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2.5">
+                              <SlidersHorizontal className="h-4 w-4 shrink-0 text-emerald-300" />
+                              <span>Pengaturan Lanjutan</span>
+                            </span>
+                            <ChevronDown
+                              className={`h-3.5 w-3.5 text-emerald-300/75 transition-transform duration-150 ${
+                                advancedMenuExpanded ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+
+                          {advancedMenuExpanded && (
+                            <ul className="ml-3 space-y-1 border-l border-emerald-700/60 pl-2.5">
+                              {advancedNavItems
+                                .filter((item) => item.visible)
+                                .map((item) => (
                                   <li key={item.id}>
                                     <button
                                       type="button"
-                                      onClick={() => handleSelectView('appearance', item.id)}
+                                      onClick={() => handleSelectView(item.id)}
                                       className={`flex min-h-[36px] w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
-                                        isSubActive
+                                        activeTab === item.id
                                           ? 'bg-emerald-500/25 font-semibold text-white'
                                           : 'text-emerald-100/75 hover:bg-emerald-900/50 hover:text-white'
                                       }`}
@@ -2064,77 +2222,32 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                                       <span className="leading-snug whitespace-normal">{item.label}</span>
                                     </button>
                                   </li>
-                                );
-                              })}
-                          </ul>
-                        )}
-                      </>
-                    )}
-
-                    {canSeeAdvancedGroup && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => setAdvancedMenuExpanded((prev) => !prev)}
-                          aria-expanded={advancedMenuExpanded}
-                          className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors ${
-                            isAdvancedActive
-                              ? 'bg-emerald-500/20 font-semibold text-white'
-                              : 'text-emerald-100/75 hover:bg-emerald-900/50 hover:text-white'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2.5">
-                            <SlidersHorizontal className="h-4 w-4 shrink-0 text-emerald-300" />
-                            <span>Pengaturan Lanjutan</span>
-                          </span>
-                          <ChevronDown
-                            className={`h-3.5 w-3.5 text-emerald-300/75 transition-transform duration-150 ${
-                              advancedMenuExpanded ? 'rotate-180' : ''
-                            }`}
-                          />
-                        </button>
-
-                        {advancedMenuExpanded && (
-                          <ul className="ml-3 space-y-1 border-l border-emerald-700/60 pl-2.5">
-                            {advancedNavItems
-                              .filter((item) => item.visible)
-                              .map((item) => (
-                                <li key={item.id}>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleSelectView(item.id)}
-                                    className={`flex min-h-[36px] w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
-                                      activeTab === item.id
-                                        ? 'bg-emerald-500/25 font-semibold text-white'
-                                        : 'text-emerald-100/75 hover:bg-emerald-900/50 hover:text-white'
-                                    }`}
-                                  >
-                                    {item.icon}
-                                    <span className="leading-snug whitespace-normal">{item.label}</span>
-                                  </button>
-                                </li>
-                              ))}
-                          </ul>
-                        )}
-                      </>
-                    )}
-                  </div>
+                                ))}
+                            </ul>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </nav>
 
-            <div className="shrink-0 border-t border-emerald-800/40 p-4">
+            <div className={`shrink-0 border-t border-emerald-800/40 ${sidebarHidden ? 'flex justify-center p-2.5' : 'p-4'}`}>
               <button
                 type="button"
                 onClick={onLogout}
-                className="flex min-h-[38px] w-full items-center justify-center gap-2 rounded-lg border border-emerald-800/70 px-3 py-1.5 text-xs font-semibold text-emerald-100/85 transition-colors hover:bg-red-950/60 hover:text-red-200"
+                title="Keluar"
+                aria-label="Keluar"
+                className={`flex items-center justify-center rounded-lg border border-emerald-800/70 font-semibold text-emerald-100/85 transition-colors hover:bg-red-950/60 hover:text-red-200 ${
+                  sidebarHidden ? 'h-10 w-10' : 'min-h-[38px] w-full gap-2 px-3 py-1.5 text-xs'
+                }`}
               >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>Keluar</span>
+                <LogOut className="h-4 w-4 shrink-0" />
+                {!sidebarHidden && <span>Keluar</span>}
               </button>
             </div>
           </aside>
-          )}
 
           {/* Drawer Navigasi Mobile */}
           {mobileMenuOpen && (
@@ -2345,7 +2458,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           )}
 
           {/* Area Kanan: Header + Konten */}
-          <div className={`flex min-h-screen flex-col transition-all duration-200 ${sidebarHidden ? 'lg:pl-0' : 'lg:pl-72'}`}>
+          <div className={`flex min-h-screen flex-col transition-all duration-200 ${sidebarHidden ? 'lg:pl-[72px]' : 'lg:pl-72'}`}>
             <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md dark:border-emerald-900/70 dark:bg-[#062117]/95">
               <div className="flex min-h-[64px] items-center justify-between gap-3 px-4 py-2 sm:px-6">
                 {/* Kiri: Tombol Menu Mobile + Toggle Hide Sidebar Desktop + Judul Halaman */}
@@ -2361,8 +2474,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   <button
                     type="button"
                     onClick={toggleSidebarHidden}
-                    title={sidebarHidden ? 'Tampilkan side menu' : 'Sembunyikan side menu'}
-                    aria-label={sidebarHidden ? 'Tampilkan side menu' : 'Sembunyikan side menu'}
+                    title={sidebarHidden ? 'Perluas side menu' : 'Perkecil side menu'}
+                    aria-label={sidebarHidden ? 'Perluas side menu' : 'Perkecil side menu'}
                     className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 lg:inline-flex dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100 dark:hover:bg-emerald-900/60"
                   >
                     {sidebarHidden ? (

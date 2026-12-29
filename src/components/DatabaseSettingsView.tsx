@@ -32,6 +32,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import { APPSSCRIPT_JSON_MANIFEST, CODE_GS_VERSION, buildCodeGsScript } from '../data/hiddenScripts';
+import { formatDateTimeIndo } from '../services/dateFormat';
 import { APP_VERSION } from '../data/versionHistory';
 import {
   DEFAULT_GAS_URL,
@@ -552,7 +553,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
                 {backupResult.backupName && (
                   <p className="mt-0.5 font-mono text-[11px] opacity-90">
                     {backupResult.backupName}
-                    {backupResult.backupAt ? ` · ${backupResult.backupAt}` : ''}
+                    {backupResult.backupAt ? ` · ${formatDateTimeIndo(backupResult.backupAt)}` : ''}
                   </p>
                 )}
               </div>
@@ -590,7 +591,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
               <div>
                 <p className="font-bold">{healthReport.message}</p>
                 <p className="mt-0.5 text-[11px] opacity-80">
-                  Terakhir diperiksa: {healthReport.checkedAt}
+                  Terakhir diperiksa: {formatDateTimeIndo(healthReport.checkedAt)}
                   {healthReport.spreadsheetName ? ` · Spreadsheet: ${healthReport.spreadsheetName}` : ''}
                 </p>
               </div>
@@ -718,7 +719,7 @@ export const DatabaseSettingsView: React.FC<DatabaseSettingsViewProps> = ({
               <span>
                 <strong>Backup Drive Terakhir (Manual):</strong>{' '}
                 {healthReport.lastBackupAt
-                  ? `${healthReport.lastBackupAt}${healthReport.lastBackupBy ? ` oleh ${healthReport.lastBackupBy}` : ''}${
+                  ? `${formatDateTimeIndo(healthReport.lastBackupAt)}${healthReport.lastBackupBy ? ` oleh ${healthReport.lastBackupBy}` : ''}${
                       healthReport.lastBackupName ? ` — ${healthReport.lastBackupName}` : ''
                     }`
                   : 'Belum ada catatan backup manual. Klik "Backup Sekarang" untuk membuat salinan pertama.'}

@@ -31,6 +31,7 @@ import {
   getSavedGasUrl,
   type BuyerRedownloadResult,
 } from '../services/licenseApi';
+import { formatDateIndo } from '../services/dateFormat';
 import { DEFAULT_REDOWNLOAD_PORTAL, useSiteConfig } from '../services/siteConfig';
 
 interface BuyerRedownloadPortalViewProps {
@@ -652,7 +653,7 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
                   Masa Berlaku Hingga
                 </p>
                 <p className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">
-                  {result.license.expired_date || 'Selamanya'}
+                  {result.license.expired_date ? formatDateIndo(result.license.expired_date) : 'Selamanya'}
                 </p>
               </div>
               <div className="rounded-lg border border-emerald-200/80 bg-[#F2F7F4] px-3.5 py-2.5 dark:border-emerald-800/70 dark:bg-[#031A12]">
@@ -679,7 +680,7 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
             <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-950 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-100">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
               <span>
-                Masa aktif lisensi Anda telah berakhir pada <strong>{result.license.expired_date}</strong>. Unduhan ulang untuk lisensi kedaluwarsa saat ini dinonaktifkan — silakan perpanjang masa aktif lisensi terlebih dahulu atau hubungi <strong>{adminEmail}</strong>.
+                Masa aktif lisensi Anda telah berakhir pada <strong>{formatDateIndo(result.license.expired_date)}</strong>. Unduhan ulang untuk lisensi kedaluwarsa saat ini dinonaktifkan — silakan perpanjang masa aktif lisensi terlebih dahulu atau hubungi <strong>{adminEmail}</strong>.
               </span>
             </div>
           )}
@@ -688,7 +689,7 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
             <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-950 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-100">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
               <span>
-                Masa aktif lisensi Anda telah berakhir pada <strong>{result.license.expired_date}</strong>. Anda tetap dapat mengunduh file Excel, tetapi aktivasi di Excel memerlukan perpanjangan masa aktif terlebih dahulu.
+                Masa aktif lisensi Anda telah berakhir pada <strong>{formatDateIndo(result.license.expired_date)}</strong>. Anda tetap dapat mengunduh file Excel, tetapi aktivasi di Excel memerlukan perpanjangan masa aktif terlebih dahulu.
               </span>
             </div>
           )}

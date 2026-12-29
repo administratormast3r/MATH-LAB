@@ -24,6 +24,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { formatDateTimeIndo } from '../services/dateFormat';
 import {
   formatOrderDurationLabel,
   type OrderStatus,
@@ -37,7 +38,7 @@ import {
   type LicenseWorkbookMeta,
 } from '../data/catalogSheetGenerator';
 import { MODULE_CATALOG_GROUPS, getModuleByCode, getModulePrefix } from '../data/productCatalog';
-import { addYearsToToday, generateLicenseKey, getSavedSession } from '../services/licenseApi';
+import { addYearsToToday, generateLicenseKey, getSavedSession, toWhatsappWaMeNumber } from '../services/licenseApi';
 import {
   extractGoogleDriveFolderId,
   isDirectServerFileUrl,
@@ -768,7 +769,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                       {renderStatus(ord.status)}
                       <span aria-hidden="true">·</span>
                       <span className="font-mono text-slate-500 tabular-nums dark:text-slate-300">
-                        Dibuat {ord.waktu_dibuat}
+                        Dibuat {formatDateTimeIndo(ord.waktu_dibuat)}
                       </span>
                     </div>
                     <h3 className="mt-1.5 text-base font-bold text-slate-900 dark:text-white">
@@ -776,7 +777,25 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                       {ord.instansi ? ` (${ord.instansi})` : ''}
                     </h3>
                     <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-200/90">
-                      {ord.email_pembeli} · WA: <span className="font-mono">{ord.no_whatsapp}</span>
+                      {ord.email_pembeli} · WA:{' '}
+                      {(() => {
+                        const waPhone = toWhatsappWaMeNumber(ord.no_whatsapp);
+                        if (!waPhone) {
+                          return <span className="font-mono">{ord.no_whatsapp || '-'}</span>;
+                        }
+                        const waMsg = `Halo ${ord.nama_pembeli}, kami dari AHA MATH LAB terkait pesanan ${ord.order_id} (${ord.paket_nama}).`;
+                        return (
+                          <a
+                            href={`https://wa.me/${waPhone}?text=${encodeURIComponent(waMsg)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={`Chat WhatsApp (${waPhone})`}
+                            className="font-mono font-semibold text-emerald-700 underline decoration-emerald-400/70 underline-offset-2 transition-colors hover:text-emerald-800 dark:text-emerald-300 dark:hover:text-emerald-200"
+                          >
+                            {ord.no_whatsapp}
+                          </a>
+                        );
+                      })()}
                     </p>
                   </div>
 
@@ -843,7 +862,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                         </p>
                         {ord.waktu_bayar && (
                           <p className="font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-300">
-                            Dikirim: {ord.waktu_bayar}
+                            Dikirim: {formatDateTimeIndo(ord.waktu_bayar)}
                           </p>
                         )}
                         {isSafeProofDataUrl(ord.bukti_bayar) && (
@@ -890,7 +909,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({
                     ) : (
                       <p className="mt-1 text-slate-600 dark:text-slate-200/85">
                         {ord.dikonfirmasi_oleh
-                          ? `${ord.dikonfirmasi_oleh} · ${ord.waktu_konfirmasi}`
+                          ? `${ord.dikonfirmasi_oleh} · ${formatDateTimeIndo(ord.waktu_konfirmasi)}`
                           : 'Menunggu tindakan Admin'}
                       </p>
                     )}

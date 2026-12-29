@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileDown, RefreshCw, ShieldAlert, Trash2 } from 'lucide-react';
+import { formatDateTimeIndo } from '../services/dateFormat';
 import { exportActivityLogsReportPdf } from '../services/pdfExport';
 import type { ActivityLog } from '../types/license';
 import { PaginationBar } from './PaginationBar';
@@ -213,7 +214,7 @@ export const ActivityLogsView: React.FC<ActivityLogsViewProps> = ({
                       className="transition-colors duration-200 hover:bg-sky-50/70 dark:hover:bg-sky-900/30"
                     >
                       <td className="whitespace-nowrap px-6 py-3 font-mono text-xs text-slate-600 tabular-nums dark:text-slate-300">
-                        {log.waktu}
+                        {formatDateTimeIndo(log.waktu)}
                       </td>
                       <td className="whitespace-nowrap px-6 py-3 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
                         {log.license_key}
@@ -292,7 +293,7 @@ export const ActivityLogsView: React.FC<ActivityLogsViewProps> = ({
                     </span>
                   </div>
                   <div className="font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
-                    {log.waktu}
+                    {formatDateTimeIndo(log.waktu)}
                   </div>
                 </div>
               );

@@ -28,6 +28,7 @@ import {
   type LicenseWorkbookMeta,
 } from '../data/catalogSheetGenerator';
 import { MODULE_CATALOG_GROUPS } from '../data/productCatalog';
+import { formatDateTimeIndo } from '../services/dateFormat';
 import { APP_VERSION } from '../data/versionHistory';
 import { useSiteConfig } from '../services/siteConfig';
 import {
@@ -710,7 +711,7 @@ export const ScriptsVaultView: React.FC<ScriptsVaultViewProps> = ({
                                           <Code2 className="h-3.5 w-3.5 shrink-0 text-sky-700 dark:text-sky-300" />
                                           <span>
                                             VBA Diterapkan ({rec.appVersion} · {rec.subTabCount} Sub Judul ·{' '}
-                                            {rec.appliedAt})
+                                            {formatDateTimeIndo(rec.appliedAt)})
                                           </span>
                                           <span
                                             className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${

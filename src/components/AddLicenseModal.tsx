@@ -17,6 +17,7 @@ import {
   addYearsToToday,
   generateLicenseKey,
 } from '../services/licenseApi';
+import { formatDateIndo } from '../services/dateFormat';
 import {
   downloadCatalogSheetVbsBuilder,
   downloadCatalogSheetXlsm,
@@ -275,7 +276,7 @@ export const AddLicenseModal: React.FC<AddLicenseModalProps> = ({
                     {createdPayload.license_key}
                   </p>
                   <p className="mt-0.5 font-mono text-[11px] text-slate-600 dark:text-emerald-200/75">
-                    Masa Berlaku: {createdPayload.expired_date || 'Selamanya'}
+                    Masa Berlaku: {createdPayload.expired_date ? formatDateIndo(createdPayload.expired_date) : 'Selamanya'}
                   </p>
                 </div>
                 <button

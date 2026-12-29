@@ -45,6 +45,7 @@ import {
   type RedownloadLogEntry,
 } from '../services/licenseApi';
 import { getLiveAllModules } from '../data/productCatalog';
+import { formatDateTimeIndo } from '../services/dateFormat';
 import { CatalogHierarchyEditor } from './CatalogHierarchyEditor';
 import {
   DEFAULT_BUNDLE_TIERS,
@@ -312,7 +313,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
         actorUsername: session?.username || '',
         forceResend,
       });
-      const nowLabel = new Date().toLocaleString('id-ID');
+      const nowLabel = formatDateTimeIndo(new Date());
       updateReminderField('lastAutoRunAt', nowLabel);
       updateReminderField('lastAutoSummary', res.message);
       setReminderActionFeedback({ ok: res.success, text: res.message });
@@ -3024,7 +3025,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500 dark:text-emerald-200/70">
                     {rem.lastAutoRunAt
-                      ? `Terakhir dijalankan: ${rem.lastAutoRunAt}${rem.lastAutoSummary ? ` · ${rem.lastAutoSummary}` : ''}`
+                      ? `Terakhir dijalankan: ${formatDateTimeIndo(rem.lastAutoRunAt)}${rem.lastAutoSummary ? ` · ${rem.lastAutoSummary}` : ''}`
                       : 'Simpan pengaturan terlebih dahulu atau klik jalankan untuk mengirim pengingat ke lisensi aktif yang masuk rentang H-' +
                         rem.daysBefore +
                         '.'}
@@ -3824,7 +3825,7 @@ export const SiteAppearanceSettingsView: React.FC<SiteAppearanceSettingsViewProp
                           return (
                             <tr key={`${entry.waktu}-${entry.license_key}-${idx}`}>
                               <td className="whitespace-nowrap px-2.5 py-1.5 font-mono text-[10px] text-slate-600 dark:text-emerald-200/70">
-                                {entry.waktu}
+                                {formatDateTimeIndo(entry.waktu)}
                               </td>
                               <td className="whitespace-nowrap px-2.5 py-1.5 font-mono font-semibold text-slate-800 dark:text-white">
                                 {entry.license_key}

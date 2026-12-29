@@ -32,6 +32,7 @@ import {
   submitOrderPayment,
   type LicenseLookupInfo,
 } from '../services/licenseApi';
+import { formatDateIndo, formatDateTimeIndo } from '../services/dateFormat';
 import { BuyerRedownloadPortalView } from './BuyerRedownloadPortalView';
 import { exportOrderReceiptPdf } from '../services/pdfExport';
 import {
@@ -1558,7 +1559,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                     <dt className="text-slate-500 dark:text-emerald-200/70">Konfirmasi Admin</dt>
                     <dd className="mt-0.5 font-semibold text-slate-900 dark:text-white">
                       {activeOrder.dikonfirmasi_oleh
-                        ? `${activeOrder.dikonfirmasi_oleh} (${activeOrder.waktu_konfirmasi})`
+                        ? `${activeOrder.dikonfirmasi_oleh} (${formatDateTimeIndo(activeOrder.waktu_konfirmasi)})`
                         : 'Menunggu verifikasi Admin'}
                     </dd>
                   </div>
@@ -1637,7 +1638,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                   <div>
                     <span className="text-slate-500 dark:text-emerald-200/70">Masa Aktif Saat Ini</span>
                     <p className="mt-0.5 font-mono font-bold text-slate-900 dark:text-white">
-                      {renewLookupInfo.expired_date || 'Selamanya'}
+                      {renewLookupInfo.expired_date ? formatDateIndo(renewLookupInfo.expired_date) : 'Selamanya'}
                     </p>
                   </div>
                   <div>
@@ -1854,7 +1855,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                           </span>
                           <span aria-hidden="true">·</span>
                           <span className="font-mono text-slate-500 tabular-nums dark:text-emerald-200/70">
-                            {ord.waktu_dibuat}
+                            {formatDateTimeIndo(ord.waktu_dibuat)}
                           </span>
                         </div>
                         <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">

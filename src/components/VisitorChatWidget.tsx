@@ -11,6 +11,7 @@ import {
   updateChatThreadStatus,
   type ChatMessage,
 } from '../services/chatService';
+import { formatTimeIndo } from '../services/dateFormat';
 import { DEFAULT_CHAT_SETTINGS, useSiteConfig } from '../services/siteConfig';
 
 interface VisitorChatWidgetProps {
@@ -23,14 +24,7 @@ interface VisitorChatWidgetProps {
 const FLOATING_DISMISSED_KEY = 'aha_math_chat_floating_dismissed';
 
 function formatTime(iso: string): string {
-  try {
-    return new Date(iso).toLocaleTimeString('id-ID', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return '';
-  }
+  return formatTimeIndo(iso, '');
 }
 
 function getSafeAccentColors(rawHex?: string): { bg: string; fg: string; isLight: boolean } {

@@ -10,6 +10,7 @@ import {
   type LicenseWorkbookMeta,
 } from '../data/catalogSheetGenerator';
 import { MODULE_CATALOG_GROUPS } from '../data/productCatalog';
+import { formatDateIndo } from '../services/dateFormat';
 import { useSiteConfig } from '../services/siteConfig';
 import type { LicenseItem } from '../types/license';
 
@@ -123,7 +124,7 @@ export const LicenseExcelDownloadModal: React.FC<LicenseExcelDownloadModalProps>
                 {item.license_key}
               </span>
               <span aria-hidden="true">·</span>
-              <span>Exp: {item.expired_date || 'Selamanya'}</span>
+              <span>Exp: {item.expired_date ? formatDateIndo(item.expired_date) : 'Selamanya'}</span>
             </p>
           </div>
           <button

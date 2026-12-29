@@ -702,6 +702,12 @@ function setupDatabase(params) {
   chatSheet.getRange('A:L').setNumberFormat('@');
   applyColumnWidths_(chatSheet, [155, 155, 95, 165, 165, 185, 130, 360, 165, 95, 95, 105]);
 
+  // Perbaiki nomor WhatsApp lama yang kehilangan angka 0 di depan & kunci format kolom sebagai teks ('@')
+  var repairedWaOrders = repairWhatsappColumn_(ss.getSheetByName(SHEET_NAMES.PEMBELIAN), 4);
+  var repairedWaLicenses = repairWhatsappColumn_(ss.getSheetByName(SHEET_NAMES.LISENSI), 15);
+  var repairedWaChats = repairWhatsappColumn_(chatSheet, 7);
+  var repairedWaTotal = repairedWaOrders + repairedWaLicenses + repairedWaChats;
+
   // Panggil MailApp agar Google Apps Script langsung meminta izin kirim email saat setupDatabase dijalankan
   SpreadsheetApp.flush();
   var mailAuth = checkMailAuth_();
@@ -712,11 +718,12 @@ function setupDatabase(params) {
     spreadsheet_id: ss.getId(),
     spreadsheet_name: ss.getName(),
     backfilled_rows: backfilled,
+    repaired_wa_rows: repairedWaTotal,
     sellable_modules: SELLABLE_MODULE_CODES_,
     mail_authorized: mailAuth.authorized,
     mail_quota: mailAuth.remainingQuota,
     mail_error: mailAuth.error,
-    message: 'Struktur database 10 tab AHA MATH LAB ' + APP_VERSION_STR + ' (Code.gs v' + SCRIPT_VERSION + ') siap digunakan. Status email: ' + (mailAuth.authorized ? 'Aktif (kuota ' + mailAuth.remainingQuota + ')' : mailAuth.error)
+    message: 'Struktur database 10 tab AHA MATH LAB ' + APP_VERSION_STR + ' (Code.gs v' + SCRIPT_VERSION + ') siap digunakan.' + (repairedWaTotal > 0 ? ' Memperbaiki ' + repairedWaTotal + ' nomor WhatsApp.' : '') + ' Status email: ' + (mailAuth.authorized ? 'Aktif (kuota ' + mailAuth.remainingQuota + ')' : mailAuth.error)
   };
 }
 
@@ -1394,7 +1401,7 @@ function handleGetDashboard_(params) {
         max_slots: Math.max(2, Number(r[11] || 2) || 2),
         extra_slots: parseExtraSlotsJson_(r[12]),
         email_klien: String(r[13] || '').trim() || fallbackContact.email,
-        no_whatsapp: String(r[14] || '').trim() || fallbackContact.wa,
+        no_whatsapp: normalizeWhatsappGas_(r[14]) || normalizeWhatsappGas_(fallbackContact.wa),
         last_reminder_at: normalizeDateTimeString_(ss, r[15])
       });
     }
@@ -1534,9 +1541,11 @@ function handleAddLicense_(params) {
 
     var maxSlots = Math.max(2, Number(params.max_slots || 2) || 2);
     var emailKlien = String(params.email_klien || '').trim();
-    var waKlien = String(params.no_whatsapp || '').trim();
+    var waKlien = normalizeWhatsappGas_(params.no_whatsapp || '');
 
     var newRow = lastRow + 1;
+    // Wajib setNumberFormat('@') SEBELUM setValues agar angka 0 di depan WA & tanggal tidak hilang
+    sheet.getRange(newRow, 1, 1, 16).setNumberFormat('@');
     sheet.getRange(newRow, 1, 1, 16).setValues([[
       key,
       nama,
@@ -1555,10 +1564,6 @@ function handleAddLicense_(params) {
       waKlien,
       ''
     ]]);
-    sheet.getRange(newRow, 1).setNumberFormat('@');
-    sheet.getRange(newRow, 4).setNumberFormat('@');
-    sheet.getRange(newRow, 10).setNumberFormat('@');
-    sheet.getRange(newRow, 11, 1, 6).setNumberFormat('@');
     SpreadsheetApp.flush();
 
     return { success: true, message: 'Lisensi berhasil ditambahkan.' };
@@ -1683,7 +1688,7 @@ function handleUpdateLicense_(params) {
       sheet.getRange(rowIdx, 14).setNumberFormat('@').setValue(String(params.email_klien || '').trim());
     }
     if (params.no_whatsapp !== undefined) {
-      sheet.getRange(rowIdx, 15).setNumberFormat('@').setValue(String(params.no_whatsapp || '').trim());
+      sheet.getRange(rowIdx, 15).setNumberFormat('@').setValue(normalizeWhatsappGas_(params.no_whatsapp || ''));
     }
     SpreadsheetApp.flush();
     return { success: true, message: 'Data lisensi berhasil diperbarui.' };
@@ -2394,7 +2399,7 @@ function handleSyncPush_(params) {
         String(Math.max(2, Number(item.max_slots || 2) || 2)),
         JSON.stringify(Array.isArray(item.extra_slots) ? item.extra_slots : []),
         String(item.email_klien || '').trim(),
-        String(item.no_whatsapp || '').trim(),
+        normalizeWhatsappGas_(item.no_whatsapp || ''),
         String(item.last_reminder_at || '').trim()
       ];
 
@@ -2406,9 +2411,9 @@ function handleSyncPush_(params) {
         existingMap[kUpper] = targetRowNum;
       }
 
+      // Wajib setNumberFormat('@') SEBELUM setValues agar angka 0 di depan WA tidak terpotong
+      lisensiSheet.getRange(targetRowNum, 1, 1, 16).setNumberFormat('@');
       lisensiSheet.getRange(targetRowNum, 1, 1, 16).setValues([rowValues]);
-      lisensiSheet.getRange(targetRowNum, 1).setNumberFormat('@');
-      lisensiSheet.getRange(targetRowNum, 4, 1, 13).setNumberFormat('@');
       upsertedCount++;
     }
 
@@ -2918,7 +2923,7 @@ function handleGetOrders_() {
         order_id: oid,
         nama_pembeli: String(r[1] || ''),
         email_pembeli: String(r[2] || ''),
-        no_whatsapp: String(r[3] || ''),
+        no_whatsapp: normalizeWhatsappGas_(r[3]),
         instansi: String(r[4] || ''),
         paket_id: String(r[5] || 'satuan_1'),
         paket_nama: String(r[6] || ''),
@@ -2988,7 +2993,7 @@ function handleGetChatThreads_(params) {
           threadId: tid,
           visitorName: String(r[4] || r[3] || 'Pengunjung'),
           visitorEmail: String(r[5] || ''),
-          visitorWhatsapp: String(r[6] || ''),
+          visitorWhatsapp: normalizeWhatsappGas_(r[6]),
           status: status,
           lastMessage: String(r[7] || ''),
           lastSenderRole: senderRole,
@@ -3001,7 +3006,7 @@ function handleGetChatThreads_(params) {
       var t = map[tid];
       if (String(r[4] || '').trim()) t.visitorName = String(r[4] || '').trim();
       if (String(r[5] || '').trim()) t.visitorEmail = String(r[5] || '').trim();
-      if (String(r[6] || '').trim()) t.visitorWhatsapp = String(r[6] || '').trim();
+      if (String(r[6] || '').trim()) t.visitorWhatsapp = normalizeWhatsappGas_(r[6]);
       t.status = status;
       if (ts >= t.updatedAt) {
         t.updatedAt = ts;
@@ -3058,20 +3063,23 @@ function handleSendChatMessage_(params) {
   var sheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.CHAT, HEADERS.CHAT);
   var msgId = String(params && params.message_id || ('MSG-' + new Date().getTime()));
   var nowIso = String(params && params.created_at || new Date().toISOString());
-  sheet.appendRow([
+  var chatRowVals = [
     msgId,
     tid,
     role,
     String(params && params.sender_name || (role === 'admin' ? 'Mas AHA (admin)' : 'Pengunjung')),
     String(params && params.visitor_name || ''),
     String(params && params.visitor_email || ''),
-    String(params && params.visitor_whatsapp || ''),
+    normalizeWhatsappGas_(params && params.visitor_whatsapp || ''),
     text,
     nowIso,
     role === 'admin' ? 'true' : 'false',
     role === 'visitor' ? 'true' : 'false',
     'open'
-  ]);
+  ];
+  var nextChatRow = sheet.getLastRow() + 1;
+  sheet.getRange(nextChatRow, 1, 1, chatRowVals.length).setNumberFormat('@');
+  sheet.getRange(nextChatRow, 1, 1, chatRowVals.length).setValues([chatRowVals]);
   SpreadsheetApp.flush();
   return { success: true, message_id: msgId, thread_id: tid };
 }
@@ -3499,7 +3507,7 @@ function handleCreateOrder_(params) {
   var nowStr = String(params.waktu_dibuat || formatTimestamp_(ss, new Date()));
   var buyerName = String(params.nama_pembeli || '');
   var buyerEmail = String(params.email_pembeli || '');
-  var buyerWa = String(params.no_whatsapp || '');
+  var buyerWa = normalizeWhatsappGas_(params.no_whatsapp || '');
   var instansi = String(params.instansi || '');
   var paketNama = String(params.paket_nama || '');
   var durasiHari = String(params.durasi_hari || '365');
@@ -3548,9 +3556,10 @@ function handleCreateOrder_(params) {
     promoCode,
     String(discountAmount)
   ];
-  sheet.appendRow(rowVals);
-  var lastRow = sheet.getLastRow();
-  sheet.getRange(lastRow, 1, 1, 30).setNumberFormat('@');
+  // Wajib setNumberFormat('@') SEBELUM setValues agar angka 0 di depan nomor WA tidak hilang di Google Sheets
+  var newOrderRow = sheet.getLastRow() + 1;
+  sheet.getRange(newOrderRow, 1, 1, rowVals.length).setNumberFormat('@');
+  sheet.getRange(newOrderRow, 1, 1, rowVals.length).setValues([rowVals]);
   SpreadsheetApp.flush();
 
   var emailHtml = buildBrandedEmailHtml_({
@@ -3560,7 +3569,7 @@ function handleCreateOrder_(params) {
     introHtml: '<p style="margin:0;">Terima kasih telah memesan modul di <strong>' + BRAND_NAME + '</strong>. Pesanan Anda telah kami catat dengan rincian berikut:</p>',
     rows: [
       ['Nomor Pesanan (Order ID)', oid, 'mono'],
-      ['Tanggal Pemesanan', nowStr],
+      ['Tanggal Pemesanan', formatDateTimeIndoGas_(ss, nowStr)],
       ['Nama Pemesan', buyerName + (instansi ? ' (' + instansi + ')' : '')],
       ['Email Pembeli', buyerEmail],
       ['No. WhatsApp', buyerWa || '-'],
@@ -3641,7 +3650,7 @@ function upsertMissingOrderRow_(sheet, ss, oid, params) {
     oid,
     String(params.nama_pembeli || ''),
     String(params.email_pembeli || ''),
-    String(params.no_whatsapp || ''),
+    normalizeWhatsappGas_(params.no_whatsapp || ''),
     String(params.instansi || ''),
     String(params.paket_id || 'satuan_1'),
     String(params.paket_nama || params.nama_modul || 'Lisensi Per Modul'),
@@ -3664,9 +3673,9 @@ function upsertMissingOrderRow_(sheet, ss, oid, params) {
     '',
     String(params.file_modul_url || '').trim()
   ];
-  sheet.appendRow(rowVals);
-  var newRow = sheet.getLastRow();
-  sheet.getRange(newRow, 1, 1, 25).setNumberFormat('@');
+  var newRow = sheet.getLastRow() + 1;
+  sheet.getRange(newRow, 1, 1, rowVals.length).setNumberFormat('@');
+  sheet.getRange(newRow, 1, 1, rowVals.length).setValues([rowVals]);
   return newRow;
 }
 
@@ -3706,7 +3715,7 @@ function handleSubmitPayment_(params) {
   var rowData = sheet.getRange(rowIdx, 1, 1, 24).getValues()[0];
   var buyerName = String(params.nama_pembeli || rowData[1] || '');
   var buyerEmail = String(params.email_pembeli || rowData[2] || '');
-  var buyerWa = String(params.no_whatsapp || rowData[3] || '');
+  var buyerWa = normalizeWhatsappGas_(params.no_whatsapp || rowData[3] || '');
   var instansi = String(params.instansi || rowData[4] || '');
   var totalHarga = Number(params.total_harga || rowData[9] || 0);
   var kodeModul = String(params.kode_modul || rowData[21] || '');
@@ -3893,7 +3902,7 @@ function handleConfirmOrder_(params) {
 
   var buyerName = String(params.nama_pembeli || rowData[1] || '');
   var buyerEmail = String(params.email_pembeli || rowData[2] || '');
-  var buyerWa = String(params.no_whatsapp || rowData[3] || '');
+  var buyerWa = normalizeWhatsappGas_(params.no_whatsapp || rowData[3] || '');
   var instansi = String(params.instansi || rowData[4] || '');
   var kodeModul = String(params.kode_modul || rowData[21] || '').trim().toUpperCase();
   var namaModul = String(params.nama_modul || rowData[22] || rowData[6] || 'Modul AHA MATH LAB');
@@ -4134,7 +4143,7 @@ function handleConfirmOrder_(params) {
       '<div style="background:#ecfdf5;border:2px solid #059669;border-radius:12px;padding:18px;text-align:center;margin:18px 0;">' +
         '<p style="margin:0 0 6px;font-size:11px;color:#065f46;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;">Kode Lisensi Resmi Anda</p>' +
         '<p style="margin:0;font-size:23px;font-family:Consolas,Menlo,monospace;font-weight:800;letter-spacing:2px;color:#064e3b;">' + escapeHtml_(licenseKey) + '</p>' +
-        '<p style="margin:8px 0 0;font-size:12px;color:#047857;">Kuota: <strong>' + updatedMaxSlots + ' perangkat aktif</strong> · Berlaku s/d: <strong>' + escapeHtml_(expiredDate || 'Selamanya') + '</strong></p>' +
+        '<p style="margin:8px 0 0;font-size:12px;color:#047857;">Kuota: <strong>' + updatedMaxSlots + ' perangkat aktif</strong> · Berlaku s/d: <strong>' + escapeHtml_(expiredDate ? formatDateIndoGas_(ss, expiredDate) : 'Selamanya') + '</strong></p>' +
       '</div>',
     rows: [
       ['Order ID', oid, 'mono'],
@@ -4142,7 +4151,7 @@ function handleConfirmOrder_(params) {
       ['Modul Aktif', namaModul],
       ['Kode Lisensi', licenseKey, 'mono'],
       ['Kuota Perangkat', updatedMaxSlots + ' Perangkat Aktif'],
-      ['Masa Berlaku', expiredDate || 'Selamanya'],
+      ['Masa Berlaku', expiredDate ? formatDateIndoGas_(ss, expiredDate) : 'Selamanya'],
       ['Pengiriman File', deliverySummaryLabel]
     ],
     calloutHtml: fileSectionHtml,
@@ -4155,7 +4164,7 @@ function handleConfirmOrder_(params) {
     buyerEmail,
     '[AHA MATH LAB] Kode Lisensi & File Excel VBA (.xlsm) Anda - ' + oid,
     keyHtml,
-    'Pesanan ' + oid + ' selesai diproses. Kode lisensi (maks. ' + updatedMaxSlots + ' perangkat) untuk ' + namaModul + ': ' + licenseKey + ' (Berlaku s/d: ' + (expiredDate || 'Selamanya') + ').' + (plainLinks.length > 0 ? ' ' + plainLinks.join(' | ') : ''),
+    'Pesanan ' + oid + ' selesai diproses. Kode lisensi (maks. ' + updatedMaxSlots + ' perangkat) untuk ' + namaModul + ': ' + licenseKey + ' (Berlaku s/d: ' + (expiredDate ? formatDateIndoGas_(ss, expiredDate) : 'Selamanya') + ').' + (plainLinks.length > 0 ? ' ' + plainLinks.join(' | ') : ''),
     excelAttachments
   );
 
@@ -4691,11 +4700,18 @@ function formatReminderTemplate_(tpl, info) {
 }
 
 function normalizeWhatsappPhone_(rawPhone) {
-  var digits = String(rawPhone || '').replace(/\\D/g, '');
+  var norm = normalizeWhatsappGas_(rawPhone);
+  if (!norm) return '';
+  var hasPlus = norm.charAt(0) === '+';
+  var digits = norm.replace(/\\D/g, '');
   if (!digits || digits.length < 8) return '';
+  if (digits.indexOf('0062') === 0) digits = digits.slice(2);
+  if (digits.indexOf('620') === 0) digits = '62' + digits.slice(3);
   if (digits.indexOf('0') === 0) return '62' + digits.substring(1);
   if (digits.indexOf('62') === 0) return digits;
-  return '62' + digits;
+  if (hasPlus) return digits;
+  if (digits.indexOf('8') === 0) return '62' + digits;
+  return digits;
 }
 
 function sendWhatsAppViaWebhook_(remCfg, rawPhone, messageText, meta) {
@@ -4763,27 +4779,28 @@ function buildRowReminderInfo_(ss, row, remCfg) {
   var licKey = String(row[0] || '').trim();
   var clientName = String(row[1] || '').trim() || 'Pengguna';
   var expDate = normalizeDateString_(ss, row[3]) || '-';
+  var expDateDisplay = expDate !== '-' ? formatDateIndoGas_(ss, expDate) : '-';
   var moduleName = String(row[10] || '').trim() || 'Modul AHA MATH LAB';
   var today = new Date();
   today.setHours(0, 0, 0, 0);
-  var statusMasa = 'berlaku hingga ' + expDate;
+  var statusMasa = 'berlaku hingga ' + expDateDisplay;
   var sisaHari = 'aktif';
   if (/^\\d{4}-\\d{2}-\\d{2}$/.test(expDate)) {
     var ep = expDate.split('-');
     var expDt = new Date(Number(ep[0]), Number(ep[1]) - 1, Number(ep[2]));
     var diff = Math.round((expDt.getTime() - today.getTime()) / 86400000);
     if (diff < 0) {
-      statusMasa = 'sudah berakhir ' + Math.abs(diff) + ' hari lalu (' + expDate + ')';
+      statusMasa = 'sudah berakhir ' + Math.abs(diff) + ' hari lalu (' + expDateDisplay + ')';
       sisaHari = 'lewat ' + Math.abs(diff) + ' hari';
     } else {
-      statusMasa = 'akan berakhir dalam ' + diff + ' hari (' + expDate + ')';
+      statusMasa = 'akan berakhir dalam ' + diff + ' hari (' + expDateDisplay + ')';
       sisaHari = diff + ' hari';
     }
   }
   return {
     licKey: licKey,
     clientName: clientName,
-    expDate: expDate,
+    expDate: expDateDisplay,
     moduleName: moduleName,
     sisaHari: sisaHari,
     statusMasa: statusMasa,
@@ -5164,7 +5181,7 @@ function handleResendOrderEmail_(params) {
 
   var buyerName = String(params.nama_pembeli || rowData[1] || '');
   var buyerEmail = String(params.email_pembeli || rowData[2] || '');
-  var buyerWa = String(params.no_whatsapp || rowData[3] || '');
+  var buyerWa = normalizeWhatsappGas_(params.no_whatsapp || rowData[3] || '');
   var instansi = String(params.instansi || rowData[4] || '');
   var namaModul = String(params.nama_modul || rowData[22] || rowData[6] || 'Modul AHA MATH LAB');
   var totalHarga = Number(params.total_harga || rowData[9] || 0);
@@ -5180,7 +5197,7 @@ function handleResendOrderEmail_(params) {
     introHtml: '<p style="margin:0;">Berikut adalah salinan <strong>Bukti Hasil Pemesanan Resmi</strong> Anda:</p>',
     rows: [
       ['Order ID', oid, 'mono'],
-      ['Tanggal Pemesanan', nowStr],
+      ['Tanggal Pemesanan', formatDateTimeIndoGas_(ss, nowStr)],
       ['Modul', namaModul],
       ['Metode Pembayaran', metodePembayaran],
       ['Total Tagihan', formatRupiahGas_(totalHarga), 'total'],
@@ -5245,7 +5262,7 @@ function sendOrderRejectedEmail_(ss, rowData, oid, params) {
       ['Metode Pembayaran', metodePembayaran],
       ['Total Tagihan', formatRupiahGas_(totalHarga), 'total'],
       ['Status', 'Ditolak'],
-      ['Diverifikasi Oleh', rejectedBy + ' (' + rejectedAt + ')']
+      ['Diverifikasi Oleh', rejectedBy + ' (' + formatDateTimeIndoGas_(ss, rejectedAt) + ')']
     ],
     noteHtml:
       '<p style="margin:12px 0 0;font-size:13px;color:#334155;">Jika Anda sudah melakukan transfer atau merasa ada kekeliruan, silakan balas email ini dengan melampirkan bukti transfer terbaru atau buat pesanan ulang melalui halaman pemesanan kami.</p>',
@@ -5339,7 +5356,7 @@ function sendOrderConfirmationCanceledEmail_(ss, rowData, oid, params) {
       ['Metode Pembayaran', metodePembayaran],
       ['Total Tagihan', formatRupiahGas_(totalHarga), 'total'],
       ['Status Terbaru', nextStatus],
-      ['Diproses Oleh', adminName + ' (' + canceledAt + ')']
+      ['Diproses Oleh', adminName + ' (' + formatDateTimeIndoGas_(ss, canceledAt) + ')']
     ],
     noteHtml:
       '<p style="margin:12px 0 0;font-size:13px;color:#334155;">Silakan cek status pesanan Anda atau balas email ini apabila ada informasi tambahan/bukti transfer terbaru untuk mempercepat verifikasi ulang.</p>',
@@ -5638,6 +5655,93 @@ function normalizeDateTimeString_(ss, val) {
     return Utilities.formatDate(val, getTz_(ss), 'yyyy-MM-dd HH:mm:ss');
   }
   return String(val).trim();
+}
+
+var INDO_MONTHS_GAS_ = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+];
+
+function pad2Gas_(n) {
+  var s = String(n);
+  return s.length < 2 ? '0' + s : s;
+}
+
+function formatDateIndoGas_(ss, val) {
+  if (!val) return '';
+  var s = normalizeDateString_(ss, val);
+  var m = s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/);
+  if (m) {
+    var mi = Number(m[2]) - 1;
+    if (mi >= 0 && mi <= 11) {
+      return pad2Gas_(Number(m[3])) + ' ' + INDO_MONTHS_GAS_[mi] + ' ' + m[1];
+    }
+  }
+  return s;
+}
+
+function formatDateTimeIndoGas_(ss, val) {
+  if (!val) return '';
+  var s = normalizeDateTimeString_(ss, val);
+  var m = s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})(?:[ T](\\d{1,2}):(\\d{1,2})(?::(\\d{1,2}))?)?$/);
+  if (m) {
+    var mi = Number(m[2]) - 1;
+    if (mi >= 0 && mi <= 11) {
+      var dp = pad2Gas_(Number(m[3])) + ' ' + INDO_MONTHS_GAS_[mi] + ' ' + m[1];
+      if (m[4] !== undefined && m[5] !== undefined) {
+        return dp + ' ' + pad2Gas_(Number(m[4])) + ':' + pad2Gas_(Number(m[5])) + ':' + pad2Gas_(Number(m[6] || 0));
+      }
+      return dp;
+    }
+  }
+  return s;
+}
+
+function normalizeWhatsappGas_(val) {
+  var s = String(val === null || val === undefined ? '' : val).trim();
+  if (!s) return '';
+  if (s.charAt(0) === "'") s = s.slice(1).trim();
+  var digits = s.replace(/\\D/g, '');
+  if (!digits) return s;
+  if (digits.indexOf('0062') === 0) digits = digits.slice(2);
+  if (digits.indexOf('620') === 0) digits = '62' + digits.slice(3);
+  if (digits.indexOf('628') === 0 && digits.length >= 10) {
+    return '0' + digits.slice(2);
+  }
+  if (digits.charAt(0) === '8' && digits.length >= 8 && digits.length <= 14) {
+    return '0' + digits;
+  }
+  if (digits.charAt(0) === '0') {
+    return digits;
+  }
+  return s;
+}
+
+function repairWhatsappColumn_(sheet, colIdx) {
+  if (!sheet || !colIdx) return 0;
+  var lastRow = sheet.getLastRow();
+  sheet.getRange(1, colIdx, Math.max(2, lastRow), 1).setNumberFormat('@');
+  if (lastRow < 2) return 0;
+  var range = sheet.getRange(2, colIdx, lastRow - 1, 1);
+  var vals = range.getValues();
+  var repaired = 0;
+  var changed = false;
+  for (var i = 0; i < vals.length; i++) {
+    var raw = vals[i][0];
+    var origStr = String(raw === null || raw === undefined ? '' : raw).trim();
+    if (!origStr) continue;
+    var norm = normalizeWhatsappGas_(raw);
+    if (norm !== origStr || typeof raw === 'number') {
+      vals[i][0] = norm;
+      repaired++;
+      changed = true;
+    }
+  }
+  if (changed) {
+    range.setNumberFormat('@');
+    range.setValues(vals);
+  }
+  return repaired;
 }
 `;
 }

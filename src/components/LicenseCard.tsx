@@ -15,6 +15,7 @@ import {
   getLicenseMaxSlots,
   getLicenseUsedSlotsCount,
 } from '../services/licenseApi';
+import { formatDateIndo, formatDateTimeIndo } from '../services/dateFormat';
 import { useSiteConfig } from '../services/siteConfig';
 import type { LabId, LicenseItem, RoleActionPermissions } from '../types/license';
 import { InlineLabStrip } from './LabAccessMatrix';
@@ -134,7 +135,7 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
                 <span aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1 font-mono tabular-nums text-slate-600 dark:text-slate-300">
                   <Calendar className="h-3 w-3" />
-                  <span>{item.expired_date ? `Exp ${item.expired_date}` : 'Selamanya'}</span>
+                  <span>{item.expired_date ? `Exp ${formatDateIndo(item.expired_date)}` : 'Selamanya'}</span>
                 </span>
                 {daysRemaining !== null && daysRemaining <= reminderDaysWindow && (
                   <span
@@ -302,7 +303,7 @@ export const LicenseCard: React.FC<LicenseCardProps> = ({
 
       <div className="mt-4 flex items-center justify-between gap-2 border-t border-emerald-100/80 pt-3 dark:border-emerald-900/60">
         <span className="truncate font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
-          {item.last_seen ? `Terakhir: ${item.last_seen}` : 'Belum pernah aktif'}
+          {item.last_seen ? `Terakhir: ${formatDateTimeIndo(item.last_seen)}` : 'Belum pernah aktif'}
         </span>
 
         <LicenseActionMenu

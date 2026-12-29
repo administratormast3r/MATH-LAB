@@ -617,16 +617,35 @@ async function startLocalServer() {
     res.json(toVisitorResponse(data));
   });
 
+  const normalizeWhatsappLocal = (raw) => {
+    let s = String(raw ?? '').trim();
+    if (!s) return '';
+    if (s.startsWith("'")) s = s.slice(1).trim();
+    let digits = s.replace(/\D/g, '');
+    if (!digits) return s;
+    if (digits.startsWith('0062')) digits = digits.slice(2);
+    if (digits.startsWith('620')) digits = '62' + digits.slice(3);
+    if (digits.startsWith('628') && digits.length >= 10) return '0' + digits.slice(2);
+    if (digits.startsWith('8') && digits.length >= 8 && digits.length <= 14) return '0' + digits;
+    if (digits.startsWith('0')) return digits;
+    return s;
+  };
+
   // Endpoint Database Pembelian & Konfirmasi Admin
   app.get('/api/orders', (req, res) => {
     const query = String(req.query.q || '').trim().toLowerCase();
-    const orders = readStoredOrders();
+    const qDigits = normalizeWhatsappLocal(query).replace(/\D/g, '');
+    const orders = readStoredOrders().map((o) => ({
+      ...o,
+      no_whatsapp: normalizeWhatsappLocal(o.no_whatsapp),
+    }));
     const filtered = query
       ? orders.filter(
           (o) =>
             String(o.order_id || '').toLowerCase() === query ||
             String(o.email_pembeli || '').toLowerCase() === query ||
-            String(o.no_whatsapp || '').replace(/\D/g, '') === query.replace(/\D/g, '')
+            (qDigits.length >= 6 &&
+              String(o.no_whatsapp || '').replace(/\D/g, '').includes(qDigits))
         )
       : orders;
     res.json({ success: true, orders: filtered });
@@ -648,7 +667,7 @@ async function startLocalServer() {
       order_id: orderId,
       nama_pembeli: String(body.nama_pembeli || '').trim(),
       email_pembeli: String(body.email_pembeli || '').trim(),
-      no_whatsapp: String(body.no_whatsapp || '').trim(),
+      no_whatsapp: normalizeWhatsappLocal(body.no_whatsapp),
       instansi: String(body.instansi || '').trim(),
       paket_id: String(body.paket_id || 'satuan_1'),
       paket_nama: String(body.paket_nama || 'Lisensi Per Modul'),

@@ -17,6 +17,7 @@ import {
   formatNowTimestamp,
   formatTodayDate,
 } from './licenseApi';
+import { formatDateIndo, formatDateTimeIndo } from './dateFormat';
 import {
   formatSellableModulesFullSummary,
   formatSellableModulesShortSummary,
@@ -51,7 +52,7 @@ function addDocumentHeader(
 
   doc.setTextColor(203, 213, 225);
   doc.setFontSize(8);
-  doc.text(`Dicetak: ${formatNowTimestamp()}`, pageWidth - 14, 11, { align: 'right' });
+  doc.text(`Dicetak: ${formatDateTimeIndo(formatNowTimestamp())}`, pageWidth - 14, 11, { align: 'right' });
   doc.text(subtitle, pageWidth - 14, 18, { align: 'right' });
 
   doc.setTextColor(15, 23, 42);
@@ -271,11 +272,11 @@ export function exportLicensesReportPdf(
       l.nama_klien,
       l.status,
       formatLabsShortSummary(l),
-      l.expired_date || 'Selamanya',
+      l.expired_date ? formatDateIndo(l.expired_date) : 'Selamanya',
       `${slotCount}/2`,
       l.slot_1_id ? `${l.slot_1_id}\n${l.slot_1_info}` : '-',
       l.slot_2_id ? `${l.slot_2_id}\n${l.slot_2_info}` : '-',
-      l.last_seen || '-',
+      l.last_seen ? formatDateTimeIndo(l.last_seen) : '-',
     ];
   });
 
@@ -344,7 +345,7 @@ export function exportActivityLogsReportPdf(logs: ActivityLog[]): void {
 
   const rows = logs.map((log, idx) => [
     String(idx + 1),
-    log.waktu,
+    formatDateTimeIndo(log.waktu),
     log.license_key,
     log.device_id,
     log.device_name || '-',
@@ -408,7 +409,7 @@ export function exportLicenseUsageHistoryPdf(rowsData: ComputedLicenseUsageRow[]
     `${r.usedSlots}/${r.maxSlots}`,
     String(r.validActivationsCount),
     r.lastDeviceInfo || '-',
-    r.lastUsedAt || 'Belum pernah diakses',
+    r.lastUsedAt ? formatDateTimeIndo(r.lastUsedAt) : 'Belum pernah diakses',
   ]);
 
   autoTable(doc, {
@@ -493,11 +494,11 @@ function drawLicenseCardPage(doc: jsPDF, item: LicenseItem): void {
       ['Nama Klien / Pengguna', item.nama_klien],
       ['Status Lisensi', item.status],
       ['Modul LAB Aktif', formatLabsFullSummary(item)],
-      ['Masa Berlaku', item.expired_date ? `Berlaku hingga ${item.expired_date}` : 'Selamanya (Tanpa Batas Waktu)'],
+      ['Masa Berlaku', item.expired_date ? `Berlaku hingga ${formatDateIndo(item.expired_date)}` : 'Selamanya (Tanpa Batas Waktu)'],
       ['Kapasitas Perangkat', `${usedSlots} dari 2 Slot Perangkat Terpakai`],
       ['Perangkat Slot 1', item.slot_1_id ? `${item.slot_1_id} (${item.slot_1_info || '-'})` : 'Belum Terdaftar (Kosong)'],
       ['Perangkat Slot 2', item.slot_2_id ? `${item.slot_2_id} (${item.slot_2_info || '-'})` : 'Belum Terdaftar (Kosong)'],
-      ['Aktivitas Terakhir', item.last_seen || 'Belum pernah digunakan'],
+      ['Aktivitas Terakhir', item.last_seen ? formatDateTimeIndo(item.last_seen) : 'Belum pernah digunakan'],
     ],
     styles: {
       fontSize: 9.5,
@@ -622,7 +623,7 @@ export function exportOrderReceiptPdf(
           : 'Pembelian Lisensi Baru',
       ],
       ['Status Pesanan', order.status],
-      ['Waktu Dibuat', order.waktu_dibuat || formatNowTimestamp()],
+      ['Waktu Dibuat', formatDateTimeIndo(order.waktu_dibuat || formatNowTimestamp())],
       ['Nama Pembeli', order.nama_pembeli],
       ['Asal Sekolah / Instansi', order.instansi || '-'],
       ['Email Penerima Lisensi', order.email_pembeli],
@@ -923,7 +924,7 @@ export function exportRoleGuideAndDocsPdf(
     head: [['Versi', 'Tanggal', 'Ringkasan Pembaruan']],
     body: VERSION_HISTORY.map((v) => [
       v.version,
-      v.date,
+      formatDateIndo(v.date),
       `${v.title}\n• ${v.changes.join('\n• ')}`,
     ]),
     styles: { fontSize: 7.5, cellPadding: 2.5, overflow: 'linebreak', textColor: [30, 41, 59] },

@@ -14,6 +14,7 @@ import {
   getLicenseUsedSlotsCount,
   normalizeAllowedLabs,
 } from '../services/licenseApi';
+import { formatDateIndo, formatDateTimeIndo } from '../services/dateFormat';
 import { useSiteConfig } from '../services/siteConfig';
 import { parseSellableModuleCodes } from './LabAccessMatrix';
 import { LicenseActionMenu } from './LicenseActionMenu';
@@ -181,7 +182,7 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
                     <span>{item.status}</span>
                   </div>
                   <div className="mt-0.5 font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
-                    {item.expired_date || 'Selamanya'}
+                    {item.expired_date ? formatDateIndo(item.expired_date) : 'Selamanya'}
                   </div>
                   {daysRemaining !== null && daysRemaining <= reminderDaysWindow && (
                     <span
@@ -295,7 +296,7 @@ export const LicenseTableView: React.FC<LicenseTableViewProps> = ({
                 </td>
 
                 <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[11px] text-slate-500 tabular-nums dark:text-emerald-200/70">
-                  {item.last_seen || '-'}
+                  {item.last_seen ? formatDateTimeIndo(item.last_seen) : '-'}
                 </td>
 
                 <td className="whitespace-nowrap px-4 py-3.5 text-right">

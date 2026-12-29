@@ -50,6 +50,7 @@ import {
   saveGasUrl,
   saveSpreadsheetUrl,
   syncDatabaseStructure,
+  toWhatsappWaMeNumber,
 } from '../services/licenseApi';
 import { exportRoleGuideAndDocsPdf } from '../services/pdfExport';
 import {
@@ -2154,24 +2155,28 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       </div>
                     </a>
                   )}
-                  {siteConfig.contactInfo?.whatsapp && (
-                    <a
-                      href={`https://wa.me/${siteConfig.contactInfo.whatsapp.replace(/\D/g, '')}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs transition-colors hover:bg-emerald-100/70 dark:border-emerald-800 dark:bg-[#031A12] dark:hover:bg-[#092C1F]"
-                    >
-                      <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
-                      <div className="min-w-0">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-emerald-300">
-                          WhatsApp
-                        </p>
-                        <p className="mt-0.5 break-all font-semibold text-slate-900 dark:text-white">
-                          +{siteConfig.contactInfo.whatsapp.replace(/\D/g, '')}
-                        </p>
-                      </div>
-                    </a>
-                  )}
+                  {siteConfig.contactInfo?.whatsapp && (() => {
+                    const waLinkPhone = toWhatsappWaMeNumber(siteConfig.contactInfo.whatsapp);
+                    const waDisplay = waLinkPhone ? `+${waLinkPhone}` : siteConfig.contactInfo.whatsapp;
+                    return (
+                      <a
+                        href={`https://wa.me/${waLinkPhone || siteConfig.contactInfo.whatsapp.replace(/\D/g, '')}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs transition-colors hover:bg-emerald-100/70 dark:border-emerald-800 dark:bg-[#031A12] dark:hover:bg-[#092C1F]"
+                      >
+                        <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-emerald-300">
+                            WhatsApp
+                          </p>
+                          <p className="mt-0.5 break-all font-semibold text-slate-900 dark:text-white">
+                            {waDisplay}
+                          </p>
+                        </div>
+                      </a>
+                    );
+                  })()}
                   {siteConfig.contactInfo?.email && (
                     <a
                       href={`mailto:${siteConfig.contactInfo.email}`}

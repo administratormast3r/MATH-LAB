@@ -17,6 +17,7 @@ import type {
   LicenseItem,
   LicenseUsageHistoryEntry,
 } from '../types/license';
+import { formatDateIndo, formatDateTimeIndo } from '../services/dateFormat';
 import { computeLicenseUsageRow } from './LicenseUsageHistoryView';
 
 interface LicenseLogModalProps {
@@ -148,9 +149,9 @@ export const LicenseLogModal: React.FC<LicenseLogModalProps> = ({
               </span>
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500 dark:text-emerald-200/70">
-              Terakhir dipakai: <span className="font-mono">{computed.lastUsedAt || 'Belum pernah diakses'}</span>
+              Terakhir dipakai: <span className="font-mono">{computed.lastUsedAt ? formatDateTimeIndo(computed.lastUsedAt) : 'Belum pernah diakses'}</span>
               {computed.lastUsedAt && computed.lastDeviceInfo ? ` · ${computed.lastDeviceInfo}` : ''} · Exp:{' '}
-              <span className="font-mono">{item.expired_date || 'Selamanya'}</span>
+              <span className="font-mono">{item.expired_date ? formatDateIndo(item.expired_date) : 'Selamanya'}</span>
             </p>
           </div>
           <button
@@ -288,7 +289,7 @@ export const LicenseLogModal: React.FC<LicenseLogModalProps> = ({
                                 {entry.slot_digunakan || '-'}
                               </span>
                               <span className="font-mono text-[11px] text-slate-500 dark:text-emerald-200/60">
-                                {entry.waktu || '-'}
+                                {entry.waktu ? formatDateTimeIndo(entry.waktu) : '-'}
                               </span>
                             </div>
                             <p className="text-[11px] text-slate-700 dark:text-emerald-100">
@@ -361,7 +362,7 @@ export const LicenseLogModal: React.FC<LicenseLogModalProps> = ({
                                 {log.hasil}
                               </span>
                               <span className="font-mono text-[11px] text-slate-500 dark:text-emerald-200/60">
-                                {log.waktu || '-'}
+                                {log.waktu ? formatDateTimeIndo(log.waktu) : '-'}
                               </span>
                             </div>
                             <p className="text-[11px] text-slate-700 dark:text-emerald-100">
@@ -443,7 +444,7 @@ export const LicenseLogModal: React.FC<LicenseLogModalProps> = ({
                             {log.hasil}
                           </span>
                           <span className="font-mono text-[11px] text-slate-500 dark:text-emerald-200/60">
-                            {log.waktu || '-'}
+                            {log.waktu ? formatDateTimeIndo(log.waktu) : '-'}
                           </span>
                         </div>
                         <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-800 dark:text-emerald-50">

@@ -31,6 +31,7 @@ import {
   Wallet,
   XCircle,
 } from 'lucide-react';
+import { formatDateTimeIndo } from '../services/dateFormat';
 import {
   PURCHASE_PACKAGES,
   formatOrderDurationLabel,
@@ -1115,7 +1116,7 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
                       <td className="px-5 py-3.5 font-mono font-semibold text-slate-900 dark:text-white">
                         {order.order_id}
                         <div className="mt-0.5 text-[11px] font-normal text-slate-500 dark:text-emerald-200/60">
-                          {order.waktu_dibuat ? order.waktu_dibuat.slice(0, 16) : '-'}
+                          {order.waktu_dibuat ? formatDateTimeIndo(order.waktu_dibuat) : '-'}
                         </div>
                       </td>
                       <td className="px-4 py-3.5">

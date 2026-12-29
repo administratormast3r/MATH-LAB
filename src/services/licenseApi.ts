@@ -21,6 +21,7 @@ import {
   type VerifyResponse,
 } from '../types/license';
 import { CODE_GS_VERSION } from '../data/hiddenScripts';
+import { formatDateIndo } from './dateFormat';
 import {
   ALL_CATALOG_MODULES,
   SELLABLE_MODULES,
@@ -520,7 +521,7 @@ export function formatReminderMessage(
   item: LicenseItem,
   portalUrl?: string
 ): string {
-  const expLabel = item.expired_date || 'Segera Berakhir';
+  const expLabel = item.expired_date ? formatDateIndo(item.expired_date) : 'Segera Berakhir';
   const days = getLicenseDaysRemaining(item.expired_date);
   const statusMasa =
     days !== null && days < 0
@@ -545,19 +546,54 @@ export function formatReminderMessage(
     .replace(/\{portal_url\}/gi, portal);
 }
 
+export function normalizeWhatsappNumber(raw?: string | number | null): string {
+  let s = String(raw ?? '').trim();
+  if (!s) return '';
+  if (s.startsWith("'")) s = s.slice(1).trim();
+  let digits = s.replace(/\D/g, '');
+  if (!digits) return s;
+  if (digits.startsWith('0062')) digits = digits.slice(2);
+  if (digits.startsWith('620')) digits = '62' + digits.slice(3);
+  if (digits.startsWith('628') && digits.length >= 10) {
+    return '0' + digits.slice(2);
+  }
+  if (digits.startsWith('8') && digits.length >= 8 && digits.length <= 14) {
+    return '0' + digits;
+  }
+  if (digits.startsWith('0')) {
+    return digits;
+  }
+  return s;
+}
+
+/**
+ * Mengonversi nomor WhatsApp ke format internasional kompatibel wa.me / gateway WA
+ * (mis. "0812-3456-7890", "81234567890", "+62 0812..." -> "6281234567890").
+ * Mengembalikan string kosong bila tidak valid (< 8 digit).
+ */
+export function toWhatsappWaMeNumber(raw?: string | number | null): string {
+  const norm = normalizeWhatsappNumber(raw);
+  if (!norm) return '';
+  const hasPlus = norm.trim().startsWith('+');
+  let digits = norm.replace(/\D/g, '');
+  if (!digits || digits.length < 8) return '';
+  if (digits.startsWith('0062')) digits = digits.slice(2);
+  if (digits.startsWith('620')) digits = '62' + digits.slice(3);
+  if (digits.startsWith('0')) return '62' + digits.slice(1);
+  if (digits.startsWith('62')) return digits;
+  if (hasPlus) return digits;
+  if (digits.startsWith('8')) return '62' + digits;
+  return digits;
+}
+
 export function buildWhatsAppReminderUrl(
   item: LicenseItem,
   fallbackWhatsapp?: string,
   customTemplate?: string,
   portalUrl?: string
 ): string | null {
-  const rawPhone = (item.no_whatsapp || fallbackWhatsapp || '').replace(/\D/g, '');
-  if (!rawPhone || rawPhone.length < 8) return null;
-  const phone = rawPhone.startsWith('0')
-    ? '62' + rawPhone.slice(1)
-    : rawPhone.startsWith('62')
-      ? rawPhone
-      : '62' + rawPhone;
+  const phone = toWhatsappWaMeNumber(item.no_whatsapp || fallbackWhatsapp || '');
+  if (!phone) return null;
   const siteCfg = typeof window !== 'undefined' ? loadSiteConfig() : null;
   const tpl =
     customTemplate ||
@@ -596,7 +632,7 @@ function normalizeLicenseItemRecord(lic: Partial<LicenseItem>): LicenseItem {
     max_slots: Math.max(2, Number(lic.max_slots || 2) || 2),
     extra_slots: extraSlots,
     email_klien: String(lic.email_klien || '').trim(),
-    no_whatsapp: String(lic.no_whatsapp || '').trim(),
+    no_whatsapp: normalizeWhatsappNumber(lic.no_whatsapp),
     last_reminder_at: String(lic.last_reminder_at || '').trim(),
   };
 }
@@ -1514,7 +1550,7 @@ export async function pushDataToDatabase(
     max_slots: getLicenseMaxSlots(lic),
     extra_slots: Array.isArray(lic.extra_slots) ? lic.extra_slots : [],
     email_klien: String(lic.email_klien || '').trim(),
-    no_whatsapp: String(lic.no_whatsapp || '').trim(),
+    no_whatsapp: normalizeWhatsappNumber(lic.no_whatsapp),
     last_reminder_at: String(lic.last_reminder_at || '').trim(),
   }));
 
@@ -1645,7 +1681,7 @@ export async function addLicense(
   const namaModul = (payload.nama_modul || mod?.legacyLabel || '').trim();
   const maxSlots = Math.max(2, Number(payload.max_slots || 2) || 2);
   const emailKlien = String(payload.email_klien || '').trim();
-  const noWa = String(payload.no_whatsapp || '').trim();
+  const noWa = normalizeWhatsappNumber(payload.no_whatsapp);
 
   if (mode === 'demo') {
     const store = getDemoStore();
@@ -1865,7 +1901,7 @@ export async function updateLicense(
   const emailKlien =
     payload.email_klien !== undefined ? payload.email_klien.trim() : undefined;
   const noWa =
-    payload.no_whatsapp !== undefined ? payload.no_whatsapp.trim() : undefined;
+    payload.no_whatsapp !== undefined ? normalizeWhatsappNumber(payload.no_whatsapp) : undefined;
 
   if (mode === 'demo') {
     const store = getDemoStore();
@@ -2603,7 +2639,7 @@ export async function simulateVerifyApi(
     }
 
     if (lic.expired_date && lic.expired_date < todayStr) {
-      recordLog('EXPIRED', 'KADALUARSA', '-', `Berakhir pada ${lic.expired_date}`);
+      recordLog('EXPIRED', 'KADALUARSA', '-', `Berakhir pada ${formatDateIndo(lic.expired_date)}`);
       return { status: 'EXPIRED', message: 'Masa aktif lisensi habis' };
     }
 
@@ -3391,7 +3427,7 @@ function normalizeOrderRecord(raw: Partial<PurchaseOrder>): PurchaseOrder {
     order_id: String(raw.order_id || '').trim(),
     nama_pembeli: String(raw.nama_pembeli || '').trim(),
     email_pembeli: String(raw.email_pembeli || '').trim(),
-    no_whatsapp: String(raw.no_whatsapp || '').trim(),
+    no_whatsapp: normalizeWhatsappNumber(raw.no_whatsapp),
     instansi: String(raw.instansi || '').trim(),
     paket_id: (raw.paket_id || 'satuan_1') as PurchasePackageId,
     paket_nama: String(raw.paket_nama || 'Lisensi Per Modul').trim(),
@@ -3590,13 +3626,14 @@ export async function lookupBuyerOrders(
   const q = query.trim().toLowerCase();
   const all = await fetchOrders(mode, gasUrl);
   if (!q) return all.slice(0, 5);
-  const qDigits = q.replace(/\D/g, '');
+  const qDigits = normalizeWhatsappNumber(q).replace(/\D/g, '');
   return all.filter(
     (o) =>
       o.order_id.toLowerCase() === q ||
       o.order_id.toLowerCase().includes(q) ||
       o.email_pembeli.toLowerCase() === q ||
-      (qDigits.length >= 6 && o.no_whatsapp.replace(/\D/g, '').includes(qDigits))
+      (qDigits.length >= 6 &&
+        normalizeWhatsappNumber(o.no_whatsapp).replace(/\D/g, '').includes(qDigits))
   );
 }
 
@@ -3644,7 +3681,7 @@ export async function createPurchaseOrder(
     order_id: orderId,
     nama_pembeli: payload.nama_pembeli,
     email_pembeli: payload.email_pembeli,
-    no_whatsapp: payload.no_whatsapp,
+    no_whatsapp: normalizeWhatsappNumber(payload.no_whatsapp),
     instansi: payload.instansi || '',
     paket_id: payload.paket_id,
     paket_nama: payload.paket_nama,
@@ -5072,7 +5109,7 @@ export async function triggerAutoExpiryReminders(
         emailSent++;
         touched = true;
       }
-      if (wantWa && l.no_whatsapp && l.no_whatsapp.replace(/\D/g, '').length >= 8) {
+      if (wantWa && toWhatsappWaMeNumber(l.no_whatsapp)) {
         waSent++;
         touched = true;
       }

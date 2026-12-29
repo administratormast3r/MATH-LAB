@@ -1,3 +1,4 @@
+import { formatDateIndo, formatTimeIndo } from '../services/dateFormat';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -54,19 +55,11 @@ export const ExcelPreviewModal: React.FC<ExcelPreviewModalProps> = ({
   const [previewMode, setPreviewMode] = useState<'LICENSE' | 'ADMIN'>('LICENSE');
   const [activeSheetIdx, setActiveSheetIdx] = useState<number>(-1); // -1 = Dashboard
   const [infoPopup, setInfoPopup] = useState<'mode' | 'license' | null>(null);
-  const [clockText, setClockText] = useState<string>(() =>
-    new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-  );
+  const [clockText, setClockText] = useState<string>(() => formatTimeIndo(new Date()));
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setClockText(
-        new Date().toLocaleTimeString('id-ID', {
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        })
-      );
+      setClockText(formatTimeIndo(new Date()));
     }, 1000);
     return () => window.clearInterval(timer);
   }, []);
@@ -116,16 +109,7 @@ export const ExcelPreviewModal: React.FC<ExcelPreviewModalProps> = ({
   const activeSub = activeSheetIdx >= 0 ? resolvedTabs[activeSheetIdx] : null;
   const activeTheme = activeSub ? activeSub.theme : SHEET_ACCENTS[0];
   const isAdmin = previewMode === 'ADMIN';
-  const todayIndo = useMemo(
-    () =>
-      new Date().toLocaleDateString('id-ID', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-      }),
-    []
-  );
+  const todayIndo = useMemo(() => formatDateIndo(new Date()), []);
 
   const clientDisplay = workbookMeta.clientName || 'Pengguna Lisensi';
   const licenseDisplay = isAdmin ? 'MODE ADMIN' : workbookMeta.licenseKey || 'AHA111-XXXX-XXXX';
