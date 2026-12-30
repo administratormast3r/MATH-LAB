@@ -1806,7 +1806,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
               </form>
             )}
           </div>
-        ) : (
+        ) : subView === 'status' ? (
           /* Tab Cek Status Pesanan */
           <div className="mt-6 space-y-5">
             <form onSubmit={handleSearchOrders} className="flex flex-col gap-3 sm:flex-row">
@@ -1939,7 +1939,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
               </div>
             )}
           </div>
-        )}
+        ) : null}
 
         {subView === 'portal' && (
           <div className="mt-6">
