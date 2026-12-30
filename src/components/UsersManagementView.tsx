@@ -66,7 +66,7 @@ const TAB_PERMISSION_ITEMS: { key: keyof RoleTabPermissions; label: string; desc
   { key: 'appearance', label: 'Menu Pengaturan Tampilan, Harga, Promo & Bayar', desc: 'Akses submenu Tampilan & Toko, Harga, Promo & Bundling, Metode Bayar, Pengingat WA/Email, serta Modul & Prefix' },
   { key: 'users', label: 'Menu Pengguna & Hak Akses', desc: 'CRUD akun & pengaturan matriks hak akses setiap role' },
   { key: 'scripts', label: 'Menu Modul Lab (4 Lab Sheet + VBA)', desc: 'Download Excel (.xlsm), generator .vbs, template otomatis & upload Excel kustom' },
-  { key: 'database', label: 'Menu Database & Code.gs', desc: 'Link Spreadsheet 10 tab, GAS URL, Script Code.gs v1.7.0 & backup manual' },
+  { key: 'database', label: 'Menu Database & Code.gs', desc: 'Link Spreadsheet 10 tab, GAS URL, Script Code.gs v1.8.0 & backup manual' },
   { key: 'guide', label: 'Menu Buku Panduan & Tentang Aplikasi', desc: 'Tentang aplikasi, panduan role, tangkapan layar, changelog & download PDF' },
 ];
 

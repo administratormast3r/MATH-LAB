@@ -222,11 +222,20 @@ const SCREENSHOTS: ScreenshotItem[] = [
   {
     id: 'rilis-v170',
     number: 'Gambar 24',
-    title: `Rilis ${APP_VERSION} & Code.gs v1.7.0 — Log Unduh Ulang, Rate Limit & Excel VBA v1.7.0`,
+    title: 'Rilis v1.7.0 & Code.gs v1.7.0 — Log Unduh Ulang, Rate Limit & Excel VBA v1.7.0',
     caption:
-      `Rilis ${APP_VERSION} (Code.gs v1.7.0): pencatatan log unduh ulang bertopeng email ke Log_Aktivitas (Device_ID = PORTAL-UNDUH), pembatasan percobaan gagal otomatis (default 5x / 15 menit) dengan hitung mundur di Portal Unduh Ulang, unduh otomatis .xlsm pasca-verifikasi ganda, menu mandiri Pengaturan → Portal Unduh Ulang dengan tabel Riwayat Unduh Ulang Terbaru, 6 flag Pengaturan baru di Google Sheets 10 tab, serta generator Excel VBA (.xlsm/.vbs) v1.7.0.`,
+      'Rilis v1.7.0 (Code.gs v1.7.0): pencatatan log unduh ulang bertopeng email ke Log_Aktivitas (Device_ID = PORTAL-UNDUH), pembatasan percobaan gagal otomatis (default 5x / 15 menit) dengan hitung mundur di Portal Unduh Ulang, unduh otomatis .xlsm pasca-verifikasi ganda, menu mandiri Pengaturan → Portal Unduh Ulang dengan tabel Riwayat Unduh Ulang Terbaru, 6 flag Pengaturan baru di Google Sheets 10 tab, serta generator Excel VBA (.xlsm/.vbs) v1.7.0.',
     src: '/screenshots/24-rilis-v170.svg',
-    alt: `Tangkapan layar pembaruan AHA MATH LAB ${APP_VERSION} dan Code.gs v1.7.0`,
+    alt: 'Tangkapan layar pembaruan AHA MATH LAB v1.7.0 dan Code.gs v1.7.0',
+  },
+  {
+    id: 'rilis-v180',
+    number: 'Gambar 25',
+    title: `Rilis ${APP_VERSION} & Code.gs v1.8.0 — Popup Gagal Kirim Email, Link Server Resmi & Excel VBA v1.8.0`,
+    caption:
+      `Rilis ${APP_VERSION} (Code.gs v1.8.0): popup peringatan otomatis bila pengiriman email konfirmasi pembayaran beserta file dan link download gagal (lengkap tombol Salin Pesan Manual, Kirim via WA, dan Kirim Ulang Email), penghapusan tab cari berdasarkan pesanan di Portal Unduh Ulang (/unduh), penyimpanan & tampilan multi-sumber Link Unduh dari Server Resmi + Cadangan Google Drive, 4 flag Pengaturan baru di Google Sheets 10 tab, serta generator Excel VBA (.xlsm/.vbs) v1.8.0.`,
+    src: '/screenshots/25-rilis-v180.svg',
+    alt: `Tangkapan layar pembaruan AHA MATH LAB ${APP_VERSION} dan Code.gs v1.8.0`,
   },
 ];
 
@@ -243,7 +252,7 @@ export const GuideScreenshotsGallery: React.FC = () => {
               Tangkapan Layar Antarmuka Aplikasi (AHA MATH LAB {APP_VERSION})
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Panduan visual {APP_VERSION}: Log Unduh Ulang &amp; Rate Limit Anti-Brute Force, menu mandiri Pengaturan → Portal Unduh Ulang, Unduh Otomatis pasca-verifikasi, Excel VBA v1.7.0, serta Database 10 tab &amp; Code.gs v1.7.0.
+              Panduan visual {APP_VERSION}: Popup Gagal Kirim Email Konfirmasi, Portal Unduh Ulang dengan Link Server Resmi (tanpa cari order), Excel VBA v1.8.0, serta Database 10 tab &amp; Code.gs v1.8.0.
             </p>
           </div>
         </div>

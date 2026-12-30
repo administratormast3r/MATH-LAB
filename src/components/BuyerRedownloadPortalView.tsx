@@ -42,12 +42,19 @@ interface BuyerRedownloadPortalViewProps {
   onOpenRenew?: (licenseKey?: string) => void;
 }
 
-function isSafeHttpsUrl(raw?: string): boolean {
+function isSafeDownloadUrl(raw?: string): boolean {
   const value = String(raw || '').trim();
   if (!value) return false;
   try {
     const parsed = new URL(value);
-    return parsed.protocol === 'https:';
+    if (parsed.protocol === 'https:') return true;
+    if (
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+    ) {
+      return true;
+    }
+    return false;
   } catch {
     return false;
   }
@@ -328,8 +335,18 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
   };
 
   const safeArchiveDownloads = useMemo(
-    () => (result?.downloads || []).filter((item) => isSafeHttpsUrl(item.url)),
+    () => (result?.downloads || []).filter((item) => isSafeDownloadUrl(item.url)),
     [result?.downloads]
+  );
+
+  const serverResmiDownloads = useMemo(
+    () => safeArchiveDownloads.filter((item) => item.source === 'Server Resmi'),
+    [safeArchiveDownloads]
+  );
+
+  const googleDriveDownloads = useMemo(
+    () => safeArchiveDownloads.filter((item) => item.source === 'Google Drive'),
+    [safeArchiveDownloads]
   );
 
   const isExpired = isLicenseExpiredDate(result?.license?.expired_date);
@@ -439,7 +456,7 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
               <span>Verifikasi Identitas Lisensi</span>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-emerald-100/75">
-              Masukkan <strong>Kode Lisensi</strong> dan <strong>Email pembeli</strong> yang terdaftar pada pesanan yang telah dikonfirmasi.
+              Masukkan <strong>Kode Lisensi</strong> dan <strong>Email</strong> yang terdaftar pada lisensi aktif Anda.
             </p>
 
             <form onSubmit={(e) => void handleVerify(e)} className="mt-5 space-y-4">
@@ -607,7 +624,6 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
                 </div>
                 <p className="mt-1 text-xs text-slate-600 dark:text-emerald-100/80">
                   Pemilik: <strong>{result.license.nama_klien || '-'}</strong>
-                  {result.order_id ? ` · Pesanan: ${result.order_id}` : ''}
                 </p>
               </div>
 
@@ -794,24 +810,74 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
             </section>
           )}
 
-          {/* Bagian 2: Tautan Arsip Resmi (Google Drive / Server Resmi) */}
-          {canDirectDownload && portalCfg.showArchiveLinks && safeArchiveDownloads.length > 0 && (
+          {/* Bagian 2: Link Unduh dari Server Resmi */}
+          {canDirectDownload && portalCfg.showArchiveLinks && (
             <section className="rounded-xl border border-emerald-200 bg-white p-5 dark:border-emerald-800/80 dark:bg-[#062117]">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Tautan Arsip Resmi Pesanan ({safeArchiveDownloads.length} file)
+              <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+                <Download className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+                <span>
+                  Link Unduh dari Server Resmi
+                  {serverResmiDownloads.length > 0 ? ` (${serverResmiDownloads.length} file)` : ''}
+                </span>
               </h3>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-emerald-200/75">
-                Cadangan tautan langsung dari arsip pengiriman pesanan Anda.
+                Tautan unduhan langsung yang tersimpan permanen di Server Resmi untuk modul aktif Anda.
+              </p>
+              {serverResmiDownloads.length > 0 ? (
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  {serverResmiDownloads.map((item, idx) => (
+                    <div
+                      key={`srv-${item.url}-${idx}`}
+                      className="flex flex-col justify-between gap-3 rounded-xl border border-emerald-200/80 bg-[#F2F7F4] p-4 dark:border-emerald-800 dark:bg-[#031A12]"
+                    >
+                      <div>
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
+                          Server Resmi
+                        </p>
+                        <p className="mt-1 break-all text-xs font-semibold text-slate-900 dark:text-white">
+                          {item.filename}
+                        </p>
+                      </div>
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#065F46]"
+                      >
+                        <Download className="h-4 w-4" />
+                        <span>Unduh dari Server Resmi</span>
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 dark:border-emerald-900/70 dark:bg-[#031A12] dark:text-emerald-200/75">
+                  Tautan arsip Server Resmi belum terlampir untuk lisensi ini. Gunakan tombol{' '}
+                  <strong>Unduh Excel (.xlsm)</strong> di atas untuk langsung mendapatkan file terbaru sesuai modul aktif Anda.
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Bagian 3: Cadangan Google Drive (bila tersedia) */}
+          {canDirectDownload && portalCfg.showArchiveLinks && googleDriveDownloads.length > 0 && (
+            <section className="rounded-xl border border-emerald-200 bg-white p-5 dark:border-emerald-800/80 dark:bg-[#062117]">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Cadangan Google Drive ({googleDriveDownloads.length} file)
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-emerald-200/75">
+                Tautan cadangan tambahan dari Google Drive untuk lisensi Anda.
               </p>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                {safeArchiveDownloads.map((item, idx) => (
+                {googleDriveDownloads.map((item, idx) => (
                   <div
-                    key={`${item.url}-${idx}`}
+                    key={`drv-${item.url}-${idx}`}
                     className="flex flex-col justify-between gap-3 rounded-xl border border-emerald-200/80 bg-[#F2F7F4] p-4 dark:border-emerald-800 dark:bg-[#031A12]"
                   >
                     <div>
                       <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
-                        {item.source}
+                        Google Drive
                       </p>
                       <p className="mt-1 break-all text-xs font-semibold text-slate-900 dark:text-white">
                         {item.filename}
@@ -824,7 +890,7 @@ export const BuyerRedownloadPortalView: React.FC<BuyerRedownloadPortalViewProps>
                       className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-emerald-700 bg-white px-4 py-2 text-xs font-semibold text-[#064E3B] transition-colors hover:bg-emerald-50 dark:border-emerald-600 dark:bg-[#062117] dark:text-emerald-200 dark:hover:bg-emerald-900/50"
                     >
                       <Download className="h-4 w-4" />
-                      <span>Unduh via {item.source}</span>
+                      <span>Unduh via Google Drive</span>
                       <ExternalLink className="h-3.5 w-3.5" />
                     </a>
                   </div>

@@ -2,7 +2,7 @@
 
 > Where Math Comes Alive — Media pembelajaran matematika interaktif berbasis Microsoft Excel VBA untuk guru, siswa, sekolah, dan tim MGMP di Indonesia, lengkap dengan katalog modul digital, pemesanan resmi, dan manajemen lisensi tahunan.
 
-AHA MATH LAB (versi v1.7.0) dikembangkan oleh Dominicus Ponco Wibowo, S.Pd dan Antonius Seno Pratomo, S.Kom. Pengguna dapat memasukkan data, mencoba berbagai kemungkinan, mengamati perubahan visual secara langsung, dan menemukan sendiri konsep matematikanya melalui lembar kerja Excel VBA yang terlindungi lisensi resmi.
+AHA MATH LAB (versi v1.8.0) dikembangkan oleh Dominicus Ponco Wibowo, S.Pd dan Antonius Seno Pratomo, S.Kom. Pengguna dapat memasukkan data, mencoba berbagai kemungkinan, mengamati perubahan visual secara langsung, dan menemukan sendiri konsep matematikanya melalui lembar kerja Excel VBA yang terlindungi lisensi resmi.
 
 Situs ini menggunakan Bahasa Indonesia (`id-ID`) dan menyediakan informasi publik seputar katalog modul, harga, cara pemesanan, panduan penggunaan, layanan perpanjangan mandiri, serta kontak dukungan resmi (`admin@aha-mathlab.com`).
 

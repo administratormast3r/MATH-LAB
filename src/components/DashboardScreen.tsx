@@ -7,8 +7,10 @@ import {
   CheckCircle2,
   ChevronDown,
   Code2,
+  Copy,
   CreditCard,
   Database,
+  ExternalLink,
   DownloadCloud,
   Eye,
   EyeOff,
@@ -99,6 +101,7 @@ import {
   syncDatabaseStructure,
   toggleLicenseLabAccess,
   toggleLicenseStatus,
+  toWhatsappWaMeNumber,
   triggerAutoExpiryReminders,
   updateAppUser,
   updateAppUserRole,
@@ -274,6 +277,16 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   const [errorBanner, setErrorBanner] = useState('');
   const [toastMessage, setToastMessage] = useState('');
+  const [emailFailurePopup, setEmailFailurePopup] = useState<{
+    title: string;
+    order: PurchaseOrder;
+    licenseKey?: string;
+    errorDetail: string;
+    orderConfirmed: boolean;
+    fileUrls: string[];
+  } | null>(null);
+  const [emailFailureCopied, setEmailFailureCopied] = useState(false);
+  const [emailFailureResending, setEmailFailureResending] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<LicenseFilter>('all');
@@ -1172,12 +1185,38 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         adminUsername: session.username,
         catatan_admin: catatanAdmin,
       });
-      showToast(res.message);
+      if (res.emailSent === false) {
+        setEmailFailurePopup({
+          title: 'Gagal Mengirim Email Validasi Pembayaran',
+          order: res.order,
+          licenseKey: res.order.license_key || undefined,
+          errorDetail:
+            res.emailError ||
+            'Email konfirmasi pembayaran tidak terkirim. Periksa deployment Code.gs v1.8.0 dan izin MailApp.',
+          orderConfirmed: false,
+          fileUrls: String(res.order.file_modul_url || '')
+            .split(/[\r\n]+/)
+            .map((u) => u.trim())
+            .filter(Boolean),
+        });
+      } else {
+        showToast(res.message);
+      }
       await refreshOrders();
     } catch (err) {
-      setErrorBanner(
-        err instanceof Error ? err.message : 'Gagal memvalidasi pesanan dan pembayaran.'
-      );
+      const msg = err instanceof Error ? err.message : 'Gagal memvalidasi pesanan dan pembayaran.';
+      setErrorBanner(msg);
+      setEmailFailurePopup({
+        title: 'Gagal Memvalidasi & Mengirim Pesan Pembayaran',
+        order,
+        licenseKey: order.license_key || undefined,
+        errorDetail: msg,
+        orderConfirmed: false,
+        fileUrls: String(order.file_modul_url || '')
+          .split(/[\r\n]+/)
+          .map((u) => u.trim())
+          .filter(Boolean),
+      });
     }
   };
 
@@ -1211,10 +1250,58 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         driveModulFiles,
         hostingerModulFiles,
       });
-      showToast(res.message);
+      if (!res.emailSent) {
+        const mergedUrls = Array.from(
+          new Set(
+            [
+              ...String(res.order.file_modul_url || '').split(/[\r\n]+/),
+              ...String(driveModulUrl || '').split(/[\r\n]+/),
+              ...String(hostingerModulUrl || '').split(/[\r\n]+/),
+              ...(driveModulFiles || []).map((f) => f.url),
+              ...(hostingerModulFiles || []).map((f) => f.url),
+            ]
+              .map((u) => u.trim())
+              .filter(Boolean)
+          )
+        );
+        setEmailFailurePopup({
+          title: 'Gagal Mengirim Pesan Konfirmasi, File & Link Download',
+          order: res.order,
+          licenseKey: res.licenseKey || res.order.license_key || undefined,
+          errorDetail:
+            res.emailError ||
+            'Pesan konfirmasi pembayaran beserta file & link download gagal dikirim ke pembeli.',
+          orderConfirmed: true,
+          fileUrls: mergedUrls,
+        });
+      } else {
+        showToast(res.message);
+      }
       await loadDashboard();
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Gagal mengonfirmasi pembelian.');
+      const msg = err instanceof Error ? err.message : 'Gagal mengonfirmasi pembelian.';
+      setErrorBanner(msg);
+      const fallbackUrls = Array.from(
+        new Set(
+          [
+            ...String(fileModulUrl || '').split(/[\r\n]+/),
+            ...String(driveModulUrl || '').split(/[\r\n]+/),
+            ...String(hostingerModulUrl || '').split(/[\r\n]+/),
+            ...(driveModulFiles || []).map((f) => f.url),
+            ...(hostingerModulFiles || []).map((f) => f.url),
+          ]
+            .map((u) => u.trim())
+            .filter(Boolean)
+        )
+      );
+      setEmailFailurePopup({
+        title: 'Gagal Mengirim Konfirmasi Pembayaran & File Modul',
+        order,
+        licenseKey: customLicenseKey || order.license_key || undefined,
+        errorDetail: msg,
+        orderConfirmed: false,
+        fileUrls: fallbackUrls,
+      });
     }
   };
 
@@ -1295,14 +1382,37 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const handleResendOrderEmail = async (order: PurchaseOrder) => {
     try {
       const res = await resendOrderEmail(session.mode, gasUrl, order, true);
-      if (res.success) {
+      if (res.success && res.emailSent !== false) {
         showToast(res.message);
       } else {
         setErrorBanner(res.message);
+        setEmailFailurePopup({
+          title: 'Gagal Mengirim Ulang Email Pesanan',
+          order,
+          licenseKey: order.license_key || undefined,
+          errorDetail: res.emailError || res.message,
+          orderConfirmed: order.status === 'Dikonfirmasi',
+          fileUrls: String(order.file_modul_url || '')
+            .split(/[\r\n]+/)
+            .map((u) => u.trim())
+            .filter(Boolean),
+        });
       }
       await refreshOrders();
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Gagal mengirim ulang email pesanan.');
+      const msg = err instanceof Error ? err.message : 'Gagal mengirim ulang email pesanan.';
+      setErrorBanner(msg);
+      setEmailFailurePopup({
+        title: 'Gagal Mengirim Ulang Email Pesanan',
+        order,
+        licenseKey: order.license_key || undefined,
+        errorDetail: msg,
+        orderConfirmed: order.status === 'Dikonfirmasi',
+        fileUrls: String(order.file_modul_url || '')
+          .split(/[\r\n]+/)
+          .map((u) => u.trim())
+          .filter(Boolean),
+      });
     }
   };
 
@@ -1778,7 +1888,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     },
     database: {
       title: 'Pengaturan · Database',
-      subtitle: 'Koneksi Google Sheets 10 tab, Code.gs v1.7.0, kesehatan sistem & backup manual',
+      subtitle: 'Koneksi Google Sheets 10 tab, Code.gs v1.8.0, kesehatan sistem & backup manual',
     },
     chat: {
       title: 'Chat Pengunjung AHA-MathLab',
@@ -3735,6 +3845,195 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             </div>
           </div>
         )}
+
+        {emailFailurePopup && (() => {
+          const popupOrder = emailFailurePopup.order;
+          const waPhone = toWhatsappWaMeNumber(popupOrder.no_whatsapp);
+          const fallbackLines = [
+            `Halo ${popupOrder.nama_pembeli},`,
+            `Pesanan Anda (${popupOrder.order_id}) untuk ${popupOrder.nama_modul || popupOrder.paket_nama} telah dikonfirmasi.`,
+            ...(emailFailurePopup.licenseKey ? [`Kode Lisensi: ${emailFailurePopup.licenseKey}`] : []),
+            ...(emailFailurePopup.fileUrls.length > 0
+              ? ['Link Download File:', ...emailFailurePopup.fileUrls]
+              : []),
+            `Portal Unduh Ulang: ${typeof window !== 'undefined' ? `${window.location.origin}/unduh` : 'https://aha-mathlab.com/unduh'}`,
+          ].join('\n');
+          return (
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="email-failure-popup-title"
+              className="fixed inset-0 z-[110] flex items-center justify-center bg-[#031A12]/80 p-4 backdrop-blur-sm"
+            >
+              <div className="w-full max-w-lg rounded-2xl border border-rose-300 bg-white p-6 shadow-2xl dark:border-rose-800 dark:bg-[#062117]">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300">
+                      <AlertTriangle className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h2
+                        id="email-failure-popup-title"
+                        className="text-base font-bold text-slate-900 dark:text-white"
+                      >
+                        {emailFailurePopup.title}
+                      </h2>
+                      <p className="mt-0.5 text-xs text-slate-600 dark:text-emerald-100/75">
+                        Pesanan <span className="font-mono font-semibold">{popupOrder.order_id}</span> ·{' '}
+                        {popupOrder.nama_pembeli} ({popupOrder.email_pembeli})
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Tutup peringatan"
+                    onClick={() => setEmailFailurePopup(null)}
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-emerald-200 dark:hover:bg-emerald-900/60"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {emailFailurePopup.orderConfirmed ? (
+                  <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-100">
+                    <strong>Penting:</strong> Pembayaran sudah berstatus <strong>Dikonfirmasi</strong>
+                    {emailFailurePopup.licenseKey ? (
+                      <>
+                        {' '}dan kode lisensi{' '}
+                        <code className="font-mono font-bold">{emailFailurePopup.licenseKey}</code>{' '}
+                        sudah aktif di database. Anda tidak perlu menerbitkan lisensi ulang.
+                      </>
+                    ) : (
+                      '.'
+                    )}
+                  </div>
+                ) : (
+                  <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-900 dark:border-rose-900/70 dark:bg-rose-950/50 dark:text-rose-100">
+                    Proses pengiriman konfirmasi pembayaran belum berhasil diselesaikan. Periksa detail kesalahan di bawah lalu coba lagi.
+                  </div>
+                )}
+
+                <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-800 dark:border-emerald-800 dark:bg-[#031A12] dark:text-emerald-100">
+                  <p className="font-bold text-rose-700 dark:text-rose-300">Detail Kegagalan:</p>
+                  <p className="mt-1 break-words leading-relaxed">{emailFailurePopup.errorDetail}</p>
+                </div>
+
+                {emailFailurePopup.fileUrls.length > 0 && (
+                  <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs dark:border-emerald-800 dark:bg-[#031A12]">
+                    <p className="font-bold text-emerald-900 dark:text-emerald-300">
+                      Link Download File Tersedia:
+                    </p>
+                    <ul className="mt-1.5 space-y-1">
+                      {emailFailurePopup.fileUrls.map((url, idx) => (
+                        <li key={`${url}-${idx}`} className="truncate">
+                          <a
+                            href={url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-medium text-emerald-800 underline hover:text-emerald-950 dark:text-emerald-300"
+                          >
+                            <ExternalLink className="h-3 w-3 shrink-0" />
+                            <span className="truncate">{url}</span>
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(fallbackLines);
+                        setEmailFailureCopied(true);
+                        setTimeout(() => setEmailFailureCopied(false), 1800);
+                      } catch {
+                        // ignore clipboard error
+                      }
+                    }}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-emerald-800 dark:bg-[#092C1F] dark:text-emerald-100"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>{emailFailureCopied ? 'Pesan Tersalin' : 'Salin Pesan Manual'}</span>
+                  </button>
+                  {waPhone && (
+                    <a
+                      href={`https://wa.me/${waPhone}?text=${encodeURIComponent(fallbackLines)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      <span>Kirim via WA</span>
+                    </a>
+                  )}
+                  {emailFailurePopup.orderConfirmed && (
+                    <button
+                      type="button"
+                      disabled={emailFailureResending}
+                      onClick={async () => {
+                        setEmailFailureResending(true);
+                        try {
+                          const resendRes = await resendOrderEmail(
+                            session.mode,
+                            gasUrl,
+                            popupOrder,
+                            true
+                          );
+                          await refreshOrders();
+                          if (resendRes.success && resendRes.emailSent !== false) {
+                            showToast(resendRes.message);
+                            setEmailFailurePopup(null);
+                          } else {
+                            setEmailFailurePopup((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    errorDetail: resendRes.emailError || resendRes.message,
+                                  }
+                                : null
+                            );
+                          }
+                        } catch (err) {
+                          setEmailFailurePopup((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  errorDetail:
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Gagal mengirim ulang email.',
+                                }
+                              : null
+                          );
+                        } finally {
+                          setEmailFailureResending(false);
+                        }
+                      }}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#065F46] disabled:opacity-60"
+                    >
+                      {emailFailureResending ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Mail className="h-3.5 w-3.5" />
+                      )}
+                      <span>{emailFailureResending ? 'Mengirim...' : 'Kirim Ulang Email'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setEmailFailurePopup(null)}
+                    className="inline-flex min-h-[38px] items-center rounded-lg bg-rose-700 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-800"
+                  >
+                    Tutup
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {isPushingData && (
           <div

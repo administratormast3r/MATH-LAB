@@ -1641,7 +1641,7 @@ export async function pushDataToDatabase(
         success: true,
         syncedAt,
         message:
-          'Struktur database diselaraskan. Perbarui & Deploy Code.gs v1.7.0 agar fitur sync_push penuh aktif.',
+          'Struktur database diselaraskan. Perbarui & Deploy Code.gs v1.8.0 agar fitur sync_push penuh aktif.',
       };
     }
     throw new Error(res.message || 'Gagal mengirim data ke database Google Sheets.');
@@ -3194,7 +3194,7 @@ export function downloadEmptyExcelDatabaseTemplate(): void {
       DEFAULT_ROLE_PERMISSIONS
     ),
   });
-  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v1.7.0.xlsx');
+  XLSX.writeFile(wb, 'Template_Kosong_Database_AHA_MATH_LAB_v1.8.0.xlsx');
 }
 
 function readLocalChatRowsForBackup(): string[][] {
@@ -3343,7 +3343,7 @@ export function exportFullDatabaseToExcel(payload: {
     ),
     chatRows: readLocalChatRowsForBackup(),
   });
-  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v1.7.0_${formatTodayDate()}.xlsx`);
+  XLSX.writeFile(wb, `Backup_Database_AHA_MATH_LAB_v1.8.0_${formatTodayDate()}.xlsx`);
 }
 
 export function downloadEmptyCsvTemplate(): void {
@@ -3751,7 +3751,7 @@ export async function createPurchaseOrder(
       adminNotifyError = String(gasRes.data.admin_notify_error || '').trim();
       if (!emailSent && !emailError) {
         emailError =
-          'Email tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.7.0 sudah di-deploy dan izin MailApp disetujui (jalankan setupDatabase).';
+          'Email tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.8.0 sudah di-deploy dan izin MailApp disetujui (jalankan setupDatabase).';
       }
     } else {
       emailError = gasRes.error;
@@ -3879,7 +3879,7 @@ export async function submitOrderPayment(
       adminNotifyError = String(gasRes.data.admin_notify_error || '').trim();
       if (!emailSent && !emailError) {
         emailError =
-          'Email konfirmasi tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.7.0 sudah di-deploy dan izin MailApp disetujui.';
+          'Email konfirmasi tidak terkirim oleh server Apps Script. Pastikan Code.gs v1.8.0 sudah di-deploy dan izin MailApp disetujui.';
       }
     } else {
       emailError = gasRes.error;
@@ -3988,7 +3988,7 @@ export async function confirmOrderPaymentOnlyByAdmin(
       emailSent = Boolean(gasRes.data.email_sent);
       emailError = String(gasRes.data.email_error || '').trim();
       if (!emailSent && !emailError) {
-        emailError = 'Email validasi tidak terkirim. Pastikan Code.gs v1.7.0 di-deploy & MailApp diizinkan.';
+        emailError = 'Email validasi tidak terkirim. Pastikan Code.gs v1.8.0 di-deploy & MailApp diizinkan.';
       }
     } else {
       emailError = gasRes.error;
@@ -4242,10 +4242,18 @@ export async function confirmOrderByAdmin(
     : selectedModes.includes('drive')
     ? 'drive'
     : 'hostinger';
-  const primaryFileUrl =
-    resolvedDriveFiles[0]?.url ||
-    resolvedHostingerFiles[0]?.url ||
-    safeLegacyFileModulUrl;
+  const allSavedFileUrls = Array.from(
+    new Set(
+      [
+        ...resolvedDriveFiles.map((f) => f.url),
+        ...resolvedHostingerFiles.map((f) => f.url),
+        ...parseFileUrlsText(safeLegacyFileModulUrl),
+      ]
+        .map((u) => String(u || '').trim())
+        .filter(Boolean)
+    )
+  );
+  const primaryFileUrl = allSavedFileUrls.join('\n');
 
   const now = formatNowTimestamp();
   let confirmedOrder = normalizeOrderRecord({
@@ -4336,7 +4344,7 @@ export async function confirmOrderByAdmin(
       emailSent = Boolean(gasRes.data.email_sent);
       emailError = String(gasRes.data.email_error || '').trim();
       if (!emailSent && !emailError) {
-        emailError = 'Email lisensi tidak terkirim. Pastikan Code.gs v1.7.0 sudah di-deploy & MailApp diizinkan.';
+        emailError = 'Email lisensi tidak terkirim. Pastikan Code.gs v1.8.0 sudah di-deploy & MailApp diizinkan.';
       }
     } else {
       emailError = gasRes.error;
@@ -4404,7 +4412,7 @@ export async function testGasEmailDelivery(
         res?.message ||
         (ok
           ? `Email uji berhasil dikirim ke ${recipient}.`
-          : `Gagal mengirim email uji: ${res?.error || 'Pastikan Code.gs v1.7.0 sudah di-deploy dan izin MailApp disetujui.'}`),
+          : `Gagal mengirim email uji: ${res?.error || 'Pastikan Code.gs v1.8.0 sudah di-deploy dan izin MailApp disetujui.'}`),
     };
   } catch (err) {
     return {
@@ -4515,7 +4523,7 @@ export async function resendOrderEmail(
     emailError: emailError || undefined,
     message: emailSent
       ? `Email untuk ${order.order_id} berhasil dikirim ulang ke ${order.email_pembeli}.`
-      : `Gagal mengirim ulang email: ${emailError || 'Periksa izin MailApp dan deploy ulang Code.gs v1.7.0.'}`,
+      : `Gagal mengirim ulang email: ${emailError || 'Periksa izin MailApp dan deploy ulang Code.gs v1.8.0.'}`,
   };
 }
 
@@ -5353,7 +5361,10 @@ function isSafeClientDownloadUrl(url: string): boolean {
     return true;
   }
   const pathPart = s.split(/[?#]/)[0];
-  return Boolean(pathPart && !pathPart.endsWith('/') && /\.(xlsm|xlsx|zip)$/i.test(pathPart));
+  if (pathPart && !pathPart.endsWith('/') && /\.(xlsm|xlsx|zip)$/i.test(pathPart)) {
+    return true;
+  }
+  return /[?&](file|download|filename)=[^&#]*\.(xlsm|xlsx|zip)(?:&|$)/i.test(s);
 }
 
 function extractClientDownloadLabel(url: string, fallback = 'File Modul (.xlsm)'): string {
@@ -5488,7 +5499,7 @@ export async function buyerRedownloadByLicenseAndEmail(
         success: false,
         found: false,
         message:
-          'Endpoint Portal Unduh Ulang belum aktif di Google Apps Script. Mohon perbarui & Deploy Code.gs v1.7.0.',
+          'Endpoint Portal Unduh Ulang belum aktif di Google Apps Script. Mohon perbarui & Deploy Code.gs v1.8.0.',
         downloads: [],
       };
     }
@@ -5935,7 +5946,7 @@ export async function backupGoogleSheetsNow(
       return {
         success: false,
         message:
-          'Endpoint backup_spreadsheet belum tersedia di Code.gs yang sedang aktif. Salin & Deploy New Version Code.gs v1.7.0 terlebih dahulu.',
+          'Endpoint backup_spreadsheet belum tersedia di Code.gs yang sedang aktif. Salin & Deploy New Version Code.gs v1.8.0 terlebih dahulu.',
       };
     }
 

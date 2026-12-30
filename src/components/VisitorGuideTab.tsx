@@ -141,6 +141,13 @@ const VISITOR_SCREENSHOTS: VisitorGuideShot[] = [
       'File modul disembunyikan sampai Kode Lisensi & Email lolos verifikasi, unduh otomatis Excel VBA (.xlsm) v1.7.0, pembatasan percobaan gagal otomatis (default 5x / 15 menit), serta pencatatan log unduh ulang bertopeng email (Code.gs v1.7.0).',
     src: '/screenshots/24-rilis-v170.svg',
   },
+  {
+    id: 'v180',
+    title: '9. Pembaruan v1.8.0: Link Server Resmi & Popup Gagal Kirim',
+    caption:
+      'Portal Unduh Ulang (/unduh) fokus pada Kode Lisensi & Email tanpa tab cari pesanan, menampilkan Link Unduh dari Server Resmi + Cadangan Google Drive, dilengkapi popup peringatan gagal kirim email konfirmasi pembayaran beserta aksi Salin Pesan, WhatsApp, dan Kirim Ulang (Code.gs v1.8.0 & Excel VBA v1.8.0).',
+    src: '/screenshots/25-rilis-v180.svg',
+  },
 ];
 
 export const VisitorGuideTab: React.FC<VisitorGuideTabProps> = ({

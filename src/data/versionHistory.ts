@@ -5,9 +5,22 @@ export interface VersionEntry {
   changes: string[];
 }
 
-export const APP_VERSION = 'v1.7.0';
+export const APP_VERSION = 'v1.8.0';
 
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: 'v1.8.0',
+    date: '2026-12-30',
+    title:
+      'AHA MATH LAB v1.8.0 & Code.gs v1.8.0 — Popup Gagal Kirim Email Konfirmasi, Link Server Resmi di Portal Unduh Ulang & VBA v1.8.0',
+    changes: [
+      'Menambahkan popup peringatan jelas (dialog modal) saat pengiriman pesan konfirmasi pembayaran beserta file Excel & link download gagal dikirim (termasuk detail kesalahan, penanda apakah lisensi sudah aktif agar tidak duplikat, tombol Salin Pesan Manual, Kirim via WA, dan Kirim Ulang Email).',
+      'Menyederhanakan tampilan Portal Unduh Ulang Modul (/unduh & /portal) dengan menghapus pencarian/label berbasis Order ID agar murni memakai verifikasi ganda Kode Lisensi + Email.',
+      'Memperbaiki penyimpanan multi-sumber link file (Google Drive & Server Resmi sekaligus) pada kolom Pembelian.File_Modul_URL serta selalu menggabungkan link resmi dari tab Prefix_Lisensi pada endpoint buyer_redownload.',
+      'Menambahkan bagian khusus "Link Unduh dari Server Resmi" (terpisah jelas dari Cadangan Google Drive) di Portal Unduh Ulang Modul lengkap dengan dukungan URL unduhan berparameter query.',
+      'Memperbarui Google Apps Script (Code.gs v1.8.0), 4 flag pengaturan setupDatabase() pada Google Sheets 10 tab & Template_..._v1.8.0.xlsx, generator Excel VBA (.xlsm/.vbs/.bas) v1.8.0, tangkapan layar SVG baru (25-rilis-v180.svg), Buku Panduan, Ekspor PDF, dan README.md.',
+    ],
+  },
   {
     version: 'v1.7.0',
     date: '2026-12-29',

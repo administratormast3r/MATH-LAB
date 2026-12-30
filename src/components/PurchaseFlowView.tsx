@@ -659,6 +659,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>Perpanjang Masa Aktif</span>
               </button>
+              {subView !== 'portal' && (
               <button
                 type="button"
                 onClick={() => {
@@ -681,6 +682,7 @@ export const PurchaseFlowView: React.FC<PurchaseFlowViewProps> = ({
                 <Search className="h-3.5 w-3.5" />
                 <span>Cek Status Pesanan</span>
               </button>
+              )}
               {siteConfig.redownloadPortal?.enabled !== false && (
                 <button
                   type="button"

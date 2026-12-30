@@ -757,7 +757,7 @@ End Sub
 }
 
 /**
- * Menghasilkan file Excel (.xls) untuk AHA GEO LAB (v1.7.0):
+ * Menghasilkan file Excel (.xls) untuk AHA GEO LAB (v1.8.0):
  * - Sheet utama: Dashboard aplikasi modern berisi 5 modul Transformasi Geometri
  * - 5 Sheet rumus interaktif:
  *     1_Transformasi_Titik
@@ -779,7 +779,7 @@ export function downloadGeoLabExcelStarterWithVba(gasWebAppUrl: string): void {
    <Row ss:Height="10"><Cell ss:MergeAcross="11" ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell></Row>
    <Row ss:Height="28">
     <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
-    <Cell ss:MergeAcross="6" ss:StyleID="TopBarTitle"><Data ss:Type="String">AHA GEO LAB — Transformasi Geometri Interaktif (v1.7.0)</Data></Cell>
+    <Cell ss:MergeAcross="6" ss:StyleID="TopBarTitle"><Data ss:Type="String">AHA GEO LAB — Transformasi Geometri Interaktif (v1.8.0)</Data></Cell>
     <Cell ss:MergeAcross="3" ss:StyleID="TopBarBadgePending" ss:Formula="=IF(AHA_GEO_LAB!C6=&quot;BELUM DIVERIFIKASI&quot;,&quot;STATUS: BELUM AKTIF&quot;,&quot;STATUS: &quot;&amp;AHA_GEO_LAB!C6)"><Data ss:Type="String">STATUS: BELUM AKTIF</Data></Cell>
    </Row>
    <Row ss:Height="20">
@@ -1423,7 +1423,7 @@ export function downloadGeoLabExcelStarterWithVba(gasWebAppUrl: string): void {
 
   const licenseSheetRows = `
    <Row ss:Height="30">
-    <Cell ss:MergeAcross="3" ss:StyleID="TopBarTitle"><Data ss:Type="String">AHA GEO LAB — LEMBAR KONTROL LISENSI INTERNAL (v1.7.0)</Data></Cell>
+    <Cell ss:MergeAcross="3" ss:StyleID="TopBarTitle"><Data ss:Type="String">AHA GEO LAB — LEMBAR KONTROL LISENSI INTERNAL (v1.8.0)</Data></Cell>
    </Row>
    <Row ss:Height="20">
     <Cell ss:MergeAcross="3" ss:StyleID="SubBar"><Data ss:Type="String">Sheet ini disembunyikan (VeryHidden) &amp; terproteksi penuh agar tidak dapat diakses atau diedit pengguna</Data></Cell>
@@ -1816,7 +1816,7 @@ export function downloadGeoLabExcelStarterWithVba(gasWebAppUrl: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'AHA_GEO_LAB_Excel_VBA_v1.7.0.xls';
+  a.download = 'AHA_GEO_LAB_Excel_VBA_v1.8.0.xls';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -1841,7 +1841,7 @@ export function downloadGeoLabAutoXlsmBuilderVbs(gasWebAppUrl: string): void {
     .join(' & vbCrLf & _\r\n    ');
 
   const vbs = `' ============================================================================
-' AHA GEO LAB - Auto Builder File Excel Macro (.XLSM) v1.7.0
+' AHA GEO LAB - Auto Builder File Excel Macro (.XLSM) v1.8.0
 ' Klik ganda file ini di Windows untuk otomatis membuat file:
 '   AHA_GEO_LAB_Protected.xlsm
 ' Fitur:
@@ -1993,7 +1993,7 @@ wsDash.Range("A1:M30").VerticalAlignment = -4108
 wsDash.Rows(2).RowHeight = 28
 wsDash.Rows(3).RowHeight = 20
 wsDash.Range("B2:H2").Merge
-wsDash.Range("B2").Value = "AHA GEO LAB - Transformasi Geometri Interaktif (v1.7.0)"
+wsDash.Range("B2").Value = "AHA GEO LAB - Transformasi Geometri Interaktif (v1.8.0)"
 wsDash.Range("B2:H2").Interior.Color = RGB(15, 23, 42)
 wsDash.Range("B2").Font.Size = 13
 wsDash.Range("B2").Font.Bold = True
@@ -2437,7 +2437,7 @@ wsLic.Columns("D").ColumnWidth = 34
 
 wsLic.Rows(1).RowHeight = 30
 wsLic.Range("A1:D1").Merge
-wsLic.Range("A1").Value = "AHA GEO LAB - LEMBAR KONTROL LISENSI INTERNAL (v1.7.0)"
+wsLic.Range("A1").Value = "AHA GEO LAB - LEMBAR KONTROL LISENSI INTERNAL (v1.8.0)"
 wsLic.Range("A1:D1").Interior.Color = RGB(15, 23, 42)
 wsLic.Range("A1").Font.Name = "Segoe UI"
 wsLic.Range("A1").Font.Size = 13

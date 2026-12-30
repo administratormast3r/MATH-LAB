@@ -193,11 +193,11 @@ function drawPdfScreenshotCard(
     doc.setFont('courier', 'bold');
     doc.setFontSize(5.5);
     doc.setTextColor(110, 231, 183);
-    doc.text(`Code.gs v1.7.0 (App ${APP_VERSION}) · 10 Tab`, bx + 2, by + 12);
+    doc.text(`Code.gs v1.8.0 (App ${APP_VERSION}) · 10 Tab`, bx + 2, by + 12);
     doc.setTextColor(226, 232, 240);
     doc.setFont('courier', 'normal');
     doc.text('Lisensi(16) Pembelian(30) + Histori_Penggunaan', bx + 2, by + 16.5);
-    doc.text('Template_Kosong_Database_AHA_MATH_LAB_v1.7.0.xlsx', bx + 2, by + 20.5);
+    doc.text('Template_Kosong_Database_AHA_MATH_LAB_v1.8.0.xlsx', bx + 2, by + 20.5);
   } else {
     const labs = [
       'Template.xlsx',
@@ -734,7 +734,7 @@ export function exportRoleGuideAndDocsPdf(
     margin: { left: margin, right: margin },
     head: [['Komponen Sistem', 'Konfigurasi & Keterangan']],
     body: [
-      ['Versi Aplikasi & Code.gs', `Aplikasi ${APP_VERSION} · Google Apps Script Code.gs v1.7.0`],
+      ['Versi Aplikasi & Code.gs', `Aplikasi ${APP_VERSION} · Google Apps Script Code.gs v1.8.0`],
       ['Pembuat & Pengembang', 'Dominicus Ponco Wibowo, S.Pd & Antonius Seno Pratomo, S.Kom'],
       ['Harga, Promo & Bundling', 'Rp 100.000 / modul / tahun + info Paket Bundling & Cek Kode Promo di halaman /harga'],
       ['Metode Pembayaran', 'Bank BCA 7640 7979 11 a/n Dominiscus Ponco Wibowo (aktif default) + opsi Mandiri, BRI, BNI, QRIS, DANA, GoPay, OVO & kustom'],
@@ -779,7 +779,7 @@ export function exportRoleGuideAndDocsPdf(
       ['Menu Pengguna & Hak Akses', yn(sa.tabs.users), yn(ad.tabs.users)],
       ['Menu Pengaturan (Tampilan, Harga/Promo/Bundling, Bayar, Pengingat, Modul)', yn(sa.tabs.appearance), yn(ad.tabs.appearance)],
       ['Menu Modul Lab (Katalog 4 Lab + Upload Excel Kustom)', yn(sa.tabs.scripts), yn(ad.tabs.scripts)],
-      [`Menu Database 10 Tab & Code.gs v1.7.0`, yn(sa.tabs.database), yn(ad.tabs.database)],
+      [`Menu Database 10 Tab & Code.gs v1.8.0`, yn(sa.tabs.database), yn(ad.tabs.database)],
       ['Menu Buku Panduan, Tentang Aplikasi & Tangkapan Layar', yn(sa.tabs.guide), yn(ad.tabs.guide)],
       ['Tambah / Bulk Generator & Import 50 Lisensi', yn(sa.actions.can_add_license), yn(ad.actions.can_add_license)],
       ['Edit Data, Modul LAB Aktif & Siklus Tahunan', yn(sa.actions.can_edit_license), yn(ad.actions.can_edit_license)],
@@ -861,8 +861,8 @@ export function exportRoleGuideAndDocsPdf(
     },
     {
       v: 'database',
-      title: `Gambar 5: Database 10 Tab & Code.gs v1.7.0`,
-      cap: `Lisensi (16), Pembelian (30), Chat_Pesan (12), Histori_Penggunaan (9), & Template_..._v1.7.0.xlsx.`,
+      title: `Gambar 5: Database 10 Tab & Code.gs v1.8.0`,
+      cap: `Lisensi (16), Pembelian (30), Chat_Pesan (12), Histori_Penggunaan (9), & Template_..._v1.8.0.xlsx.`,
     },
     {
       v: 'lab',
@@ -890,16 +890,16 @@ export function exportRoleGuideAndDocsPdf(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
   doc.setTextColor(15, 23, 42);
-  doc.text(`4. Panduan Operasional ${APP_VERSION} (Code.gs v1.7.0)`, margin, y2);
+  doc.text(`4. Panduan Operasional ${APP_VERSION} (Code.gs v1.8.0)`, margin, y2);
   y2 += 5;
 
   const steps = [
-    '• Portal Unduh Ulang Pembeli (/unduh): File modul disembunyikan sebelum verifikasi ganda Kode Lisensi + Email berhasil, kemudian otomatis mengunduh file Excel VBA (.xlsm) v1.7.0.',
-    '• Rate Limit & Log Unduh Ulang (v1.7.0): Percobaan gagal dibatasi (default 5x / 15 menit dengan hitung mundur) dan setiap percobaan dicatat dengan email bertopeng ke Log_Aktivitas (Device_ID = PORTAL-UNDUH).',
+    '• Popup Gagal Kirim Email Konfirmasi (v1.8.0): Bila pengiriman email konfirmasi pembayaran beserta file/link download gagal, muncul popup peringatan berisi detail galat, link unduhan, tombol Salin Pesan Manual, Kirim via WA, dan Kirim Ulang Email.',
+    '• Portal Unduh Ulang Pembeli (/unduh): Tab cari berdasarkan pesanan dihapus agar fokus pada verifikasi ganda Kode Lisensi + Email. Kini menampilkan Link Unduh dari Server Resmi + Cadangan Google Drive secara utuh (multi-sumber disimpan penuh & merge Prefix_Lisensi kolom E).',
+    '• Rate Limit & Log Unduh Ulang: Percobaan gagal dibatasi (default 5x / 15 menit dengan hitung mundur) dan setiap percobaan dicatat dengan email bertopeng ke Log_Aktivitas (Device_ID = PORTAL-UNDUH).',
     '• Pengaturan Portal Unduh Ulang: Kelola tampilan, unduh otomatis, rate limit, dan pantau tabel Riwayat Unduh Ulang Terbaru di menu mandiri Pengaturan > Portal Unduh Ulang (get_redownload_logs).',
-    '• Backup Manual & Panel Kesehatan Sistem: Gunakan "Backup Sekarang" (Drive AHA_MATH_LAB_Backups) dan "Periksa Kesehatan Sistem" di Pengaturan > Database untuk sinkronisasi versi Code.gs.',
-    '• Excel VBA v1.7.0: Aktivasi manual pembeli, sheet Panduan_Unblock, password admin bertopeng (****) dengan tombol Lihat/Tutup, dan tombol Ganti Lisensi aktif.',
-    `• Update Google Apps Script (Code.gs v1.7.0) & Spreadsheet 10 Tab: Salin Code.gs v1.7.0, jalankan setupDatabase() (menambahkan 6 flag pengaturan portal), lalu Deploy > New Version.`,
+    '• Excel VBA v1.8.0 & Format Tanggal: APP_VERSION = "v1.8.0" pada file unduhan & lampiran email, sheet Panduan_Unblock, tombol Ganti Lisensi aktif, serta format tanggal dd MMMM YYYY dan waktu HH:mm:ss.',
+    `• Update Google Apps Script (Code.gs v1.8.0) & Spreadsheet 10 Tab: Salin Code.gs v1.8.0, jalankan setupDatabase() (menambahkan 4 flag baru: confirm_email_failure_popup, portal_server_resmi_links, portal_no_order_search, multi_source_file_urls_saved), lalu Deploy > New Version.`,
   ];
 
   doc.setFont('helvetica', 'normal');

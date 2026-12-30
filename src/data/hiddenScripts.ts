@@ -7,7 +7,7 @@ import { APP_VERSION } from './versionHistory';
  * ============================================================================
  */
 
-export const CODE_GS_VERSION = '1.7.0';
+export const CODE_GS_VERSION = '1.8.0';
 const FALLBACK_SPREADSHEET_URL = 'https://s.id/db-mathlab';
 const FALLBACK_SPREADSHEET_ID = '1Zed4Fee_XTN7DS8Z0yVetfq-nKbLUixY6595IxwBIsk';
 
@@ -51,7 +51,16 @@ export function buildCodeGsScript(spreadsheetUrl?: string): string {
  * @version ${CODE_GS_VERSION} (App ${APP_VERSION})
  *
  * Riwayat Versi Code.gs:
- * - v1.7.0 (Sync App ${APP_VERSION}):
+ * - v1.8.0 (Sync App ${APP_VERSION}):
+ *   - Multi-sumber link unduh file di Pembelian.File_Modul_URL (menyimpan tautan
+ *     Google Drive sekaligus Server Resmi dipisah baris baru, tidak lagi membuang
+ *     link Server Resmi saat Google Drive dipilih).
+ *   - handleBuyerRedownload_ selalu menggabungkan tautan modul resmi dari tab
+ *     Prefix_Lisensi (deduplikasi URL) serta mendukung URL unduhan berparameter
+ *     query (.xlsm/.xlsx/.zip).
+ *   - Sinkronisasi flag setupDatabase() untuk popup gagal kirim konfirmasi email,
+ *     portal tanpa pencarian order, dan tampilan link Server Resmi.
+ * - v1.7.0 (Sync App v1.7.0):
  *   - Keamanan Portal Unduh Ulang (/unduh): pembatasan percobaan verifikasi gagal
  *     (rate limiting anti-brute force via CacheService) serta pencatatan riwayat
  *     unduh ulang ke tab Log_Aktivitas (Device_ID: PORTAL-UNDUH, email disamarkan).
@@ -633,6 +642,10 @@ function setupDatabase(params) {
   upsertSetting_(settingsSheet, 'portal_rate_limit_enabled', 'true');
   upsertSetting_(settingsSheet, 'portal_max_failed_attempts', '5');
   upsertSetting_(settingsSheet, 'portal_lockout_minutes', '15');
+  upsertSetting_(settingsSheet, 'confirm_email_failure_popup', 'true');
+  upsertSetting_(settingsSheet, 'portal_server_resmi_links', 'true');
+  upsertSetting_(settingsSheet, 'portal_no_order_search', 'true');
+  upsertSetting_(settingsSheet, 'multi_source_file_urls_saved', 'true');
   upsertSetting_(settingsSheet, 'vba_formula_hidden', 'true');
   upsertSetting_(settingsSheet, 'vba_anti_copy_move', 'true');
   upsertSetting_(settingsSheet, 'self_service_renewal_enabled', 'true');
@@ -3991,7 +4004,24 @@ function handleConfirmOrder_(params) {
   var hostingerFileLinks = parseFileLinksArray_(params.hostinger_modul_files, params.hostinger_modul_url, isDirectServerFileGas_);
   var safeDriveUrl = driveFileLinks.length > 0 ? driveFileLinks[0].url : '';
   var safeHostingerUrl = hostingerFileLinks.length > 0 ? hostingerFileLinks[0].url : '';
-  var primaryStoredUrl = safeDriveUrl || safeHostingerUrl || safeFileUrl;
+  var allStoredUrlList = [];
+  var seenStoredUrl = {};
+  var pushStoredUrl_ = function(u) {
+    var lines = String(u || '').split(/[\\r\\n]+/);
+    for (var li = 0; li < lines.length; li++) {
+      var trimmed = String(lines[li] || '').trim();
+      if (!trimmed || seenStoredUrl[trimmed]) continue;
+      if (!/^https?:\\/\\//i.test(trimmed) || isDriveFolderUrlGas_(trimmed)) continue;
+      if (isDirectDriveFileGas_(trimmed) || isDirectServerFileGas_(trimmed)) {
+        seenStoredUrl[trimmed] = true;
+        allStoredUrlList.push(trimmed);
+      }
+    }
+  };
+  for (var di = 0; di < driveFileLinks.length; di++) pushStoredUrl_(driveFileLinks[di].url);
+  for (var hi = 0; hi < hostingerFileLinks.length; hi++) pushStoredUrl_(hostingerFileLinks[hi].url);
+  pushStoredUrl_(rawFileUrl);
+  var primaryStoredUrl = allStoredUrlList.join('\\n');
 
   sheet.getRange(rowIdx, 12).setValue('Dikonfirmasi');
   sheet.getRange(rowIdx, 18).setValue(nowStr);
@@ -4235,8 +4265,10 @@ function isSafeBuyerDownloadUrlGas_(url) {
     return true;
   }
   var pathPart = s.split(/[?#]/)[0];
-  if (!pathPart || pathPart.charAt(pathPart.length - 1) === '/') return false;
-  return /\\.(xlsm|xlsx|zip)$/i.test(pathPart);
+  if (pathPart && pathPart.charAt(pathPart.length - 1) !== '/' && /\\.(xlsm|xlsx|zip)$/i.test(pathPart)) {
+    return true;
+  }
+  return /[?&](file|download|filename)=[^&#]*\\.(xlsm|xlsx|zip)(?:&|$)/i.test(s);
 }
 
 function extractFilenameFromUrlGas_(url, fallbackLabel) {
@@ -4464,8 +4496,8 @@ function handleBuyerRedownload_(params) {
   cache.remove(rlKey);
   cache.remove(rlLockKey);
 
-  // Fallback tautan file modul resmi dari tab Prefix_Lisensi bila kolom Pembelian kosong
-  if (collectedUrls.length === 0 && matchedLic.kode_modul) {
+  // Gabungkan tautan file modul resmi dari tab Prefix_Lisensi (baik Google Drive maupun Server Resmi)
+  if (matchedLic.kode_modul) {
     try {
       var prefixSheet = ensureSheetWithHeaders_(ss, SHEET_NAMES.PREFIX, HEADERS.PREFIX);
       if (prefixSheet.getLastRow() >= 2) {
@@ -5755,9 +5787,12 @@ export function buildVbaScript(gasWebAppUrl: string): string {
 
   return `' ============================================================================
 ' AHA MATH LAB — Modul Lisensi & Navigasi Aplikasi VBA (Microsoft Excel)
-' @version 1.7.0
+' @version 1.8.0
 '
 ' Riwayat Versi VBA:
+' - v1.8.0 : Sinkronisasi rilis AHA MATH LAB v1.8.0 (popup gagal kirim email
+'            konfirmasi + file/link, Portal Unduh Ulang tanpa pencarian order,
+'            serta link unduh langsung dari Server Resmi & multi-sumber URL).
 ' - v1.7.0 : Sinkronisasi rilis AHA MATH LAB v1.7.0 (Portal Unduh Ulang otomatis
 '            pasca-verifikasi ganda, rate limit anti-brute force & log unduh ulang).
 '            Tetap menjaga aktivasi lisensi manual, Panduan_Unblock, password admin
@@ -5785,7 +5820,7 @@ export function buildVbaScript(gasWebAppUrl: string): string {
 Option Explicit
 
 Private Const WEB_APP_URL As String = "${safeUrl}"
-Private Const APP_VERSION As String = "v1.7.0"
+Private Const APP_VERSION As String = "v1.8.0"
 Private Const REG_APP As String = "AHAMathLab"
 Private Const REG_SECTION As String = "License"
 Private Const REG_KEY As String = "LicenseKey"
@@ -6529,7 +6564,7 @@ export function downloadExcelStarterWithVba(gasWebAppUrl: string): void {
    <Row ss:Height="10"><Cell ss:MergeAcross="11" ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell></Row>
    <Row ss:Height="28">
     <Cell ss:StyleID="AppBg"><Data ss:Type="String"></Data></Cell>
-    <Cell ss:MergeAcross="6" ss:StyleID="TopBarTitle"><Data ss:Type="String">AHA MATH LAB — Aplikasi Matematika &amp; Evaluasi Belajar (v1.7.0)</Data></Cell>
+    <Cell ss:MergeAcross="6" ss:StyleID="TopBarTitle"><Data ss:Type="String">AHA MATH LAB — Aplikasi Matematika &amp; Evaluasi Belajar (v1.8.0)</Data></Cell>
     <Cell ss:MergeAcross="3" ss:StyleID="TopBarBadgePending" ss:Formula="=IF(AHA_MATH_LAB!C6=&quot;BELUM DIVERIFIKASI&quot;,&quot;STATUS: BELUM AKTIF&quot;,&quot;STATUS: &quot;&amp;AHA_MATH_LAB!C6)"><Data ss:Type="String">STATUS: BELUM AKTIF</Data></Cell>
    </Row>
    <Row ss:Height="20">
@@ -6908,7 +6943,7 @@ export function downloadExcelStarterWithVba(gasWebAppUrl: string): void {
 
   const licenseSheetRows = `
    <Row ss:Height="32">
-    <Cell ss:MergeAcross="3" ss:StyleID="TopBarTitle"><Data ss:Type="String">AHA MATH LAB — LEMBAR KONTROL LISENSI INTERNAL (v1.7.0)</Data></Cell>
+    <Cell ss:MergeAcross="3" ss:StyleID="TopBarTitle"><Data ss:Type="String">AHA MATH LAB — LEMBAR KONTROL LISENSI INTERNAL (v1.8.0)</Data></Cell>
    </Row>
    <Row ss:Height="22">
     <Cell ss:MergeAcross="3" ss:StyleID="WelcomeSub"><Data ss:Type="String">Sheet ini disembunyikan (VeryHidden) &amp; diproteksi otomatis oleh VBA.</Data></Cell>
@@ -6963,7 +6998,7 @@ export function downloadExcelStarterWithVba(gasWebAppUrl: string): void {
    </Row>`;
 
   const vbaScriptRows = [
-    `<Row ss:Height="24"><Cell ss:StyleID="TableHeader"><Data ss:Type="String">Baris Script VBA AHA MATH LAB v1.7.0 (Salin Kolom A ke Module VBA Alt+F11)</Data></Cell></Row>`,
+    `<Row ss:Height="24"><Cell ss:StyleID="TableHeader"><Data ss:Type="String">Baris Script VBA AHA MATH LAB v1.8.0 (Salin Kolom A ke Module VBA Alt+F11)</Data></Cell></Row>`,
     ...vbaLines.map(
       (line) => `<Row ss:Height="18"><Cell ss:StyleID="CodeLine"><Data ss:Type="String">${esc(line)}</Data></Cell></Row>`
     ),
@@ -7290,7 +7325,7 @@ export function downloadExcelStarterWithVba(gasWebAppUrl: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'AHA_MATH_LAB_Excel_VBA_v1.7.0.xls';
+  a.download = 'AHA_MATH_LAB_Excel_VBA_v1.8.0.xls';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -7316,7 +7351,7 @@ export function downloadAutoXlsmBuilderVbs(gasWebAppUrl: string): void {
     .join(' & vbCrLf & _\r\n    ');
 
   const vbs = `' ============================================================================
-' AHA MATH LAB - Auto Builder File Excel Macro (.XLSM) v1.7.0
+' AHA MATH LAB - Auto Builder File Excel Macro (.XLSM) v1.8.0
 ' Klik ganda file ini di Windows untuk otomatis membuat file:
 '   AHA_MATH_LAB_Protected.xlsm
 ' Fitur:
@@ -7466,7 +7501,7 @@ wsDash.Range("A1:M30").VerticalAlignment = -4108
 wsDash.Rows(2).RowHeight = 28
 wsDash.Rows(3).RowHeight = 20
 wsDash.Range("B2:H2").Merge
-wsDash.Range("B2").Value = "AHA MATH LAB - Aplikasi Matematika & Evaluasi Belajar (v1.7.0)"
+wsDash.Range("B2").Value = "AHA MATH LAB - Aplikasi Matematika & Evaluasi Belajar (v1.8.0)"
 wsDash.Range("B2:H2").Interior.Color = RGB(15, 23, 42)
 wsDash.Range("B2").Font.Size = 13
 wsDash.Range("B2").Font.Bold = True
@@ -7809,7 +7844,7 @@ wsLic.Columns("D").ColumnWidth = 34
 
 wsLic.Rows(1).RowHeight = 30
 wsLic.Range("A1:D1").Merge
-wsLic.Range("A1").Value = "AHA MATH LAB - LEMBAR KONTROL LISENSI INTERNAL (v1.7.0)"
+wsLic.Range("A1").Value = "AHA MATH LAB - LEMBAR KONTROL LISENSI INTERNAL (v1.8.0)"
 wsLic.Range("A1:D1").Interior.Color = RGB(15, 23, 42)
 wsLic.Range("A1").Font.Name = "Segoe UI"
 wsLic.Range("A1").Font.Size = 13
@@ -7900,7 +7935,7 @@ On Error GoTo 0
 wb.Close False
 xlApp.Quit
 
-MsgBox "Berhasil! File Excel bermacro dengan Dashboard Aplikasi (5 Modul Math Lab) & sheet AHA_MATH_LAB tersembunyi/terproteksi telah dibuat di:" & vbCrLf & outPath, 64, "AHA MATH LAB v1.7.0"
+MsgBox "Berhasil! File Excel bermacro dengan Dashboard Aplikasi (5 Modul Math Lab) & sheet AHA_MATH_LAB tersembunyi/terproteksi telah dibuat di:" & vbCrLf & outPath, 64, "AHA MATH LAB v1.8.0"
 `;
 
   const blob = new Blob([vbs], { type: 'text/vbscript;charset=utf-8' });
