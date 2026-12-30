@@ -4,4 +4,4 @@ Disallow: /api/
 
 Content-Signal: search=yes, ai-input=yes, ai-train=no
 
-Sitemap: /sitemap.xml
+Sitemap: https://aha-mathlab.com/sitemap.xml
