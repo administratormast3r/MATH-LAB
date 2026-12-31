@@ -355,6 +355,24 @@ async function startLocalServer() {
     );
   }
   const app = express();
+
+  // Alihkan www.aha-mathlab.com ke domain kanonis https://aha-mathlab.com (301)
+  app.use((req, res, next) => {
+    const method = String(req.method || 'GET').toUpperCase();
+    if (method !== 'GET' && method !== 'HEAD') return next();
+    const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase()
+      .replace(/:\d+$/, '');
+    if (rawHost === 'www.aha-mathlab.com') {
+      const targetPath = String(req.originalUrl || '/');
+      const safePath = targetPath.startsWith('/') && !targetPath.startsWith('//') ? targetPath : '/';
+      return res.redirect(301, `https://aha-mathlab.com${safePath}`);
+    }
+    return next();
+  });
+
   const defaultJsonParser = express.json({ limit: '5mb' });
   app.use((req, res, next) => {
     if (req.path === '/modul/aha-upload' || req.path === '/modul/aha-upload.php') {
@@ -991,7 +1009,7 @@ async function startLocalServer() {
             if (!org || org['@type'] !== 'Organization') return;
             org['@id'] = orgId;
             org.url = `${baseUrl}/`;
-            org.logo = { '@type': 'ImageObject', url: logoUrl };
+            org.logo = { '@type': 'ImageObject', url: logoUrl, width: 512, height: 512 };
             org.foundingDate = org.foundingDate || '2026';
             org.areaServed = org.areaServed || { '@type': 'Country', name: 'Indonesia' };
           };

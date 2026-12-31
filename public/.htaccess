@@ -2,6 +2,10 @@
   RewriteEngine On
   RewriteBase /
 
+  # Alihkan www.aha-mathlab.com ke domain kanonis https://aha-mathlab.com (301)
+  RewriteCond %{HTTP_HOST} ^www\.aha-mathlab\.com$ [NC]
+  RewriteRule ^ https://aha-mathlab.com%{REQUEST_URI} [R=301,L,NE]
+
   # Arahkan halaman trust & legal ke file HTML statis masing-masing
   RewriteRule ^(about|contact|privacy|terms)/?$ /$1.html [L]
 
