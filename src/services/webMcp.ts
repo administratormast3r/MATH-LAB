@@ -147,7 +147,22 @@ export function registerWebMcpTools(): void {
 
   try {
     const origin = window.location.origin;
-    const canonicalUrl = `${origin}${window.location.pathname}`;
+    const rawPath = window.location.pathname || '/';
+    const normalizedPath =
+      rawPath === '/' ||
+      rawPath === '/index.html' ||
+      rawPath === '/beranda' ||
+      rawPath === '/modul' ||
+      rawPath === '/modul/' ||
+      rawPath === '/katalog' ||
+      rawPath === '/harga' ||
+      rawPath === '/panduan' ||
+      rawPath === '/pesan' ||
+      rawPath === '/unduh' ||
+      rawPath === '/portal'
+        ? '/'
+        : rawPath.replace(/\.html$/i, '');
+    const canonicalUrl = `${origin}${normalizedPath}`;
     let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (!canonicalLink) {
       canonicalLink = document.createElement('link');
@@ -169,7 +184,12 @@ export function registerWebMcpTools(): void {
             node['@id'] = orgId;
             node.url = `${origin}/`;
             node.email = OFFICIAL_ADMIN_EMAIL;
-            node.logo = { '@type': 'ImageObject', url: `${origin}/assets/aha-mathlab-logo.png` };
+            node.logo = {
+              '@type': 'ImageObject',
+              url: `${origin}/pwa-512x512.png`,
+              width: 512,
+              height: 512,
+            };
           } else if (node['@type'] === 'WebSite') {
             node['@id'] = siteId;
             node.url = `${origin}/`;

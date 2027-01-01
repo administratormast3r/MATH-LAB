@@ -1148,7 +1148,7 @@ async function startLocalServer() {
           setDiscoverabilityHeaders(res, baseUrl, '/');
           return res.type('text/markdown; charset=utf-8').send(getHomeMarkdown(baseUrl));
         }
-        return sendHtmlWithCanonical(res, distIndexPath, baseUrl, routePath, 200);
+        return sendHtmlWithCanonical(res, distIndexPath, baseUrl, '/', 200);
       }
     );
 
